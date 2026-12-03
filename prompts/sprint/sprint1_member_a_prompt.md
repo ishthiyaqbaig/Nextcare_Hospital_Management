@@ -1,11 +1,12 @@
 # Sprint 1 Prompt — Member A (Backend & Integration Lead)
 
 **Branch (create from approved `main` only):** `feat/a-patient-appointment-queue`  
-**Scope Modules:** `FR-PAT` (§11), `FR-APT` (§12), `FR-QUE` (§13)
+**Scope Modules:** `FR-PAT` (§11: `5` finalized core ops), `FR-APT` (§12: `7` core ops), `FR-QUE` (§13: `8` core ops) — **`20` finalized Sprint 1 REST ops** + Channels WS events (`18` extended ops in `02` §§5–6 deferred to later slices).
 
 Read before editing:
 - [AGENTS.md](../../AGENTS.md) and [MEMBER_A.md](../../MEMBER_A.md)
 - [contracts/openapi/sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md)
+- [docs/runbooks/sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (14-stage mandatory sprint gate)
 - [docs/specifications/01_architecture_and_db.md](../../docs/specifications/01_architecture_and_db.md) §§7.1–7.9
 - [docs/specifications/02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) §§5–6
 - [docs/specifications/03_roles_and_workflows.md](../../docs/specifications/03_roles_and_workflows.md) §§6.1–6.3

@@ -18,7 +18,7 @@
 | Data and messaging | PostgreSQL and Redis |
 | Frontend | React, TypeScript, Vite |
 
-> **Specification convention:** “Source requirement” identifies behavior explicitly present in the supplied BRD/FRD/SRS. “Implementation contract” is the detailed API design required to implement that behavior consistently. Where the source does not prescribe a route, field, status, payload, provider, or protocol, the proposed contract is an engineering decision and is not represented as an already-approved hospital requirement.
+> **Specification convention & Coverage Matrix:** “Source requirement” identifies behavior explicitly present in the supplied BRD/FRD/SRS. “Implementation contract” is the detailed API design required to implement that behavior consistently. See [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md) for verified planned vs implemented counts (`504` raw method+path rows / `480` unique planned operations / `8` implemented backend endpoints in [nextcare-v1.yaml](../../contracts/openapi/nextcare-v1.yaml) + `2` WebSocket consumers). Planned entries are not treated as implemented APIs.
 
 ---
 
@@ -127,6 +127,8 @@ No API in this specification silently activates those integrations. A provider, 
 PostgreSQL remains the authoritative source of business state. Redis is a delivery/cache layer and is not the source of truth for patient, clinical, financial, inventory, or bed records.
 
 ### 2.2 Ownership and route responsibility
+
+> **Active Option B Execution Split (`ADR-003` / Task 03D.2):** Member A owns backend REST APIs, serializers, PostgreSQL persistence, and event contracts across all 44 modules; Member B owns React/V4 UI integration across all 24 portals (see [MEMBER_A.md](../../MEMBER_A.md) and [MEMBER_B.md](../../MEMBER_B.md)). Producer/consumer service boundaries and non-direct-write rules below remain enforced between clinical domains and pharmacy/billing/ERP apps. Historical V2 domain accountability labels (`Member A`/`Member B`) remain preserved for reference.
 
 | Area | Primary owner | Contract responsibility |
 |---|---|---|
@@ -448,7 +450,7 @@ Queue status values are implementation-controlled and must be documented in the 
 | POST | `/clinical-notes/{id}/amendments/` | Add amendment without overwriting final note |
 | GET | `/clinical-notes/{id}/versions/` | Version history |
 | GET | `/patients/{id}/observations/` | Authorized observations |
-| POST | `/nursing/observations/` | Record nursing observation (source endpoint) |
+| POST | `/nursing/observations/` | Record nursing observation (canonical route in §11 `FR-NUR`; linked here for OPD review) |
 | POST | `/encounters/{id}/observations/` | Record encounter observation |
 | GET | `/patients/{id}/problem-list/` | Authorized problem list |
 
@@ -640,24 +642,31 @@ The source requires test volumes, pending investigations and turnaround reportin
 
 ---
 
-## 14. Radiology APIs — Member A
+## 14. Radiology APIs — Member A (`FR-RAD`, Complete Scope: Sprint 3 Option B)
+
+> **Task 03D Reconciliation:** Full request/response contracts, JPEG/PNG/PDF security validation rules, ReportLab PDF rendering, DICOM/PACS adapter boundary, and `FR-EMR`/`FR-POR`/`FR-BIL` linkages are specified in [07_diagnostic_imaging_and_radiology.md](07_diagnostic_imaging_and_radiology.md) §5–§7 and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md).
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/radiology/modalities/` | List modalities |
+| GET, POST, PATCH | `/radiology/modalities/` | List and configure modalities (`XRAY`, `US`, `CT`, `MRI`, custom) |
+| GET, POST, PATCH | `/radiology/services/` | Configure imaging services, `INR` catalog link, and patient prep instructions |
 | GET | `/radiology/orders/` | Search imaging orders |
-| POST | `/radiology/orders/` | Create imaging order (source endpoint) |
-| GET | `/radiology/orders/{id}/` | Order detail |
-| POST | `/radiology/orders/{id}/schedule/` | Schedule study |
-| POST | `/radiology/orders/{id}/perform/` | Record performed study |
-| POST | `/radiology/reports/` | Create report |
+| POST | `/radiology/orders/` | Create imaging order (`encounter_id` / `admission_id` + prep snapshot) |
+| GET | `/radiology/orders/{id}/` | Order detail with prep instructions and status timeline |
+| POST | `/radiology/orders/{id}/schedule/` | Schedule study slot/room |
+| POST | `/radiology/orders/{id}/perform/` | Record `in_progress` / `performed` completion |
+| POST | `/radiology/orders/{id}/cancel/` | Cancel order prior to `performed` with reason |
+| POST | `/radiology/reports/` | Create draft findings & impression (`R-09`) |
 | PATCH | `/radiology/reports/{id}/` | Edit draft report |
-| POST | `/radiology/reports/{id}/finalize/` | Finalize report |
-| POST | `/radiology/reports/{id}/amendments/` | Amend finalized report under audit |
-| GET | `/radiology/orders/{id}/attachments/` | Authorized attachment metadata |
-| POST | `/radiology/orders/{id}/attachments/` | Upload approved attachment through document service |
+| POST | `/radiology/reports/{id}/approve/` | Approve & release (`final`, sets `approved_at` & `released_at`; `/finalize/` alias) |
+| POST, GET | `/radiology/reports/{id}/amendments/` | Issue immutable corrected version (`amended`) & inspect version history |
+| GET | `/radiology/reports/{id}/print/` | Stream ReportLab PDF (`DRAFT` watermark if internal unapproved) |
+| GET | `/radiology/orders/{id}/attachments/` | Authorized attachment metadata (multiple files per order) |
+| POST | `/radiology/orders/{id}/attachments/` | Upload JPEG/PNG/PDF attachment through quarantined `document_files` service |
+| GET | `/radiology/attachments/{id}/preview/` | Authorized `inline` preview stream (RBAC, scan-clean, patient-release gated) |
+| GET | `/radiology/attachments/{id}/download/` | Authorized `attachment` download stream + audit event |
 
-PACS/DICOM integration is subject to available infrastructure and approved scope. The API must not claim a live PACS integration until the vendor, endpoint, DICOM workflow, network/security controls, and test evidence are confirmed.
+PACS/DICOM integration is subject to available infrastructure and approved scope (`NullPACSAdapter` default; optional `Orthanc`/`DICOMweb`/`OHIF` boundary). The API must not claim a live PACS integration until the vendor, endpoint, DICOM workflow, network/security controls, and test evidence are confirmed.
 
 ---
 
@@ -972,7 +981,7 @@ All stock movements must be traceable to source, destination, quantity, unit, ba
 | POST | `/portal/consents/` | Record portal consent |
 | POST | `/portal/access-delegations/` | Request/record guardian delegation under policy |
 
-Patient portal access is limited to the authenticated patient's own authorized records and valid delegated access. A portal identity must not gain staff privileges. Sensitive reports are exposed only after the applicable clinical release policy.
+Patient portal access is limited to the authenticated patient's own authorized records and valid delegated access. A portal identity must not gain staff privileges. Sensitive reports (`FR-LAB`, `FR-RAD`) are exposed only when `report_status IN ('final', 'amended') AND released_at IS NOT NULL`, and attachments require `is_patient_visible = TRUE` and `scan_status = 'clean'`.
 
 ### 23.3 Telemedicine — Member A
 
@@ -1124,7 +1133,7 @@ Clinical and operational modules may create chargeable services. Billing and inv
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `event_id` | UUID | Yes | Globally unique event identifier |
-| `event_type` | String | Yes | `billing.charge.requested` |
+| `event_type` | String | Yes | `billing.charge_requested.v1` (canonical schema in `contracts/events/billing.charge_requested.v1.schema.json`; reconciles `billing.charge.requested`) |
 | `schema_version` | Integer | Yes | Contract version |
 | `occurred_at` | Timestamp | Yes | Source event time |
 | `source_module` | String | Yes | Originating module |

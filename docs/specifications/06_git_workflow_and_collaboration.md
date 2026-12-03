@@ -48,6 +48,8 @@ A publishes reviewed OpenAPI and event contracts before B integrates. B uses syn
 
 ## 6. Canonical module ownership
 
+> **Active Option B Ownership (`ADR-003` / Task 03D.2):** Historical `Lead` values (`A`/`B`) in the File 05 register below remain preserved for domain traceability, while active Option B execution assigns **Backend (all 44 modules) → Member A** and **Frontend (all 24 V4 portals) → Member B** ([MEMBER_A.md](../../MEMBER_A.md), [MEMBER_B.md](../../MEMBER_B.md)). Every sprint additionally requires the 14-stage [sprint_audit_protocol.md](../runbooks/sprint_audit_protocol.md).
+
 The following register is copied from File 05, with A/B accountable leads. B delivers UI for A-led modules; A reviews B backend, financial, stock, security and migration changes. Sections 9, 10, 52 are shared foundation (A accountable); section 50 is shared reporting (B accountable). Ownership does not grant runtime permissions.
 
 | Source § | Module ID | Module | Phase | Lead | Dependencies | Focus |

@@ -2,6 +2,7 @@
 
 **Owner (Backend):** Member A (`feat/a-patient-appointment-queue`)  
 **Owner (Frontend):** Member B (`feat/b-reception-doctor-ui`)  
+**Scope Count:** **`20`** finalized core REST operations (`5 FR-PAT` + `7 FR-APT` + `8 FR-QUE`) + scoped WebSocket channels (`/ws/v1/workspace/reception/`, `/ws/v1/workspace/doctor/`). Remaining `18` planned operations in `02_api_and_socket_specs.md` §§5–6 (merges, consents, schedules admin, no-show, queue hold/transfer) follow in subsequent slices.  
 **Authority:** [02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) §§5–6, [03_roles_and_workflows.md](../../docs/specifications/03_roles_and_workflows.md) §§6.1–6.3, [ADR-002](../../docs/adr/ADR-002-centralized-iam-and-custom-user-model.md).
 
 All responses use standard NextCare envelopes (`data` + `meta.request_id` + `meta.timestamp` + `meta.pagination`, or `error.{code,message,field_errors,request_id}`). All endpoints enforce Django session + CSRF + server-side role/department/workspace grant checks (`401`/`403`/`404`/`409`).

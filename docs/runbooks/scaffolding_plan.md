@@ -1,6 +1,6 @@
 # Django and React Scaffolding Plan (Task 01B Preview)
 
-**Status:** Planning document prepared under Task 01A. Do **not** execute installs, `startproject`, `npm create`, or migrations until Task 01B is explicitly approved.
+**Status:** Executed in Task 01B (historical Task 01A planning baseline preserved; see [verification.md](verification.md) for applied scaffolding checks).
 
 ## 1. Backend Scaffolding (`backend/`)
 - **Runtime:** Python `3.11.9` (`py -3.11 -m venv .venv`).
