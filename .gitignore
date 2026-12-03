@@ -1,0 +1,54 @@
+﻿# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Django
+*.sqlite3
+media/
+staticfiles/
+logs/
+*.log
+
+# Node and React
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+
+# Database and backups
+*.dump
+*.backup
+backups/
+postgres_data/
+redis_data/
+
+# IDE and operating system
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Testing
+playwright-report/
+test-results/
+
+# Confidential hospital documents
+*.docx
+private_data/
+patient_data/

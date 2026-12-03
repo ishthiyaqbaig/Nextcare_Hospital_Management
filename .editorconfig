@@ -1,0 +1,43 @@
+# NEXTCARE - EDITOR CONFIGURATION
+
+root = true
+
+# Default formatting
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Python and Django
+[*.py]
+indent_size = 4
+max_line_length = 88
+
+# React and TypeScript
+[*.{js,jsx,ts,tsx,css,scss,html}]
+indent_size = 2
+
+# Configuration files
+[*.{json,yaml,yml,toml}]
+indent_size = 2
+
+# Markdown documentation
+[*.md]
+trim_trailing_whitespace = false
+max_line_length = off
+
+# Shell scripts
+[*.sh]
+indent_size = 4
+
+# Windows scripts
+[*.{ps1,bat,cmd}]
+end_of_line = crlf
+indent_size = 4
+
+# Makefiles
+[Makefile]
+indent_style = tab

@@ -1,0 +1,2714 @@
+# 01_architecture_and_db.md
+
+> **V4 Baseline Reconciliation (`ADR-001` / `ADR-002` / `ADR-003`):** The project owner selected **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html) and [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md)) as the final UI/UX baseline. V4.1 and V3.2 HTML references below are historical and superseded; V4 department-specific login screens authenticate against the single centralized `iam_users` / `iam_workspace_grants` schema (`ADR-002`). Reconciled frontend paths follow `frontend/src/{app,styles,components/ui,components/shared,lib/api,lib/realtime,features/...}` (`04` §18 + `06` §2). Locked stack versions reflect verified environment: Python 3.11.9, Django 5.2 LTS, PostgreSQL 18.1, Node 24.12.0. Original hospital requirements remain unchanged.
+
+**Project:** NextCare — Lakshmi Kishore Super Speciality Hospital  
+**Document:** Architecture and PostgreSQL Database Specification  
+**Version:** 2.0  
+**Status:** Implementation baseline — subject to hospital architecture and clinical/finance sign-off  
+**Deployment scope:** One hospital, India  
+**Currency:** INR (₹)  
+**Timezone:** `Asia/Kolkata`  
+**Backend:** Python, Django, Django REST Framework, Django Channels, Celery  
+**Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui, Recharts, Lucide Icons  
+**Data:** PostgreSQL, Redis  
+**Reporting:** ReportLab, openpyxl  
+**Infrastructure:** Docker, Docker Compose, Nginx, Gunicorn, ASGI server for Channels
+
+---
+
+
+> **V2 authority and scope:** The approved direction is one integrated application with 24 portal experiences (22 staff workspaces, one patient portal and one anonymous public website), not 24 databases or independent authentication systems. The V3.2 HTML is a visual reference, not a production security or workflow implementation. The original BRD/FRD/SRS remains authoritative. V2 provisions supersede conflicting V1 implementation conventions; source requirements remain unchanged. Portal eligibility below is a proposed mapping, not an automatic permission grant. Hospital approval is required for specialist roles, MFA exceptions, clinical rules and final branding.
+
+### V2 canonical workspace registry
+
+| Workspace | Owner | Candidate role eligibility | Functional scope | Accent |
+|---|---|---|---|---|
+| Administration | Shared | R-01/R-15/R-16 | Configuration, IAM, audit, backup | #102D43 |
+| Management | A+B | R-02 | Authorized clinical and enterprise reports | #087F80 |
+| Reception | A | R-05 | Registration, appointments, queue, rural assistance | #087F80 |
+| Doctor | A | R-03 | OPD, EMR, prescriptions, orders, telemedicine | #087F80 |
+| Emergency | A | R-03/R-04/R-05 scoped | Triage, emergency encounters, ambulance | #B42335 |
+| Nursing | A | R-04 | Care tasks, observations, medication administration | #2563EB |
+| IPD | A | R-03/R-04/R-05 scoped | Admissions, wards, beds, discharge | #2563EB |
+| ICU | A | R-03/R-04 scoped | Critical care and observations | #4756A8 |
+| Operation Theatre | A | R-03/R-04 scoped | Surgery scheduling and checklists | #52638C |
+| Maternity | A | R-03/R-04 scoped | Maternal and newborn care | #A34778 |
+| Laboratory | A | R-07/R-08 | Orders, samples, verification, release | #7C3AED |
+| Radiology | A | R-09 | Imaging orders and reports | #6755A5 |
+| Blood Bank | A | Approved qualified role mapping | Requests, compatibility, units and issue | #B42335 |
+| Pharmacy | B | R-06 | Dispensing, returns, medicine batches | #15803D |
+| Billing | B | R-10 | Invoices, payments, refunds | #087F80 |
+| Insurance | B | R-10/R-11 scoped | TPA, claims, schemes | #4656A0 |
+| Finance | B | R-11 | Accounting, reconciliation, financial reporting | #4338CA |
+| HRMS | B | R-12 | Employees, attendance, payroll | #52638C |
+| Supply Chain | B | R-13 | Procurement, inventory | #15803D |
+| Facilities | B | Approved operational role mapping | Assets, housekeeping, dietary, CSSD | #526879 |
+| Medical Records | A | Approved records role mapping | Authorized records, disclosure, mortuary workflow | #087F80 |
+| Quality | B | Approved quality role mapping | Incidents, complaints, corrective actions | #087F80 |
+| Patient | B | R-14 | Own appointments, released reports, bills, telemedicine entry | #087F80 |
+| Public Website | B | Anonymous | Public information and appointment requests | #087F80 |
+
+Communication is a cross-cutting service owned by B; clinical reporting A and enterprise reporting B share a reporting contract. Rural assistance and mortuary remain A-owned. Telemedicine clinical services remain A-owned; B owns patient-facing entry. No new FRD module is created by a workspace. Porter/internal transport is an unconfirmed extension, not an additional baseline FRD module. Use FRD section numbers 9–52 for traceability; confirm canonical patient-portal identifier before implementation.
+
+
+## 1. Purpose and authority
+
+This file is the implementation contract for the system architecture, module boundaries, cross-domain service interactions, PostgreSQL schema conventions, migration ownership, concurrency control and audit persistence.
+
+### 1.1 Source baseline
+
+The uploaded BRD/FRD/SRS defines:
+
+- A centralized, modular hospital application with presentation, application, API, database, document-storage, background-processing, security and monitoring layers (SRS §53).
+- The locked stack listed above (SRS §54).
+- NextCare visual identity and responsive, accessible, keyboard-friendly, regional-language-capable application standards (SRS §55).
+- Principal entities, relationships, constraints, transaction requirements, timestamps, user attribution, indexes, decimal financial values, controlled archival and versioned migrations (SRS §56).
+- REST API, integration, request tracing and idempotency requirements (SRS §57).
+- Low-bandwidth, accessibility, performance, privacy, audit and recovery requirements (SRS §§58–61).
+
+The source lists principal entities and key relationships; it does **not** define every physical column, database type, index, constraint name, event-outbox structure or domain schema ownership. Those details in this file are explicit implementation decisions, not quotations from the SRS.
+
+### 1.2 Design principles
+
+1. One integrated modular monolith; do not split the hospital system into independently deployed microservices.
+2. One authoritative PostgreSQL database.
+3. One shared patient identity and one shared IAM authority.
+4. Domain-owned Django apps and domain-owned tables.
+5. No cross-domain direct ORM writes.
+6. Cross-domain writes use documented application service contracts.
+7. All financial arithmetic uses fixed-precision decimal columns.
+8. All persisted instants use timezone-aware timestamps; display in `Asia/Kolkata`.
+9. Critical clinical and financial records are corrected through traceable revisions or reversal records, not silent destructive edits.
+10. All important state transitions are transactional and audited.
+11. Redis is a cache and event-distribution layer, never the authoritative record store.
+12. Database constraints enforce critical invariants even when application validation exists.
+
+---
+
+## 2. System architecture
+
+### 2.1 Logical architecture
+
+| Layer | Components | Responsibilities | Owner |
+|---|---|---|---|
+| Presentation | React, TypeScript, Vite, Tailwind, shadcn/ui | Role-specific screens, responsive layouts, forms, dashboards, public display | Shared shell; A/B domain screens |
+| API | Django REST Framework | Versioned JSON endpoints, validation, authorization, pagination, OpenAPI | Shared standards; domain owners |
+| Application | Django domain apps and application services | Business rules, state machines, transaction boundaries, permissions | A/B by domain |
+| Realtime | Django Channels, ASGI, Redis channel layer | Queue, bed, emergency, critical-result, stock and notification events | Shared transport; domain event producers |
+| Persistence | PostgreSQL, Django ORM | Authoritative transactional records, constraints, indexes and migrations | Shared database standards; A/B tables |
+| Cache | Redis | Cache, ephemeral coordination where safe, Channels groups | Shared |
+| Background processing | Celery workers and scheduler | Notifications, report generation, retries, scheduled tasks, outbox delivery | Shared worker platform; A/B tasks |
+| Documents | Private document/object storage | Reports, scans, attachments, prescriptions, employee documents | Shared storage policy; domain metadata owners |
+| Reporting | Query services, materialized aggregates where approved, ReportLab, openpyxl, Recharts | PDF/Excel exports, operational and executive dashboards | A clinical; B enterprise |
+| Edge and deployment | Nginx, Gunicorn, ASGI server, Docker Compose | TLS termination, reverse proxy, HTTP/WS routing, deployment | Shared |
+| Security and operations | IAM, audit, monitoring, backups, secret management | Least privilege, audit, alerting, restore and operational continuity | Shared |
+
+### 2.2 Deployment topology
+
+| Runtime unit | Technology | Purpose |
+|---|---|---|
+| `web-frontend` | Nginx static hosting or approved frontend container | Serves compiled React application |
+| `api-web` | Gunicorn + Django WSGI where synchronous deployment is used | HTTP API requests |
+| `realtime-asgi` | ASGI-compatible server + Django Channels | WebSocket connections and async HTTP support |
+| `celery-worker-default` | Celery | General asynchronous jobs |
+| `celery-worker-critical` | Celery | Priority clinical/operational notifications; queue isolation |
+| `celery-beat` | Celery Beat | Scheduled jobs; exactly one active scheduler per environment |
+| `postgres` | PostgreSQL | Authoritative data |
+| `redis` | Redis | Cache and Channels layer |
+| `nginx` | Nginx | TLS, routing, request-size controls and static assets |
+| `document-storage` | Private persistent storage or approved object storage | Uploaded files and generated documents |
+
+**Routing rule:** `/api/v1/` routes to the HTTP application; `/ws/v1/` routes to the ASGI application. Nginx must preserve WebSocket upgrade headers and enforce TLS. Gunicorn is not treated as the WebSocket server.
+
+### 2.3 Environment separation
+
+| Environment | Data | External integrations | Access |
+|---|---|---|---|
+| Local development | Synthetic data only | Mock/sandbox only | Developers |
+| CI/test | Disposable synthetic database | Mock services | CI runner |
+| UAT | Approved test/de-identified data | Sandbox where available | Named hospital testers |
+| Production | Real patient and business data | Approved live integrations | Authorized hospital staff and restricted operations personnel |
+
+Never copy production patient data into development or routine test environments. Production secrets must not be committed to Git.
+
+---
+
+## 3. Repository and code ownership boundaries
+
+### 3.1 Backend application ownership
+
+| Path | Owner | Boundary |
+|---|---|---|
+| `backend/config/` | Shared foundation maintainer | Settings, root URL routing, ASGI/WSGI, Celery bootstrap |
+| `backend/apps/common/` | Shared | Base model, shared enums, common errors, pagination, utilities |
+| `backend/apps/iam/` | Shared | User, role, permission, user-role assignments, sessions and access policy |
+| `backend/apps/administration/` | Shared | Hospital profile, departments, specialities, services, tariffs, templates and numbering |
+| `backend/apps/audit/` | Shared | Immutable audit events and access logs |
+| `backend/apps/integration/` | Shared | Cross-domain contracts, outbox, inbox and reconciliation framework |
+| `backend/apps/patients/` | Member A | Patient, identifiers, demographics, guardian, consent |
+| `backend/apps/appointments/` | Member A | Schedules, appointments and queue tokens |
+| `backend/apps/clinical/` | Member A | Encounters, diagnosis, notes, allergies, observations and amendments |
+| `backend/apps/prescriptions/` | Member A | Prescription and medication orders |
+| `backend/apps/emergency/` | Member A | Emergency encounter, triage and identity reconciliation |
+| `backend/apps/inpatient/` | Member A | Admission, ward/room/bed allocation and transfer |
+| `backend/apps/nursing/` | Member A | Assessments, nursing notes, care plans and medication administration |
+| `backend/apps/icu/` | Member A | ICU observations, flowsheets and critical care records |
+| `backend/apps/ot/` | Member A | OT schedules, procedures and surgical checklists |
+| `backend/apps/maternity/` | Member A | Maternity and newborn records |
+| `backend/apps/laboratory/` | Member A | Lab catalogue, orders, samples, results and reports |
+| `backend/apps/radiology/` | Member A | Imaging orders, reports and attachments metadata |
+| `backend/apps/blood_bank/` | Member A | Blood units, requests, compatibility and issue records |
+| `backend/apps/ambulance/` | Member A | Ambulance requests, fleet and trip records |
+| `backend/apps/mortuary/` | Member A | Mortuary admission, release and records |
+| `backend/apps/telemedicine/` | Member A | Teleconsultation scheduling and session records |
+| `backend/apps/rural_access/` | Member A | Assisted registration, outreach and regional access workflows |
+| `backend/apps/mrd/` | Member A | Medical record indexing, retrieval and release tracking |
+| `backend/apps/clinical_reporting/` | Member A | Clinical operational reporting queries and aggregates |
+| `backend/apps/pharmacy/` | Member B | Medicine catalogue, batches, dispensing and pharmacy stock transactions |
+| `backend/apps/billing/` | Member B | Charges, invoices, invoice items, discounts and credit/debit adjustments |
+| `backend/apps/payments/` | Member B | Payments, allocations, refunds and cash counters |
+| `backend/apps/insurance/` | Member B | Insurers, policies, authorizations, claims and settlements |
+| `backend/apps/government_schemes/` | Member B | Government scheme eligibility and scheme claims |
+| `backend/apps/finance/` | Member B | Chart of accounts, journals, journal lines, expenses and financial periods |
+| `backend/apps/hrms/` | Member B | Employees, qualifications, shifts, leave and attendance |
+| `backend/apps/payroll/` | Member B | Salary structures, payroll runs, payroll items and payslips |
+| `backend/apps/procurement/` | Member B | Suppliers, purchase requests, purchase orders and goods receipts |
+| `backend/apps/inventory/` | Member B | Items, stores, stock batches, stock movements and valuation |
+| `backend/apps/assets/` | Member B | Assets, maintenance, calibration, breakdown and disposal |
+| `backend/apps/facilities/` | Member B | Housekeeping, laundry, diet and CSSD workflows |
+| `backend/apps/communications/` | Member B | Notification templates, notifications and delivery logs |
+| `backend/apps/quality/` | Member B | Incidents, complaints and corrective actions |
+| `backend/apps/patient_portal/` | Member B | Patient-facing authorized views and requests |
+| `backend/apps/hospital_website/` | Member B | Public content and appointment request content |
+| `backend/apps/executive_reporting/` | Member B | Enterprise KPIs and financial reporting queries |
+
+**Ownership note:** `FR-RPT` is one functional module with two implementation domains: Member A owns clinical operational reports; Member B owns financial and executive reports. `FR-ADM`, `FR-IAM` and `FR-SYS` are shared foundation modules. FR-SYS cross-cutting audit and backup policy is shared; domain apps emit their own audit facts.
+
+### 3.2 Frontend ownership
+
+| Path | Owner | Rule |
+|---|---|---|
+| `frontend/src/app/` | Shared | Root providers, router, guards and bootstrap |
+| `frontend/src/shared/` | Shared | Generic reusable components and hooks |
+| `frontend/src/design-system/` | Shared | Tokens, typography, layout primitives and component registry |
+| `frontend/src/features/iam/` | Shared | Login, session and access-denied flows |
+| `frontend/src/features/administration/` | Shared | Hospital master and configuration screens |
+| `frontend/src/features/audit/` | Shared | Audit viewer and system administration |
+| `frontend/src/modules/clinical/` | Member A | Patient care and clinical workflows |
+| `frontend/src/modules/diagnostics/` | Member A | Laboratory, radiology and blood bank |
+| `frontend/src/modules/patient-services/` | Member A | Ambulance, mortuary, telemedicine, rural access and MRD |
+| `frontend/src/modules/clinical-dashboard/` | Member A | Clinical KPIs and operational reporting |
+| `frontend/src/modules/erp/` | Member B | Pharmacy, procurement, inventory and assets |
+| `frontend/src/modules/finance/` | Member B | Billing, payments, insurance and accounting |
+| `frontend/src/modules/people/` | Member B | HRMS, attendance and payroll |
+| `frontend/src/modules/facilities/` | Member B | Housekeeping, laundry, dietary and CSSD |
+| `frontend/src/modules/engagement/` | Member B | Portal, website and notifications |
+| `frontend/src/modules/analytics/` | Member B | Executive and enterprise dashboards |
+
+No developer may create a second shared Button, Modal, DataTable, PatientIdentityHeader, KPI card, chart wrapper or status badge. Propose additions to the shared component registry and wait for approval.
+
+---
+
+## 4. Domain boundaries and cross-domain service contracts
+
+### 4.1 Direct-write prohibition
+
+Member A must not import Member B Django models to create or update invoices, invoice items, payments, refunds, accounting journals or stock ledgers. Member B must not import Member A models to edit encounters, clinical notes, prescriptions, lab results, admissions or bed allocations.
+
+A foreign key may reference a stable shared identifier only where the integration design explicitly permits it. Cross-domain references are represented by UUID and source metadata; cross-domain state changes go through service contracts.
+
+### 4.2 Clinical-to-billing charge contract
+
+**Producer:** Member A domain service.  
+**Consumer:** Member B billing application service.  
+**Transport:** In-process application service contract plus transactional outbox for reliable deferred delivery.  
+**Canonical event:** `billing.charge_requested.v1`.
+
+| Field | Type | Required | Meaning |
+|---|---|---:|---|
+| `event_id` | UUID | Yes | Unique event identifier |
+| `source_module` | VARCHAR(40) | Yes | Producing module |
+| `source_record_id` | UUID | Yes | Clinical service/order reference |
+| `patient_id` | UUID | Yes | Shared patient identifier |
+| `encounter_id` | UUID, nullable | Conditional | OPD/clinical encounter |
+| `admission_id` | UUID, nullable | Conditional | IPD admission |
+| `service_code` | VARCHAR(60) | Yes | Configured service code |
+| `description` | VARCHAR(240) | Yes | Invoice line description |
+| `quantity` | NUMERIC(12,3) | Yes | Billable quantity |
+| `unit_price` | NUMERIC(14,2) | Yes | Agreed tariff snapshot |
+| `discount_amount` | NUMERIC(14,2) | Yes | Defaults to zero |
+| `tax_code` | VARCHAR(40), nullable | No | Applicable configured tax code |
+| `performed_at` | TIMESTAMPTZ | Yes | Service completion time |
+| `ordered_by_user_id` | UUID | Yes | Ordering actor |
+| `approved_by_user_id` | UUID, nullable | No | Approver if required |
+| `idempotency_key` | VARCHAR(120) | Yes | Duplicate protection |
+| `correlation_id` | UUID | Yes | End-to-end trace |
+
+**Rules:**
+
+1. A chargeable event is created only after the clinical service reaches its configured billable state.
+2. The clinical transaction writes its source record and outbox event atomically.
+3. The billing consumer stores the event in its inbox before processing.
+4. Unique `(source_module, source_record_id, event_type)` prevents duplicate charge creation.
+5. Billing resolves tariff and tax rules using effective dates; it retains a price snapshot on the posted invoice item.
+6. Billing returns a posting reference or a structured rejection reason.
+7. Rejected events remain visible in an integration reconciliation queue.
+8. A source clinical record is not deleted if billing is unavailable.
+9. A cancellation after posting creates a reversal/credit workflow; it does not erase the original event.
+10. Financial posting is owned exclusively by Member B.
+
+### 4.3 Other cross-domain contracts
+
+| Contract | Producer | Consumer | Required behavior |
+|---|---|---|---|
+| `patient.reference.v1` | Member A | B domains | Stable patient UUID and minimum permitted demographics |
+| `prescription.ready.v1` | Member A | Pharmacy B | Authorized prescription reference; pharmacy fetches permitted details |
+| `inventory.dispense_request.v1` | Pharmacy B | Inventory B | Same Member B boundary; atomic stock issue |
+| `billing.charge_status.v1` | Billing B | Member A | Posted/rejected reference and reconciliation state |
+| `payment.status.v1` | Payments B | Patient-facing and clinical read models | Payment status only; no direct financial table writes |
+| `notification.request.v1` | Any domain | Communications B | Template, recipient reference, channel, consent and correlation |
+| `audit.record.v1` | Any domain | Shared audit | Actor, action, resource, outcome, reason and correlation |
+
+### 4.4 Transactional outbox and inbox
+
+The outbox is used where a committed database change must reliably cause an event. The inbox provides consumer deduplication.
+
+- Outbox row creation occurs in the same database transaction as the source business change.
+- A Celery publisher claims pending rows in bounded batches.
+- Publisher retries use exponential backoff with a configured maximum delay.
+- Successful publication records publication timestamp and attempt count.
+- Poison events move to a dead-letter/reconciliation state; they are never silently discarded.
+- Consumers use a unique event ID and business idempotency key.
+- Redis delivery is at-least-once; handlers must be idempotent.
+- A WebSocket event is a notification, not a command to mutate authoritative state.
+
+---
+
+## 5. PostgreSQL conventions
+
+### 5.1 Naming and type standards
+
+| Concern | Standard |
+|---|---|
+| Table names | Lowercase plural snake_case |
+| Column names | Lowercase snake_case |
+| Primary keys | UUID, generated by application/database-approved UUID generator |
+| Foreign keys | UUID; explicit FK constraint |
+| Money | `NUMERIC(14,2)` INR; never floating point |
+| Quantity | `NUMERIC(12,3)` unless domain-specific precision is approved |
+| Percentage/rate | `NUMERIC(8,4)` |
+| Date of birth | `DATE`, nullable where unknown |
+| Clinical event time | `TIMESTAMPTZ` |
+| Hospital-local business date | `DATE`, interpreted in `Asia/Kolkata` |
+| Boolean | `BOOLEAN NOT NULL` with explicit default |
+| Enumerations | `VARCHAR` plus validated Django choices or lookup table; use lookup tables for administrator-configurable values |
+| Free text | `TEXT` only where length is not naturally bounded |
+| Short code | `VARCHAR` with explicit maximum |
+| JSON | `JSONB` only for extensible metadata, not for core relational facts |
+| Soft archival | `is_active`, `archived_at`, `archived_by_id` where appropriate |
+| Created/updated | `created_at TIMESTAMPTZ NOT NULL`, `updated_at TIMESTAMPTZ NOT NULL` |
+| Attribution | `created_by_id`, `updated_by_id` nullable only for system/import records, otherwise required |
+| Tenant/hospital | `hospital_id UUID NOT NULL` for records requiring hospital scope; single-hospital deployment does not remove the column from shared operational records |
+
+### 5.2 Standard column semantics
+
+- **PK:** primary key.
+- **FK:** foreign key.
+- **UQ:** unique constraint.
+- **NN:** not null.
+- **IDX:** index.
+- **Partial UQ:** unique only for rows meeting the specified predicate, such as active allocations.
+- `created_by_id` and `updated_by_id` reference `iam_users.id` when the actor is a user. Automated system actors use a designated system account or explicit nullable attribution with a `source_system` field.
+- `deleted_at` is not a routine mechanism for finalized clinical or financial records. Use archival or reversal semantics.
+- All timestamps are stored as UTC instants in `TIMESTAMPTZ`; the application displays and accepts hospital-local time in `Asia/Kolkata`.
+
+### 5.3 Standard audit columns
+
+The following are repeated in domain tables where mutable operational records require attribution:
+
+| Column | Type | Null | Constraint / meaning |
+|---|---|---:|---|
+| `created_at` | TIMESTAMPTZ | No | Insert timestamp |
+| `created_by_id` | UUID | Yes for system-created only | FK `iam_users.id` |
+| `updated_at` | TIMESTAMPTZ | No | Last update timestamp |
+| `updated_by_id` | UUID | Yes for system-updated only | FK `iam_users.id` |
+| `is_active` | BOOLEAN | No | Default true for configurable masters only |
+
+Do not add `is_active` to immutable ledger or finalized-document tables as a substitute for cancellation/reversal.
+
+---
+
+## 6. Shared foundation schema
+
+The tables below are owned by Shared Foundation. Column sets are the proposed physical schema. All PKs are UUID unless explicitly stated.
+
+### 6.1 `hospital_profiles`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `hospital_code` | VARCHAR(30) | No | UQ |
+| `hospital_name` | VARCHAR(200) | No | NN |
+| `registration_number` | VARCHAR(100) | Yes | IDX |
+| `address_line_1` | VARCHAR(200) | No | NN |
+| `address_line_2` | VARCHAR(200) | Yes | — |
+| `city` | VARCHAR(100) | No | NN |
+| `district` | VARCHAR(100) | No | NN |
+| `state` | VARCHAR(100) | No | Default Andhra Pradesh only after hospital confirmation |
+| `country_code` | CHAR(2) | No | Default `IN` |
+| `pin_code` | CHAR(6) | No | Indian PIN validation |
+| `phone` | VARCHAR(20) | No | — |
+| `emergency_phone` | VARCHAR(20) | Yes | — |
+| `email` | VARCHAR(254) | Yes | — |
+| `website_url` | VARCHAR(255) | Yes | — |
+| `logo_document_id` | UUID | Yes | FK `document_files.id` |
+| `gstin` | VARCHAR(15) | Yes | UQ when present; validate applicability |
+| `timezone` | VARCHAR(64) | No | Default `Asia/Kolkata` |
+| `currency_code` | CHAR(3) | No | Default `INR` |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: unique `hospital_code`; unique partial `gstin` when not null.
+
+### 6.2 `departments`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `hospital_id` | UUID | No | FK `hospital_profiles.id` |
+| `department_code` | VARCHAR(30) | No | UQ with hospital |
+| `name` | VARCHAR(120) | No | NN |
+| `description` | TEXT | Yes | — |
+| `phone_extension` | VARCHAR(20) | Yes | — |
+| `is_clinical` | BOOLEAN | No | Default false |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+| `created_by_id` | UUID | Yes | FK `iam_users.id` |
+| `updated_by_id` | UUID | Yes | FK `iam_users.id` |
+
+Constraints/indexes: UQ `(hospital_id, department_code)`; IDX `(hospital_id, name)`; IDX `(is_active)`.
+
+### 6.3 `specializations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `code` | VARCHAR(30) | No | UQ |
+| `name` | VARCHAR(120) | No | NN |
+| `description` | TEXT | Yes | — |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: UQ `code`; IDX `(name, is_active)`.
+
+### 6.4 `department_specializations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `department_id` | UUID | No | FK `departments.id` |
+| `specialization_id` | UUID | No | FK `specializations.id` |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraint: UQ `(department_id, specialization_id)`.
+
+### 6.5 `service_catalog`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `service_code` | VARCHAR(60) | No | UQ |
+| `service_name` | VARCHAR(180) | No | NN |
+| `service_category` | VARCHAR(60) | No | IDX |
+| `department_id` | UUID | Yes | FK `departments.id` |
+| `description` | TEXT | Yes | — |
+| `default_duration_minutes` | INTEGER | Yes | CHECK greater than zero |
+| `is_billable` | BOOLEAN | No | Default true |
+| `requires_clinical_order` | BOOLEAN | No | Default false |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: UQ `service_code`; IDX `(department_id, service_category, is_active)`.
+
+### 6.6 `tariffs`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `service_id` | UUID | No | FK `service_catalog.id` |
+| `tariff_code` | VARCHAR(40) | No | UQ |
+| `payer_category` | VARCHAR(40) | No | Self-pay/insurer/scheme category |
+| `amount` | NUMERIC(14,2) | No | CHECK >= 0 |
+| `currency_code` | CHAR(3) | No | Default INR |
+| `tax_code` | VARCHAR(40) | Yes | Configured tax reference |
+| `effective_from` | DATE | No | NN |
+| `effective_to` | DATE | Yes | Must be >= effective_from |
+| `approval_status` | VARCHAR(20) | No | Draft/approved/retired |
+| `approved_by_id` | UUID | Yes | FK `iam_users.id` |
+| `approved_at` | TIMESTAMPTZ | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `created_by_id` | UUID | No | FK `iam_users.id` |
+
+Indexes: IDX `(service_id, payer_category, effective_from, effective_to)`; UQ `tariff_code`. Prevent overlapping approved effective periods for the same service and payer category through transactional validation and database exclusion strategy where feasible.
+
+### 6.7 `document_number_sequences`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `document_type` | VARCHAR(40) | No | NN |
+| `prefix` | VARCHAR(30) | No | NN |
+| `financial_year` | VARCHAR(9) | Yes | e.g. `2026-27` |
+| `current_value` | BIGINT | No | Default 0; CHECK >= 0 |
+| `padding_length` | SMALLINT | No | CHECK 1–12 |
+| `reset_policy` | VARCHAR(20) | No | Never/year/month |
+| `is_active` | BOOLEAN | No | Default true |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Constraint: UQ `(document_type, financial_year)` with null-safe handling for non-financial-year sequences. Generate numbers atomically; never use `MAX(number)+1`.
+
+### 6.8 IAM tables
+
+#### `iam_users`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `username` | VARCHAR(150) | No | UQ |
+| `email` | VARCHAR(254) | Yes | UQ when present |
+| `phone` | VARCHAR(20) | Yes | IDX; not a universal login requirement |
+| `password_hash` | VARCHAR(255) | No | Django password hash only |
+| `first_name` | VARCHAR(100) | No | NN |
+| `last_name` | VARCHAR(100) | Yes | — |
+| `is_active` | BOOLEAN | No | False until approved activation; see V2 account state |
+| `is_staff` | BOOLEAN | No | Default false |
+| `is_superuser` | BOOLEAN | No | Default false; tightly restricted |
+| `mfa_enabled` | BOOLEAN | No | Default false |
+| `last_login_at` | TIMESTAMPTZ | Yes | — |
+| `password_changed_at` | TIMESTAMPTZ | Yes | — |
+| `failed_login_count` | INTEGER | No | Default 0 |
+| `locked_until` | TIMESTAMPTZ | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: UQ username; partial UQ normalized email when present; IDX phone; IDX `(is_active, locked_until)`.
+
+#### `iam_roles`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `code` | VARCHAR(50) | No | UQ |
+| `name` | VARCHAR(100) | No | NN |
+| `description` | TEXT | Yes | — |
+| `is_system_role` | BOOLEAN | No | Default true for seeded 16 roles |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+#### `iam_permissions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `module_code` | VARCHAR(50) | No | NN |
+| `resource_code` | VARCHAR(80) | No | NN |
+| `action` | VARCHAR(20) | No | View/Create/Edit/Approve/Reject/Cancel/Print/Export/Configure |
+| `description` | VARCHAR(200) | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraint: UQ `(module_code, resource_code, action)`.
+
+#### `iam_role_permissions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `role_id` | UUID | No | FK `iam_roles.id` |
+| `permission_id` | UUID | No | FK `iam_permissions.id` |
+| `scope_type` | VARCHAR(30) | No | Hospital/department/assigned-patient/self |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `created_by_id` | UUID | Yes | FK `iam_users.id` |
+
+Constraint: UQ `(role_id, permission_id, scope_type)`.
+
+#### `iam_user_roles`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `user_id` | UUID | No | FK `iam_users.id` |
+| `role_id` | UUID | No | FK `iam_roles.id` |
+| `department_id` | UUID | Yes | FK `departments.id` |
+| `valid_from` | TIMESTAMPTZ | No | NN |
+| `valid_until` | TIMESTAMPTZ | Yes | > valid_from |
+| `assigned_by_id` | UUID | No | FK `iam_users.id` |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: IDX `(user_id, valid_until)`; IDX `(role_id, department_id)`; prevent overlapping active duplicate assignments.
+
+#### `iam_user_sessions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `user_id` | UUID | No | FK `iam_users.id` |
+| `session_hash` | VARCHAR(255) | No | UQ; never store raw token |
+| `ip_address` | INET | Yes | — |
+| `user_agent` | VARCHAR(500) | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `last_seen_at` | TIMESTAMPTZ | No | NN |
+| `expires_at` | TIMESTAMPTZ | No | IDX |
+| `revoked_at` | TIMESTAMPTZ | Yes | — |
+| `revoked_reason` | VARCHAR(120) | Yes | — |
+
+#### `iam_break_glass_events`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `user_id` | UUID | No | FK `iam_users.id` |
+| `patient_id` | UUID | No | FK `patients.id` |
+| `reason_code` | VARCHAR(40) | No | NN |
+| `reason_text` | TEXT | No | NN |
+| `started_at` | TIMESTAMPTZ | No | NN |
+| `expires_at` | TIMESTAMPTZ | No | Short bounded duration |
+| `ended_at` | TIMESTAMPTZ | Yes | — |
+| `reviewed_by_id` | UUID | Yes | FK `iam_users.id` |
+| `reviewed_at` | TIMESTAMPTZ | Yes | — |
+| `review_outcome` | VARCHAR(30) | Yes | — |
+
+Indexes: IDX `(user_id, started_at)`; IDX `(patient_id, started_at)`; IDX `expires_at`.
+
+### 6.9 `audit_events`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `event_time` | TIMESTAMPTZ | No | IDX |
+| `actor_user_id` | UUID | Yes | FK `iam_users.id`; null only for system actor |
+| `actor_role_code` | VARCHAR(50) | Yes | Role snapshot |
+| `action` | VARCHAR(80) | No | NN |
+| `module_code` | VARCHAR(50) | No | IDX |
+| `resource_type` | VARCHAR(80) | No | NN |
+| `resource_id` | UUID | Yes | IDX with resource type |
+| `patient_id` | UUID | Yes | FK `patients.id`; sensitive access audit |
+| `outcome` | VARCHAR(20) | No | Success/denied/failure |
+| `reason` | TEXT | Yes | Required for configured sensitive actions |
+| `ip_address` | INET | Yes | — |
+| `user_agent` | VARCHAR(500) | Yes | — |
+| `request_id` | UUID | Yes | IDX |
+| `correlation_id` | UUID | Yes | IDX |
+| `before_snapshot` | JSONB | Yes | Redacted diff; no secrets |
+| `after_snapshot` | JSONB | Yes | Redacted diff; no secrets |
+| `source_system` | VARCHAR(60) | No | Default `nextcare` |
+
+Audit events are append-only. Application roles have INSERT and SELECT according to policy, but no ordinary UPDATE/DELETE permission. Database owner/operations access is separately controlled and audited.
+
+### 6.10 `system_configurations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `config_key` | VARCHAR(120) | No | UQ |
+| `config_value` | JSONB | No | NN; never store secrets |
+| `description` | VARCHAR(250) | Yes | — |
+| `effective_from` | TIMESTAMPTZ | No | NN |
+| `effective_to` | TIMESTAMPTZ | Yes | >= effective_from |
+| `version` | INTEGER | No | Default 1 |
+| `is_active` | BOOLEAN | No | Default true |
+| `changed_by_id` | UUID | No | FK `iam_users.id` |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 6.11 `document_files`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `storage_key` | VARCHAR(500) | No | UQ; private path/key |
+| `original_filename` | VARCHAR(255) | No | NN |
+| `content_type` | VARCHAR(120) | No | Validated MIME |
+| `file_size_bytes` | BIGINT | No | CHECK > 0 |
+| `sha256_checksum` | CHAR(64) | No | IDX |
+| `scan_status` | VARCHAR(20) | No | Pending/clean/quarantined/rejected |
+| `document_category` | VARCHAR(50) | No | NN |
+| `uploaded_by_id` | UUID | No | FK `iam_users.id` |
+| `uploaded_at` | TIMESTAMPTZ | No | NN |
+| `patient_id` | UUID | Yes | FK `patients.id` |
+| `retention_until` | DATE | Yes | Policy-derived |
+| `is_quarantined` | BOOLEAN | No | Default false |
+
+Indexes: IDX `(patient_id, document_category, uploaded_at)`; IDX `sha256_checksum`.
+
+### 6.12 `integration_outbox`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `event_id` | UUID | No | UQ |
+| `event_type` | VARCHAR(120) | No | IDX |
+| `schema_version` | SMALLINT | No | Default 1 |
+| `aggregate_type` | VARCHAR(80) | No | NN |
+| `aggregate_id` | UUID | No | IDX |
+| `payload` | JSONB | No | Validated contract payload |
+| `occurred_at` | TIMESTAMPTZ | No | NN |
+| `available_at` | TIMESTAMPTZ | No | IDX |
+| `published_at` | TIMESTAMPTZ | Yes | — |
+| `attempt_count` | INTEGER | No | Default 0 |
+| `status` | VARCHAR(20) | No | Pending/processing/published/dead |
+| `last_error_code` | VARCHAR(80) | Yes | Do not store secrets/PHI in error |
+| `correlation_id` | UUID | No | IDX |
+
+Indexes: `(status, available_at)`; `(aggregate_type, aggregate_id)`; unique `event_id`.
+
+### 6.13 `integration_inbox`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `consumer_name` | VARCHAR(80) | No | NN |
+| `event_id` | UUID | No | NN |
+| `event_type` | VARCHAR(120) | No | NN |
+| `received_at` | TIMESTAMPTZ | No | NN |
+| `processed_at` | TIMESTAMPTZ | Yes | — |
+| `status` | VARCHAR(20) | No | Received/processed/rejected |
+| `failure_reason` | TEXT | Yes | Redacted |
+| `correlation_id` | UUID | Yes | IDX |
+
+Constraint: UQ `(consumer_name, event_id)`.
+
+---
+
+## 7. Member A — clinical and patient-care schema
+
+All tables in this section are owned and migrated by Member A. UUID PKs are assumed unless stated. `created_at`, `updated_at`, `created_by_id`, `updated_by_id` are included on mutable records unless the table is an immutable event or ledger. All listed FK targets are mandatory unless marked nullable.
+
+### 7.1 `patients`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `hospital_id` | UUID | No | FK hospital |
+| `uhid` | VARCHAR(30) | No | UQ |
+| `patient_type` | VARCHAR(20) | No | Regular/temporary |
+| `first_name` | VARCHAR(100) | Yes | Required before permanent registration |
+| `middle_name` | VARCHAR(100) | Yes | — |
+| `last_name` | VARCHAR(100) | Yes | — |
+| `date_of_birth` | DATE | Yes | — |
+| `age_years_estimate` | SMALLINT | Yes | Used only if DOB unknown |
+| `sex_at_registration` | VARCHAR(20) | Yes | Configured values |
+| `gender_identity` | VARCHAR(40) | Yes | Optional, policy-controlled |
+| `blood_group` | VARCHAR(5) | Yes | Controlled values |
+| `mobile_primary` | VARCHAR(20) | Yes | Not mandatory |
+| `mobile_secondary` | VARCHAR(20) | Yes | — |
+| `email` | VARCHAR(254) | Yes | Not mandatory |
+| `preferred_language` | VARCHAR(10) | No | Default `en` |
+| `address_line_1` | VARCHAR(200) | Yes | — |
+| `address_line_2` | VARCHAR(200) | Yes | — |
+| `village_or_locality` | VARCHAR(120) | Yes | — |
+| `mandal_or_taluk` | VARCHAR(120) | Yes | — |
+| `district` | VARCHAR(100) | Yes | — |
+| `state` | VARCHAR(100) | Yes | — |
+| `pin_code` | CHAR(6) | Yes | Validate when supplied |
+| `identity_status` | VARCHAR(20) | No | Unverified/verified/merged |
+| `merged_into_patient_id` | UUID | Yes | Self-FK; no self-reference |
+| `registered_at` | TIMESTAMPTZ | No | NN |
+| `registration_source` | VARCHAR(30) | No | Counter/rural/ER/portal/import |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+| `created_by_id` | UUID | Yes | FK IAM user |
+| `updated_by_id` | UUID | Yes | FK IAM user |
+
+Indexes: UQ `(hospital_id, uhid)`; IDX normalized name; IDX mobile; IDX `(district, village_or_locality)`; IDX `merged_into_patient_id`. Duplicate detection is advisory; it must not auto-merge.
+
+### 7.2 `patient_identifiers`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_id` | UUID | No | FK patients |
+| `identifier_type` | VARCHAR(30) | No | Temporary UHID/ABHA/approved ID |
+| `identifier_value` | VARCHAR(100) | No | Encrypted or protected as applicable |
+| `issuing_authority` | VARCHAR(100) | Yes | — |
+| `is_verified` | BOOLEAN | No | Default false |
+| `verified_by_id` | UUID | Yes | FK IAM user |
+| `verified_at` | TIMESTAMPTZ | Yes | — |
+| `valid_from` | DATE | Yes | — |
+| `valid_to` | DATE | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: IDX `(patient_id, identifier_type)`; unique identifier scoped by identifier type/issuer where legally and operationally appropriate.
+
+### 7.3 `patient_guardians`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_id` | UUID | No | FK patients |
+| `guardian_name` | VARCHAR(160) | No | NN |
+| `relationship` | VARCHAR(40) | No | NN |
+| `mobile` | VARCHAR(20) | Yes | — |
+| `address` | TEXT | Yes | — |
+| `is_primary` | BOOLEAN | No | Default false |
+| `is_legal_guardian` | BOOLEAN | No | Default false |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Index `(patient_id, is_primary)`.
+
+### 7.4 `patient_consents`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_id` | UUID | No | FK patients |
+| `consent_type` | VARCHAR(50) | No | NN |
+| `consent_status` | VARCHAR(20) | No | Granted/denied/withdrawn |
+| `captured_at` | TIMESTAMPTZ | No | NN |
+| `captured_by_id` | UUID | No | FK IAM user |
+| `witness_name` | VARCHAR(160) | Yes | — |
+| `document_id` | UUID | Yes | FK document_files |
+| `valid_until` | TIMESTAMPTZ | Yes | — |
+| `withdrawn_at` | TIMESTAMPTZ | Yes | — |
+| `withdrawal_reason` | TEXT | Yes | — |
+
+Index `(patient_id, consent_type, captured_at)`.
+
+### 7.5 `patient_identity_merges`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `source_patient_id` | UUID | No | FK patients; UQ |
+| `target_patient_id` | UUID | No | FK patients |
+| `match_reason` | VARCHAR(40) | No | NN |
+| `evidence_summary` | TEXT | No | NN |
+| `requested_by_id` | UUID | No | FK IAM user |
+| `approved_by_id` | UUID | No | FK IAM user; distinct requester |
+| `approved_at` | TIMESTAMPTZ | No | NN |
+| `merge_status` | VARCHAR(20) | No | Approved/executed/reversed |
+| `executed_at` | TIMESTAMPTZ | Yes | — |
+| `reversal_of_id` | UUID | Yes | Self-FK |
+| `reversal_reason` | TEXT | Yes | — |
+
+Constraints: source != target; one successful merge per source identity; all source identifiers and encounter references remain traceable. A merge never deletes source patient row.
+
+### 7.6 `doctor_profiles`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `user_id` | UUID | No | FK IAM users; UQ |
+| `employee_id` | UUID | Yes | Stable Member B employee UUID reference; no cross-domain ORM/FK dependency |
+| `registration_number` | VARCHAR(80) | No | UQ |
+| `department_id` | UUID | No | FK departments |
+| `specialization_id` | UUID | Yes | FK specializations |
+| `consultation_duration_minutes` | SMALLINT | No | CHECK > 0 |
+| `is_available_for_booking` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+### 7.7 `doctor_schedules`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `doctor_id` | UUID | No | FK doctor_profiles |
+| `department_id` | UUID | No | FK departments |
+| `weekday` | SMALLINT | No | 1–7 |
+| `start_time` | TIME | No | NN |
+| `end_time` | TIME | No | > start |
+| `slot_duration_minutes` | SMALLINT | No | > 0 |
+| `effective_from` | DATE | No | NN |
+| `effective_to` | DATE | Yes | >= start |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Index `(doctor_id, weekday, effective_from, effective_to)`.
+
+### 7.8 `appointments`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `appointment_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `doctor_id` | UUID | No | FK doctor_profiles |
+| `department_id` | UUID | No | FK departments |
+| `appointment_date` | DATE | No | NN |
+| `start_at` | TIMESTAMPTZ | No | NN |
+| `end_at` | TIMESTAMPTZ | No | > start |
+| `appointment_type` | VARCHAR(30) | No | New/follow-up/urgent |
+| `booking_channel` | VARCHAR(30) | No | Counter/portal/phone/assisted |
+| `status` | VARCHAR(20) | No | Requested/confirmed/arrived/cancelled/no-show/completed |
+| `reason` | VARCHAR(300) | Yes | — |
+| `booked_by_id` | UUID | Yes | FK IAM user |
+| `cancelled_by_id` | UUID | Yes | FK IAM user |
+| `cancel_reason` | TEXT | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: `(doctor_id, start_at, end_at)`; `(patient_id, appointment_date)`; `(department_id, appointment_date, status)`. Prevent overlapping active reservations for the same doctor through a transaction-safe exclusion/locking strategy; slot policy must support variable durations.
+
+### 7.9 `queue_tokens`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `token_number` | VARCHAR(20) | No | NN |
+| `queue_date` | DATE | No | NN |
+| `department_id` | UUID | No | FK departments |
+| `doctor_id` | UUID | Yes | FK doctor_profiles |
+| `patient_id` | UUID | No | FK patients |
+| `appointment_id` | UUID | Yes | FK appointments |
+| `encounter_id` | UUID | Yes | FK encounters |
+| `priority` | SMALLINT | No | Configured priority scale |
+| `status` | VARCHAR(20) | No | Waiting/called/in-consultation/completed/skipped/cancelled |
+| `called_at` | TIMESTAMPTZ | Yes | — |
+| `completed_at` | TIMESTAMPTZ | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Indexes: `(department_id, queue_date, status, priority)`; `(patient_id, queue_date)`; UQ `(department_id, queue_date, token_number)`.
+
+### 7.10 `encounters`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `encounter_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `appointment_id` | UUID | Yes | FK appointments |
+| `department_id` | UUID | No | FK departments |
+| `doctor_id` | UUID | Yes | FK doctor_profiles |
+| `encounter_type` | VARCHAR(20) | No | OPD/ER/IPD/telemedicine |
+| `status` | VARCHAR(20) | No | Open/in-progress/completed/cancelled |
+| `started_at` | TIMESTAMPTZ | No | NN |
+| `ended_at` | TIMESTAMPTZ | Yes | — |
+| `chief_complaint` | TEXT | Yes | — |
+| `clinical_summary` | TEXT | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+| `created_by_id` | UUID | No | FK IAM users |
+
+Indexes: `(patient_id, started_at)`; `(department_id, status, started_at)`.
+
+### 7.11 `clinical_diagnoses`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `encounter_id` | UUID | No | FK encounters |
+| `patient_id` | UUID | No | FK patients |
+| `code_system` | VARCHAR(30) | Yes | e.g. configured coding system |
+| `diagnosis_code` | VARCHAR(40) | Yes | — |
+| `diagnosis_text` | VARCHAR(300) | No | NN |
+| `diagnosis_type` | VARCHAR(20) | No | Provisional/final |
+| `is_primary` | BOOLEAN | No | Default false |
+| `recorded_by_id` | UUID | No | FK IAM users |
+| `recorded_at` | TIMESTAMPTZ | No | NN |
+| `status` | VARCHAR(20) | No | Active/resolved/cancelled |
+
+Index `(encounter_id, is_primary)`; `(patient_id, recorded_at)`.
+
+### 7.12 `clinical_notes`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `encounter_id` | UUID | No | FK encounters |
+| `patient_id` | UUID | No | FK patients |
+| `note_type` | VARCHAR(40) | No | Consultation/progress/discharge/etc. |
+| `note_status` | VARCHAR(20) | No | Draft/final/amended/superseded |
+| `current_version` | INTEGER | No | Default 1 |
+| `created_by_id` | UUID | No | FK IAM users |
+| `finalized_by_id` | UUID | Yes | FK IAM users |
+| `finalized_at` | TIMESTAMPTZ | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Index `(patient_id, encounter_id, note_type)`.
+
+### 7.13 `clinical_note_versions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `clinical_note_id` | UUID | No | FK clinical_notes |
+| `version_number` | INTEGER | No | > 0 |
+| `content` | JSONB | No | Structured note snapshot |
+| `amendment_reason` | TEXT | Yes | Required for amended version |
+| `author_id` | UUID | No | FK IAM users |
+| `recorded_at` | TIMESTAMPTZ | No | NN |
+| `supersedes_version_id` | UUID | Yes | Self-FK |
+| `approval_status` | VARCHAR(20) | No | Draft/final/approved |
+
+Constraint: UQ `(clinical_note_id, version_number)`. Finalized versions immutable.
+
+### 7.14 `patient_allergies`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_id` | UUID | No | FK patients |
+| `substance` | VARCHAR(160) | No | NN |
+| `reaction` | VARCHAR(240) | Yes | — |
+| `severity` | VARCHAR(20) | Yes | Configured severity |
+| `status` | VARCHAR(20) | No | Active/inactive/unverified |
+| `onset_date` | DATE | Yes | — |
+| `recorded_by_id` | UUID | No | FK IAM users |
+| `verified_by_id` | UUID | Yes | FK IAM users |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Index `(patient_id, status)`.
+
+### 7.15 `vital_signs`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_id` | UUID | No | FK patients |
+| `encounter_id` | UUID | Yes | FK encounters |
+| `admission_id` | UUID | Yes | FK admissions |
+| `recorded_at` | TIMESTAMPTZ | No | NN |
+| `temperature_c` | NUMERIC(5,2) | Yes | — |
+| `pulse_bpm` | SMALLINT | Yes | — |
+| `respiratory_rate` | SMALLINT | Yes | — |
+| `systolic_bp_mmhg` | SMALLINT | Yes | — |
+| `diastolic_bp_mmhg` | SMALLINT | Yes | — |
+| `spo2_percent` | NUMERIC(5,2) | Yes | CHECK 0–100 |
+| `height_cm` | NUMERIC(6,2) | Yes | — |
+| `weight_kg` | NUMERIC(7,2) | Yes | — |
+| `bmi` | NUMERIC(6,2) | Yes | Derived snapshot |
+| `pain_score` | SMALLINT | Yes | Configured scale |
+| `recorded_by_id` | UUID | No | FK IAM users |
+
+Indexes `(patient_id, recorded_at)` and `(admission_id, recorded_at)`.
+
+### 7.16 `prescriptions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `prescription_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `encounter_id` | UUID | No | FK encounters |
+| `prescriber_id` | UUID | No | FK doctor_profiles |
+| `status` | VARCHAR(20) | No | Draft/signed/cancelled/dispensed/part-dispensed |
+| `issued_at` | TIMESTAMPTZ | Yes | — |
+| `valid_until` | DATE | Yes | — |
+| `clinical_instructions` | TEXT | Yes | — |
+| `signed_by_id` | UUID | Yes | FK IAM users |
+| `signed_at` | TIMESTAMPTZ | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Index `(patient_id, issued_at)`.
+
+### 7.17 `prescription_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `prescription_id` | UUID | No | FK prescriptions |
+| `line_number` | SMALLINT | No | > 0 |
+| `medicine_reference_id` | UUID | Yes | Stable pharmacy medicine reference; no direct cross-domain writes |
+| `medicine_name_snapshot` | VARCHAR(180) | No | NN |
+| `dose` | VARCHAR(80) | No | NN |
+| `route` | VARCHAR(40) | No | NN |
+| `frequency` | VARCHAR(80) | No | NN |
+| `duration_days` | SMALLINT | Yes | > 0 |
+| `quantity` | NUMERIC(12,3) | Yes | — |
+| `instructions` | TEXT | Yes | — |
+| `substitution_allowed` | BOOLEAN | No | Default false |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraint: UQ `(prescription_id, line_number)`.
+
+### 7.18 `emergency_encounters`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `er_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients; may reference temporary patient |
+| `arrival_at` | TIMESTAMPTZ | No | NN |
+| `arrival_mode` | VARCHAR(30) | Yes | Ambulance/walk-in/transfer |
+| `arrival_notes` | TEXT | Yes | — |
+| `triage_category` | VARCHAR(20) | No | Configured acuity |
+| `triage_status` | VARCHAR(20) | No | Pending/assessed/reassessed |
+| `disposition` | VARCHAR(30) | Yes | Discharged/admitted/transferred/deceased |
+| `disposition_at` | TIMESTAMPTZ | Yes | — |
+| `attending_doctor_id` | UUID | Yes | FK doctor_profiles |
+| `created_by_id` | UUID | No | FK IAM users |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Indexes `(arrival_at, triage_category)` and `(patient_id, arrival_at)`.
+
+### 7.19 `triage_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `emergency_encounter_id` | UUID | No | FK emergency_encounters |
+| `triage_level` | VARCHAR(20) | No | Configured acuity |
+| `chief_complaint` | TEXT | No | NN |
+| `assessment` | TEXT | Yes | — |
+| `recorded_at` | TIMESTAMPTZ | No | NN |
+| `recorded_by_id` | UUID | No | FK IAM users |
+| `reassessment_due_at` | TIMESTAMPTZ | Yes | — |
+| `supersedes_id` | UUID | Yes | Self-FK |
+
+Index `(emergency_encounter_id, recorded_at)`.
+
+### 7.20 `wards`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `ward_code` | VARCHAR(30) | No | UQ |
+| `name` | VARCHAR(120) | No | NN |
+| `department_id` | UUID | Yes | FK departments |
+| `ward_type` | VARCHAR(40) | No | General/ICU/private/etc. |
+| `gender_policy` | VARCHAR(20) | Yes | Configured policy |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 7.21 `rooms`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `ward_id` | UUID | No | FK wards |
+| `room_number` | VARCHAR(30) | No | NN |
+| `room_type` | VARCHAR(40) | No | NN |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraint: UQ `(ward_id, room_number)`.
+
+### 7.22 `beds`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `room_id` | UUID | No | FK rooms |
+| `bed_number` | VARCHAR(30) | No | NN |
+| `bed_category` | VARCHAR(40) | No | NN |
+| `operational_status` | VARCHAR(20) | No | Available/maintenance/blocked |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+Constraint: UQ `(room_id, bed_number)`; IDX `(room_id, operational_status)`.
+
+### 7.23 `admissions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `admission_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `encounter_id` | UUID | Yes | FK encounters |
+| `admitting_doctor_id` | UUID | No | FK doctor_profiles |
+| `admission_type` | VARCHAR(30) | No | Emergency/elective/transfer |
+| `admitted_at` | TIMESTAMPTZ | No | NN |
+| `discharged_at` | TIMESTAMPTZ | Yes | — |
+| `admission_status` | VARCHAR(20) | No | Admitted/transferred/discharged/cancelled |
+| `admission_reason` | TEXT | No | NN |
+| `discharge_summary_note_id` | UUID | Yes | FK clinical_notes |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `created_by_id` | UUID | No | FK IAM users |
+
+Indexes `(patient_id, admitted_at)`; `(admission_status, admitted_at)`.
+
+### 7.24 `bed_allocations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `admission_id` | UUID | No | FK admissions |
+| `bed_id` | UUID | No | FK beds |
+| `allocated_at` | TIMESTAMPTZ | No | NN |
+| `released_at` | TIMESTAMPTZ | Yes | — |
+| `allocation_status` | VARCHAR(20) | No | Active/released/cancelled |
+| `allocated_by_id` | UUID | No | FK IAM users |
+| `released_by_id` | UUID | Yes | FK IAM users |
+| `release_reason` | VARCHAR(160) | Yes | — |
+
+Partial unique index: one active allocation per bed. Index `(admission_id, allocated_at)`. Allocation must lock the bed row in a transaction.
+
+### 7.25 `bed_transfers`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `admission_id` | UUID | No | FK admissions |
+| `from_bed_id` | UUID | No | FK beds |
+| `to_bed_id` | UUID | No | FK beds |
+| `requested_at` | TIMESTAMPTZ | No | NN |
+| `completed_at` | TIMESTAMPTZ | Yes | — |
+| `reason` | TEXT | No | NN |
+| `status` | VARCHAR(20) | No | Requested/approved/completed/rejected |
+| `requested_by_id` | UUID | No | FK IAM users |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+
+### 7.26 `nursing_assessments`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `admission_id` | UUID | No | FK admissions |
+| `patient_id` | UUID | No | FK patients |
+| `assessment_type` | VARCHAR(40) | No | NN |
+| `assessment_data` | JSONB | No | Versioned structured form |
+| `recorded_at` | TIMESTAMPTZ | No | NN |
+| `recorded_by_id` | UUID | No | FK IAM users |
+| `status` | VARCHAR(20) | No | Draft/final/amended |
+
+Index `(admission_id, recorded_at)`.
+
+### 7.27 `nursing_notes`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `admission_id` | UUID | No | FK admissions |
+| `patient_id` | UUID | No | FK patients |
+| `note_text` | TEXT | No | NN |
+| `note_type` | VARCHAR(40) | No | NN |
+| `recorded_at` | TIMESTAMPTZ | No | NN |
+| `recorded_by_id` | UUID | No | FK IAM users |
+| `finalized_at` | TIMESTAMPTZ | Yes | — |
+| `amendment_of_id` | UUID | Yes | Self-FK |
+
+### 7.28 `care_plans`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `admission_id` | UUID | No | FK admissions |
+| `patient_id` | UUID | No | FK patients |
+| `title` | VARCHAR(180) | No | NN |
+| `goals` | TEXT | No | NN |
+| `interventions` | JSONB | No | Structured plan |
+| `status` | VARCHAR(20) | No | Draft/active/completed/cancelled |
+| `created_by_id` | UUID | No | FK IAM users |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 7.29 `medication_administrations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `prescription_item_id` | UUID | No | FK prescription_items |
+| `admission_id` | UUID | Yes | FK admissions |
+| `patient_id` | UUID | No | FK patients |
+| `scheduled_at` | TIMESTAMPTZ | Yes | — |
+| `administered_at` | TIMESTAMPTZ | Yes | — |
+| `dose_given` | VARCHAR(80) | Yes | — |
+| `status` | VARCHAR(20) | No | Scheduled/given/held/refused/omitted |
+| `reason` | TEXT | Yes | Required for held/refused/omitted |
+| `administered_by_id` | UUID | Yes | FK IAM users |
+| `witness_user_id` | UUID | Yes | FK IAM users |
+
+### 7.30 `icu_observations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `admission_id` | UUID | No | FK admissions |
+| `patient_id` | UUID | No | FK patients |
+| `observed_at` | TIMESTAMPTZ | No | NN |
+| `observation_type` | VARCHAR(60) | No | NN |
+| `value_numeric` | NUMERIC(12,3) | Yes | — |
+| `value_text` | VARCHAR(240) | Yes | — |
+| `unit` | VARCHAR(30) | Yes | — |
+| `abnormal_flag` | BOOLEAN | No | Default false |
+| `recorded_by_id` | UUID | No | FK IAM users |
+
+Index `(admission_id, observed_at)`.
+
+### 7.31 `ot_schedules`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `ot_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `admission_id` | UUID | Yes | FK admissions |
+| `procedure_name` | VARCHAR(200) | No | NN |
+| `ot_room` | VARCHAR(40) | No | NN |
+| `scheduled_start` | TIMESTAMPTZ | No | NN |
+| `scheduled_end` | TIMESTAMPTZ | No | > start |
+| `lead_surgeon_id` | UUID | No | FK doctor_profiles |
+| `status` | VARCHAR(20) | No | Planned/confirmed/in-progress/completed/cancelled |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Prevent overlapping confirmed schedules for the same OT room through transaction-safe reservation.
+
+### 7.32 `surgical_checklists`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `ot_schedule_id` | UUID | No | FK ot_schedules |
+| `checklist_stage` | VARCHAR(30) | No | Sign-in/time-out/sign-out |
+| `checklist_data` | JSONB | No | Versioned checklist response |
+| `completed_by_id` | UUID | No | FK IAM users |
+| `completed_at` | TIMESTAMPTZ | No | NN |
+| `verified_by_id` | UUID | Yes | FK IAM users |
+
+### 7.33 `maternity_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `mother_patient_id` | UUID | No | FK patients |
+| `admission_id` | UUID | Yes | FK admissions |
+| `pregnancy_number` | SMALLINT | Yes | — |
+| `estimated_due_date` | DATE | Yes | — |
+| `delivery_at` | TIMESTAMPTZ | Yes | — |
+| `delivery_type` | VARCHAR(30) | Yes | Configured values |
+| `outcome` | VARCHAR(30) | Yes | Configured values |
+| `attending_doctor_id` | UUID | Yes | FK doctor_profiles |
+| `recorded_at` | TIMESTAMPTZ | No | NN |
+| `created_by_id` | UUID | No | FK IAM users |
+
+### 7.34 `newborn_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `mother_patient_id` | UUID | No | FK patients |
+| `patient_id` | UUID | Yes | FK patients once registered |
+| `maternity_record_id` | UUID | No | FK maternity_records |
+| `birth_at` | TIMESTAMPTZ | No | NN |
+| `sex` | VARCHAR(20) | Yes | — |
+| `birth_weight_kg` | NUMERIC(5,3) | Yes | — |
+| `apgar_1_min` | SMALLINT | Yes | Validated scale |
+| `apgar_5_min` | SMALLINT | Yes | Validated scale |
+| `temporary_identifier` | VARCHAR(40) | No | UQ |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 7.35 `lab_tests`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `test_code` | VARCHAR(60) | No | UQ |
+| `test_name` | VARCHAR(180) | No | NN |
+| `department_id` | UUID | Yes | FK departments |
+| `specimen_type` | VARCHAR(80) | Yes | — |
+| `methodology` | VARCHAR(120) | Yes | — |
+| `unit` | VARCHAR(40) | Yes | — |
+| `reference_range` | JSONB | Yes | Age/sex/context-aware configuration |
+| `is_critical_capable` | BOOLEAN | No | Default false |
+| `turnaround_minutes` | INTEGER | Yes | > 0 |
+| `is_active` | BOOLEAN | No | Default true |
+
+### 7.36 `lab_orders`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `order_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `encounter_id` | UUID | Yes | FK encounters |
+| `admission_id` | UUID | Yes | FK admissions |
+| `ordered_by_id` | UUID | No | FK IAM users |
+| `priority` | VARCHAR(20) | No | Routine/urgent/stat |
+| `status` | VARCHAR(20) | No | Ordered/collected/processing/completed/cancelled |
+| `ordered_at` | TIMESTAMPTZ | No | NN |
+| `clinical_notes` | TEXT | Yes | — |
+
+Index `(patient_id, ordered_at)`; `(status, priority, ordered_at)`.
+
+### 7.37 `lab_order_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `lab_order_id` | UUID | No | FK lab_orders |
+| `lab_test_id` | UUID | No | FK lab_tests |
+| `status` | VARCHAR(20) | No | Ordered/collected/processing/resulted/approved |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraint UQ `(lab_order_id, lab_test_id)` unless repeat tests are explicitly represented by a sequence number.
+
+### 7.38 `lab_samples`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `lab_order_item_id` | UUID | No | FK lab_order_items |
+| `sample_number` | VARCHAR(40) | No | UQ |
+| `specimen_type` | VARCHAR(80) | No | NN |
+| `collected_at` | TIMESTAMPTZ | Yes | — |
+| `collected_by_id` | UUID | Yes | FK IAM users |
+| `received_at` | TIMESTAMPTZ | Yes | — |
+| `received_by_id` | UUID | Yes | FK IAM users |
+| `rejection_reason` | TEXT | Yes | — |
+| `sample_status` | VARCHAR(20) | No | Pending/collected/received/rejected/disposed |
+
+### 7.39 `lab_results`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `lab_order_item_id` | UUID | No | FK lab_order_items |
+| `sample_id` | UUID | No | FK lab_samples |
+| `result_value` | VARCHAR(240) | No | NN |
+| `numeric_value` | NUMERIC(16,5) | Yes | — |
+| `unit` | VARCHAR(40) | Yes | — |
+| `reference_range_snapshot` | VARCHAR(160) | Yes | Preserve at result time |
+| `abnormal_flag` | VARCHAR(20) | Yes | Low/high/critical/normal |
+| `is_critical` | BOOLEAN | No | Default false |
+| `entered_by_id` | UUID | No | FK IAM users |
+| `entered_at` | TIMESTAMPTZ | No | NN |
+| `result_version` | INTEGER | No | Default 1 |
+| `status` | VARCHAR(20) | No | Draft/submitted/approved/amended |
+
+### 7.40 `lab_result_approvals`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `lab_result_id` | UUID | No | FK lab_results |
+| `approver_id` | UUID | No | FK IAM users |
+| `decision` | VARCHAR(20) | No | Approved/rejected |
+| `decision_reason` | TEXT | Yes | Required for rejection |
+| `decided_at` | TIMESTAMPTZ | No | NN |
+
+Index `(lab_result_id, decided_at)`; approver must have Laboratory Approver permission.
+
+### 7.41 `radiology_orders`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `order_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `encounter_id` | UUID | Yes | FK encounters |
+| `admission_id` | UUID | Yes | FK admissions |
+| `modality` | VARCHAR(30) | No | Configured modality |
+| `procedure_name` | VARCHAR(180) | No | NN |
+| `priority` | VARCHAR(20) | No | Routine/urgent/stat |
+| `status` | VARCHAR(20) | No | Ordered/scheduled/performed/reported/cancelled |
+| `ordered_by_id` | UUID | No | FK IAM users |
+| `ordered_at` | TIMESTAMPTZ | No | NN |
+
+### 7.42 `radiology_reports`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `radiology_order_id` | UUID | No | FK radiology_orders |
+| `report_text` | TEXT | No | NN |
+| `impression` | TEXT | Yes | — |
+| `report_status` | VARCHAR(20) | No | Draft/final/amended |
+| `radiologist_id` | UUID | No | FK doctor_profiles |
+| `reported_at` | TIMESTAMPTZ | Yes | — |
+| `approved_at` | TIMESTAMPTZ | Yes | — |
+| `version_number` | INTEGER | No | Default 1 |
+| `supersedes_id` | UUID | Yes | Self-FK |
+
+### 7.43 `blood_units`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `unit_number` | VARCHAR(50) | No | UQ |
+| `component_type` | VARCHAR(50) | No | NN |
+| `blood_group` | VARCHAR(5) | No | NN |
+| `collection_date` | DATE | No | NN |
+| `expiry_at` | TIMESTAMPTZ | No | NN |
+| `screening_status` | VARCHAR(20) | No | Pending/cleared/reactive |
+| `storage_location` | VARCHAR(80) | Yes | — |
+| `unit_status` | VARCHAR(20) | No | Available/reserved/issued/quarantined/expired/discarded |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Indexes `(unit_status, expiry_at, blood_group)`; unique unit number.
+
+### 7.44 `blood_requests`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `request_number` | VARCHAR(30) | No | UQ |
+| `patient_id` | UUID | No | FK patients |
+| `admission_id` | UUID | Yes | FK admissions |
+| `component_type` | VARCHAR(50) | No | NN |
+| `blood_group_requested` | VARCHAR(5) | Yes | — |
+| `units_requested` | SMALLINT | No | CHECK > 0 |
+| `priority` | VARCHAR(20) | No | Routine/urgent/emergency |
+| `status` | VARCHAR(20) | No | Requested/crossmatch/reserved/issued/rejected/cancelled |
+| `requested_by_id` | UUID | No | FK IAM users |
+| `requested_at` | TIMESTAMPTZ | No | NN |
+
+### 7.45 `blood_compatibility_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `blood_request_id` | UUID | No | FK blood_requests |
+| `blood_unit_id` | UUID | No | FK blood_units |
+| `test_result` | VARCHAR(20) | No | Compatible/incompatible/pending |
+| `tested_by_id` | UUID | No | FK IAM users |
+| `tested_at` | TIMESTAMPTZ | No | NN |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `approved_at` | TIMESTAMPTZ | Yes | — |
+
+### 7.46 `blood_issues`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `blood_request_id` | UUID | No | FK blood_requests |
+| `blood_unit_id` | UUID | No | FK blood_units; UQ for single issue |
+| `issued_at` | TIMESTAMPTZ | No | NN |
+| `issued_by_id` | UUID | No | FK IAM users |
+| `received_by_name` | VARCHAR(160) | No | NN |
+| `issue_status` | VARCHAR(20) | No | Issued/returned/transfusion-started |
+| `return_reason` | TEXT | Yes | — |
+
+### 7.47 Additional Member A modules
+
+These modules are in scope and must not be omitted. Their detailed extension tables are maintained by Member A and must follow the same PK/FK, audit, index and immutability rules above.
+
+| Module | Required tables | Principal fields and relationships |
+|---|---|---|
+| Ambulance | `ambulances`, `ambulance_requests`, `ambulance_trips` | Vehicle registration UQ, vehicle type, capacity, availability, request patient FK, pickup/destination, dispatch/arrival timestamps, crew references, trip status |
+| Mortuary | `mortuary_cases`, `mortuary_releases` | Patient FK where identified, case number UQ, received time, cause/document references subject to access, storage location, release authority, recipient, release timestamp and audit |
+| Telemedicine | `telemedicine_sessions`, `telemedicine_participants` | Patient FK, encounter FK, doctor FK, scheduled time, session status, approved meeting provider reference, consent reference, participant role and join/leave times; never persist raw meeting credentials |
+| Rural access | `outreach_events`, `assisted_registrations`, `referral_records` | Event date/location, community identifier, assisted patient FK, assistance mode, referral source/destination, follow-up status and responsible staff |
+| MRD | `medical_record_requests`, `medical_record_releases`, `medical_record_index` | Patient FK, requested record range, requestor, purpose, approval, release channel, document FK, release timestamp and access audit |
+| Clinical reporting | `clinical_report_snapshots` | Report code, period start/end, department scope, generated timestamp, generated-by actor, query version, JSONB aggregate values; no copied unrestricted patient notes |
+
+---
+
+## 8. Member B — revenue, pharmacy and ERP schema
+
+All tables in this section are owned and migrated by Member B. Cross-domain patient, encounter, admission and user references are UUID references validated through shared contracts or permitted stable FK constraints; Member B does not modify Member A records.
+
+### 8.1 `medicines`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `medicine_code` | VARCHAR(60) | No | UQ |
+| `generic_name` | VARCHAR(180) | No | NN |
+| `brand_name` | VARCHAR(180) | Yes | — |
+| `strength` | VARCHAR(80) | Yes | — |
+| `dosage_form` | VARCHAR(60) | No | NN |
+| `manufacturer` | VARCHAR(160) | Yes | — |
+| `schedule_category` | VARCHAR(30) | Yes | Applicable drug schedule |
+| `barcode` | VARCHAR(80) | Yes | UQ when present |
+| `reorder_level` | NUMERIC(12,3) | No | Default 0 |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+### 8.2 `medicine_batches`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `medicine_id` | UUID | No | FK medicines |
+| `store_id` | UUID | No | FK stores |
+| `batch_number` | VARCHAR(80) | No | NN |
+| `manufactured_on` | DATE | Yes | — |
+| `expires_on` | DATE | No | NN |
+| `purchase_rate` | NUMERIC(14,2) | No | CHECK >= 0 |
+| `mrp` | NUMERIC(14,2) | No | CHECK >= 0 |
+| `quantity_received` | NUMERIC(12,3) | No | CHECK >= 0 |
+| `quantity_available` | NUMERIC(12,3) | No | CHECK >= 0 |
+| `quarantine_status` | VARCHAR(20) | No | Clear/quarantined/recalled |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Indexes `(medicine_id, expires_on)`; `(store_id, medicine_id, expires_on)`; UQ `(medicine_id, store_id, batch_number)`.
+
+### 8.3 `dispensing_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `dispense_number` | VARCHAR(30) | No | UQ |
+| `prescription_reference_id` | UUID | Yes | Member A prescription reference |
+| `patient_id` | UUID | No | Shared patient reference |
+| `dispensed_at` | TIMESTAMPTZ | No | NN |
+| `dispensed_by_id` | UUID | No | FK IAM users |
+| `status` | VARCHAR(20) | No | Draft/dispensed/part-dispensed/reversed |
+| `invoice_reference_id` | UUID | Yes | Member B invoice reference |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 8.4 `dispensing_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `dispensing_record_id` | UUID | No | FK dispensing_records |
+| `medicine_batch_id` | UUID | No | FK medicine_batches |
+| `quantity` | NUMERIC(12,3) | No | CHECK > 0 |
+| `unit_price` | NUMERIC(14,2) | No | CHECK >= 0 |
+| `discount_amount` | NUMERIC(14,2) | No | Default 0 |
+| `line_total` | NUMERIC(14,2) | No | Stored calculation snapshot |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 8.5 `stores`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `store_code` | VARCHAR(30) | No | UQ |
+| `name` | VARCHAR(120) | No | NN |
+| `location_description` | VARCHAR(200) | Yes | — |
+| `store_type` | VARCHAR(40) | No | Pharmacy/general/central/department |
+| `is_active` | BOOLEAN | No | Default true |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 8.6 `stock_transactions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `store_id` | UUID | No | FK stores |
+| `item_reference_id` | UUID | No | FK medicines or inventory item through explicit item type/reference contract |
+| `batch_reference_id` | UUID | Yes | Domain batch reference |
+| `transaction_type` | VARCHAR(30) | No | Receipt/dispense/transfer/adjustment/return |
+| `quantity_in` | NUMERIC(12,3) | No | Default 0 |
+| `quantity_out` | NUMERIC(12,3) | No | Default 0 |
+| `source_reference` | VARCHAR(100) | No | Source document/event |
+| `idempotency_key` | VARCHAR(120) | No | UQ |
+| `occurred_at` | TIMESTAMPTZ | No | NN |
+| `performed_by_id` | UUID | No | FK IAM users |
+| `reason` | TEXT | Yes | Required for adjustment/reversal |
+
+Check exactly one of quantity_in or quantity_out is positive for ordinary movement. Stock balance must reconcile to immutable movements.
+
+### 8.7 `invoices`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `invoice_number` | VARCHAR(40) | No | UQ |
+| `patient_id` | UUID | No | Shared patient reference |
+| `encounter_id` | UUID | Yes | Shared encounter reference |
+| `admission_id` | UUID | Yes | Shared admission reference |
+| `invoice_type` | VARCHAR(30) | No | OPD/IPD/pharmacy/other |
+| `invoice_date` | TIMESTAMPTZ | No | NN |
+| `subtotal` | NUMERIC(14,2) | No | >= 0 |
+| `discount_total` | NUMERIC(14,2) | No | >= 0 |
+| `tax_total` | NUMERIC(14,2) | No | >= 0 |
+| `rounding_adjustment` | NUMERIC(8,2) | No | Default 0 |
+| `grand_total` | NUMERIC(14,2) | No | >= 0 |
+| `paid_total` | NUMERIC(14,2) | No | >= 0 |
+| `balance_due` | NUMERIC(14,2) | No | >= 0 |
+| `status` | VARCHAR(20) | No | Draft/final/part-paid/paid/cancelled/adjusted |
+| `finalized_at` | TIMESTAMPTZ | Yes | — |
+| `finalized_by_id` | UUID | Yes | FK IAM users |
+| `created_by_id` | UUID | No | FK IAM users |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Indexes `(patient_id, invoice_date)`; `(status, invoice_date)`; `(admission_id, status)`.
+
+### 8.8 `invoice_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `invoice_id` | UUID | No | FK invoices |
+| `line_number` | SMALLINT | No | > 0 |
+| `source_module` | VARCHAR(40) | No | NN |
+| `source_record_id` | UUID | Yes | Source service reference |
+| `source_event_id` | UUID | Yes | UQ when present |
+| `service_code` | VARCHAR(60) | No | NN |
+| `description_snapshot` | VARCHAR(240) | No | NN |
+| `quantity` | NUMERIC(12,3) | No | > 0 |
+| `unit_price` | NUMERIC(14,2) | No | >= 0 |
+| `gross_amount` | NUMERIC(14,2) | No | >= 0 |
+| `discount_amount` | NUMERIC(14,2) | No | >= 0 |
+| `tax_amount` | NUMERIC(14,2) | No | >= 0 |
+| `net_amount` | NUMERIC(14,2) | No | >= 0 |
+| `performed_at` | TIMESTAMPTZ | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraints: UQ `(invoice_id, line_number)`; unique source event to prevent duplicate posting. Finalized invoice items immutable.
+
+### 8.9 `discount_approvals`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `invoice_id` | UUID | No | FK invoices |
+| `requested_amount` | NUMERIC(14,2) | No | > 0 |
+| `reason` | TEXT | No | NN |
+| `requested_by_id` | UUID | No | FK IAM users |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `approval_status` | VARCHAR(20) | No | Pending/approved/rejected |
+| `decided_at` | TIMESTAMPTZ | Yes | — |
+| `decision_reason` | TEXT | Yes | — |
+
+### 8.10 `credit_debit_notes`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `note_number` | VARCHAR(40) | No | UQ |
+| `invoice_id` | UUID | No | FK invoices |
+| `note_type` | VARCHAR(10) | No | Credit/debit |
+| `amount` | NUMERIC(14,2) | No | > 0 |
+| `reason` | TEXT | No | NN |
+| `status` | VARCHAR(20) | No | Draft/approved/posted/cancelled |
+| `created_by_id` | UUID | No | FK IAM users |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `posted_at` | TIMESTAMPTZ | Yes | — |
+
+### 8.11 `payments`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `payment_number` | VARCHAR(40) | No | UQ |
+| `patient_id` | UUID | No | Shared patient reference |
+| `payment_method` | VARCHAR(30) | No | Cash/card/UPI/bank/gateway |
+| `amount` | NUMERIC(14,2) | No | > 0 |
+| `currency_code` | CHAR(3) | No | INR |
+| `gateway_reference` | VARCHAR(120) | Yes | UQ when present |
+| `idempotency_key` | VARCHAR(120) | No | UQ |
+| `status` | VARCHAR(20) | No | Initiated/pending/succeeded/failed/reversed |
+| `received_at` | TIMESTAMPTZ | Yes | — |
+| `received_by_id` | UUID | Yes | FK IAM users |
+| `cash_counter_id` | UUID | Yes | FK cash_counters |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 8.12 `payment_allocations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `payment_id` | UUID | No | FK payments |
+| `invoice_id` | UUID | No | FK invoices |
+| `allocated_amount` | NUMERIC(14,2) | No | > 0 |
+| `allocated_at` | TIMESTAMPTZ | No | NN |
+| `allocated_by_id` | UUID | No | FK IAM users |
+
+Index `(invoice_id, allocated_at)`; total allocation cannot exceed succeeded payment amount or invoice balance.
+
+### 8.13 `refunds`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `refund_number` | VARCHAR(40) | No | UQ |
+| `payment_id` | UUID | No | FK payments |
+| `amount` | NUMERIC(14,2) | No | > 0 |
+| `reason` | TEXT | No | NN |
+| `status` | VARCHAR(20) | No | Requested/approved/rejected/processed/failed |
+| `requested_by_id` | UUID | No | FK IAM users |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `processed_at` | TIMESTAMPTZ | Yes | — |
+| `gateway_reference` | VARCHAR(120) | Yes | UQ when present |
+| `idempotency_key` | VARCHAR(120) | No | UQ |
+
+### 8.14 `cash_counters`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `counter_code` | VARCHAR(30) | No | UQ |
+| `counter_name` | VARCHAR(100) | No | NN |
+| `location` | VARCHAR(120) | Yes | — |
+| `is_active` | BOOLEAN | No | Default true |
+
+### 8.15 `cash_counter_sessions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `cash_counter_id` | UUID | No | FK cash_counters |
+| `opened_by_id` | UUID | No | FK IAM users |
+| `opened_at` | TIMESTAMPTZ | No | NN |
+| `opening_cash` | NUMERIC(14,2) | No | >= 0 |
+| `closed_by_id` | UUID | Yes | FK IAM users |
+| `closed_at` | TIMESTAMPTZ | Yes | — |
+| `expected_cash` | NUMERIC(14,2) | Yes | — |
+| `counted_cash` | NUMERIC(14,2) | Yes | — |
+| `variance` | NUMERIC(14,2) | Yes | — |
+| `status` | VARCHAR(20) | No | Open/closed/reconciled |
+
+### 8.16 Insurance and government schemes
+
+#### `insurers`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `insurer_code` | VARCHAR(40) | No | UQ |
+| `name` | VARCHAR(180) | No | NN |
+| `contact_phone` | VARCHAR(20) | Yes | — |
+| `contact_email` | VARCHAR(254) | Yes | — |
+| `address` | TEXT | Yes | — |
+| `is_active` | BOOLEAN | No | Default true |
+
+#### `patient_policies`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_id` | UUID | No | Shared patient reference |
+| `insurer_id` | UUID | No | FK insurers |
+| `policy_number` | VARCHAR(100) | No | NN; protected |
+| `member_number` | VARCHAR(100) | Yes | Protected |
+| `valid_from` | DATE | No | NN |
+| `valid_to` | DATE | No | >= valid_from |
+| `sum_insured` | NUMERIC(14,2) | Yes | >= 0 |
+| `verification_status` | VARCHAR(20) | No | Pending/verified/rejected |
+| `verified_by_id` | UUID | Yes | FK IAM users |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+#### `insurance_authorizations`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_policy_id` | UUID | No | FK patient_policies |
+| `admission_id` | UUID | Yes | Shared admission reference |
+| `requested_amount` | NUMERIC(14,2) | No | >= 0 |
+| `authorized_amount` | NUMERIC(14,2) | Yes | >= 0 |
+| `authorization_number` | VARCHAR(100) | Yes | — |
+| `status` | VARCHAR(20) | No | Requested/approved/partial/rejected/expired |
+| `requested_at` | TIMESTAMPTZ | No | NN |
+| `decided_at` | TIMESTAMPTZ | Yes | — |
+
+#### `insurance_claims`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `claim_number` | VARCHAR(50) | No | UQ |
+| `patient_policy_id` | UUID | No | FK patient_policies |
+| `invoice_id` | UUID | No | FK invoices |
+| `authorization_id` | UUID | Yes | FK insurance_authorizations |
+| `claimed_amount` | NUMERIC(14,2) | No | >= 0 |
+| `approved_amount` | NUMERIC(14,2) | Yes | >= 0 |
+| `settled_amount` | NUMERIC(14,2) | No | Default 0 |
+| `status` | VARCHAR(30) | No | Draft/submitted/query/rejected/approved/settled |
+| `submitted_at` | TIMESTAMPTZ | Yes | — |
+| `external_reference` | VARCHAR(120) | Yes | — |
+| `created_by_id` | UUID | No | FK IAM users |
+
+#### `government_scheme_cases`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `scheme_code` | VARCHAR(50) | No | IDX |
+| `patient_id` | UUID | No | Shared patient reference |
+| `beneficiary_id` | VARCHAR(100) | Yes | Protected |
+| `eligibility_status` | VARCHAR(20) | No | Pending/eligible/ineligible |
+| `preauthorization_reference` | VARCHAR(120) | Yes | — |
+| `claim_reference` | VARCHAR(120) | Yes | — |
+| `approved_amount` | NUMERIC(14,2) | Yes | >= 0 |
+| `case_status` | VARCHAR(30) | No | Configured workflow |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+### 8.17 Finance and accounting
+
+#### `chart_of_accounts`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `account_code` | VARCHAR(40) | No | UQ |
+| `account_name` | VARCHAR(160) | No | NN |
+| `account_type` | VARCHAR(30) | No | Asset/liability/equity/income/expense |
+| `parent_account_id` | UUID | Yes | Self-FK |
+| `is_control_account` | BOOLEAN | No | Default false |
+| `is_active` | BOOLEAN | No | Default true |
+
+#### `financial_periods`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `period_code` | VARCHAR(20) | No | UQ |
+| `start_date` | DATE | No | NN |
+| `end_date` | DATE | No | >= start |
+| `status` | VARCHAR(20) | No | Open/closing/closed |
+| `closed_by_id` | UUID | Yes | FK IAM users |
+| `closed_at` | TIMESTAMPTZ | Yes | — |
+
+#### `journal_entries`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `journal_number` | VARCHAR(40) | No | UQ |
+| `financial_period_id` | UUID | No | FK financial_periods |
+| `journal_date` | DATE | No | NN |
+| `source_module` | VARCHAR(40) | No | NN |
+| `source_reference` | VARCHAR(100) | Yes | — |
+| `description` | TEXT | No | NN |
+| `status` | VARCHAR(20) | No | Draft/approved/posted/reversed |
+| `total_debit` | NUMERIC(14,2) | No | >= 0 |
+| `total_credit` | NUMERIC(14,2) | No | >= 0 |
+| `created_by_id` | UUID | No | FK IAM users |
+| `posted_by_id` | UUID | Yes | FK IAM users |
+| `posted_at` | TIMESTAMPTZ | Yes | — |
+
+#### `journal_lines`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `journal_entry_id` | UUID | No | FK journal_entries |
+| `account_id` | UUID | No | FK chart_of_accounts |
+| `line_number` | SMALLINT | No | > 0 |
+| `debit_amount` | NUMERIC(14,2) | No | >= 0 |
+| `credit_amount` | NUMERIC(14,2) | No | >= 0 |
+| `cost_center` | VARCHAR(60) | Yes | — |
+| `narration` | VARCHAR(240) | Yes | — |
+
+Check exactly one of debit or credit is positive per line. Posted journal must balance exactly.
+
+#### `expenses`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `expense_number` | VARCHAR(40) | No | UQ |
+| `expense_date` | DATE | No | NN |
+| `vendor_name` | VARCHAR(180) | No | NN |
+| `account_id` | UUID | No | FK chart_of_accounts |
+| `amount` | NUMERIC(14,2) | No | > 0 |
+| `tax_amount` | NUMERIC(14,2) | No | >= 0 |
+| `description` | TEXT | No | NN |
+| `document_id` | UUID | Yes | FK document_files |
+| `status` | VARCHAR(20) | No | Draft/submitted/approved/paid/rejected |
+| `created_by_id` | UUID | No | FK IAM users |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+
+### 8.18 HRMS and payroll
+
+#### `employees`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `employee_number` | VARCHAR(40) | No | UQ |
+| `first_name` | VARCHAR(100) | No | NN |
+| `last_name` | VARCHAR(100) | Yes | — |
+| `date_of_birth` | DATE | Yes | — |
+| `date_of_joining` | DATE | No | NN |
+| `department_id` | UUID | No | FK departments |
+| `designation` | VARCHAR(120) | No | NN |
+| `employment_type` | VARCHAR(30) | No | NN |
+| `mobile` | VARCHAR(20) | Yes | Protected |
+| `email` | VARCHAR(254) | Yes | Protected |
+| `address` | TEXT | Yes | Protected |
+| `pan_reference` | VARCHAR(20) | Yes | Protected |
+| `uan_reference` | VARCHAR(30) | Yes | Protected |
+| `esi_reference` | VARCHAR(30) | Yes | Protected |
+| `bank_account_reference` | VARCHAR(100) | Yes | Encrypted/tokenized |
+| `status` | VARCHAR(20) | No | Active/on-leave/terminated |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+#### `employee_qualifications`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `employee_id` | UUID | No | FK employees |
+| `qualification` | VARCHAR(180) | No | NN |
+| `institution` | VARCHAR(180) | Yes | — |
+| `registration_number` | VARCHAR(80) | Yes | — |
+| `valid_until` | DATE | Yes | — |
+| `document_id` | UUID | Yes | FK document_files |
+
+#### `employee_shifts`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `employee_id` | UUID | No | FK employees |
+| `shift_date` | DATE | No | NN |
+| `start_at` | TIMESTAMPTZ | No | NN |
+| `end_at` | TIMESTAMPTZ | No | > start |
+| `shift_type` | VARCHAR(40) | No | NN |
+| `status` | VARCHAR(20) | No | Planned/confirmed/completed/cancelled |
+
+#### `attendance_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `employee_id` | UUID | No | FK employees |
+| `attendance_date` | DATE | No | NN |
+| `check_in_at` | TIMESTAMPTZ | Yes | — |
+| `check_out_at` | TIMESTAMPTZ | Yes | >= check-in |
+| `attendance_status` | VARCHAR(20) | No | Present/absent/leave/half-day |
+| `source` | VARCHAR(30) | No | Manual/biometric/import |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraint UQ `(employee_id, attendance_date)` unless split shifts are explicitly modeled as separate attendance segments.
+
+#### `leave_requests`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `employee_id` | UUID | No | FK employees |
+| `leave_type` | VARCHAR(40) | No | NN |
+| `start_date` | DATE | No | NN |
+| `end_date` | DATE | No | >= start |
+| `days_requested` | NUMERIC(5,2) | No | > 0 |
+| `reason` | TEXT | Yes | — |
+| `status` | VARCHAR(20) | No | Requested/approved/rejected/cancelled |
+| `decided_by_id` | UUID | Yes | FK IAM users |
+| `decided_at` | TIMESTAMPTZ | Yes | — |
+
+#### `salary_structures`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `employee_id` | UUID | No | FK employees |
+| `effective_from` | DATE | No | NN |
+| `effective_to` | DATE | Yes | >= start |
+| `pay_components` | JSONB | No | Versioned component definitions |
+| `gross_monthly` | NUMERIC(14,2) | No | >= 0 |
+| `approved_by_id` | UUID | No | FK IAM users |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+#### `payroll_runs`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `payroll_period` | CHAR(7) | No | YYYY-MM |
+| `period_start` | DATE | No | NN |
+| `period_end` | DATE | No | >= start |
+| `financial_year` | VARCHAR(9) | No | NN |
+| `status` | VARCHAR(20) | No | Draft/calculated/approved/posted/paid |
+| `calculated_at` | TIMESTAMPTZ | Yes | — |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `approved_at` | TIMESTAMPTZ | Yes | — |
+| `created_by_id` | UUID | No | FK IAM users |
+
+Constraint UQ `(payroll_period)` for a single hospital payroll run unless multiple payroll groups are formally approved.
+
+#### `payroll_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `payroll_run_id` | UUID | No | FK payroll_runs |
+| `employee_id` | UUID | No | FK employees |
+| `salary_structure_id` | UUID | No | FK salary_structures |
+| `earnings` | JSONB | No | Component snapshot |
+| `deductions` | JSONB | No | Component snapshot |
+| `gross_amount` | NUMERIC(14,2) | No | >= 0 |
+| `deduction_total` | NUMERIC(14,2) | No | >= 0 |
+| `net_amount` | NUMERIC(14,2) | No | >= 0 |
+| `employer_contribution_total` | NUMERIC(14,2) | No | >= 0 |
+| `calculation_version` | VARCHAR(40) | No | Rule engine version |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Constraint UQ `(payroll_run_id, employee_id)`.
+
+#### `statutory_rule_versions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `rule_code` | VARCHAR(40) | No | NN |
+| `jurisdiction` | VARCHAR(80) | No | India/state |
+| `effective_from` | DATE | No | NN |
+| `effective_to` | DATE | Yes | >= start |
+| `rule_parameters` | JSONB | No | Reviewed rule values |
+| `source_reference` | VARCHAR(255) | No | Official reference identifier/URL |
+| `reviewed_by_id` | UUID | No | FK IAM users |
+| `approved_at` | TIMESTAMPTZ | No | NN |
+| `version` | INTEGER | No | > 0 |
+
+No statutory rates are hardcoded as universal constants. Rules must be reviewed for applicability and effective date by authorized payroll/finance professionals.
+
+### 8.19 Procurement and inventory
+
+#### `suppliers`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `supplier_code` | VARCHAR(40) | No | UQ |
+| `name` | VARCHAR(180) | No | NN |
+| `gstin` | VARCHAR(15) | Yes | Validate when applicable |
+| `contact_person` | VARCHAR(120) | Yes | — |
+| `phone` | VARCHAR(20) | Yes | — |
+| `email` | VARCHAR(254) | Yes | — |
+| `address` | TEXT | Yes | — |
+| `payment_terms_days` | SMALLINT | Yes | >= 0 |
+| `is_active` | BOOLEAN | No | Default true |
+
+#### `inventory_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `item_code` | VARCHAR(60) | No | UQ |
+| `item_name` | VARCHAR(180) | No | NN |
+| `category` | VARCHAR(60) | No | NN |
+| `unit_of_measure` | VARCHAR(30) | No | NN |
+| `reorder_level` | NUMERIC(12,3) | No | >= 0 |
+| `is_batch_tracked` | BOOLEAN | No | Default false |
+| `is_expiry_tracked` | BOOLEAN | No | Default false |
+| `is_active` | BOOLEAN | No | Default true |
+
+#### `purchase_requests`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `request_number` | VARCHAR(40) | No | UQ |
+| `requested_by_id` | UUID | No | FK IAM users |
+| `department_id` | UUID | No | FK departments |
+| `requested_at` | TIMESTAMPTZ | No | NN |
+| `required_by` | DATE | Yes | — |
+| `justification` | TEXT | No | NN |
+| `status` | VARCHAR(20) | No | Draft/submitted/approved/rejected/converted |
+
+#### `purchase_request_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `purchase_request_id` | UUID | No | FK purchase_requests |
+| `inventory_item_id` | UUID | No | FK inventory_items |
+| `quantity_requested` | NUMERIC(12,3) | No | > 0 |
+| `estimated_unit_cost` | NUMERIC(14,2) | Yes | >= 0 |
+| `notes` | TEXT | Yes | — |
+
+#### `purchase_orders`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `po_number` | VARCHAR(40) | No | UQ |
+| `supplier_id` | UUID | No | FK suppliers |
+| `order_date` | DATE | No | NN |
+| `expected_delivery_date` | DATE | Yes | — |
+| `subtotal` | NUMERIC(14,2) | No | >= 0 |
+| `tax_total` | NUMERIC(14,2) | No | >= 0 |
+| `grand_total` | NUMERIC(14,2) | No | >= 0 |
+| `status` | VARCHAR(20) | No | Draft/approved/sent/part-received/received/cancelled |
+| `approved_by_id` | UUID | Yes | FK IAM users |
+| `created_by_id` | UUID | No | FK IAM users |
+
+#### `purchase_order_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `purchase_order_id` | UUID | No | FK purchase_orders |
+| `inventory_item_id` | UUID | No | FK inventory_items |
+| `quantity_ordered` | NUMERIC(12,3) | No | > 0 |
+| `unit_cost` | NUMERIC(14,2) | No | >= 0 |
+| `tax_rate` | NUMERIC(8,4) | Yes | Configured |
+| `line_total` | NUMERIC(14,2) | No | >= 0 |
+
+#### `goods_receipts`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `grn_number` | VARCHAR(40) | No | UQ |
+| `purchase_order_id` | UUID | No | FK purchase_orders |
+| `received_at` | TIMESTAMPTZ | No | NN |
+| `received_by_id` | UUID | No | FK IAM users |
+| `supplier_document_number` | VARCHAR(100) | Yes | — |
+| `status` | VARCHAR(20) | No | Draft/inspected/accepted/rejected/posted |
+| `notes` | TEXT | Yes | — |
+
+#### `goods_receipt_items`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `goods_receipt_id` | UUID | No | FK goods_receipts |
+| `purchase_order_item_id` | UUID | No | FK purchase_order_items |
+| `quantity_received` | NUMERIC(12,3) | No | >= 0 |
+| `quantity_accepted` | NUMERIC(12,3) | No | >= 0 and <= received |
+| `quantity_rejected` | NUMERIC(12,3) | No | >= 0 |
+| `batch_number` | VARCHAR(80) | Yes | Required for tracked items |
+| `expiry_date` | DATE | Yes | Required for expiry-tracked items |
+| `rejection_reason` | TEXT | Yes | — |
+
+#### `stock_batches`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `inventory_item_id` | UUID | No | FK inventory_items |
+| `store_id` | UUID | No | FK stores |
+| `batch_number` | VARCHAR(80) | Yes | — |
+| `received_at` | TIMESTAMPTZ | No | NN |
+| `expiry_date` | DATE | Yes | — |
+| `unit_cost` | NUMERIC(14,2) | No | >= 0 |
+| `quantity_on_hand` | NUMERIC(12,3) | No | >= 0 |
+| `status` | VARCHAR(20) | No | Available/quarantined/expired/blocked |
+
+#### `stock_movements`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `stock_batch_id` | UUID | No | FK stock_batches |
+| `movement_type` | VARCHAR(30) | No | Receipt/issue/transfer/adjustment/return |
+| `quantity_in` | NUMERIC(12,3) | No | >= 0 |
+| `quantity_out` | NUMERIC(12,3) | No | >= 0 |
+| `source_type` | VARCHAR(50) | No | NN |
+| `source_id` | UUID | Yes | Source reference |
+| `idempotency_key` | VARCHAR(120) | No | UQ |
+| `occurred_at` | TIMESTAMPTZ | No | NN |
+| `performed_by_id` | UUID | No | FK IAM users |
+| `reason` | TEXT | Yes | Required for adjustment |
+
+Indexes `(stock_batch_id, occurred_at)`; `(source_type, source_id)`. Movement ledger is append-only.
+
+### 8.20 Assets and facilities
+
+#### `assets`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `asset_number` | VARCHAR(40) | No | UQ |
+| `asset_name` | VARCHAR(180) | No | NN |
+| `asset_category` | VARCHAR(60) | No | NN |
+| `department_id` | UUID | Yes | FK departments |
+| `location` | VARCHAR(160) | Yes | — |
+| `serial_number` | VARCHAR(100) | Yes | UQ when present |
+| `purchase_date` | DATE | Yes | — |
+| `purchase_cost` | NUMERIC(14,2) | Yes | >= 0 |
+| `warranty_until` | DATE | Yes | — |
+| `status` | VARCHAR(30) | No | Active/maintenance/broken/disposed |
+| `supplier_id` | UUID | Yes | FK suppliers |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+#### `maintenance_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `asset_id` | UUID | No | FK assets |
+| `maintenance_type` | VARCHAR(30) | No | Preventive/corrective/breakdown |
+| `scheduled_at` | TIMESTAMPTZ | Yes | — |
+| `performed_at` | TIMESTAMPTZ | Yes | — |
+| `vendor_name` | VARCHAR(160) | Yes | — |
+| `cost` | NUMERIC(14,2) | Yes | >= 0 |
+| `description` | TEXT | No | NN |
+| `status` | VARCHAR(20) | No | Scheduled/in-progress/completed/cancelled |
+| `performed_by_id` | UUID | Yes | FK IAM users |
+
+#### `calibration_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `asset_id` | UUID | No | FK assets |
+| `calibrated_at` | TIMESTAMPTZ | No | NN |
+| `next_due_at` | TIMESTAMPTZ | Yes | — |
+| `result` | VARCHAR(30) | No | Pass/fail/conditional |
+| `certificate_document_id` | UUID | Yes | FK document_files |
+| `calibrated_by` | VARCHAR(160) | No | NN |
+
+#### `cleaning_tasks`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `task_number` | VARCHAR(40) | No | UQ |
+| `location` | VARCHAR(160) | No | NN |
+| `task_type` | VARCHAR(50) | No | Routine/terminal/spill |
+| `priority` | VARCHAR(20) | No | NN |
+| `assigned_employee_id` | UUID | Yes | FK employees |
+| `requested_at` | TIMESTAMPTZ | No | NN |
+| `completed_at` | TIMESTAMPTZ | Yes | — |
+| `status` | VARCHAR(20) | No | Open/assigned/in-progress/completed/verified |
+
+#### `laundry_records`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `batch_number` | VARCHAR(40) | No | UQ |
+| `ward_reference` | UUID | Yes | Ward reference |
+| `quantity_received` | NUMERIC(12,3) | No | >= 0 |
+| `quantity_cleaned` | NUMERIC(12,3) | No | >= 0 |
+| `quantity_rejected` | NUMERIC(12,3) | No | >= 0 |
+| `received_at` | TIMESTAMPTZ | No | NN |
+| `completed_at` | TIMESTAMPTZ | Yes | — |
+| `status` | VARCHAR(20) | No | Received/processing/cleaned/dispatched |
+
+#### `diet_orders`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `patient_id` | UUID | No | Shared patient reference |
+| `admission_id` | UUID | No | Shared admission reference |
+| `diet_type` | VARCHAR(60) | No | NN |
+| `diet_instructions` | TEXT | Yes | — |
+| `effective_from` | TIMESTAMPTZ | No | NN |
+| `effective_to` | TIMESTAMPTZ | Yes | — |
+| `ordered_by_id` | UUID | No | FK IAM users |
+| `status` | VARCHAR(20) | No | Active/completed/cancelled |
+
+#### `sterilization_batches`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `batch_number` | VARCHAR(40) | No | UQ |
+| `sterilization_method` | VARCHAR(60) | No | NN |
+| `equipment_asset_id` | UUID | Yes | FK assets |
+| `cycle_started_at` | TIMESTAMPTZ | No | NN |
+| `cycle_completed_at` | TIMESTAMPTZ | Yes | — |
+| `indicator_result` | VARCHAR(20) | No | Pending/pass/fail |
+| `released_by_id` | UUID | Yes | FK IAM users |
+| `status` | VARCHAR(20) | No | Processing/sterile/rejected/released |
+
+### 8.21 Communications, quality, portal and website
+
+#### `notification_templates`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `template_code` | VARCHAR(60) | No | UQ |
+| `channel` | VARCHAR(20) | No | SMS/email/WhatsApp/in-app |
+| `language_code` | VARCHAR(10) | No | NN |
+| `subject_template` | VARCHAR(200) | Yes | — |
+| `body_template` | TEXT | No | NN |
+| `is_active` | BOOLEAN | No | Default true |
+| `version` | INTEGER | No | > 0 |
+
+#### `notifications`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `template_id` | UUID | Yes | FK notification_templates |
+| `recipient_user_id` | UUID | Yes | FK IAM users |
+| `recipient_patient_id` | UUID | Yes | Shared patient reference |
+| `channel` | VARCHAR(20) | No | NN |
+| `event_type` | VARCHAR(100) | No | NN |
+| `payload` | JSONB | No | Minimize personal data |
+| `status` | VARCHAR(20) | No | Queued/sent/delivered/failed |
+| `scheduled_at` | TIMESTAMPTZ | Yes | — |
+| `sent_at` | TIMESTAMPTZ | Yes | — |
+| `correlation_id` | UUID | Yes | IDX |
+
+#### `notification_delivery_logs`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `notification_id` | UUID | No | FK notifications |
+| `provider` | VARCHAR(80) | No | NN |
+| `provider_reference` | VARCHAR(120) | Yes | — |
+| `attempt_number` | SMALLINT | No | > 0 |
+| `attempted_at` | TIMESTAMPTZ | No | NN |
+| `result` | VARCHAR(20) | No | Success/failure |
+| `error_code` | VARCHAR(80) | Yes | Redacted |
+
+#### `quality_incidents`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `incident_number` | VARCHAR(40) | No | UQ |
+| `incident_type` | VARCHAR(60) | No | NN |
+| `severity` | VARCHAR(20) | No | NN |
+| `occurred_at` | TIMESTAMPTZ | No | NN |
+| `reported_at` | TIMESTAMPTZ | No | NN |
+| `department_id` | UUID | Yes | FK departments |
+| `patient_reference_id` | UUID | Yes | Shared patient reference; restricted |
+| `description` | TEXT | No | NN |
+| `status` | VARCHAR(20) | No | Reported/under-review/actioned/closed |
+| `reported_by_id` | UUID | No | FK IAM users |
+
+#### `complaints`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `complaint_number` | VARCHAR(40) | No | UQ |
+| `patient_id` | UUID | Yes | Shared patient reference |
+| `category` | VARCHAR(60) | No | NN |
+| `description` | TEXT | No | NN |
+| `received_at` | TIMESTAMPTZ | No | NN |
+| `status` | VARCHAR(20) | No | Open/investigating/resolved/closed |
+| `assigned_to_id` | UUID | Yes | FK IAM users |
+| `resolution` | TEXT | Yes | — |
+
+#### `corrective_actions`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `incident_id` | UUID | Yes | FK quality_incidents |
+| `complaint_id` | UUID | Yes | FK complaints |
+| `action_description` | TEXT | No | NN |
+| `owner_id` | UUID | No | FK IAM users |
+| `due_at` | DATE | Yes | — |
+| `completed_at` | TIMESTAMPTZ | Yes | — |
+| `effectiveness_review` | TEXT | Yes | — |
+| `status` | VARCHAR(20) | No | Open/in-progress/completed/verified |
+
+#### `portal_accounts`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `user_id` | UUID | No | FK IAM users; UQ |
+| `patient_id` | UUID | No | Shared patient reference |
+| `verification_status` | VARCHAR(20) | No | Pending/verified/blocked |
+| `verified_at` | TIMESTAMPTZ | Yes | — |
+| `created_at` | TIMESTAMPTZ | No | NN |
+
+Portal access must be limited to the linked patient and properly verified guardian/dependent relationships.
+
+#### `website_pages`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `slug` | VARCHAR(160) | No | UQ |
+| `title` | VARCHAR(180) | No | NN |
+| `language_code` | VARCHAR(10) | No | NN |
+| `content` | JSONB | No | Sanitized structured content |
+| `publication_status` | VARCHAR(20) | No | Draft/review/published/archived |
+| `published_at` | TIMESTAMPTZ | Yes | — |
+| `updated_by_id` | UUID | No | FK IAM users |
+| `updated_at` | TIMESTAMPTZ | No | NN |
+
+### 8.22 Executive reporting
+
+#### `executive_report_snapshots`
+
+| Column | Type | Null | Key / rule |
+|---|---|---:|---|
+| `id` | UUID | No | PK |
+| `report_code` | VARCHAR(60) | No | NN |
+| `period_start` | DATE | No | NN |
+| `period_end` | DATE | No | >= start |
+| `department_id` | UUID | Yes | FK departments |
+| `metric_payload` | JSONB | No | Aggregates only |
+| `generated_at` | TIMESTAMPTZ | No | NN |
+| `generated_by_id` | UUID | Yes | FK IAM users |
+| `source_watermark` | TIMESTAMPTZ | Yes | Data freshness boundary |
+
+---
+
+## 9. Relationship map
+
+| Parent | Child | Cardinality | Integrity rule |
+|---|---|---|---|
+| Patient | Encounters | 1:N | Encounter patient required |
+| Patient | Admissions | 1:N | Admission patient required |
+| Encounter | Diagnoses | 1:N | Diagnoses retained with encounter |
+| Encounter | Prescriptions | 1:N | Prescription signed by authorized prescriber |
+| Prescription | Prescription items | 1:N | At least one item before signing |
+| Encounter | Lab orders | 1:N | Ordering actor authorized |
+| Lab order | Lab order items | 1:N | Each item references configured test |
+| Lab order item | Samples | 1:N | Collection/rejection history retained |
+| Lab order item | Results | 1:N over versions | Approved result immutable |
+| Admission | Bed allocations | 1:N over time | At most one active bed allocation per bed |
+| Bed | Bed allocations | 1:N over time | One active allocation maximum |
+| Invoice | Invoice items | 1:N | Finalized lines immutable |
+| Payment | Payment allocations | 1:N | Allocations cannot exceed payment amount |
+| Invoice | Payment allocations | 1:N | Allocation cannot exceed outstanding balance |
+| Payment | Refunds | 1:N | Total successful refunds <= successful payment |
+| Medicine | Medicine batches | 1:N | FEFO by expiry date |
+| Purchase order | Purchase order items | 1:N | Ordered quantity > 0 |
+| Purchase order | Goods receipts | 1:N | Partial receipt supported |
+| Employee | Attendance records | 1:N | Period/date uniqueness according to shift policy |
+| Employee | Payroll items | 1:N | One employee row per payroll run |
+| Journal entry | Journal lines | 1:N | Total debit equals total credit |
+| Asset | Maintenance records | 1:N | History retained |
+| Incident | Corrective actions | 1:N | Action owner and due date traceable |
+
+---
+
+## 10. Concurrency and transaction design
+
+### 10.1 Required transaction controls
+
+| Resource | Lock/constraint | Transaction steps | Conflict response |
+|---|---|---|---|
+| UHID | Unique constraint + atomic sequence | Lock sequence, allocate, insert | Retry or show registration conflict |
+| Appointment | Lock schedule/slot row + active overlap constraint | Validate availability, reserve, commit | HTTP 409 slot unavailable |
+| Bed | `SELECT FOR UPDATE` equivalent through ORM transaction | Lock bed, verify no active allocation, create allocation, update status | HTTP 409 bed already allocated |
+| OT room | Lock room/time reservation resource | Check overlap and reserve | HTTP 409 schedule conflict |
+| Pharmacy batch | Lock batch row | Validate expiry/recall/quarantine/quantity, deduct and ledger | HTTP 409 insufficient stock |
+| Blood unit | Lock unit row | Verify compatibility and available status, reserve/issue | HTTP 409 unavailable |
+| Payment | Unique idempotency key and gateway reference | Create/resolve request, process callback once | Return original transaction |
+| Charge posting | Unique source event reference | Inbox dedupe, validate tariff, insert invoice line | Existing posting or reconciliation failure |
+| Payroll | Unique employee + run | Lock payroll run, calculate and approve | Duplicate run/item rejected |
+| Journal | Lock period and entry | Validate period open and balance, post once | Posting rejected |
+
+### 10.2 Isolation and retry
+
+- Default PostgreSQL isolation is READ COMMITTED.
+- Use explicit row locks for critical allocations and financial balance updates.
+- Use SERIALIZABLE only for narrowly scoped operations where correctness requires it and retry logic is implemented.
+- Retry deadlocks and serialization failures a bounded number of times with jitter.
+- Do not retry non-idempotent external payment actions without the same idempotency key.
+- Every retry must be observable through request/correlation IDs.
+- Database constraints remain the final integrity guard.
+
+### 10.3 Monetary calculations
+
+- Store INR amounts as `NUMERIC(14,2)` unless a specific calculation requires more precision.
+- Never use binary floating point for money.
+- Store quantity and rate separately.
+- Store invoice line snapshots so tariff changes do not rewrite finalized bills.
+- Define one approved rounding policy for line tax, invoice totals and payment allocation.
+- Journal posting requires exact debit-credit equality at the currency precision.
+- Refunds must reference the original successful payment and cannot exceed the refundable balance.
+
+---
+
+## 11. Immutable audit and clinical/financial amendment architecture
+
+### 11.1 Audit requirements
+
+Every important action records:
+
+- Actor user ID and role snapshot.
+- Action and module.
+- Affected resource type and ID.
+- Event timestamp.
+- Outcome.
+- Reason when required.
+- Request and correlation IDs.
+- Source system and client metadata where appropriate.
+- Redacted before/after values where permitted.
+
+Audit records must not contain passwords, access tokens, payment-card secrets, raw authentication headers or unnecessary clinical content.
+
+### 11.2 Clinical amendments
+
+- Draft clinical notes may be edited by their author or authorized staff.
+- Finalization records author and timestamp.
+- Finalized versions are immutable.
+- Amendment creates a new version linked to the prior version.
+- Amendment requires a reason and actor attribution.
+- Superseded content remains readable to authorized roles.
+- A correction must never silently overwrite a prior finalized diagnosis, result or report.
+- Laboratory result amendments require the configured approval workflow.
+- Access to amended records is audited.
+
+### 11.3 Financial corrections
+
+- Draft invoices may be edited under permission.
+- Finalized invoices cannot be silently edited or deleted.
+- Credit/debit notes and reversal entries correct posted financial facts.
+- Payments and refunds are immutable ledger events.
+- Journal entries, once posted, are corrected through reversal and replacement entries.
+- Original invoice, payment, refund and journal references remain linked.
+
+---
+
+## 12. Indexing, partitioning and retention
+
+### 12.1 Index strategy
+
+Create indexes for:
+
+- UHID, appointment number, encounter number, admission number, invoice number and payment number.
+- Patient ID plus descending event timestamp on patient-history tables.
+- Department plus status plus scheduled/created timestamp on operational queues.
+- Bed and stock allocation state.
+- Batch expiry and availability.
+- Claim status and submission date.
+- Employee plus attendance date and payroll period.
+- Audit event timestamp, actor, patient, resource and correlation ID.
+- Outbox status and next available timestamp.
+
+Do not add an index to every column. Validate indexes using query plans and production-like synthetic data.
+
+### 12.2 Partitioning
+
+Initial implementation should use ordinary indexed tables unless measured volume justifies partitioning. Audit events, delivery logs and high-volume observations may be partitioned by time after operational sizing and retention approval. Partitioning must not weaken uniqueness, foreign-key integrity or audit retrieval.
+
+### 12.3 Retention and archival
+
+The SRS requires applicable record retention and controlled archival but does not specify every retention duration. The hospital must approve a retention schedule by record category with legal/clinical review. Do not invent a universal retention period.
+
+---
+
+## 13. Migration ownership and merge protocol
+
+### 13.1 App ownership
+
+- Shared creates migrations only for `common`, `iam`, `administration`, `audit`, `integration` and shared storage metadata.
+- Member A creates migrations only for Member A-owned apps.
+- Member B creates migrations only for Member B-owned apps.
+- A developer must not generate migrations inside another developer's app.
+- A shared schema change requires a written proposal, owner approval and integration review.
+
+### 13.2 Migration collision controls
+
+1. Pull and rebase the latest `develop` before creating migrations.
+2. Generate migration only in an owned app.
+3. Inspect migration dependencies and operations.
+4. Never renumber another branch's migration.
+5. If two migrations in the same app branch from the same parent, the app owner creates and reviews a merge migration.
+6. CI runs migration graph checks and applies all migrations from an empty database.
+7. CI also upgrades a database from the previous integration baseline.
+8. Never edit an already applied production migration.
+9. Shared migrations merge before dependent feature migrations.
+10. All migration files are reviewed in PR.
+
+### 13.3 Database acceptance checklist
+
+- [ ] Every table has a UUID primary key unless a justified exception exists.
+- [ ] Every relationship has a documented FK or explicit cross-domain reference contract.
+- [ ] Critical invariants have database constraints.
+- [ ] Monetary fields use fixed-precision decimals.
+- [ ] Timestamps are timezone-aware.
+- [ ] Required attribution is present.
+- [ ] Search and queue indexes are documented.
+- [ ] No cross-domain direct-write dependency exists.
+- [ ] Migrations apply from an empty database.
+- [ ] Migrations upgrade from the previous integration release.
+- [ ] Concurrent bed, slot and stock tests pass.
+- [ ] Finalized clinical and financial records cannot be silently changed.
+- [ ] Backup and restoration are tested.
+
+---
+
+## 14. Resolved Technical Gaps & Design Decisions
+
+
+
+### V2 centralized IAM and deployment
+
+Use a single Django identity service and same-origin React application behind Nginx. Staff login routes are presentation variants of one authentication service. Public and patient routes have distinct access policies. Staff may have multiple approved role/department assignments; a workspace selection narrows context and never grants privileges. Keep existing `iam_user_roles` as the authority for effective-dated assignments. Do not duplicate employee, patient or password records per portal. Use Django password hashing and secure HttpOnly session cookies, CSRF protection, session rotation on authentication, and server-side revocation. MFA is mandatory for privileged accounts and proposed for all staff, with approved emergency continuity procedures. No demo credentials in production.
+
+| Entity / change | Fields and constraints | Owner |
+|---|---|---|
+| iam_users extension | account_state: invited/active/suspended/disabled; identity_type: staff/patient; is_active derived consistently; invited users have unusable password | Shared |
+| iam_workspaces | UUID PK, unique slug, display name, audience, enabled, route key; seed registry; no permission implied | Shared |
+| iam_workspace_grants | UUID PK, user_role_id FK, workspace_id FK, valid_from/until, approved_by FK, revoked_at; prevent overlapping duplicate grants; department inherited from assignment | Shared |
+| iam_staff_invitations | UUID PK, user FK, token_digest unique, expires_at, consumed_at, revoked_at, created_by FK; one active invitation per user; token never logged | Shared |
+| iam_mfa_devices | UUID PK, user FK, method, encrypted secret or public credential, verified_at, revoked_at; recovery codes hashed separately | Shared |
+| iam_user_sessions extension | active_grant_id nullable FK, auth_strength, permission_version, last_mfa_at; rotate on login, revoke on suspension | Shared |
+| workflow_handoffs | UUID PK, source/destination department FK, source resource type/id, patient/encounter FK when relevant, task_type, state, priority, assignee FK nullable, due_at nullable, version, correlation_id, idempotency_key, created_by, timestamps; unique source command key | Shared contract; domain-owned records |
+| workflow_handoff_history | UUID PK, handoff FK, previous/new state, actor FK, reason, timestamp, version; append-only | Shared |
+
+Invitation activation locks invitation and user rows, checks expiry/revocation, consumes token once and establishes password; MFA enrollment precedes full access where required. Suspension revokes sessions, invitations and sockets. HR requests provisioning/offboarding; IAM executes approved changes. Patient enrolment uses existing portal_accounts and verified patient/delegation links, not staff invitations. An employee who is also a patient uses a separately scoped patient identity/context; no implicit clinical access.
+
+### V2 dependency and transaction model
+
+| Producer | Consumer | Contract | Authoritative owner |
+|---|---|---|---|
+| Emergency | Doctor/IPD | Assessment/admission request | A clinical |
+| Doctor | Lab/Radiology | Authorized investigation order | A ordering domain; diagnostic result owned by recipient |
+| Lab/Radiology | Doctor | Verified result released | A diagnostic domain |
+| Doctor | Pharmacy/Nursing | Signed prescription/care order | A prescription; B dispensing; A administration |
+| Nursing | Doctor | Observation/escalation | A nursing |
+| IPD | Facilities | Cleaning request/completion | A bed state; B cleaning record |
+| Clinical/Pharmacy | Billing | Validated charge event | B billing |
+| Inventory | Procurement | Replenishment request | B supply chain |
+| HR | IAM | Approved employee lifecycle event | B employee; Shared identity |
+| All | Reporting/Audit | Scoped facts and audit events | A/B reports; Shared audit |
+
+Persist domain change and outbox event atomically. Handoff acknowledgement is not clinical completion; only domain commands change clinical/financial state. Handoff states requested, acknowledged, in_progress, completed, rejected, cancelled; transitions version-checked, actor-scoped and audited. Domain services validate dependencies, never directly mutate another domain's tables. Retry consumers idempotently; REST is authoritative, Channels sends minimal invalidation events after commit. No cyclic migration dependencies: shared IAM references core departments, domain apps reference IAM; generic source references in handoffs validated by domain services. Add indexes on destination/state/due_at, patient/encounter and correlation ID. Test empty database migration and concurrent activation, handoff and revocation.
+
+
+This subsection records matters not fully specified by the source and the selected implementation default.
+
+| Gap ID | Source gap | Resolved decision | Approval / validation |
+|---|---|---|---|
+| DB-001 | Entity names listed, full columns absent | Physical schema defined in this file | Architecture review |
+| DB-002 | Data types not prescribed | UUID, NUMERIC, TIMESTAMPTZ, JSONB and bounded VARCHAR standards | DBA review |
+| DB-003 | No explicit domain table ownership | Shared/A/B ownership registry defined | Both developers |
+| DB-004 | Single hospital scope | `hospital_id` retained on core operational records for explicit scope and future-safe constraints | Hospital confirmation |
+| DB-005 | UHID allocation details absent | Atomic sequence table and unique constraint | Registration UAT |
+| DB-006 | Duplicate identity handling unspecified | Candidate matching plus authorized merge; no automatic merge | Clinical/admin approval |
+| DB-007 | Temporary identity merge mechanics absent | Source identity retained, target linked, all history traceable | Emergency UAT |
+| DB-008 | Clinical amendment schema absent | Immutable version table and amendment reason | Medical superintendent |
+| DB-009 | Invoice correction schema absent | Credit/debit notes and immutable finalized invoice | Finance approval |
+| DB-010 | Cross-domain write rules absent | Contract-driven charge request and outbox/inbox | A/B integration sign-off |
+| DB-011 | Bed concurrency implementation absent | Row locking plus partial unique active allocation | IPD UAT |
+| DB-012 | Appointment concurrency absent | Transactional slot reservation and overlap protection | OPD UAT |
+| DB-013 | Pharmacy batch concurrency absent | Batch row locking and append-only stock movement | Pharmacy UAT |
+| DB-014 | Blood unit reservation concurrency absent | Unit-level lock and unique issue history | Blood bank UAT |
+| DB-015 | Payment duplicate protection absent | Idempotency key and gateway reference uniqueness | Finance/payment gateway UAT |
+| DB-016 | Event delivery reliability absent | Transactional outbox, inbox deduplication and retry | Integration test |
+| DB-017 | WebSocket is not in source baseline | Channels/Redis added as locked real-time layer; database remains authoritative | Infrastructure test |
+| DB-018 | Audit immutability mechanism absent | Append-only audit permissions and restricted database ownership | Security review |
+| DB-019 | Tax applicability details absent | Effective-dated tax codes and finance-approved configuration | Tax professional |
+| DB-020 | Payroll statutory rates absent | Effective-dated statutory rule versions; no hardcoded universal rates | Payroll professional |
+| DB-021 | Retention periods not fully defined | Record-category retention schedule requires hospital/legal approval | Compliance sign-off |
+| DB-022 | RPO/RTO targets are proposed | Source proposes RPO <= 1 hour and RTO <= 4 hours; use these as provisional targets pending approval | Hospital management |
+| DB-023 | Performance targets require workload validation | Source proposes routine screens <= 2 seconds p95 and APIs <= 1 second p95 | Load-test sign-off |
+| DB-024 | Low-bandwidth implementation unspecified | Paginated APIs, compressed payloads, lazy loading, minimized images and resilient retry | Rural workflow UAT |
+| DB-025 | Offline synchronization not approved | No silent offline writes; controlled downtime records and later reconciliation only | Separate approval required |
+| DB-026 | Document storage implementation unspecified | Private storage keys, checksum, malware scan status and permission-controlled access | Security review |
+| DB-027 | External integrations conditional | Provider adapters and sandbox-first configuration; no assumed live credentials | Vendor/hospital approval |
+| DB-028 | Shared migration collision risk | One owner per Django app; shared migrations integrated before dependent app migrations | CI enforcement |
+| DB-029 | Role-to-table enforcement unspecified | Server-side permission plus department/patient object scope; never rely on UI hiding | Security UAT |
+| DB-030 | Reporting freshness unspecified | Operational views are live; executive snapshots display generated time and source watermark | Management approval |
+
+### 14.1 Source-proposed performance and recovery targets
+
+The SRS §58 proposes the following targets and explicitly states they require validation against infrastructure and approved workload:
+
+| Metric | Source-proposed target |
+|---|---|
+| Routine screen response | Within 2 seconds at agreed 95th-percentile workload |
+| Routine API response | Within 1 second at agreed 95th-percentile workload |
+| Availability | 99.9% for approved production service boundary |
+| Recovery Point Objective | Not more than 1 hour of data loss |
+| Recovery Time Objective | Not more than 4 hours |
+| Accessibility | WCAG 2.2 AA target for applicable interfaces |
+| Concurrent users | Based on confirmed hospital operating volumes |
+
+These are proposed acceptance targets, not contractual guarantees until approved.
+
+---
+
+## 15. Architecture Definition of Done
+
+File 1 is considered implemented only when:
+
+1. The modular monolith boots in Docker Compose.
+2. PostgreSQL and Redis health checks pass.
+3. HTTP and WebSocket routes are reverse-proxied correctly.
+4. Shared IAM, administration and audit migrations are integrated.
+5. Member A and Member B apps are registered without circular imports.
+6. Every table in the approved schema has an owner.
+7. Every cross-domain reference has a documented contract.
+8. Charge posting works without Member A writing billing tables.
+9. Outbox and inbox deduplication tests pass.
+10. Concurrent appointment, bed, pharmacy batch and payment tests pass.
+11. Clinical and financial amendment rules pass automated tests.
+12. Audit records are retrievable and protected against ordinary mutation.
+13. Migration graph checks pass from empty and upgraded databases.
+14. Backup restoration is demonstrated in a non-production environment.
+15. Architecture and database documentation are committed and reviewed.
+
+---
+
+**End of File 1 — `01_architecture_and_db.md`**
+
+**Next file:** `02_api_and_socket_specs.md` — complete REST API catalog, request/response contracts, RBAC, idempotency, error codes, WebSocket event schemas and Redis channel groups.

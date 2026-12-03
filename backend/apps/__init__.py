@@ -1,0 +1,1 @@
+# NextCare domain applications package

@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* NextCare V4 design tokens & animations derived directly from docs/design/nextcare_v4.html */
+:root {
+  --nc-bg: #f8fafc;
+  --nc-ink: #102d43;
+  --nc-card: #ffffff;
+  --nc-muted: #526879;
+  --nc-line: #dce6ec;
+  --nc-primary: #087f80;
+  --nc-secondary: #102d43;
+  --nc-success: #16a34a;
+  --nc-warning: #f59e0b;
+  --nc-error: #dc2626;
+  --nc-focus: #e6a52b;
+  --nc-accent: #087f80;
+}
+
+.dark {
+  --nc-bg: #101d2b;
+  --nc-ink: #eaf4fa;
+  --nc-card: #192b3c;
+  --nc-muted: #afc4d2;
+  --nc-line: #34495a;
+}
+
+body {
+  margin: 0;
+  font: 15px Inter, system-ui, sans-serif;
+  background-color: var(--nc-bg);
+  color: var(--nc-ink);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--nc-focus);
+  outline-offset: 2px;
+}
+
+@keyframes nc-gradient {
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes nc-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nc-float {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes nc-trace {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nc-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.v4-hero {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(125deg, #102d43, var(--nc-accent), #102d43);
+  background-size: 250% 250%;
+  animation: nc-gradient 14s ease infinite;
+  box-shadow: 0 18px 40px rgba(16, 45, 67, 0.12);
+}
+
+.v4-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.19) 1px, transparent 1px);
+  background-size: 23px 23px;
+  mask-image: linear-gradient(90deg, transparent, black);
+}
+
+.v4-orbit {
+  transform-origin: 110px 90px;
+  animation: nc-orbit 20s linear infinite;
+}
+
+.v4-float {
+  transform-origin: center;
+  animation: nc-float 4s ease-in-out infinite;
+}
+
+.v4-trace {
+  stroke-dasharray: 300;
+  stroke-dashoffset: 300;
+  animation: nc-trace 2s ease-out forwards;
+}
+
+.v4-reveal {
+  animation: nc-reveal 0.3s ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .v4-trace {
+    stroke-dashoffset: 0;
+  }
+}
+
+body.motion-off *,
+body.motion-off *::before,
+body.motion-off *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+body.motion-off .v4-trace {
+  stroke-dashoffset: 0;
+}

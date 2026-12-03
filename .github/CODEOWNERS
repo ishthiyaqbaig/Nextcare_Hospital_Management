@@ -1,0 +1,32 @@
+# NextCare CODEOWNERS
+# GitHub uses the last matching pattern in this file.
+# Note: CODEOWNERS requires Member B (@Abhiramtshetty) to accept the repository
+# collaborator invitation before GitHub enforces/displays ownership for that handle.
+# CODEOWNERS alone does not enforce mandatory approvals; configure branch protection on main.
+
+# Default repository ownership
+*                               @ishthiyaqbaig
+
+# Backend, migrations, and shared core (Member A)
+/backend/                       @ishthiyaqbaig
+/backend/apps/*/migrations/     @ishthiyaqbaig
+
+# Infrastructure and CI workflows (Member A)
+/infra/                         @ishthiyaqbaig
+/docker-compose.yml             @ishthiyaqbaig
+/.github/workflows/             @ishthiyaqbaig
+
+# Frontend and V4 design baseline (Member B)
+/frontend/                      @Abhiramtshetty
+/docs/design/                   @Abhiramtshetty
+
+# Shared API & event contracts (Both)
+/contracts/                     @ishthiyaqbaig @Abhiramtshetty
+
+# Shared governance, specifications, ADRs, runbooks, and module register (Both)
+/README.md                      @ishthiyaqbaig @Abhiramtshetty
+/AGENTS.md                      @ishthiyaqbaig @Abhiramtshetty
+/docs/specifications/           @ishthiyaqbaig @Abhiramtshetty
+/docs/adr/                      @ishthiyaqbaig @Abhiramtshetty
+/docs/runbooks/                 @ishthiyaqbaig @Abhiramtshetty
+/docs/module_register.csv       @ishthiyaqbaig @Abhiramtshetty

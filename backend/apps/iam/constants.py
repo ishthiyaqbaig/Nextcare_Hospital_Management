@@ -1,0 +1,48 @@
+"""Canonical 16 baseline roles and 24 NextCare V4 portal experiences."""
+
+BASELINE_ROLES = [
+    ("R-01", "Hospital Administrator", "Hospital configuration, departments, services, and authorized administration"),
+    ("R-02", "Hospital Director", "Executive oversight, approvals, and management review"),
+    ("R-03", "Doctor", "Consultation, diagnosis, orders, prescriptions, and clinical decisions"),
+    ("R-04", "Nurse", "Nursing assessment, observations, medication administration, and care records"),
+    ("R-05", "Receptionist", "Patient registration, appointment, queue, and front-desk operations"),
+    ("R-06", "Pharmacist", "Pharmacy stock, prescription validation, dispensing, and returns"),
+    ("R-07", "Laboratory Technician", "Sample collection, processing, and draft laboratory results"),
+    ("R-08", "Laboratory Approver", "Laboratory result verification, approval, and release"),
+    ("R-09", "Radiologist", "Imaging review and diagnostic report authorization"),
+    ("R-10", "Billing Executive", "Service charge review, estimates, invoices, and receipts"),
+    ("R-11", "Accountant", "Ledger, reconciliation, finance, refunds, and financial reporting"),
+    ("R-12", "HR Manager", "Employee records, attendance review, and payroll preparation"),
+    ("R-13", "Inventory Manager", "Stores, procurement, stock, vendors, and assets"),
+    ("R-14", "Patient", "Own verified patient portal records, appointments, released reports, and bills"),
+    ("R-15", "Auditor", "Read-only audit, compliance, and approved record review"),
+    ("R-16", "IT Administrator", "Technical operations, accounts, and infrastructure without unrestricted clinical access"),
+]
+
+# Exact 24 V4 portal experiences matching docs/design/nextcare_v4.html (0..23)
+V4_PORTALS = [
+    {"index": 0, "slug": "administration", "name": "Administration", "audience": "staff", "accent": "#102D43", "requires_grant": True},
+    {"index": 1, "slug": "management", "name": "Management", "audience": "staff", "accent": "#087F80", "requires_grant": True},
+    {"index": 2, "slug": "reception", "name": "Reception", "audience": "staff", "accent": "#087F80", "requires_grant": True},
+    {"index": 3, "slug": "doctor", "name": "Doctor", "audience": "staff", "accent": "#087F80", "requires_grant": True},
+    {"index": 4, "slug": "emergency", "name": "Emergency", "audience": "staff", "accent": "#B42335", "requires_grant": True},
+    {"index": 5, "slug": "nursing", "name": "Nursing", "audience": "staff", "accent": "#2563EB", "requires_grant": True},
+    {"index": 6, "slug": "ipd", "name": "IPD", "audience": "staff", "accent": "#2563EB", "requires_grant": True},
+    {"index": 7, "slug": "icu", "name": "ICU", "audience": "staff", "accent": "#4756A8", "requires_grant": True},
+    {"index": 8, "slug": "operation-theatre", "name": "Operation Theatre", "audience": "staff", "accent": "#52638C", "requires_grant": True},
+    {"index": 9, "slug": "maternity", "name": "Maternity", "audience": "staff", "accent": "#A34778", "requires_grant": True},
+    {"index": 10, "slug": "laboratory", "name": "Laboratory", "audience": "staff", "accent": "#7C3AED", "requires_grant": True},
+    {"index": 11, "slug": "radiology", "name": "Radiology", "audience": "staff", "accent": "#6755A5", "requires_grant": True},
+    {"index": 12, "slug": "blood-bank", "name": "Blood Bank", "audience": "staff", "accent": "#B42335", "requires_grant": True},
+    {"index": 13, "slug": "pharmacy", "name": "Pharmacy", "audience": "staff", "accent": "#15803D", "requires_grant": True},
+    {"index": 14, "slug": "billing", "name": "Billing", "audience": "staff", "accent": "#087F80", "requires_grant": True},
+    {"index": 15, "slug": "insurance", "name": "Insurance", "audience": "staff", "accent": "#4656A0", "requires_grant": True},
+    {"index": 16, "slug": "finance", "name": "Finance", "audience": "staff", "accent": "#4338CA", "requires_grant": True},
+    {"index": 17, "slug": "hrms", "name": "HRMS", "audience": "staff", "accent": "#52638C", "requires_grant": True},
+    {"index": 18, "slug": "supply-chain", "name": "Supply Chain", "audience": "staff", "accent": "#15803D", "requires_grant": True},
+    {"index": 19, "slug": "facilities", "name": "Facilities", "audience": "staff", "accent": "#526879", "requires_grant": True},
+    {"index": 20, "slug": "medical-records", "name": "Medical Records", "audience": "staff", "accent": "#087F80", "requires_grant": True},
+    {"index": 21, "slug": "quality", "name": "Quality", "audience": "staff", "accent": "#087F80", "requires_grant": True},
+    {"index": 22, "slug": "patient", "name": "Patient", "audience": "patient", "accent": "#087F80", "requires_grant": True},
+    {"index": 23, "slug": "public-website", "name": "Public Website", "audience": "public", "accent": "#087F80", "requires_grant": False},
+]

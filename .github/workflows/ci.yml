@@ -1,0 +1,99 @@
+name: NextCare CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  register-and-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.9"
+      - name: Validate 44-module register and docs links
+        run: python scripts/validate_repo.py
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: nextcare_test
+          POSTGRES_USER: nextcare_test
+          POSTGRES_PASSWORD: nextcare_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production-use
+      POSTGRES_DB: nextcare_test
+      POSTGRES_USER: nextcare_test
+      POSTGRES_PASSWORD: nextcare_ci_password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://127.0.0.1:6379/0
+      CELERY_BROKER_URL: redis://127.0.0.1:6379/1
+      CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/2
+      CHANNEL_LAYERS_URL: redis://127.0.0.1:6379/3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.9"
+          cache: pip
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.lock
+      - name: Lint with Ruff
+        run: cd backend && ruff check .
+      - name: Django system check & migration drift check
+        run: |
+          cd backend
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Validate OpenAPI schema
+        run: cd backend && python manage.py spectacular --validate --fail-on-warn
+      - name: Run pytest suite against PostgreSQL
+        run: cd backend && pytest -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: cd frontend && npm ci
+      - name: Lint and typecheck
+        run: |
+          cd frontend
+          npm run lint
+          npx tsc -b --noEmit
+      - name: Run Vitest unit tests
+        run: cd frontend && npm test
+      - name: Production Vite build
+        run: cd frontend && npm run build

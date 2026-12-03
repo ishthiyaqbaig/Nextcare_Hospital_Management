@@ -1,0 +1,412 @@
+import os
+import secrets
+from decimal import Decimal
+from pathlib import Path
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.administration.models import (
+    Department,
+    DocumentNumberSequence,
+    HospitalProfile,
+    ServiceCatalog,
+    Specialization,
+    SystemConfiguration,
+    Tariff,
+)
+from apps.iam.constants import BASELINE_ROLES, V4_PORTALS
+from apps.iam.models import (
+    AccountState,
+    IdentityType,
+    Permission,
+    PermissionAction,
+    Role,
+    RolePermission,
+    ScopeType,
+    User,
+    UserRole,
+    Workspace,
+    WorkspaceGrant,
+)
+
+
+def _resolve_dev_password(repo_root: Path) -> str:
+    """Resolve local-only demo password without hardcoding or printing to stdout."""
+    env_pw = os.environ.get("NEXTCARE_DEMO_USER_PASSWORD", "").strip()
+    if env_pw:
+        return env_pw
+
+    secrets_dir = repo_root / "secrets"
+    secrets_dir.mkdir(parents=True, exist_ok=True)
+    pw_file = secrets_dir / "demo_seed_password.txt"
+    if pw_file.exists():
+        stored = pw_file.read_text(encoding="utf-8").strip()
+        if stored:
+            return stored
+
+    generated = secrets.token_urlsafe(18)
+    pw_file.write_text(generated + "\n", encoding="utf-8")
+    return generated
+
+
+class Command(BaseCommand):
+    help = "Idempotently seed synthetic NextCare baseline data for local development only."
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError(
+                "seed_demo is restricted to local development (DEBUG=True) and cannot run in production."
+            )
+
+        now = timezone.now()
+        dev_password = _resolve_dev_password(settings.REPO_ROOT)
+
+        # 1. Synthetic Hospital Profile
+        hospital, _ = HospitalProfile.objects.get_or_create(
+            hospital_code="LKSH",
+            defaults={
+                "hospital_name": "Lakshmi Kishore Super Speciality Hospital (Synthetic Demo)",
+                "registration_number": "DEMO-REG-001",
+                "district": "Demo District",
+                "state": "Andhra Pradesh",
+                "currency_code": "INR",
+                "timezone_name": "Asia/Kolkata",
+                "is_active": True,
+            },
+        )
+
+        # 2. Document Number Sequences
+        for doc_type, prefix in [
+            ("UHID", "NC"),
+            ("APPOINTMENT", "APT"),
+            ("QUEUE_TOKEN", "Q"),
+            ("LAB_ORDER", "LAB"),
+            ("PRESCRIPTION", "RX"),
+            ("INVOICE", "INV"),
+            ("PAYMENT", "PAY"),
+        ]:
+            DocumentNumberSequence.objects.get_or_create(
+                document_type=doc_type,
+                financial_year="2026-27",
+                defaults={"prefix": prefix, "current_value": 1000, "padding_length": 6},
+            )
+
+        # 3. Baseline Departments & Specializations
+        dept_specs = [
+            ("ADM", "Hospital Administration", False, False),
+            ("REC", "Reception & Front Office", False, False),
+            ("OPD-GEN", "General Medicine", True, True),
+            ("EMER", "Emergency & Casualty", True, False),
+            ("LAB", "Central Laboratory", True, False),
+            ("PHM", "Hospital Pharmacy", False, False),
+            ("BIL", "Billing & Cash Counter", False, False),
+        ]
+        departments: dict[str, Department] = {}
+        for code, name, is_clinical, allows_appts in dept_specs:
+            dept, _ = Department.objects.get_or_create(
+                code=code,
+                defaults={
+                    "hospital": hospital,
+                    "name": name,
+                    "is_clinical": is_clinical,
+                    "allows_appointments": allows_appts,
+                    "is_active": True,
+                },
+            )
+            departments[code] = dept
+
+        Specialization.objects.get_or_create(
+            code="GEN-MED", defaults={"name": "General Medicine", "is_active": True}
+        )
+
+        # 4. All 16 Baseline Roles (exact source IDs and names)
+        roles: dict[str, Role] = {}
+        for code, name, desc in BASELINE_ROLES:
+            role, _ = Role.objects.get_or_create(
+                code=code,
+                defaults={
+                    "name": name,
+                    "description": desc,
+                    "is_system_role": True,
+                    "is_active": True,
+                },
+            )
+            roles[code] = role
+
+        # 5. All 24 V4 Portal Experiences
+        workspaces: dict[str, Workspace] = {}
+        for portal in V4_PORTALS:
+            ws, _ = Workspace.objects.get_or_create(
+                slug=portal["slug"],
+                defaults={
+                    "portal_index": portal["index"],
+                    "name": portal["name"],
+                    "audience": portal["audience"],
+                    "accent_hex": portal["accent"],
+                    "requires_grant": portal["requires_grant"],
+                    "is_enabled": True,
+                },
+            )
+            workspaces[portal["slug"]] = ws
+
+        # 6. Explicit Permissions & RolePermission Bindings
+        perm_defs = [
+            ("FR-ADM", "master_data", PermissionAction.CONFIGURE),
+            ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS),
+            ("FR-PAT", "patient", PermissionAction.CREATE),
+            ("FR-PAT", "patient", PermissionAction.VIEW),
+            ("FR-APT", "appointment", PermissionAction.CREATE),
+            ("FR-QUE", "queue_token", PermissionAction.CREATE),
+            ("FR-OPD", "encounter", PermissionAction.CREATE),
+            ("FR-RX", "prescription", PermissionAction.CREATE),
+            ("FR-LAB", "lab_result", PermissionAction.CREATE),
+            ("FR-LAB", "lab_result", PermissionAction.RELEASE),
+            ("FR-PHM", "dispensation", PermissionAction.DISPENSE),
+            ("FR-BIL", "invoice", PermissionAction.CREATE),
+            ("FR-PAY", "payment", PermissionAction.CREATE),
+            ("FR-POR", "own_records", PermissionAction.VIEW),
+            ("FR-SYS", "audit", PermissionAction.VIEW),
+        ]
+        perms: dict[tuple[str, str, str], Permission] = {}
+        for mod, res, act in perm_defs:
+            p, _ = Permission.objects.get_or_create(
+                module_code=mod, resource_code=res, action=act
+            )
+            perms[(mod, res, act)] = p
+
+        role_perm_matrix = [
+            ("R-01", ("FR-ADM", "master_data", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS), ScopeType.HOSPITAL),
+            ("R-01", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-PAT", "patient", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-05", ("FR-PAT", "patient", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-05", ("FR-APT", "appointment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-05", ("FR-QUE", "queue_token", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-PAT", "patient", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OPD", "encounter", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-07", ("FR-LAB", "lab_result", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-08", ("FR-LAB", "lab_result", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
+            ("R-06", ("FR-PHM", "dispensation", PermissionAction.DISPENSE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-BIL", "invoice", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-PAY", "payment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-14", ("FR-POR", "own_records", PermissionAction.VIEW), ScopeType.SELF),
+            ("R-15", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
+        ]
+        for role_code, perm_key, scope_type in role_perm_matrix:
+            RolePermission.objects.get_or_create(
+                role=roles[role_code],
+                permission=perms[perm_key],
+                scope_type=scope_type,
+            )
+
+        # 7. Synthetic Service Catalog & INR Tariffs
+        services_data = [
+            ("CONS-OPD-GEN", "General Medicine OPD Consultation", "CONSULTATION", "OPD-GEN", Decimal("500.00")),
+            ("LAB-CBC", "Complete Blood Count (CBC)", "LABORATORY", "LAB", Decimal("350.00")),
+            ("LAB-LFT", "Liver Function Test (LFT)", "LABORATORY", "LAB", Decimal("750.00")),
+        ]
+        for svc_code, svc_name, cat, dept_code, price in services_data:
+            svc, _ = ServiceCatalog.objects.get_or_create(
+                service_code=svc_code,
+                defaults={
+                    "name": svc_name,
+                    "service_category": cat,
+                    "department": departments[dept_code],
+                    "is_active": True,
+                },
+            )
+            Tariff.objects.get_or_create(
+                service=svc,
+                payer_category="SELF_PAY",
+                defaults={
+                    "unit_price": price,
+                    "effective_from": now,
+                    "is_active": True,
+                },
+            )
+
+        # 8. Synthetic System Configuration
+        SystemConfiguration.objects.get_or_create(
+            config_key="nextcare.locale",
+            defaults={
+                "config_value": {"currency": "INR", "timezone": "Asia/Kolkata", "synthetic_demo": True},
+                "description": "Single-hospital locale settings",
+                "effective_from": now,
+                "is_active": True,
+            },
+        )
+
+        # 9. Synthetic Users (never overwrite existing passwords or manually edited users)
+        def _ensure_user(
+            *,
+            username: str,
+            first_name: str,
+            last_name: str,
+            identity_type: str,
+            account_state: str,
+            is_active: bool,
+            is_staff: bool = False,
+        ) -> User:
+            user, created = User.objects.get_or_create(
+                username=username,
+                defaults={
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "identity_type": identity_type,
+                    "account_state": account_state,
+                    "is_active": is_active,
+                    "is_staff": is_staff,
+                    "is_superuser": False,
+                },
+            )
+            if created:
+                user.set_password(dev_password)
+                user.save(update_fields=["password"])
+            return user
+
+        admin_user = _ensure_user(
+            username="demo.admin",
+            first_name="Demo",
+            last_name="Administrator",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+            is_staff=True,
+        )
+
+        staff_accounts = [
+            (admin_user, "R-01", None, ["administration"]),
+            (
+                _ensure_user(
+                    username="demo.reception",
+                    first_name="Demo",
+                    last_name="Receptionist",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-05",
+                departments["REC"],
+                ["reception"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.doctor",
+                    first_name="Demo",
+                    last_name="Clinician",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-03",
+                departments["OPD-GEN"],
+                ["doctor", "emergency"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.labtech",
+                    first_name="Demo",
+                    last_name="LabTech",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-07",
+                departments["LAB"],
+                ["laboratory"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.labapprover",
+                    first_name="Demo",
+                    last_name="LabApprover",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-08",
+                departments["LAB"],
+                ["laboratory"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.pharmacist",
+                    first_name="Demo",
+                    last_name="Pharmacist",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-06",
+                departments["PHM"],
+                ["pharmacy"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.billing",
+                    first_name="Demo",
+                    last_name="Billing",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-10",
+                departments["BIL"],
+                ["billing"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.patient",
+                    first_name="Demo",
+                    last_name="Patient",
+                    identity_type=IdentityType.PATIENT,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-14",
+                None,
+                ["patient"],
+            ),
+        ]
+
+        for user_obj, role_code, dept_obj, portal_slugs in staff_accounts:
+            user_role = UserRole.objects.filter(
+                user=user_obj, role=roles[role_code], department=dept_obj, is_active=True
+            ).first()
+            if user_role is None:
+                user_role = UserRole.objects.create(
+                    user=user_obj,
+                    role=roles[role_code],
+                    department=dept_obj,
+                    valid_from=now,
+                    assigned_by=admin_user,
+                    is_active=True,
+                )
+            for ws_slug in portal_slugs:
+                if not WorkspaceGrant.objects.filter(
+                    user_role=user_role,
+                    workspace=workspaces[ws_slug],
+                    revoked_at__isnull=True,
+                ).exists():
+                    WorkspaceGrant.objects.create(
+                        user_role=user_role,
+                        workspace=workspaces[ws_slug],
+                        valid_from=now,
+                        approved_by=admin_user,
+                    )
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                "seed_demo completed: "
+                f"roles={Role.objects.count()}, "
+                f"workspaces={Workspace.objects.count()}, "
+                f"departments={Department.objects.count()}, "
+                f"users={User.objects.count()}, "
+                f"grants={WorkspaceGrant.objects.filter(revoked_at__isnull=True).count()}"
+            )
+        )

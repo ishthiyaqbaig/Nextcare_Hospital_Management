@@ -1,0 +1,156 @@
+import { useState, type CSSProperties } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
+
+import { AppShell } from "@/components/shared/AppShell";
+import { DataTable } from "@/components/shared/DataTable";
+import { CurrencyDisplay } from "@/components/shared/FormControls";
+import { LoadingState } from "@/components/shared/StateViews";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Card } from "@/components/ui/card";
+
+import { useAuth } from "./AuthContext";
+import { PortalArt } from "./PortalArt";
+import { findPortalBySlug } from "./portals";
+
+export function WorkspaceView() {
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
+  const portal = findPortalBySlug(slug);
+  const [activeTab, setActiveTab] = useState("Overview");
+
+  if (!portal) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (!portal.requiresGrant) {
+    return <Navigate to="/public" replace />;
+  }
+
+  if (loading) {
+    return (
+      <main className="mx-auto w-full max-w-4xl p-6">
+        <LoadingState message="Verifying authenticated session..." />
+      </main>
+    );
+  }
+
+  if (!user || !activeWorkspace) {
+    return <Navigate to={`/login/${portal.slug}`} replace />;
+  }
+
+  const authorizedGrant = grants.find((g) => g.workspace_slug === portal.slug);
+  if (!authorizedGrant) {
+    return <Navigate to={`/login/${portal.slug}`} replace />;
+  }
+
+  const handleSwitchGrant = async (grantId: string) => {
+    await switchWorkspace(grantId);
+    const target = grants.find((g) => g.grant_id === grantId);
+    if (target) {
+      setActiveTab("Overview");
+      navigate(`/portal/${target.workspace_slug}`);
+    }
+  };
+
+  return (
+    <AppShell
+      portal={portal}
+      userName={user.full_name}
+      roleCode={authorizedGrant.role_code}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      grants={grants}
+      activeGrantId={authorizedGrant.grant_id}
+      onSwitchGrant={handleSwitchGrant}
+    >
+      {activeTab === "Overview" ? (
+        <div className="space-y-5">
+          <section
+            className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
+            style={{ "--nc-accent": portal.accent } as CSSProperties}
+          >
+            <div>
+              <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
+                CONNECTED CARE • ONE HOSPITAL
+              </small>
+              <h2 className="mt-2 text-2xl md:text-3xl font-bold">
+                {portal.name} workspace
+              </h2>
+              <p className="mt-2 text-sm text-[#e1f6f6]">{portal.tagline}</p>
+            </div>
+            <PortalArt portal={portal} />
+          </section>
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold">
+                {portal.demoPriority === "P2"
+                  ? "Visual preview only — future implementation backlog"
+                  : "Authorized workspace foundation ready"}
+              </h3>
+              <StatusBadge
+                label={
+                  portal.demoPriority === "P2"
+                    ? "Preview only (P2)"
+                    : `Demo priority: ${portal.demoPriority}`
+                }
+                tone={portal.demoPriority === "P2" ? "warn" : "ok"}
+              />
+            </div>
+            <p className="text-sm text-muted">
+              {portal.demoPriority === "P2"
+                ? "This V4 workspace is preserved in the 44-module register as a P2 visual preview and is not implemented for transaction processing."
+                : "Centralized Django IAM, RBAC, and session tracking are active. Clinical and enterprise workflow modules start in Task 03."}
+            </p>
+            {portal.slug === "billing" && (
+              <div className="pt-2">
+                <p className="text-xs text-muted mb-2">
+                  INR currency foundation sample:
+                </p>
+                <DataTable
+                  columns={[
+                    { key: "code", header: "Service", render: (r) => r.code },
+                    { key: "name", header: "Description", render: (r) => r.name },
+                    {
+                      key: "tariff",
+                      header: "Sample Tariff (INR)",
+                      render: (r) => <CurrencyDisplay amount={r.tariff} />,
+                    },
+                  ]}
+                  rows={[
+                    {
+                      code: "CONS-OPD-GEN",
+                      name: "General Medicine OPD Consultation (Synthetic)",
+                      tariff: "500.00",
+                    },
+                  ]}
+                  rowKey={(r) => r.code}
+                />
+              </div>
+            )}
+          </Card>
+        </div>
+      ) : (
+        <Card className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">{activeTab}</h2>
+            <StatusBadge
+              label={
+                portal.demoPriority === "P2"
+                  ? "Preview only"
+                  : "Pending module sprint"
+              }
+              tone="warn"
+            />
+          </div>
+          <p className="text-sm text-muted">
+            Module layout preview for <strong>{portal.name}</strong> —
+            transaction forms and clinical/financial records will be added in
+            Task 03+.
+          </p>
+        </Card>
+      )}
+    </AppShell>
+  );
+}

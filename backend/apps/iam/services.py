@@ -1,0 +1,341 @@
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import login, logout
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.middleware.csrf import get_token
+from django.utils import timezone
+
+from apps.audit.models import AuditEvent, AuditOutcome
+
+from .authentication import hash_session_token
+from .models import (
+    AccountState,
+    IdentityType,
+    PortalAudience,
+    RolePermission,
+    ScopeType,
+    User,
+    UserSession,
+    Workspace,
+    WorkspaceGrant,
+)
+
+MAX_FAILED_LOGINS = 5
+LOCKOUT_MINUTES = 15
+
+
+def _client_ip(request) -> str | None:
+    xff = request.META.get("HTTP_X_FORWARDED_FOR")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR")
+
+
+def _record_audit(
+    request,
+    *,
+    actor_user=None,
+    actor_role_code: str = "",
+    action: str,
+    resource_type: str,
+    resource_id=None,
+    outcome: str = AuditOutcome.SUCCESS,
+    reason: str = "",
+):
+    request_id = getattr(request, "request_id", None) if request is not None else None
+    AuditEvent.objects.create(
+        actor_user=actor_user,
+        actor_role_code=actor_role_code,
+        action=action,
+        module_code="FR-IAM",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        outcome=outcome,
+        reason=reason,
+        ip_address=_client_ip(request) if request is not None else None,
+        user_agent=(request.META.get("HTTP_USER_AGENT", "")[:500] if request else ""),
+        request_id=request_id,
+    )
+
+
+def active_grants_for_user(user: User):
+    now = timezone.now()
+    return (
+        WorkspaceGrant.objects.select_related(
+            "workspace", "user_role__role", "user_role__department"
+        )
+        .filter(
+            user_role__user=user,
+            user_role__is_active=True,
+            user_role__role__is_active=True,
+            user_role__valid_from__lte=now,
+            revoked_at__isnull=True,
+            valid_from__lte=now,
+            workspace__is_enabled=True,
+        )
+        .filter(Q(user_role__valid_until__isnull=True) | Q(user_role__valid_until__gt=now))
+        .filter(Q(valid_until__isnull=True) | Q(valid_until__gt=now))
+    )
+
+
+def has_scoped_permission(
+    user: User,
+    grant: WorkspaceGrant | None,
+    *,
+    module_code: str,
+    resource_code: str,
+    action: str,
+    department_id=None,
+) -> bool:
+    """Enforce custom IAM RBAC and prevent nullable departments from becoming hospital-wide."""
+    if not user or not user.is_active or user.account_state != AccountState.ACTIVE:
+        return False
+    if grant is None or grant.revoked_at is not None:
+        return False
+
+    bindings = RolePermission.objects.select_related("permission").filter(
+        role=grant.user_role.role,
+        permission__module_code=module_code,
+        permission__resource_code=resource_code,
+        permission__action=action,
+    )
+    for binding in bindings:
+        if binding.scope_type == ScopeType.HOSPITAL:
+            return True
+        if binding.scope_type == ScopeType.DEPARTMENT:
+            assigned_dept_id = grant.user_role.department_id
+            # Nullable department assignments MUST NOT grant hospital-wide access.
+            if assigned_dept_id is not None and department_id is not None:
+                if str(assigned_dept_id) == str(department_id):
+                    return True
+            elif assigned_dept_id is not None and department_id is None:
+                return True
+        if binding.scope_type == ScopeType.SELF and user.identity_type == IdentityType.PATIENT:
+            return True
+    return False
+
+
+class LoginError(Exception):
+    def __init__(self, code: str, message: str, status_code: int):
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        super().__init__(message)
+
+
+def authenticate_portal_login(
+    request, *, username: str, password: str, workspace_slug: str
+) -> tuple[User, WorkspaceGrant, UserSession]:
+    """Centralized authentication validating user state, lockout, audience, and grant."""
+    now = timezone.now()
+    normalized_username = username.strip()
+
+    workspace = Workspace.objects.filter(slug=workspace_slug, is_enabled=True).first()
+    if workspace is None or not workspace.requires_grant:
+        raise LoginError(
+            "INVALID_WORKSPACE",
+            "Requested workspace does not accept authenticated sign-in.",
+            400,
+        )
+
+    user = User.objects.filter(username=normalized_username).first()
+    if user is None:
+        _record_audit(
+            request,
+            action="auth.login_failed",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            outcome=AuditOutcome.FAILURE,
+            reason="unknown_username",
+        )
+        raise LoginError("INVALID_CREDENTIALS", "Invalid credentials.", 401)
+
+    if user.locked_until and user.locked_until > now:
+        _record_audit(
+            request,
+            actor_user=user,
+            action="auth.login_failed",
+            resource_type="User",
+            resource_id=user.id,
+            outcome=AuditOutcome.DENIED,
+            reason="account_locked",
+        )
+        raise LoginError("INVALID_CREDENTIALS", "Invalid credentials.", 401)
+
+    if not user.check_password(password):
+        user.failed_login_count += 1
+        update_fields = ["failed_login_count", "updated_at"]
+        if user.failed_login_count >= MAX_FAILED_LOGINS:
+            user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+            update_fields.append("locked_until")
+        user.save(update_fields=update_fields)
+        _record_audit(
+            request,
+            actor_user=user,
+            action="auth.login_failed",
+            resource_type="User",
+            resource_id=user.id,
+            outcome=AuditOutcome.FAILURE,
+            reason="invalid_password",
+        )
+        raise LoginError("INVALID_CREDENTIALS", "Invalid credentials.", 401)
+
+    if not user.is_active or user.account_state != AccountState.ACTIVE:
+        _record_audit(
+            request,
+            actor_user=user,
+            action="auth.login_failed",
+            resource_type="User",
+            resource_id=user.id,
+            outcome=AuditOutcome.DENIED,
+            reason=f"account_state:{user.account_state}",
+        )
+        raise LoginError("INVALID_CREDENTIALS", "Invalid credentials.", 401)
+
+    # Separate patient identities from staff portals and vice versa.
+    if user.identity_type == IdentityType.PATIENT and workspace.audience != PortalAudience.PATIENT:
+        _record_audit(
+            request,
+            actor_user=user,
+            action="auth.portal_login_denied",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            outcome=AuditOutcome.DENIED,
+            reason="patient_attempted_staff_portal",
+        )
+        raise LoginError(
+            "WORKSPACE_ACCESS_DENIED",
+            "You are not authorized for the requested workspace.",
+            403,
+        )
+
+    if user.identity_type == IdentityType.STAFF and workspace.audience == PortalAudience.PATIENT:
+        _record_audit(
+            request,
+            actor_user=user,
+            action="auth.portal_login_denied",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            outcome=AuditOutcome.DENIED,
+            reason="staff_attempted_patient_portal",
+        )
+        raise LoginError(
+            "WORKSPACE_ACCESS_DENIED",
+            "You are not authorized for the requested workspace.",
+            403,
+        )
+
+    matching_grant = (
+        active_grants_for_user(user).filter(workspace__slug=workspace_slug).first()
+    )
+    if matching_grant is None:
+        _record_audit(
+            request,
+            actor_user=user,
+            action="auth.portal_login_denied",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            outcome=AuditOutcome.DENIED,
+            reason=f"no_active_grant:{workspace_slug}",
+        )
+        raise LoginError(
+            "WORKSPACE_ACCESS_DENIED",
+            "You are not authorized for the requested workspace.",
+            403,
+        )
+
+    # Reset lockout counters and rotate Django session identifier.
+    user.failed_login_count = 0
+    user.locked_until = None
+    user.last_login_at = now
+    user.save(update_fields=["failed_login_count", "locked_until", "last_login_at", "updated_at"])
+
+    login(request, user)
+    request.session.cycle_key()
+
+    raw_session_token = secrets.token_urlsafe(32)
+    session_age = getattr(settings, "SESSION_COOKIE_AGE", 28800)
+    user_session = UserSession.objects.create(
+        user=user,
+        session_hash=hash_session_token(raw_session_token),
+        active_grant=matching_grant,
+        ip_address=_client_ip(request),
+        user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
+        expires_at=now + timedelta(seconds=session_age),
+    )
+
+    request.session["nc_session_token"] = raw_session_token
+    request.session["active_grant_id"] = str(matching_grant.id)
+    request.session["active_workspace_slug"] = workspace_slug
+    get_token(request)
+
+    _record_audit(
+        request,
+        actor_user=user,
+        actor_role_code=matching_grant.user_role.role.code,
+        action="auth.login",
+        resource_type="Workspace",
+        resource_id=workspace.id,
+        outcome=AuditOutcome.SUCCESS,
+    )
+    return user, matching_grant, user_session
+
+
+def logout_session(request) -> None:
+    raw_token = request.session.get("nc_session_token")
+    now = timezone.now()
+    if raw_token:
+        UserSession.objects.filter(
+            user=request.user,
+            session_hash=hash_session_token(raw_token),
+            revoked_at__isnull=True,
+        ).update(revoked_at=now, revoked_reason="user_logout")
+
+    _record_audit(
+        request,
+        actor_user=request.user,
+        action="auth.logout",
+        resource_type="UserSession",
+        outcome=AuditOutcome.SUCCESS,
+    )
+    logout(request)
+
+
+def select_workspace_grant(request, *, grant_id) -> WorkspaceGrant:
+    grant = active_grants_for_user(request.user).filter(id=grant_id).first()
+    if grant is None:
+        _record_audit(
+            request,
+            actor_user=request.user,
+            action="auth.workspace_switch_denied",
+            resource_type="WorkspaceGrant",
+            resource_id=grant_id,
+            outcome=AuditOutcome.DENIED,
+            reason="unauthorized_grant_switch",
+        )
+        raise PermissionDenied("Workspace grant not found or unauthorized.")
+
+    raw_token = request.session.get("nc_session_token")
+    if raw_token:
+        UserSession.objects.filter(
+            user=request.user,
+            session_hash=hash_session_token(raw_token),
+            revoked_at__isnull=True,
+        ).update(active_grant=grant)
+
+    request.session["active_grant_id"] = str(grant.id)
+    request.session["active_workspace_slug"] = grant.workspace.slug
+
+    _record_audit(
+        request,
+        actor_user=request.user,
+        actor_role_code=grant.user_role.role.code,
+        action="auth.workspace_switched",
+        resource_type="Workspace",
+        resource_id=grant.workspace.id,
+        outcome=AuditOutcome.SUCCESS,
+    )
+    return grant

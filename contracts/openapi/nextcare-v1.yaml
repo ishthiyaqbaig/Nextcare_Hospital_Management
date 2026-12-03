@@ -1,0 +1,316 @@
+openapi: 3.0.3
+info:
+  title: NextCare Hospital Management & ERP API
+  version: 1.0.0
+  description: Centralized modular monolith API for Lakshmi Kishore Super Speciality
+    Hospital (NextCare V4 baseline, INR, Asia/Kolkata).
+paths:
+  /api/health/:
+    get:
+      operationId: api_health_retrieve
+      description: Liveness probe — confirms Django process is responsive.
+      summary: Process health check
+      tags:
+      - System
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/ready/:
+    get:
+      operationId: api_ready_retrieve
+      description: Readiness probe — verifies PostgreSQL and Redis reachability without
+        leaking secrets.
+      summary: Database and Redis readiness check
+      tags:
+      - System
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: api_v1_auth_login_create
+      description: Centralized authentication endpoint serving all V4 department-specific
+        logins.
+      summary: Authenticate user into requested V4 portal
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: api_v1_auth_logout_create
+      summary: End authenticated session
+      tags:
+      - Auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/me/:
+    get:
+      operationId: api_v1_auth_me_retrieve
+      summary: Get current user and active workspace
+      tags:
+      - Auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/portals/:
+    get:
+      operationId: api_v1_auth_portals_list
+      description: Non-sensitive V4 portal list for the gateway shell (no user grants
+        exposed).
+      summary: List V4 portal definitions
+      tags:
+      - Auth
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PortalSummary'
+          description: ''
+  /api/v1/auth/workspaces/:
+    get:
+      operationId: api_v1_auth_workspaces_list
+      summary: List authorized workspace grants
+      tags:
+      - Auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkspaceGrantSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/workspaces/select/:
+    post:
+      operationId: api_v1_auth_workspaces_select_create
+      summary: Switch active workspace grant
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceSelectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WorkspaceSelectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WorkspaceSelectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    LoginRequestRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        workspace_slug:
+          type: string
+          minLength: 1
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+      required:
+      - password
+      - username
+      - workspace_slug
+    PortalSummary:
+      type: object
+      properties:
+        index:
+          type: integer
+        slug:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+        audience:
+          type: string
+        accent:
+          type: string
+        requires_grant:
+          type: boolean
+      required:
+      - accent
+      - audience
+      - index
+      - name
+      - requires_grant
+      - slug
+    WorkspaceGrantSummary:
+      type: object
+      properties:
+        grant_id:
+          type: string
+          format: uuid
+        workspace_slug:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        workspace_name:
+          type: string
+        portal_index:
+          type: integer
+        role_code:
+          type: string
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - department_id
+      - grant_id
+      - portal_index
+      - role_code
+      - workspace_name
+      - workspace_slug
+    WorkspaceSelectRequest:
+      type: object
+      properties:
+        grant_id:
+          type: string
+          format: uuid
+      required:
+      - grant_id
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: nextcare_sessionid

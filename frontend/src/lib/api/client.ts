@@ -1,0 +1,59 @@
+export interface ApiSuccessEnvelope<T> {
+  data: T;
+  meta: {
+    request_id: string | null;
+    timestamp: string;
+    pagination: Record<string, unknown> | null;
+  };
+  links: Record<string, string | null> | null;
+}
+
+export interface ApiErrorEnvelope {
+  error: {
+    code: string;
+    message: string;
+    details: unknown;
+    request_id: string | null;
+    retryable: boolean;
+    field_errors: Record<string, string[]> | null;
+  };
+}
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+
+function getCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
+  return match ? decodeURIComponent(match[2]) : null;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<ApiSuccessEnvelope<T>> {
+  const url = path.startsWith("/api/") ? path : `${API_BASE}${path}`;
+  const method = (options.method || "GET").toUpperCase();
+  const headers = new Headers(options.headers);
+  headers.set("Accept", "application/json");
+
+  if (options.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const csrfToken = getCookie("csrftoken");
+    if (csrfToken) {
+      headers.set("X-CSRFToken", csrfToken);
+    }
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
+
+  const payload = await response.json();
+  if (!response.ok) {
+    throw payload as ApiErrorEnvelope;
+  }
+  return payload as ApiSuccessEnvelope<T>;
+}

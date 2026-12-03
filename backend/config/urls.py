@@ -1,0 +1,16 @@
+from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+from apps.common.views import HealthCheckView, ReadinessCheckView
+
+urlpatterns = [
+    path("api/health/", HealthCheckView.as_view(), name="api-health"),
+    path("api/ready/", ReadinessCheckView.as_view(), name="api-ready"),
+    path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="api-schema"),
+        name="api-docs",
+    ),
+    path("api/v1/auth/", include("apps.iam.urls")),
+]

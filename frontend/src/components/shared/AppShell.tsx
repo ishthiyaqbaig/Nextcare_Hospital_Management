@@ -1,0 +1,60 @@
+import type { ReactNode } from "react";
+
+import type { WorkspaceGrantSummary } from "@/features/iam/AuthContext";
+import type { V4PortalMeta } from "@/features/iam/portals";
+
+import { Sidebar } from "./Sidebar";
+
+export interface AppShellProps {
+  portal: V4PortalMeta;
+  userName: string;
+  roleCode: string;
+  activeTab: string;
+  onSelectTab: (tab: string) => void;
+  grants: WorkspaceGrantSummary[];
+  activeGrantId: string;
+  onSwitchGrant: (grantId: string) => void;
+  children: ReactNode;
+}
+
+export function AppShell({
+  portal,
+  userName,
+  roleCode,
+  activeTab,
+  onSelectTab,
+  grants,
+  activeGrantId,
+  onSwitchGrant,
+  children,
+}: AppShellProps) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] flex-1">
+      <Sidebar
+        portal={portal}
+        userName={userName}
+        roleCode={roleCode}
+        activeTab={activeTab}
+        onSelectTab={onSelectTab}
+        grants={grants}
+        activeGrantId={activeGrantId}
+        onSwitchGrant={onSwitchGrant}
+      />
+      <section className="min-w-0 p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+              WORKSPACE / {portal.name.toUpperCase()}
+            </p>
+            <h1 className="text-2xl font-bold text-ink">{activeTab}</h1>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink">
+            <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+            Authenticated session · {portal.demoPriority}
+          </span>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
