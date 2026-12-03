@@ -138,6 +138,8 @@ Never copy production patient data into development or routine test environments
 
 ### 3.1 Backend application ownership
 
+> **Active Option B Ownership (`ADR-003` / Task 03D.2):** Per [MEMBER_A.md](../../MEMBER_A.md) and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md), **Member A leads backend architecture, Django apps, PostgreSQL models/migrations, API/event contracts, and security across all 44 modules**, while **Member B leads React/V4 frontend delivery across all 24 portals** (with optional bounded backend slices only by A's explicit review). **Domain module isolation below remains strictly binding regardless of contributor:** clinical apps (`patients`, `appointments`, `clinical`, `laboratory`, `radiology`, etc.) and ERP/revenue apps (`pharmacy`, `billing`, `inventory`, `finance`, etc.) never write directly across domain tables and communicate only via versioned service contracts (`billing.charge_requested.v1`) and outbox/inbox tables. Historical File 05/V2 domain attribution (`A`/`B`) in the tables below is preserved for traceability.
+
 | Path | Owner | Boundary |
 |---|---|---|
 | `backend/config/` | Shared foundation maintainer | Settings, root URL routing, ASGI/WSGI, Celery bootstrap |
@@ -185,26 +187,22 @@ Never copy production patient data into development or routine test environments
 
 **Ownership note:** `FR-RPT` is one functional module with two implementation domains: Member A owns clinical operational reports; Member B owns financial and executive reports. `FR-ADM`, `FR-IAM` and `FR-SYS` are shared foundation modules. FR-SYS cross-cutting audit and backup policy is shared; domain apps emit their own audit facts.
 
-### 3.2 Frontend ownership
+### 3.2 Frontend ownership (`ADR-001` & Option B Reconciled Layout)
+
+> **Baseline Layout (`ADR-001` / Actual `frontend/src/`):** Implemented root layout uses `frontend/src/app/`, `frontend/src/styles/`, `frontend/src/components/ui/`, `frontend/src/components/shared/`, `frontend/src/lib/api/`, `frontend/src/lib/realtime/`, `frontend/src/features/{administration,billing,clinical,diagnostics,iam,pharmacy,portal,public}/`, and `frontend/src/mocks/`. Under Option B & `ADR-003`, Member B initially leads V4 UI delivery across portals/features, with domain-lead/Member A contract review. Historical V1 path labels below remain superseded reference only.
 
 | Path | Owner | Rule |
 |---|---|---|
 | `frontend/src/app/` | Shared | Root providers, router, guards and bootstrap |
-| `frontend/src/shared/` | Shared | Generic reusable components and hooks |
-| `frontend/src/design-system/` | Shared | Tokens, typography, layout primitives and component registry |
-| `frontend/src/features/iam/` | Shared | Login, session and access-denied flows |
-| `frontend/src/features/administration/` | Shared | Hospital master and configuration screens |
-| `frontend/src/features/audit/` | Shared | Audit viewer and system administration |
-| `frontend/src/modules/clinical/` | Member A | Patient care and clinical workflows |
-| `frontend/src/modules/diagnostics/` | Member A | Laboratory, radiology and blood bank |
-| `frontend/src/modules/patient-services/` | Member A | Ambulance, mortuary, telemedicine, rural access and MRD |
-| `frontend/src/modules/clinical-dashboard/` | Member A | Clinical KPIs and operational reporting |
-| `frontend/src/modules/erp/` | Member B | Pharmacy, procurement, inventory and assets |
-| `frontend/src/modules/finance/` | Member B | Billing, payments, insurance and accounting |
-| `frontend/src/modules/people/` | Member B | HRMS, attendance and payroll |
-| `frontend/src/modules/facilities/` | Member B | Housekeeping, laundry, dietary and CSSD |
-| `frontend/src/modules/engagement/` | Member B | Portal, website and notifications |
-| `frontend/src/modules/analytics/` | Member B | Executive and enterprise dashboards |
+| `frontend/src/components/shared/` | Shared | Generic reusable components and hooks |
+| `frontend/src/styles/` & `components/ui/` | Shared | V4 tokens, typography, layout primitives and shadcn/ui registry |
+| `frontend/src/features/iam/` | Shared | V4 gateway, department login UI, session and access-denied flows |
+| `frontend/src/features/administration/` | B UI; Shared review | Hospital master and configuration screens |
+| `frontend/src/features/clinical/` | B UI (A review / S1 per `ADR-003`) | Patient care, reception/queue, OPD, EMR, ER, IPD, Nursing, ICU, OT, MAT |
+| `frontend/src/features/diagnostics/` | B UI (A contract) | Laboratory (`FR-LAB`), Radiology (`FR-RAD`), Blood Bank (`FR-BBK`) |
+| `frontend/src/features/pharmacy/` | B UI | Pharmacy (`FR-PHM`) |
+| `frontend/src/features/billing/` | B UI | Billing, payments, insurance, finance, enterprise ERP |
+| `frontend/src/features/portal/` & `public/` | B UI | Patient portal (`FR-POR`), public website (`FR-WEB`), notifications |
 
 No developer may create a second shared Button, Modal, DataTable, PatientIdentityHeader, KPI card, chart wrapper or status badge. Propose additions to the shared component registry and wait for approval.
 
@@ -1387,17 +1385,24 @@ Index `(lab_result_id, decided_at)`; approver must have Laboratory Approver perm
 
 ### 7.41 `radiology_orders`
 
+> **Task 03D Reconciliation (Sprint 3 Complete Scope):** Extended schema (`radiology_modalities`, `radiology_services`, `radiology_orders` scheduling/prep/performer columns, `radiology_attachments` → `document_files`, `radiology_report_approvals`, and conditional `radiology_dicom_studies`) is specified in [07_diagnostic_imaging_and_radiology.md](07_diagnostic_imaging_and_radiology.md) §4–§5.
+
 | Column | Type | Null | Key / rule |
 |---|---|---:|---|
 | `id` | UUID | No | PK |
 | `order_number` | VARCHAR(30) | No | UQ |
 | `patient_id` | UUID | No | FK patients |
-| `encounter_id` | UUID | Yes | FK encounters |
-| `admission_id` | UUID | Yes | FK admissions |
-| `modality` | VARCHAR(30) | No | Configured modality |
+| `encounter_id` | UUID | Yes | FK encounters (`FR-OPD`/`FR-ER`) |
+| `admission_id` | UUID | Yes | FK admissions (`FR-IPD`) |
+| `radiology_service_id` | UUID | Yes | FK `radiology_services` |
+| `modality` | VARCHAR(30) | No | Configured modality (`XRAY`/`US`/`CT`/`MRI`/custom) |
 | `procedure_name` | VARCHAR(180) | No | NN |
 | `priority` | VARCHAR(20) | No | Routine/urgent/stat |
-| `status` | VARCHAR(20) | No | Ordered/scheduled/performed/reported/cancelled |
+| `status` | VARCHAR(20) | No | Ordered/scheduled/in_progress/performed/reported/approved/released/cancelled |
+| `preparation_instructions_snapshot` | TEXT | Yes | Copied from service master at order creation |
+| `scheduled_at` | TIMESTAMPTZ | Yes | Appointment slot timestamp |
+| `performed_at` | TIMESTAMPTZ | Yes | Completion timestamp |
+| `performed_by_id` | UUID | Yes | FK IAM users |
 | `ordered_by_id` | UUID | No | FK IAM users |
 | `ordered_at` | TIMESTAMPTZ | No | NN |
 
@@ -1407,12 +1412,17 @@ Index `(lab_result_id, decided_at)`; approver must have Laboratory Approver perm
 |---|---|---:|---|
 | `id` | UUID | No | PK |
 | `radiology_order_id` | UUID | No | FK radiology_orders |
-| `report_text` | TEXT | No | NN |
-| `impression` | TEXT | Yes | — |
+| `report_text` | TEXT | No | NN (Findings narrative) |
+| `impression` | TEXT | Yes | Radiologist diagnostic impression |
+| `technique_notes` | TEXT | Yes | Modality/contrast/sequence notes |
+| `critical_finding_flag` | BOOLEAN | No | Default false |
 | `report_status` | VARCHAR(20) | No | Draft/final/amended |
 | `radiologist_id` | UUID | No | FK doctor_profiles |
 | `reported_at` | TIMESTAMPTZ | Yes | — |
+| `approved_by_id` | UUID | Yes | FK IAM users (`R-09`) |
 | `approved_at` | TIMESTAMPTZ | Yes | — |
+| `released_at` | TIMESTAMPTZ | Yes | Gate for `FR-POR` / released clinician views |
+| `correction_reason` | VARCHAR(255) | Yes | Required when `supersedes_id` is set |
 | `version_number` | INTEGER | No | Default 1 |
 | `supersedes_id` | UUID | Yes | Self-FK |
 

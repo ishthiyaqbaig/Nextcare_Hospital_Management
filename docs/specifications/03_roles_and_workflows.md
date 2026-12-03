@@ -38,8 +38,8 @@
 | Finance | B | R-11 | Accounting, reconciliation, financial reporting | #4338CA |
 | HRMS | B | R-12 | Employees, attendance, payroll | #52638C |
 | Supply Chain | B | R-13 | Procurement, inventory | #15803D |
-| Facilities | B | Approved operational role mapping | Assets, housekeeping, dietary, CSSD | #526879 |
-| Medical Records | A | Approved records role mapping | Authorized records, disclosure, mortuary workflow | #087F80 |
+| Facilities | B | Approved operational role mapping | Assets, housekeeping, dietary, CSSD (Portal 19 hosts `FR-MOR` UI in V4 traceability) | #526879 |
+| Medical Records | A | Approved records role mapping | Authorized records, disclosure, mortuary custody authority (`FR-MOR` Portal 19 vs 20 pending hospital sign-off) | #087F80 |
 | Quality | B | Approved quality role mapping | Incidents, complaints, corrective actions | #087F80 |
 | Patient | B | R-14 | Own appointments, released reports, bills, telemedicine entry | #087F80 |
 | Public Website | B | Anonymous | Public information and appointment requests | #087F80 |
@@ -403,12 +403,12 @@ A transition must be validated server-side against the current state, actor perm
 
 **Controls:** Specimen identity and patient identity must match; barcode/accession uniqueness; rejection reason recorded; critical result escalation uses approved thresholds and recipient rules; no unapproved result release; amendment retains original released version and reason. Analyzer integration is subject to device protocol validation.
 
-### 7.9 Radiology — FR-RAD (Member A)
+### 7.9 Radiology — FR-RAD (Member A — Sprint 3 Option B Scope)
 
-**Actors:** Doctor orders; Radiology staff schedules/performs; Radiologist interprets and signs.  
-**Workflow:** Imaging request → appropriateness/scheduling checks as configured → patient/procedure verification → acquisition → PACS/DICOM linkage if supported → radiologist report draft → sign/release → treating team notification.
+**Actors:** Doctor orders (`FR-OPD`, `FR-ER` STAT without billing block, `FR-IPD` portable/ward); Radiology Technologist (`R-10`) schedules/performs/uploads validated JPEG/PNG/PDF attachments; Radiologist (`R-09`) authors findings/impression, approves/releases, and issues versioned amendments.  
+**Workflow:** Imaging order with snapshotted patient prep instructions → scheduling → procedure status tracking (`ordered → scheduled → in_progress → performed`) → quarantined multi-attachment upload → draft report (`findings`/`impression`) → formal `R-09` approval & release (`final`, ReportLab PDF) → idempotent `billing.charge_requested.v1` → longitudinal `FR-EMR` & released-only `FR-POR` visibility; conditional PACS/DICOM linkage (`Orthanc`/`DICOMweb`/`OHIF`) when hospital equipment is approved.
 
-**Controls:** Correct patient and study matching; report amendment versioning; image availability and report status clearly distinguished; integration failures are visible and recoverable.
+**Controls & Acceptance Baseline:** Strict patient/encounter/admission match; magic-byte MIME & size enforcement (`JPEG`/`PNG`/`PDF`); quarantine gate before preview/download; immutable `radiology_report_approvals` amendment chain; draft/unapproved reports strictly blocked from `FR-POR`. See [07_diagnostic_imaging_and_radiology.md](07_diagnostic_imaging_and_radiology.md) §7.4 for `TC-RAD-001`–`TC-RAD-010`.
 
 ### 7.10 Blood bank — FR-BBK (Member A)
 
@@ -678,6 +678,33 @@ Incident/complaint/feedback → severity classification → investigation owner 
 
 Advanced offline synchronization is outside the baseline unless separately approved and safety-validated.
 
+### 9.10 End-to-End Business Workflow Diagrams (TN-LKSH-NC-BRD-FRD-001 §§7.1–7.7)
+
+```mermaid
+flowchart TD
+  OPD["7.1 OPD: Search/Reg (FR-PAT) -> Appt/Walk-in (FR-APT) -> Token (FR-QUE) -> Consult & Rx/Orders (FR-OPD/RX) -> Diagnostics (LAB/RAD) -> Pharmacy (FR-PHM) -> Billing/Pay (FR-BIL/PAY)"]
+  ER["7.3 Emergency: Arrival -> Temp ID Allowed -> Triage -> Stabilize (NO PRE-PAY GATE) -> STAT Orders -> Admit/Transfer/Discharge -> Identity Reconcile -> Post-Care Billing"]
+  IPD["7.2 IPD: Admit Rec -> Bed Lock (FR-BED SELECT FOR UPDATE) -> Consent/Advance -> Nursing/MAR (FR-NUR) -> Orders/Charges -> Discharge Summary -> Final Bill -> Bed Release -> Cleaning (FR-HSK)"]
+  LAB["7.4 Lab: Order -> Sample Collect/Barcode -> Accept/Reject -> Process -> Draft Result -> Approver Release Gate (R-08) -> Doctor/EMR/POR Review"]
+  PHM["7.5 Pharmacy: Signed Rx -> Pharmacist Check -> Stock/FEFO Batch & Expiry Check -> Dispense -> Stock Deduct -> Charge Event (FR-BIL) -> Receipt"]
+  PRO["7.6 Procurement: Requisition -> Dept Approval -> Quotations -> PO -> Goods Receipt & QA -> Inventory Update -> Invoice Match -> Pay -> GL Post (FR-FIN)"]
+  BIL["7.7 Billing: Service Delivery -> Idempotent Charge Event -> Invoice -> Approved Discount/TPA/Scheme -> Payment/Allocation -> Receipt -> Ledger Post"]
+
+  OPD -.-> LAB
+  OPD -.-> PHM
+  OPD -.-> IPD
+  ER --> IPD
+  ER -.-> LAB
+  IPD -.-> LAB
+  IPD -.-> PHM
+  IPD -.-> BIL
+  PHM -.-> BIL
+  LAB -.-> BIL
+  PRO -.-> PHM
+```
+
+---
+
 ## 10. Event, notification and real-time workflow expectations
 
 - Events are emitted only after the corresponding database transaction commits.
@@ -864,7 +891,51 @@ This section records the decisions needed to make the source requirements implem
 | Offline synchronization could create clinical/financial conflicts | Baseline supports controlled downtime capture and later reconciliation; advanced offline sync is separate scope | Hospital Management |
 | Workflow closure semantics differ by domain | Maintain independent clinical, operational and financial lifecycle statuses; avoid one global “closed” flag | All module owners |
 
+### 14.2 Departmental Data Flow & Business Control Matrix (Task 03D.1 Reconciliation)
+
+> **IAM Security Status Note (`backend/apps/iam/`):** Password auth, CSRF cookies, lockout (5 failures / 15 min), active account state, patient/staff portal isolation, effective-dated workspace grants, `UserSession` revocation, department scope checks, and append-only `AuditEvent` logging are **Implemented & Tested**. `MfaDevice`, `BreakGlassEvent`, `StaffInvitation`, `UserSession.permission_version`, and `ScopeType.ASSIGNED_PATIENT` are **Schema-Reserved Only** (`0` runtime enforcement in Task 02).
+
+#### Departmental Critical Handoff Matrix
+| Handoff | Sending → Receiving | Trigger & Data | Authorization & Validation | Pre → Post State | Failure / Audit |
+|---|---|---|---|---|---|
+| **Registration → Appointment/Queue** | Reception (`FR-PAT`) → Scheduling (`FR-APT`/`FR-QUE`) | Patient UHID + visit intent | `R-05`; mobile/email optional; duplicate check flagged | Registered → `confirmed`/`waiting` | `409` slot/token conflict; `AuditEvent` |
+| **Consultation → Diagnostics** | OPD/ER/IPD (`R-03`) → Lab (`FR-LAB`) / Radiology (`FR-RAD`) | Signed order + `patient_id` + `encounter_id`/`admission_id` + prep snapshot | Doctor scope; no pre-payment gate for `FR-ER` STAT | `ordered` → `scheduled`/`collected`/`performed` | Invalid link rejected (`400`); WS notify |
+| **Diagnostics Release → EMR / Portal / Billing** | `R-08` (Lab) / `R-09` (Rad) → `FR-EMR`, `FR-POR`, `FR-BIL` | Approved signed report + `released_at` + idempotent `billing.charge_requested.v1` | Only `R-08`/`R-09` approve; `FR-POR` checks `final`/`amended` & self-scope | `draft` → `final`/`amended` | Unapproved blocked (`403`); outbox retries |
+| **Prescription → Pharmacy / MAR** | Doctor (`FR-RX`) → Pharmacy (`FR-PHM`) → Nurse (`FR-NUR`) | Signed Rx lines + allergy alert state | Only `R-03` signs; `R-06` validates FEFO batch/expiry | `signed` → `dispensed`/`partial` → `administered` | Expired/over-dispense blocked (`409`); MAR distinct |
+| **Admission / Discharge ↔ Bed / Cleaning** | Doctor/IPD → Bed (`FR-BED`) → Housekeeping (`FR-HSK`) | Admission req / discharge event | `SELECT FOR UPDATE` single active allocation | `available` → `occupied` → `cleaning` → `available` | Concurrent bed lock (`409`); clean gate before reuse |
+| **Procurement → Inventory / Finance** | Supply Chain (`FR-PRO`) → Inventory (`FR-INV`) → Finance (`FR-FIN`) | Approved PO + GRN QC | Maker-checker PO approval + 3-way match | `ordered` → `received` → `posted` | Rejected QA never enters usable stock |
+| **Clinical / Pharmacy → Billing → Finance** | Domain apps → Billing (`FR-BIL`) → Payments (`FR-PAY`) → Finance (`FR-FIN`) | `billing.charge_requested.v1` + invoices + receipts | Idempotency keys; `NUMERIC(14,2)`; `R-10`/`R-11` | `pending` → `invoiced` → `settled` → `journal_posted` | Inbox dedupe prevents double charges/payments |
+
+#### Business Control Enforcement Matrix (23 Mandatory Controls)
+| Control ID | BRD Rule / § | Module | Prohibited Action / Guard | Required Enforcement Layers | Positive / Negative Tests | Implementation Status |
+|---|---|---|---|---|---|---|
+| `CTL-01` | `BRL-001` | `FR-PAT` | Duplicate UHID generation | Service tx (`select_for_update` sequence) + DB `UNIQUE` | `TC-001`, `TC-002` | **Planned (Sprint 1)** |
+| `CTL-02` | `BRL-002` | `FR-PAT` | Silent patient record merge; duplicate unflagged | Service similarity check + supervised merge flow + `AuditEvent` | `TC-003` | **Planned (Sprint 1)** |
+| `CTL-03` | `FR-APT` | `FR-APT` | Conflicting double booking of slot | DB transaction row lock + overlap constraint (`409`) | `TC-004` | **Planned (Sprint 1)** |
+| `CTL-04` | `FR-QUE` | `FR-QUE` | Duplicate queue token or PHI on public display | Atomic sequence lock + DB unique + minimal display serializer | `TC-005` | **Planned (Sprint 1)** |
+| `CTL-05` | `BRL-014` | `FR-IAM` | Unauthorized portal/dept/patient record API access | API Auth (`401`) + RBAC/grant/dept/patient check (`403`/`404`) + UI guard | `TC-026`, `TC-040` | **IAM Core Enforced+Tested**; clinical scope **Planned** |
+| `CTL-06` | `BRL-013` | `FR-ER` | Blocking emergency triage/stabilization on reg/payment | Workflow gate bypass (`billing` async) + API allows temp ID | `TC-033` | **Planned (Sprint 5)** |
+| `CTL-07` | `BRL-006` | `FR-BED` | Concurrent allocation of same bed | DB transaction `SELECT FOR UPDATE` + partial `UNIQUE` active allocation (`409`) | `TC-010`, `TC-011`, `TC-012` | **Planned (Sprint 5)** |
+| `CTL-08` | `FR-OT` | `FR-OT` | Conflicting OT theatre slot reservation | DB transaction lock + exclusion check (`409`) + audited override | §22 OT conflict test | **Planned (Sprint 6)** |
+| `CTL-09` | `BRL-009` | `FR-LAB` | Release of unapproved lab result | Service transition + `R-08` role check + API/portal query filter | `TC-008`, `TC-009` | **Planned (Sprint 3)** |
+| `CTL-10` | `FR-RAD` | `FR-RAD` | Unapproved radiology release; raw executable upload | `R-09` check + `released_at IS NOT NULL` + MIME magic-byte & quarantine | `TC-RAD-004..006`, `TC-038` | **Designed (Spec 07, Sprint 3)** |
+| `CTL-11` | `BRL-005` | `FR-EMR/LAB/RAD` | Silent overwrite of finalized clinical records | Service immutability check (`409`/`403`) + linked version table | `TC-028`, `TC-RAD-007` | **Planned (Sprints 2–3)** |
+| `CTL-12` | `BRL-007` | `FR-PHM/INV` | Dispensing expired, recalled, or quarantined batch | DB batch expiry/status check inside dispensing tx (`409`) | `TC-014` | **Planned (Sprint 3)** |
+| `CTL-13` | `BRL-008` | `FR-PHM/INV` | Negative stock via dispensing / unauthorized adjustment | `SELECT FOR UPDATE` batch row + DB check `qty >= 0` + approval service | `TC-015`, `TC-016` | **Planned (Sprint 3/8)** |
+| `CTL-14` | `FR-BIL` | `FR-BIL` | Duplicate service charge from retried outbox event | `IntegrationInbox` `UNIQUE(consumer_name, event_id)` + idempotency key | `TC-017`, `TC-RAD-009` | **Inbox Schema Ready; Service Planned** |
+| `CTL-15` | `FR-PAY` | `FR-PAY` | Duplicate payment capture / gateway callback replay | DB `UNIQUE` idempotency/gateway ref + immutable payment ledger | `TC-018`, `TC-019` | **Planned (Sprint 4)** |
+| `CTL-16` | `BRL-010/011` | `FR-PAY/BIL` | Unauthorized discount or excessive/unapproved refund | Policy threshold check (`403`) + maker-checker approval + orig tx check | `TC-020`, `TC-021`, `TC-039` | **Planned (Sprint 4)** |
+| `CTL-17` | `FR-PRO` | `FR-PRO` | Unapproved PO or unverified goods entering stock | Multi-stage approval state machine + QC gate before `FR-INV` receipt | `TC-024` | **Planned (Sprint 8)** |
+| `CTL-18` | `FR-PRL` | `FR-PRL` | Unapproved payroll calculation or duplicate run item | Period/run lock + `UNIQUE(employee, run)` + dual approval | `TC-025` | **Planned (Sprint 7)** |
+| `CTL-19` | `FR-FIN` | `FR-FIN` | Unbalanced journal entry (`SUM(dr) != SUM(cr)`) | Transaction validation + DB/posting balance check + closed period lock | `TC-023` | **Planned (Sprint 7)** |
+| `CTL-20` | `FR-POR` | `FR-POR` | Patient reading another patient's data or staff portal | Separate `IdentityType.PATIENT` + `patient_id == self` query filter (`403`/`404`) | `TC-027` | **Auth Split Enforced+Tested**; data views **Planned** |
+| `CTL-21` | `FR-MRD` | `FR-MRD` | Unauthorized medical record release or export | Approval workflow + purpose logging + audited export stream | `TC-026`, `DEL-012` | **Planned (Sprint 9)** |
+| `CTL-22` | `BRL-015` | `FR-SYS` | Mutating or deleting audit logs | ORM `PermissionError` on update/delete (DB trigger recommended in Sprint 12) | `test_audit_immutability` | **ORM Enforced+Tested** |
+| `CTL-23` | `FR-SYS` | `FR-SYS` | Unverified backup / unapproved restore execution | Encrypted `pg_dump` + private storage checksum verification + change approval | `TC-029` | **Designed (Sprint 12)** |
+
 ## 15. Ownership and implementation boundaries
+
+> **Active Option B Execution Split (`ADR-003` / Task 03D.2):** Active implementation assigns **backend architecture & all 44 domain services/APIs to Member A** and **all 24 V4 portal UIs to Member B** (bounded B backend work only by A's review; see [MEMBER_A.md](../../MEMBER_A.md) and [MEMBER_B.md](../../MEMBER_B.md)). Historical V2 domain workstream accountability (`Member A`/`Member B` clinical vs ERP split) below remains preserved for traceability and cross-domain boundary enforcement.
 
 | Workstream | Primary owner | Shared dependency |
 |---|---|---|

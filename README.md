@@ -8,11 +8,11 @@ Private single-hospital ERP for Lakshmi Kishore Super Speciality Hospital (`INR`
 - Governance & Rules: [AGENTS.md](AGENTS.md)
 - Team Briefs: [Member A](MEMBER_A.md) | [Member B](MEMBER_B.md)
 - Architecture Decisions: [ADR-001 (V4 Baseline)](docs/adr/ADR-001-v4-baseline-and-spec-reconciliation.md) | [ADR-002 (Centralized IAM)](docs/adr/ADR-002-centralized-iam-and-custom-user-model.md) | [ADR-003 (Demo Scope & Stack)](docs/adr/ADR-003-accelerated-demo-scope-and-stack.md)
-- Canonical Module Register: [docs/module_register.csv](docs/module_register.csv)
+- Canonical Module Register & Traceability: [docs/module_register.csv](docs/module_register.csv) | [Requirements Traceability & Dependency Matrix](docs/requirements/traceability_matrix.md) | [API Coverage Matrix](contracts/openapi/api_coverage_matrix.md)
 - Design Baseline: [docs/design/README.md](docs/design/README.md) | [docs/design/NextCare_V4_traceability.md](docs/design/NextCare_V4_traceability.md)
-- Specifications: [docs/specifications/01_architecture_and_db.md](docs/specifications/01_architecture_and_db.md) through [06_git_workflow_and_collaboration.md](docs/specifications/06_git_workflow_and_collaboration.md)
-- Runbooks: [Windows Clean-Clone Setup](docs/runbooks/setup.md) | [Verification Log](docs/runbooks/verification.md) | [Scaffolding Plan](docs/runbooks/scaffolding_plan.md)
-- Sprint 1 Contracts & Prompts: [Sprint 1 Reception/Doctor Contracts](contracts/openapi/sprint1_reception_contracts.md) | [Accelerated Dec 7–8 Sprint Plan](prompts/sprint/accelerated_dec7_sprint_plan.md)
+- Specifications: [docs/specifications/01_architecture_and_db.md](docs/specifications/01_architecture_and_db.md) through [07_diagnostic_imaging_and_radiology.md](docs/specifications/07_diagnostic_imaging_and_radiology.md)
+- Runbooks: [Windows Clean-Clone & Member B Setup](docs/runbooks/setup.md) | [Sprint Audit Protocol](docs/runbooks/sprint_audit_protocol.md) | [Verification Log](docs/runbooks/verification.md) | [Scaffolding Plan](docs/runbooks/scaffolding_plan.md) | [Dependency & Cleanup Inventory](docs/runbooks/dependency_and_cleanup_inventory.md)
+- Sprint Contracts & Plans: [Sprint 1 Reception/Doctor Contracts](contracts/openapi/sprint1_reception_contracts.md) | [Accelerated Dec 7–8 Sprint Plan](prompts/sprint/accelerated_dec7_sprint_plan.md) | [Option B Master Implementation Plan](prompts/sprint/option_b_master_implementation_plan.md) | [Option B Sprint Prompts](prompts/sprint/option_b_sprint_prompts.md)
 
 ## Locked Technology Stack
 - **Backend:** Python 3.11.9, Django 5.2 LTS, Django REST Framework, Django Channels, Celery (Linux container / WSL on Windows)

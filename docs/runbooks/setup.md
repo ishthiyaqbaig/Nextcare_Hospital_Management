@@ -13,13 +13,47 @@
 - **Frontend lockfile:** `frontend/package-lock.json` is committed; always install with `npm ci` for reproducible builds.
 - **HTTP/ASGI:** On Windows local development, run `uvicorn config.asgi:application` (serves both HTTP and Channels WebSockets). `gunicorn` is used for Linux/Docker HTTP deployment (`infra/docker/backend.Dockerfile`, `docker-compose.yml`).
 - **Celery:** On Windows, run Celery inside the Linux Docker container (`celery-hybrid` service in `docker-compose.yml`) or WSL2.
-- **CI:** `.github/workflows/ci.yml` runs on `ubuntu-latest` with its own isolated `postgres:18-alpine` and `redis:7-alpine` service containers (`nextcare_test`), completely independent of any local Windows database.
+- **CI:** `.github/workflows/ci.yml` runs `register-and-docs` and `backend` on `ubuntu-24.04` (Python `3.11`) with isolated `postgres:18-alpine` and `redis:7-alpine` containers (`nextcare_test`), and `frontend` on `ubuntu-latest` (Node `24`), completely independent of any local Windows database.
 
 Confirm hospital permission before pushing source-derived documents (`docs/requirements/README.md`).
 
 ---
 
-## 2. Clean-Clone Initialization (Member A `@ishthiyaqbaig` & Member B `@Abhiramtshetty`)
+## 2A. Member B — Frontend-First Local Onboarding (Windows)
+
+Member B (`@Abhiramtshetty`) can start frontend UI work immediately without needing full database/Celery infrastructure on day one:
+
+- **Initially Required:** Git for Windows, accepted GitHub collaborator invite on `ishthiyaqbaig/Nextcare_Hospital_Management`, Google Antigravity, **Node.js 24.x** (24.12.0 baseline) + **npm**, Chrome or Edge.
+- **Initially Optional (needed only when running a local backend later):** Python 3.11.9, PostgreSQL 18.1, pgAdmin, Docker Desktop, Redis, Celery.
+
+1. **Accept invite, clone & track assigned branch (`feat/b-reception-doctor-ui`):**
+   ```powershell
+   git clone https://github.com/ishthiyaqbaig/Nextcare_Hospital_Management.git D:\Nextcare
+   cd D:\Nextcare
+   git config user.name "Abhiramtshetty"
+   git config user.email "<YOUR_VERIFIED_GITHUB_EMAIL>"
+   git fetch origin
+   git switch --track origin/feat/b-reception-doctor-ui
+   git merge origin/main
+   ```
+   *(If `D:\Nextcare` already exists cleanly, do not re-clone; run `git fetch origin` and `git merge origin/main`.)*
+2. **Install & verify frontend workspace:**
+   ```powershell
+   cd D:\Nextcare\frontend
+   npm ci
+   npm run lint
+   npx tsc -b --noEmit
+   npm test
+   npm run build
+   npm run dev
+   ```
+3. **Parallel UI Development Rules & Shared Links:**
+   - Review V4 design baseline ([nextcare_v4.html](../design/nextcare_v4.html), [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md), [04_ui_ux_design_system.md](../specifications/04_ui_ux_design_system.md)), API contracts ([sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md), [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md)), shared workflow ([06_git_workflow_and_collaboration.md](../specifications/06_git_workflow_and_collaboration.md)), and mandatory [sprint_audit_protocol.md](sprint_audit_protocol.md).
+   - Use clearly labeled synthetic fixtures under `frontend/src/mocks/` while backend endpoints are in progress; never treat mock screens as integrated or production-complete.
+   - Synchronize regularly with `git fetch origin` and `git merge origin/main` (follow `06_git_workflow_and_collaboration.md` & `prompts/shared/`); never force-push or commit directly to `main`.
+   - **Connecting to an Authorized Backend:** Vite dev server proxies `/api` and `/ws` to `http://127.0.0.1:8000` (`VITE_DEV_PROXY_TARGET`). Either connect to an authorized local backend started via Section 2 below (`uvicorn config.asgi:application --host 127.0.0.1 --port 8000` + `nextcare-redis` + private local `.env` & PG DB, or isolated `docker compose up -d`) or follow Member A's shared integration branch review instructions. **Developers never merge local PostgreSQL databases or share `.env`/passwords** — Git shares source code, migrations, contracts, approved seed scripts, and tests only.
+
+## 2. Full-Stack Clean-Clone Initialization (Member A `@ishthiyaqbaig` & Optional Local Stack for Member B)
 
 1. **Clone & verify clean status:**
    ```powershell

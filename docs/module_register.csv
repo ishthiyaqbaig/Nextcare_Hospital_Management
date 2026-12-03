@@ -15,7 +15,7 @@ frd_section,module_id,module_name,long_term_phase,long_term_lead,dependencies,v4
 22,FR-OT,OPERATION THEATRE MANAGEMENT,4,A,"18,19,41",8,Operation Theatre,P2,Backlog,Preview only
 23,FR-MAT,MATERNITY AND NEWBORN MANAGEMENT,4,A,"18,20",9,Maternity,P2,Backlog,Preview only
 24,FR-LAB,LABORATORY INFORMATION SYSTEM,2,A,"14,15",10,Laboratory,P0,A+B,Planned
-25,FR-RAD,RADIOLOGY MANAGEMENT,2,A,"14,15",11,Radiology,P2,Backlog,Preview only
+25,FR-RAD,RADIOLOGY MANAGEMENT,2,A,"14,15",11,Radiology,P2,Backlog,Preview only (Sprint 3 Option B)
 26,FR-PHM,PHARMACY MANAGEMENT,2,B,"16,37",13,Pharmacy,P0,A+B,Planned
 27,FR-BBK,BLOOD BANK MANAGEMENT,4,A,"18,24",12,Blood Bank,P2,Backlog,Preview only
 28,FR-BIL,BILLING AND INVOICING,1,B,"9,11",14,Billing,P0,A+B,Planned

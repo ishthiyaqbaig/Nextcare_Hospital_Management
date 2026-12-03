@@ -4,7 +4,7 @@
 **Design Baseline:** NextCare V4 (`ADR-001`)  
 **Demo Scope:** `Portal Gateway → Authorized Staff Login → Patient Registration → Appointment → Queue → Doctor Consultation → Prescription → Laboratory → Pharmacy → Billing → Simulated Payment` (plus P1 Patient Portal / Public Website if time permits, and clearly labeled P2 visual previews for remaining modules).
 
-> **Important:** This is an accelerated demo vertical slice, **not** production readiness. All 44 modules remain preserved in `docs/module_register.csv` under Phases 0–5 for post-demo delivery.
+> **Important:** This is an accelerated demo vertical slice, **not** production readiness. All 44 modules remain preserved in `docs/module_register.csv` under Phases 0–5 and [option_b_master_implementation_plan.md](option_b_master_implementation_plan.md) for post-demo delivery. All sprint work follows the 14-stage [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md).
 
 ## Schedule & Milestones
 
@@ -49,7 +49,7 @@
 - Run full `pytest` (positive workflow + negative RBAC/dept/patient scope + unapproved lab release + expired batch + duplicate payment idempotency).
 - Run `npm run lint`, `tsc --noEmit`, Vitest, Vite production build, and Playwright end-to-end smoke.
 - Verify Docker Compose (`web`, `asgi`, `celery-worker`, `nginx`) alongside native/hybrid mode.
-- Execute scripted synthetic demo walkthrough (`docs/runbooks/demo_walkthrough.md`).
+- Execute scripted synthetic demo walkthrough and record verification evidence in [verification.md](../../docs/runbooks/verification.md) and [setup.md](../../docs/runbooks/setup.md) (for complete post-demo delivery across all 44 modules, see [option_b_master_implementation_plan.md](option_b_master_implementation_plan.md)).
 
 ### Contingency Day (2026-12-08)
 - Resolve any defects surfaced during Day 5 rehearsal, re-run CI checks, and lock demo snapshot.

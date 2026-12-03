@@ -8,6 +8,8 @@ Status: proposed execution plan, not hospital sign-off. Source: TN-LKSH-NC-BRD-F
 
 ## 1. Operating model
 
+> **Active Option B Operating Model (`ADR-003` / Task 03D.2):** Per [MEMBER_A.md](../../MEMBER_A.md), [MEMBER_B.md](../../MEMBER_B.md), and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md), **Member A leads backend development, migrations, IAM/security, and integrations across all 44 modules**, while **Member B leads frontend V4 UI delivery across all 24 portals** (with optional bounded backend work only with A's explicit review). Legacy long-term domain-split narrative below is preserved solely as historical planning reference.
+
 A (backend lead) owns architecture, clinical domain services, security, migration coordination, integration and infrastructure. B (frontend/design lead) owns shared React components, V4 screens and progressively implements simpler enterprise APIs with A review (see `ADR-003` for temporary Dec 7–8 accelerated demo allocation). A owns clinical backend and clinical acceptance evidence; B builds clinical UI from A contracts, with A contributing complex clinical screens. B owns enterprise vertical slices long-term including backend, UI and tests; A reviews all financial, stock, security and migration changes. Shared modules 9, 10, 52 are A-accountable with B UI delivery; 50 is B-accountable with A clinical reporting. Ownership is not a permission grant. Both review shared contracts. No independent duplicate patient, employee, stock, invoice or identity models.
 
 Locked stack: Python/Django/DRF, PostgreSQL/Django ORM, Redis, Celery, Django Channels/ASGI (project real-time extension), React/TypeScript/Vite/Tailwind/shadcn/ui/Recharts/Lucide, ReportLab/openpyxl, OpenAPI/Swagger, pytest/pytest-django, Vitest/Playwright, Git/GitHub, Docker/Compose/Nginx/Gunicorn with compatible ASGI serving for sockets. Select compatible pinned versions together. Single hospital, INR, IST display (timezone-aware storage), English and approved regional languages. No native apps, multi-hospital platform, autonomous diagnosis, advanced AI or unapproved external integration/offline sync.
@@ -627,11 +629,11 @@ A laboratory order shall be traceable from doctor request through sample collect
 
 ### 5.17 — §25 RADIOLOGY MANAGEMENT
 
-**Phase 2 | Accountable: A | Dependencies: 14,15**
+**Phase 2 | Option B Assignment: Complete Sprint 3 Scope (Deferred `P2` Preview in Dec 7–8 Demo) | Accountable: A | Dependencies: 14,15**
 
-Implementation focus: Imaging worklist and approved report.
+Implementation focus: Full diagnostic imaging lifecycle, secure multi-attachment JPEG/PNG/PDF storage, approved & versioned reporting with ReportLab PDF output, EMR/Billing/Patient Portal integration, and conditional PACS/DICOM boundary per [07_diagnostic_imaging_and_radiology.md](07_diagnostic_imaging_and_radiology.md) and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md).
 
-A/B execution: A implements models, services, API and domain tests; B implements screens and integration tests.
+A/B execution: A implements models, private file security pipeline, PDF rendering, APIs, billing event emission, and domain/security tests; B implements Portal 11 (`Radiology`) V4 screens, EMR diagnostic viewer, Patient Portal released imaging views, and integration tests.
 
 **Source requirements and acceptance baseline**
 

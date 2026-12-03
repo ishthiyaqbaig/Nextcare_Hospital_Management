@@ -1,11 +1,12 @@
 # Sprint 1 Prompt — Member B (Frontend & Design Lead)
 
 **Branch (create from approved `main` only):** `feat/b-reception-doctor-ui`  
-**Scope:** V4 Reception Workspace (`FR-PAT`, `FR-APT`, `FR-QUE`) + Doctor Workspace Foundation (queue/patient-banner view)
+**Scope:** V4 Reception Workspace (`FR-PAT`, `FR-APT`, `FR-QUE` — consuming the `20` finalized operations in `sprint1_reception_contracts.md`) + Doctor Workspace Foundation (queue/patient-banner view)
 
 Read before editing:
 - [AGENTS.md](../../AGENTS.md) and [MEMBER_B.md](../../MEMBER_B.md)
 - [contracts/openapi/sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md)
+- [docs/runbooks/sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (14-stage mandatory sprint gate)
 - [docs/design/nextcare_v4.html](../../docs/design/nextcare_v4.html) and [docs/specifications/04_ui_ux_design_system.md](../../docs/specifications/04_ui_ux_design_system.md) §§8–10, §20
 
 ## Owned Files (Non-Overlapping)

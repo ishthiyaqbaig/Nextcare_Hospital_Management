@@ -40,8 +40,8 @@ Client: Lakshmi Kishore Super Speciality Hospital. Source: TN-LKSH-NC-BRD-FRD-00
 | Finance | B | R-11 | Accounting, reconciliation, financial reporting | #4338CA |
 | HRMS | B | R-12 | Employees, attendance, payroll | #52638C |
 | Supply Chain | B | R-13 | Procurement, inventory | #15803D |
-| Facilities | B | Approved operational role mapping | Assets, housekeeping, dietary, CSSD | #526879 |
-| Medical Records | A | Approved records role mapping | Authorized records, disclosure, mortuary workflow | #087F80 |
+| Facilities | B | Approved operational role mapping | Assets, housekeeping, dietary, CSSD, mortuary UI host (`FR-MOR` Portal 19; custody A) | #526879 |
+| Medical Records | A | Approved records role mapping | Authorized records, disclosure, mortuary custody oversight (`FR-MOR` Portal 19 vs 20 pending hospital confirm) | #087F80 |
 | Quality | B | Approved quality role mapping | Incidents, complaints, corrective actions | #087F80 |
 | Patient | B | R-14 | Own appointments, released reports, bills, telemedicine entry | #087F80 |
 | Public Website | B | Anonymous | Public information and appointment requests | #087F80 |
@@ -324,9 +324,17 @@ Permission-aware UI is not authorization. Backend enforces role, department and 
 
   frontend/src/lib/realtime           Shared; connection lifecycle and invalidation
 
-  frontend/src/features/clinical      A; clinical routes, forms, tests
+> **Reconciled Frontend Ownership & Folder Layout (`ADR-001` / `ADR-003` / Actual `frontend/src/`):** Implemented directories in `frontend/src/features/` are `administration`, `billing`, `clinical`, `diagnostics`, `iam`, `pharmacy`, `portal`, and `public` (plus `mocks/`). Under Option B and `ADR-003`, **Member B leads React/V4 UI implementation across all 24 portals** (including `features/clinical/`, `diagnostics/`, `pharmacy/`, `billing/`, `portal/`), with Member A owning API/contract review. Note `Supply Chain` (`index: 18`) is `P2` in `portals.ts` while core `FR-INV` batch/stock enforcement (`P0`) integrates into Pharmacy/Billing flows.
 
-  frontend/src/features/enterprise    B; enterprise routes, forms, tests
+  frontend/src/features/clinical      B UI; A contract review (Sprint 1+: PAT, APT, QUE, OPD, EMR, RX, ER, IPD, BED, NUR, ICU, OT, MAT)
+
+  frontend/src/features/diagnostics   B UI; A contract review (LAB, RAD, BBK)
+
+  frontend/src/features/pharmacy      B UI (PHM dispensing & expiry)
+
+  frontend/src/features/billing       B UI (BIL, PAY, INS, GOV, FIN, PRO, INV, AST, HSK, DIE, CSSD, HRMS, RPT, QLT)
+
+  frontend/src/features/administration B UI; Shared review (ADM, IAM, SYS)
 
   frontend/src/features/portal        B; patient-facing access
 
@@ -363,7 +371,7 @@ No screen is done solely because its happy path renders. Require lint, type chec
 
 ## 20. Module screen inventory
 
-The following proposed screens map the 44 FRD modules to the agreed ownership split. They are a minimum implementation inventory, not a replacement for the full functional requirements. Every screen inherits the shared loading, empty, error, authorization, accessibility and audit conventions.
+The following proposed screens map the 44 FRD modules. Note: historical `Owner` values (`A`/`B`) in the table below reflect legacy File 05 domain accountability; under approved Option B & `ADR-003`, **Member B leads frontend UI across all 24 V4 portals** (with Member A owning backend contracts and clinical/API review). They are a minimum implementation inventory, not a replacement for the full functional requirements. Every screen inherits the shared loading, empty, error, authorization, accessibility and audit conventions.
 
   ------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   FRD section / ID   Owner             Screens and principal actions                                                 Key UI acceptance
@@ -505,6 +513,8 @@ Use V3.2 as visual reference: teal/navy base, workspace accent registry, gradien
 | Decorative floating/orbit | 4–20 seconds; landing/login only by default |
 | Reduced motion | Disable nonessential motion and reveal delays |
 | Pause motion | Persistent accessible toggle; aria-pressed and clear label |
+
+> **Implemented Components Note (`frontend/src/components/shared/` & `features/iam/`):** Current shared primitives are `AppShell`, `Sidebar`, `Topbar`, `PortalCard`, `DataTable`, `PatientIdentityBanner`, `CurrencyDisplay`, `FormField`, `SearchInput`, `LoadingState`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `StatusBadge`, plus IAM views `PortalGateway`, `PortalLogin`, `WorkspaceView`, `PortalArt`, and `AuthContext`. Remaining future components below (`ActivationForm`, `MfaChallenge`, `AccountLifecyclePanel`, `HandoffInbox`, `JourneyTimeline`, `NotificationCenter`) belong to Option B Sprints 4–12.
 
 Add shared PortalGateway, WorkspaceSwitcher, PortalShell, PortalHero, AuthForm, ActivationForm, MfaChallenge, AccountLifecyclePanel, HandoffInbox, HandoffComposer, JourneyTimeline, NotificationCenter, ThemeToggle and MotionToggle. Shared owns primitives and IAM UI; A/B own domain compositions. Handoff inbox displays source, destination, state, priority, age, allowed actions and record link; patient context is permission-filtered. Journey timeline shows authoritative events, not invented progress percentages. Notifications are scoped and do not expose PHI on lock screens. On context switch clear sensitive cached data and resubscribe to authorized events.
 
