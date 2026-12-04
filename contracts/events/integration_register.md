@@ -1,6 +1,6 @@
 # NextCare Cross-Module Integration & Contract Register (`contracts/events/integration_register.md`)
 
-> **Governance (`Task 03E-R`):** Authoritative cross-module contract registry governing **Developer A (`ERP & Shared Backend`)** and **Developer B (`Clinical HMS & Shared Frontend`)**.
+> **Governance (`Task 03E-R` / `OD-01`–`OD-03`, `OD-05`):** Authoritative cross-module contract registry governing **Developer A (`ERP & Shared Backend`)** and **Developer B (`Clinical HMS & Shared Frontend`)** alongside [hospital_policy_register.md](../../docs/requirements/hospital_policy_register.md) §3.
 > **Non-Negotiable Rule:** Zero direct cross-domain ORM writes or private model imports ([01_architecture_and_db.md](../../docs/specifications/01_architecture_and_db.md) §4.1). All cross-domain state transitions traverse versioned service interfaces or transactional `IntegrationOutbox` → `IntegrationInbox` contracts.
 
 ---
@@ -16,7 +16,7 @@
 | **Idempotency (`SCH-01` Prerequisite Gate)** | Every state-mutating event/service call carries a deterministic semantic `idempotency_key`. **Blocking Phase 1 Prerequisite (`SCH-01`):** `IntegrationInbox` currently enforces `(consumer_name, event_id)` only and MUST add nullable `idempotency_key` (blank `"" -> None`), `payload_sha256`, `replayed_from_inbox_id`, durable outer-scope `attempt_count`/`last_attempt_at`, and partial unique `(consumer_name, idempotency_key)` (`idempotency_key__isnull=False & ~Q(status='rejected')`) BEFORE Phase 1 `FR-BIL` ingestion begins (`01_architecture_and_db.md` §16.E), alongside `uq_billing_active_source_charge` inside billing's `transaction.atomic()`. Reusing an active `idempotency_key` with a **conflicting `payload_sha256`** returns `409 IDEMPOTENCY_PAYLOAD_CONFLICT` / permanent `rejected` escalation (never silently overwrites). |
 | **Retries, Rollback & Replay Lineage (`RC-05`)** | Billing transaction errors roll back inside an inner `transaction.atomic()` savepoint (`0` partial charges), while an outer handler durably persists `attempt_count` / `last_error` on the inbox row or DLQ (`SQLSTATE 40001`/`40P01` cleanly retried up to `3x` with jitter before recording failure). Authorized `R-10`/`R-01` replay creates a new `IntegrationInbox` row with a **distinct newly minted `event_id` (`uuid4()`)** and `replayed_from_inbox_id -> original.id` without violating `(consumer_name, event_id)`, locks original under `select_for_update()` to block concurrent double-replay, and leaves historical `rejected` rows intact. Post-posting corrections use explicit `CreditNote` + authorized re-issue (`charge_key` versioned), never silent overwrite. |
 | **Auth & Scope** | Internal application-service calls validate `actor_id`, role/department permissions, and patient/tenant scope from `FR-IAM`. Cross-dev `X` boundaries require live `G6` execution — **an approved contract or mocked producer alone NEVER counts as `G6` integration acceptance** (e.g., `INV->PHM`, `HSK->BED`, `DIE<-NUR`, `CSSD->OT`, `document_files->LAB/RAD`, `FIN`, `AMB->ER`, `COM/QLT/RPT`). |
-| **Zero-PHI Broadcasts** | Redis/Channels `realtime.envelope.v1` broadcasts verify active `UserSession`, active `WorkspaceGrant`, department/resource room scope (rejecting cross-department leaks and disconnecting on session revocation), carry zero PHI, and frontend refetches REST authoritative state upon reconnect. |
+| **Zero-PHI Broadcasts (`RV-04`)** | Redis/Channels `realtime.envelope.v1` broadcasts verify active `UserSession`, active `WorkspaceGrant`, department/resource room scope (rejecting cross-department leaks and closing sockets on mid-session revocation/grant expiry — **departmental events gated until `WorkspaceNotificationConsumer` upgrade lands in `P01-A-CP01`/`P01-B-CP05`**), validate field **values** (`display_token` seq code + `counter_label` room code only — never embedding names/UHID/phones/notes inside allowed strings), act solely as **scoped invalidation notifications**, and trigger authoritative REST refetch on reconnect. |
 
 ---
 
@@ -26,10 +26,10 @@
 - **Contract Status:** `PLAN-PHASE-1` *(uses `IMPL-BASE` `IntegrationOutbox`/`IntegrationInbox` + [billing.charge_requested.v1.schema.json](billing.charge_requested.v1.schema.json))*
 - **Producer / Consumer:** `FR-PAT` (`patients`) → `FR-BIL` (`billing`)
 - **Contract Type & Version:** Read-only Application Service Contract `patients.profile.v1` + Outbox `patient.registered_or_merged.v1` + optional `billing.charge_requested.v1` *(emitted ONLY when `SystemConfiguration("billing.registration_fee_enabled")` is `true`)*
-- **Payload Fields (`billing.charge_requested.v1` exact schema):** `event_id`, `source_module: "FR-PAT"`, `source_record_id` (`patient_id`), `patient_id`, `encounter_id: null`, `admission_id: null`, `service_code` (`REG-OPD-CARD`), `description`, `quantity: "1.000"`, `unit_price` *(indicative/ignored by consumer)*, `discount_amount: "0.00"`, `tax_code: null`, `performed_at`, `ordered_by_user_id`, `approved_by_user_id: null`, `idempotency_key: "pat-reg-{patient_id}"`, `correlation_id`.
-- **Validation Rules:** Patient UUID must exist; `mobile` and `email` remain optional; registration MUST NEVER be blocked by unpaid/missing fee or billing outage (`FR-BIL` resolves authoritative `FR-ADM` `INR` tariff, ignoring payload `unit_price`).
+- **Payload Fields (`billing.charge_requested.v1` exact schema):** `event_id`, `source_module: "FR-PAT"`, `source_record_id` (`patient_id`), `charge_key: "reg-card"` *(required in Sprint 1+ producer payloads; defaulted safely by consumer if omitted by legacy v1 callers)*, `patient_id`, `encounter_id: null`, `admission_id: null`, `service_code` (`REG-OPD-CARD`), `description`, `quantity: "1.000"`, `unit_price: null` *(optional indicative snapshot only — ignored by `FR-BIL`)*, `discount_amount: "0.00"`, `tax_code: null`, `performed_at`, `ordered_by_user_id`, `approved_by_user_id: null`, `idempotency_key: "pat-reg-{patient_id}"`, `correlation_id`.
+- **Validation Rules & Four Tariff States (`CR-06`):** Patient UUID must exist; `mobile` and `email` remain optional; **`FR-PAT` registration completes immediately and never blocks or rolls back if billing/tariff/worker is disabled or fails**. `FR-BIL` ignores payload `unit_price` and resolves authoritative active `FR-ADM` `INR` `Tariff`: (`a`) explicit `unit_price == "0.00"` posts cleanly as a free charge (`status="pending"`), (`b`) missing/expired tariff fails closed into `IntegrationInbox(status="rejected", reason_code="TARIFF_NOT_CONFIGURED")` — **never silently defaulted to `0.00`**, (`c`) negative/inactive tariff fails as `INVALID_TARIFF_CONFIG`, and (`d`) `rejected` inbox items appear on `/api/v1/billing/reconciliation/rejected/` until replayed. Default dev flag: `SystemConfiguration("billing.registration_fee_enabled") = {"enabled": false, "service_code": "REG-OPD-CARD"}` (`[POL-02]`).
 - **Permission & Scope:** `R-05` Reception / `R-10` Billing scoped read; billing cannot mutate clinical demographics.
-- **Transaction Boundary:** `FR-PAT` commits patient + UHID + same-tx `IntegrationOutbox` atomically, dispatching post-commit. Merge events notify `FR-BIL` asynchronously so ledger display resolves aliases without rewriting immutable posted invoices.
+- **Transaction Boundary & Business Identity vs Transport Idempotency (`RV-03`):** `FR-PAT` commits patient + UHID + same-tx `IntegrationOutbox` atomically, dispatching post-commit. Zero runtime producers/consumers exist before Phase 1; Sprint 1 producers MUST emit non-empty `charge_key` (consumer normalizes missing/empty to `"primary"`, and DB enforces `charge_key NOT NULL DEFAULT 'primary' CHECK (charge_key <> '')` so `NULL != NULL` cannot weaken `uq_billing_active_source_charge (source_module, source_record_id, charge_key) WHERE is_reversed = FALSE` across retries or `rejected` replay lineage). Merge events notify `FR-BIL` asynchronously without rewriting immutable posted invoices.
 - **Error Handling / Retry / Idempotency:** Replay deduplicated by `pat-reg-{patient_id}`; conflicting payload for same `idempotency_key` raises `IDEMPOTENCY_PAYLOAD_CONFLICT`; missing tariff rejects to reconciliation queue (`GET /api/v1/billing/reconciliation/rejected/`).
 - **Acceptance Evidence:** `TC-001`, `TC-003`, `TC-040`, `TC-S1-10..12`.
 
@@ -123,7 +123,31 @@
 - **Contract Status:** `PLAN-PHASE-2` (in-app outbox hook) / `PLAN-PHASE-8` (full `FR-COM` BSP)
 - **Producer / Consumer:** `FR-APT` (`appointments`) → `FR-COM` (`communications`)
 - **Contract Type & Version:** Outbox Event `communications.notification_requested.v1` (`idempotency_key: apt-notif-{appointment_id}-{event_type}-{version}`)
-- **Payload Fields:** `template_code` (`apt_confirmed`|`apt_rescheduled`|`apt_cancelled`|`apt_reminder`), `recipient_user_id` or `patient_id`, `preferred_channel` (`in_app`|`sms`|`whatsapp`|`email` `[COND]`), `language` (`en`|`te`), `safe_variables` (date/time/dept/token — zero sensitive diagnosis)
+- **Exact Payload Schema / Fields:** `event_id` (`uuid`), `event_type` (`"communications.notification_requested.v1"`), `schema_version` (`1`), `template_code` (`"apt_confirmed" | "apt_rescheduled" | "apt_cancelled" | "apt_reminder"`), `recipient_user_id` (`uuid|null`), `patient_id` (`uuid`), `preferred_channel` (`"in_app" | "sms" | "whatsapp" | "email"` — `[COND]` external channels disabled in Sprint 1 dev), `language` (`"en" | "te"`), `safe_variables` (`{"appointment_number": str, "scheduled_date_ist": "YYYY-MM-DD", "scheduled_time_ist": "HH:MM", "department_name": str, "doctor_display_name": str, "token_number": str|null}` — strictly zero clinical narrative/diagnosis), `occurred_at` (`ISO UTC`), `idempotency_key`, `correlation_id` (`uuid`).
+- **Exact Sample Payload:**
+  ```json
+  {
+    "event_id": "a1b2c3d4-0000-4111-8222-333344445555",
+    "event_type": "communications.notification_requested.v1",
+    "schema_version": 1,
+    "template_code": "apt_cancelled",
+    "recipient_user_id": null,
+    "patient_id": "7f6b19a1-3f93-4a91-b36c-7f10a913b202",
+    "preferred_channel": "in_app",
+    "language": "te",
+    "safe_variables": {
+      "appointment_number": "APT-2026-000042",
+      "scheduled_date_ist": "2026-12-06",
+      "scheduled_time_ist": "10:15",
+      "department_name": "General Medicine",
+      "doctor_display_name": "Dr. Demo Physician",
+      "token_number": null
+    },
+    "occurred_at": "2026-12-04T11:30:00Z",
+    "idempotency_key": "apt-notif-44444444-apt_cancelled-2",
+    "correlation_id": "9a8b7c6d-1234-4321-8888-abcdefabcdef"
+  }
+  ```
 - **Validation Rules / Failure / Idempotency:** Consent opt-in validated; external provider errors retry in Celery with backoff without rolling back appointment booking/cancellation.
 - **Acceptance Evidence:** Confirmation/reschedule enqueues notification delivery log cleanly without blocking `POST /api/v1/appointments/`.
 

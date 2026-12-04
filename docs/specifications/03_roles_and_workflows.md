@@ -132,7 +132,7 @@ Use granular permissions with a consistent resource-action pattern. The followin
 | Scope dimension | Enforcement expectation |
 |---|---|
 | Hospital | Single-hospital boundary; all records belong to the configured hospital |
-| Department | User must be assigned to the relevant department or have approved cross-department duty *(e.g. `R-05` Reception holds cross-clinic desk registration/appointment booking scope without unrestricted clinical note access)* |
+| Department | User must be assigned to the relevant department or have approved cross-department duty *(reconciled `OD-05` in [hospital_policy_register.md](../requirements/hospital_policy_register.md): `R-05` Reception holds resource-specific `HOSPITAL` scope ONLY on `FR-PAT`, `FR-APT`, `FR-QUE`, `FR-ADM:view`, blocking clinical notes, billing mutations & IAM admin; `R-03` Doctor stays strictly `DEPARTMENT`-scoped)* |
 | Ward/bed | Nursing and ward operations limited to assigned ward/shift/patients |
 | Store/pharmacy | Stock, dispensing and transfer actions restricted to assigned stores |
 | Patient | Patient record access based on care relationship, task assignment, approved operational need or authorized exception |

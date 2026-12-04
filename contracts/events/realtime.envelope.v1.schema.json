@@ -23,7 +23,9 @@
     "version": { "type": "integer", "minimum": 1 },
     "occurred_at": { "type": "string", "format": "date-time" },
     "correlation_id": { "type": "string", "format": "uuid" },
+    "department_id": { "type": ["string", "null"], "format": "uuid" },
     "display_token": { "type": ["string", "null"], "maxLength": 40 },
-    "status": { "type": ["string", "null"], "maxLength": 40 }
+    "status": { "type": ["string", "null"], "maxLength": 40 },
+    "counter_label": { "type": ["string", "null"], "maxLength": 40 }
   }
 }
