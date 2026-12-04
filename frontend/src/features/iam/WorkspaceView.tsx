@@ -8,11 +8,17 @@ import { LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
+import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
+import type { PreferredLanguage } from "@/features/patients/types";
 import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
 
-export function WorkspaceView() {
+export function WorkspaceView({
+  language = "en",
+}: {
+  language?: PreferredLanguage;
+} = {}) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
@@ -131,6 +137,25 @@ export function WorkspaceView() {
                 />
               </div>
             )}
+          </Card>
+        </div>
+      ) : portal.slug === "reception" && safeActiveTab === "Patients" ? (
+        <div className="space-y-6">
+          <PatientRegistrationForm language={language} />
+          <Card className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">
+                {language === "te"
+                  ? "రోగి శోధన, వివరాలు & నకిలీ పరిశీలన"
+                  : "Patient Search, Detail & Duplicate Candidates"}
+              </h2>
+              <StatusBadge label="Planned (P01-B-CP02)" tone="warn" />
+            </div>
+            <p className="text-sm text-muted">
+              {language === "te"
+                ? "UHID/ఫోన్ ద్వారా రోగి శోధన, ప్రొఫైల్ సవరణ మరియు నకిలీ అభ్యర్థుల పరిశీలన P01-B-CP02 చెక్‌పాయింట్‌లో అందుబాటులోకి వస్తాయి."
+                : "Directory search (GET /api/v1/patients/), detail updates, and duplicate candidate review remain scoped to P01-B-CP02."}
+            </p>
           </Card>
         </div>
       ) : (
