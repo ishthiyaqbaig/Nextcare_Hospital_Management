@@ -1,6 +1,8 @@
 import secrets
 from datetime import timedelta
 
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.core.exceptions import PermissionDenied
@@ -288,11 +290,18 @@ def logout_session(request) -> None:
     raw_token = request.session.get("nc_session_token")
     now = timezone.now()
     if raw_token:
+        session_hash = hash_session_token(raw_token)
         UserSession.objects.filter(
             user=request.user,
-            session_hash=hash_session_token(raw_token),
+            session_hash=session_hash,
             revoked_at__isnull=True,
         ).update(revoked_at=now, revoked_reason="user_logout")
+        channel_layer = get_channel_layer()
+        if channel_layer is not None:
+            async_to_sync(channel_layer.group_send)(
+                f"session_{session_hash[:24]}",
+                {"type": "force_disconnect", "code": 4401},
+            )
 
     _record_audit(
         request,

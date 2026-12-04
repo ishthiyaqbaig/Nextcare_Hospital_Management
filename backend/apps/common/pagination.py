@@ -13,6 +13,7 @@ class NextCarePageNumberPagination(PageNumberPagination):
             "page": self.page.number,
             "page_size": self.get_page_size(self.request),
             "count": self.page.paginator.count,
+            "total_pages": self.page.paginator.num_pages,
             "next": self.get_next_link(),
             "previous": self.get_previous_link(),
         }

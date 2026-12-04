@@ -4,15 +4,13 @@ import os
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
+from config.env import load_nextcare_env
 
 
 def main() -> None:
     """Run administrative tasks."""
     root_dir = Path(__file__).resolve().parent.parent
-    env_file = root_dir / ".env"
-    if env_file.exists():
-        load_dotenv(env_file)
+    load_nextcare_env(root_dir)
 
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.local")
     try:

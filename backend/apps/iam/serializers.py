@@ -27,3 +27,19 @@ class PortalSummarySerializer(serializers.Serializer):
     audience = serializers.CharField()
     accent = serializers.CharField()
     requires_grant = serializers.BooleanField()
+
+
+class RoleCatalogSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    code = serializers.CharField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
+    is_active = serializers.BooleanField(read_only=True)
+
+
+class PermissionCatalogSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    module_code = serializers.CharField(read_only=True)
+    resource_code = serializers.CharField(read_only=True)
+    action = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
