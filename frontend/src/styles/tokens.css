@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* NextCare V4 design tokens & animations derived directly from docs/design/nextcare_v4.html */
+/* NextCare V4 design tokens & animations derived directly from docs/design/nextcare_v4_revised.html */
 :root {
   --nc-bg: #f8fafc;
   --nc-ink: #102d43;
@@ -125,15 +125,4 @@ a:focus-visible {
   .v4-trace {
     stroke-dashoffset: 0;
   }
-}
-
-body.motion-off *,
-body.motion-off *::before,
-body.motion-off *::after {
-  animation: none !important;
-  transition: none !important;
-}
-
-body.motion-off .v4-trace {
-  stroke-dashoffset: 0;
 }

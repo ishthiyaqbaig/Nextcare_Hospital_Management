@@ -1,4 +1,4 @@
-import type { WorkspaceGrantSummary } from "@/features/iam/AuthContext";
+import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
 
 export interface SidebarProps {
@@ -74,6 +74,7 @@ export function Sidebar({
             <button
               key={tab}
               type="button"
+              aria-current={active ? "page" : undefined}
               onClick={() => onSelectTab(tab)}
               style={active ? { backgroundColor: portal.accent } : undefined}
               className={`rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors ${

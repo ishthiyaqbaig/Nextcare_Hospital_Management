@@ -176,17 +176,24 @@ No developer may create a second shared Button, Modal, DataTable, PatientIdentit
 
 ## 4. Domain boundaries and cross-domain service contracts
 
-### 4.1 Direct-write prohibition
+### 4.1 Direct-write prohibition vs. justified modular-monolith foreign keys (`Task 04A.2`)
 
-Developer B (clinical modules) must not import Developer A's Django models (`billing`, `payments`, `insurance`, `finance`, `inventory`, `hrms`, etc.) to create or update invoices, invoice items, payments, refunds, accounting journals, or stock ledgers. Developer A (ERP/billing/inventory/support modules) must not import Developer B's clinical models (`patients`, `appointments`, `clinical`, `prescriptions`, `inpatient`, `laboratory`, `radiology`, `pharmacy`, etc.) to edit encounters, clinical notes, prescriptions, lab results, admissions, or bed allocations.
+NextCare is a **modular monolith backed by one PostgreSQL database** — **not** separate physical databases per service. Therefore, **foreign keys across domain modules are NOT universally banned**: they are **permitted and encouraged** where referential integrity is required and the referenced module cleanly precedes the referencing module in the migration DAG without creating circular dependencies (`on_delete=models.PROTECT`). Conversely, **cross-module ORM writes** and **circular migration FKs** remain strictly prohibited:
 
-A foreign key may reference a stable shared identifier only where the integration design explicitly permits it (and never across database boundaries cleanly isolated by contracts). Cross-domain references are represented by UUID and source metadata; cross-domain state changes go through service/outbox contracts in [contracts/events/integration_register.md](../../contracts/events/integration_register.md).
+| Boundary Pattern | Rule (`A` ERP/Shared vs `B` Clinical HMS) | Permitted Examples & Non-Examples |
+|---|---|---|
+| **Cross-Module Write Ownership** | **Strictly single-owner.** Never import another domain's ORM models to `create()`, `update()`, or `delete()` its tables. | `B` clinical apps never write `billing.Invoice`/`inventory.StockBatch`; `A` ERP apps never mutate `patients.Patient`/`clinical.Encounter`. |
+| **Justified Cross-Module Foreign Keys** | **Permitted (`PROTECT`)** when upstream precedes downstream acyclically in the migration DAG and DB-level integrity is vital. | `iam.UserRole.department -> administration.Department` (active); planned `appointments.Appointment.patient -> patients.Patient`, `payments.Payment.invoice -> billing.Invoice`, `tariffs.service -> administration.ServiceCatalog`. **No duplicate patient tables.** |
+| **Intentional Decoupled Non-FK UUIDs** | **Reserved only** where an FK would create a circular migration dependency or bind an early kernel table to an unmigrated future app. | `common.DecoupledAuditableModel` (`created_by_id`/`updated_by_id` keeps `administration` before `iam`); `audit_events.patient_id` and `iam_break_glass_events.patient_id` (validated via contract when `patients` exists). |
+| **Cross-Module Read Access** | **Permitted read-only** via published domain service contracts/queries (no private queryset coupling). | `FR-DIE` reading `FR-EMR` `patient_allergies`; `FR-RPT` reading `B` clinical aggregate service contracts (`INT-11A`). |
+| **Internal Synchronous Service Calls** | **Reserved for immediate atomic invariants** (must commit/roll back together in one PostgreSQL transaction). | `FR-ADM` `next_sequence()`, `FR-PHM -> FR-INV` FEFO stock reservation/deduction (`INT-04A`), `FR-OT -> FR-CSSD` sterile validation (`INT-08`). |
+| **Asynchronous Outbox Events** | **Required** for deferred/decoupled downstream state updates across domains via `IntegrationOutbox` → `IntegrationInbox`. | `billing.charge_requested.v1` (`INT-01`–`INT-05`), `bed.cleaning_requested.v1` (`INT-06`), `communications.notification_requested.v1` (`INT-10`). |
 
 ### 4.2 Clinical-to-billing charge contract
 
-**Producer:** Developer B clinical/diagnostic/pharmacy domain service (`FR-PAT`, `FR-OPD`, `FR-ER`, `FR-IPD`, `FR-LAB`, `FR-RAD`, `FR-PHM`, etc.).<br>
+**Producer:** Developer B clinical/diagnostic/pharmacy domain service (`FR-PAT`, `FR-OPD`, `FR-ER`, `FR-IPD`, `FR-LAB`, `FR-RAD`, `FR-PHM`) or A-owned `FR-AMB`.<br>
 **Consumer:** Developer A billing application service (`FR-BIL`).<br>
-**Transport:** In-process application service contract plus transactional outbox for reliable deferred delivery.<br>
+**Transport:** Transactional `IntegrationOutbox` → `IntegrationInbox` (guarded by `SCH-01` semantic idempotency prerequisite) plus approved synchronous pricing helpers.<br>
 **Canonical event:** `billing.charge_requested.v1`.
 
 | Field | Type | Required | Meaning |
@@ -220,19 +227,19 @@ A foreign key may reference a stable shared identifier only where the integratio
 7. Rejected events remain visible in an integration reconciliation queue.
 8. A source clinical record is not deleted if billing is unavailable.
 9. A cancellation after posting creates a reversal/credit workflow; it does not erase the original event.
-10. Financial posting is owned exclusively by Member B.
+10. Financial posting (`invoices`, `invoice_items`, `payments`, `journals`) is owned exclusively by Developer A (`FR-BIL`, `FR-PAY`, `FR-FIN`).
 
-### 4.3 Other cross-domain contracts
+### 4.3 Other cross-domain contracts (`Task 03E-R` / `Task 04A.2` Aligned)
 
 | Contract | Producer | Consumer | Required behavior |
 |---|---|---|---|
-| `patient.reference.v1` | Member A | B domains | Stable patient UUID and minimum permitted demographics |
-| `prescription.ready.v1` | Member A | Pharmacy B | Authorized prescription reference; pharmacy fetches permitted details |
-| `inventory.dispense_request.v1` | Pharmacy B | Inventory B | Same Member B boundary; atomic stock issue |
-| `billing.charge_status.v1` | Billing B | Member A | Posted/rejected reference and reconciliation state |
-| `payment.status.v1` | Payments B | Patient-facing and clinical read models | Payment status only; no direct financial table writes |
-| `notification.request.v1` | Any domain | Communications B | Template, recipient reference, channel, consent and correlation |
-| `audit.record.v1` | Any domain | Shared audit | Actor, action, resource, outcome, reason and correlation |
+| `patients.profile.v1` | Developer B (`FR-PAT`) | All clinical (`B`) & `FR-BIL`/`INS`/`MOR` (`A`) | Authoritative canonical `patient_id` UUID, UHID, and scoped demographics |
+| `prescription.ready.v1` | Developer B (`FR-RX`) | Developer B (`FR-PHM`) | Authorized signed prescription reference; pharmacy validates store/scope |
+| `inventory.stock_reserve_deduct.v1` | Developer B (`FR-PHM`) | Developer A (`FR-INV`) | Atomic synchronous FEFO batch reservation/deduction inside single transaction |
+| `billing.charge_status.v1` | Developer A (`FR-BIL`) | Developer B domains (`OPD`/`LAB`/`RAD`/`PHM`/`IPD`) | Posted/rejected reconciliation status only; no clinical state mutation |
+| `payment.status.v1` | Developer A (`FR-PAY`) | `FR-POR` (`B`) / clinical summaries | Scoped payment/receipt summary only; no direct financial table writes |
+| `communications.notification_requested.v1` | Any domain (`A`/`B`) | Developer A (`FR-COM`) | Template, recipient reference, opt-in consent, zero PHI in external payloads |
+| `audit.record.v1` | Any domain (`A`/`B`) | Developer A (`FR-SYS` audit) | Actor, action, resource, outcome, reason, redacted snapshots, correlation |
 
 ### 4.4 Transactional outbox and inbox
 
@@ -2682,6 +2689,83 @@ File 1 is considered implemented only when:
 13. Migration graph checks pass from empty and upgraded databases.
 14. Backup restoration is demonstrated in a non-production environment.
 15. Architecture and database documentation are committed and reviewed.
+
+---
+
+## 16. Three-Layer ERD Architecture & Phase 0 Schema Audit (`Task 04A.1`)
+
+### A. Conceptual Hospital ERD (`TN-LKSH-NC-BRD-FRD-001` Core Flows)
+- One centralized **Hospital Profile & Master Catalog (`FR-ADM`)** and **Centralized Identity (`FR-IAM`)** govern `24` portal experiences without splitting into multiple hospital databases.
+- **Patient (`FR-PAT`)** holds one permanent longitudinal UHID anchoring **Appointments & Queue (`FR-APT`, `FR-QUE`)**, **OPD/EMR/Rx (`FR-OPD`, `FR-EMR`, `FR-RX`)**, **Emergency (`FR-ER` with non-blocking temporary ID reconciliation)**, **Admissions/Beds/Nursing/ICU/OT/Maternity (`FR-BED`, `FR-IPD`, `FR-NUR`, `FR-ICU`, `FR-OT`, `FR-MAT`)**, and **Diagnostics/Blood/Pharmacy (`FR-LAB`, `FR-RAD`, `FR-BBK`, `FR-PHM`)**.
+- **Clinical & Diagnostic Events** emit `billing.charge_requested.v1` across the modular-monolith isolation boundary to **Billing, Payments, Insurance, Government Schemes, Finance GL & Reporting (`FR-BIL`, `FR-PAY`, `FR-INS`, `FR-GOV`, `FR-FIN`, `FR-RPT`)**, while **Workforce (`FR-HR`, `FR-ATT`, `FR-PRL`)** and **Supply/Facilities (`FR-PRO`, `FR-INV`, `FR-AST`, `FR-HSK`, `FR-DIE`, `FR-CSSD`, `FR-AMB`, `FR-MOR`)** operate through explicit service/outbox contracts ([integration_register.md](../../contracts/events/integration_register.md)).
+
+### B. Logical Planned Database ERD (`44` Modules — Domain-Isolated Schemas)
+
+```mermaid
+erDiagram
+  HOSPITAL_PROFILES ||--o{ DEPARTMENTS : owns
+  DEPARTMENTS ||--o{ SERVICE_CATALOG : categorizes
+  SERVICE_CATALOG ||--o{ TARIFFS : prices
+  IAM_USERS ||--o{ IAM_USER_ROLES : assigned
+  IAM_ROLES ||--o{ IAM_USER_ROLES : grants_role
+  IAM_USER_ROLES ||--o{ IAM_WORKSPACE_GRANTS : scopes_portal
+  IAM_WORKSPACES ||--o{ IAM_WORKSPACE_GRANTS : enables
+  IAM_USERS ||--o{ AUDIT_EVENTS : actor
+  PATIENTS ||--o{ APPOINTMENTS : books
+  APPOINTMENTS ||--o| QUEUE_TOKENS : generates
+  PATIENTS ||--o{ ENCOUNTERS : visits_opd_er
+  PATIENTS ||--o{ ADMISSIONS : admitted_ipd
+  WARDS ||--o{ BEDS : contains
+  ADMISSIONS ||--o{ BED_ALLOCATIONS : occupies
+  ENCOUNTERS ||--o{ PRESCRIPTIONS : orders_rx
+  PRESCRIPTIONS ||--o{ DISPENSING_RECORDS : fulfills_via_service_ref
+  ENCOUNTERS ||--o{ LAB_ORDERS : orders_lab
+  ENCOUNTERS ||--o{ RADIOLOGY_ORDERS : orders_rad
+  STOCK_BATCHES ||--o{ STOCK_MOVEMENTS : tracks_inv
+  INVOICES ||--o{ INVOICE_ITEMS : bills_via_inbox
+  INVOICES ||--o{ PAYMENTS : settles
+  INTEGRATION_OUTBOX }o..|| INTEGRATION_INBOX : async_event_delivery
+```
+
+### C. Physical Implemented Database ERD (`PostgreSQL nextcare_dev` — Verified Phase 0 State)
+Direct PostgreSQL inspection confirms **`31` physical base tables**, **`315` constraints**, and **`32` physical foreign keys** (zero clinical/billing domain tables migrated yet):
+- **`administration` (`FR-ADM`, `8` tables, A-owned):** `hospital_profiles`, `departments` (`FK -> hospital_profiles`), `specializations`, `department_specializations` (`FK -> departments, specializations`), `service_catalog` (`FK -> departments`), `tariffs` (`FK -> service_catalog`), `document_number_sequences`, `system_configurations`.
+- **`iam` (`FR-IAM`, `11` domain tables + `2` Django M2M `iam_users_groups`/`iam_users_user_permissions`, A-owned):** `iam_users`, `iam_roles`, `iam_permissions`, `iam_role_permissions` (`FK -> iam_roles, iam_permissions, iam_users`), `iam_workspaces`, `iam_user_roles` (`FK -> iam_users, iam_roles, departments, iam_users`), `iam_workspace_grants` (`FK -> iam_user_roles, iam_workspaces, iam_users`), `iam_user_sessions` (`FK -> iam_users, iam_workspace_grants`) [all active]; **`iam_staff_invitations`, `iam_mfa_devices`, `iam_break_glass_events`** (`schema-reserved` / unimplemented runtime).
+- **`audit` (`FR-SYS`, `1` table, A-owned):** `audit_events` (`FK -> iam_users`, ORM append-only protection verified).
+- **`integration` (`FR-SYS`, `2` tables, A-owned):** `integration_outbox`, `integration_inbox`.
+- **Django Framework (`7` tables):** `django_migrations`, `django_content_type`, `django_session`, `django_admin_log`, `auth_permission`, `auth_group`, `auth_group_permissions`.
+- **Intentional Audit & Identity Tradeoffs Verified:** `common.DecoupledAuditableModel` (`created_by_id`/`updated_by_id`) uses non-FK UUIDs strictly to avoid circular migration between `administration` and `iam` (`0001_initial`), while `audit_events.patient_id` and `iam_break_glass_events.patient_id` are non-FK UUIDs until `patients` (`FR-PAT`, B-owned) is introduced. Migration dependency DAG remains strictly acyclic (`audit 0001` <- `iam 0001` <- `administration 0001` <- `audit 0002`, with `integration 0001` independent).
+
+### D. Phase 0 Schema Defects & `SCH-01` Engineering Resolution *(Zero Migration Edits Performed Yet)*
+
+| Defect ID | Finding in Physical Schema vs Planned Architecture | Classification & Risk | Owner & Blocking Gate | Proposed Remediation |
+|---|---|---|---|---|
+| **`SCH-01`** | `IntegrationInbox` (`integration_inbox`) enforces `uq_inbox_consumer_event (consumer_name, event_id)` only — no `idempotency_key` column or semantic operation uniqueness | **Existing foundation schema gap & BLOCKING PREREQUISITE for Phase 1 `FR-BIL` ingestion** (**High**) | **Developer A** — **Blocks `FR-BIL` charge ingestion (`Phase 1 / P01-A-CP02`)** | See detailed 10-point design & migration plan below |
+| `SCH-02` | `common.DecoupledAuditableModel` (`created_by_id`/`updated_by_id`) validates actors in `.clean()`, which `.save()` / `.create()` omit unless called explicitly | **Medium** (Foundation tradeoff) | **Developer A** — Phase 1 CRUD services | Require service-layer `.full_clean()` or audited actor helper for all admin/domain writes |
+| `SCH-03` | Physical `Tariff` (`unit_price`, `TIMESTAMPTZ`) differs from draft logical spec `01` §6.6 (`amount`, `tariff_code`, `DATE`, `approval_status`) | **Low** | **Developer A** — Phase 1 `FR-ADM`/`FR-BIL` | Implemented `administration.Tariff` is authoritative; revise only via joint migration if policy requires |
+| `SCH-04` | `PermissionsMixin` creates unused `auth_group` / `iam_users_groups` tables while `django.contrib.admin` URLs stay unmounted | **Low** | **Developer A** — Governance check | Keep `contrib.admin` unmounted; enforce RBAC strictly via `iam_role_permissions` & `iam_workspace_grants` |
+| `SCH-05` | `audit_events.patient_id` / `iam_break_glass_events.patient_id` have no DB FK because `patients` (`FR-PAT`) is uncreated | **Low (Intentional)** | **Dev A + B** — Phase 1 / Phase 7 | Retain domain decoupling; validate `patient_id` via `FR-PAT` contract on runtime Break-Glass |
+
+#### `SCH-01` Deep-Dive Design & Proposed Remediation *(Approved Implementation Blueprint Before Phase 1 `FR-BIL`)*
+1. **Why Event-ID Deduplication Alone Fails:** `uq_inbox_consumer_event` on `(consumer_name, event_id)` protects against identical message re-delivery, **not** semantic duplicates where an outbox producer or retry creates a new `event_id` for the same logical charge (`opd-enc-{encounter_id}`, `rad-order-{order_id}`).
+2. **Nullable `idempotency_key` + Partial Unique Constraint (Avoid Blind Uniqueness):** Do **not** blindly add a plain `UniqueConstraint(fields=["consumer_name", "idempotency_key"])`. Plain constraints collide on `NULL`/`""` or permanently block legitimate retries of previously `rejected` rows. Instead, add:
+   - Field on `IntegrationInbox`: `idempotency_key = models.CharField(max_length=120, null=True, blank=True)` (normalized `"" -> None` on clean/save).
+   - Attempt tracking fields: `attempt_count = models.PositiveIntegerField(default=1)` and `last_attempt_at = models.DateTimeField(null=True, blank=True)`.
+   - Partial constraint:
+     ```python
+     models.UniqueConstraint(
+         fields=["consumer_name", "idempotency_key"],
+         condition=Q(idempotency_key__isnull=False) & ~Q(status=InboxStatus.REJECTED),
+         name="uq_inbox_consumer_active_idempotency",
+     )
+     ```
+     This keeps `(consumer_name, idempotency_key)` unique per consumer for `received`/`processed` rows while permitting explicit audited re-processing if an invalid-tariff `rejected` (DLQ) event is corrected and re-submitted with a fresh `event_id`, **and** prevents empty keys from colliding.
+3. **Consumer Scoping & Transaction Boundary:** Scoping both `(consumer_name, event_id)` and active `(consumer_name, idempotency_key)` by `consumer_name` allows `FR-BIL`, `FR-COM`, and `FR-RPT` to independently consume identical outbox messages. Inside the consumer handler, insert/acquire the `IntegrationInbox` row (`transaction.atomic()` + `IntegrityError` handling / `select_for_update()`) AND write `billing.ChargeRequest`/`InvoiceItem` inside **one ACID transaction**:
+   - If `(consumer_name, event_id)` or active `(consumer_name, idempotency_key)` already exists with `status == 'processed'`: return existing posting reference without double-billing (`idempotent no-op`).
+   - If transient failure occurs inside `transaction.atomic()`, the atomic block rolls back cleanly (or outer exception handler records attempt failure/DLQ cleanly), allowing retry backoff without partial billing writes.
+4. **Legitimate Repeated Business Operations:** Semantic keys must mirror atomic billable units rather than coarse encounter/patient IDs: `opd-enc-{encounter_id}` (1 consult), `lab-order-{lab_order_item_id}` (multiple lab tests per visit), `rad-order-{radiology_order_id}`, `phm-disp-{dispense_id}-line-{item_id}` (partial/repeat dispenses), `ipd-bed-{allocation_id}-{YYYY-MM-DD}` (daily recurring bed accrual), and distinct return/credit keys (`phm-ret-{return_id}`).
+5. **Defense-in-Depth Billing Business Uniqueness:** In Phase 1 (`billing/migrations/0001_initial.py`), `FR-BIL` MUST also enforce business-level uniqueness directly on billing's ledger (`UniqueConstraint(fields=["source_module", "source_record_id", "charge_key"], condition=Q(is_reversed=False), name="uq_billing_active_source_charge")`), protecting against double charges even across direct synchronous service calls.
+6. **Backward-Compatible Migration Plan & Mandatory Tests (Pre-Approved for Phase 1 `integration/migrations/0002_*`):** Adding nullable `idempotency_key` + partial `UniqueConstraint` is non-breaking for `0001_initial.py` and existing empty/populated rows (`makemigrations` creates clean additive migration `0002_integrationinbox_idempotency_key.py`). Required Phase 1 tests (`test_integration_idempotency.py`): (a) identical `event_id` replay creates 1 charge; (b) different `event_id` + same active `idempotency_key` creates 1 charge; (c) concurrent threads/savepoints race safely (`select_for_update` / `IntegrityError`); (d) retry after transient failure or post-`rejected` correction succeeds; (e) legitimate multi-day/multi-line keys succeed independently; (f) distinct `consumer_name` (`FR-BIL` vs `FR-COM`) both process the same `event_id` cleanly.
 
 ---
 
