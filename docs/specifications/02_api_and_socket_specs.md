@@ -18,7 +18,7 @@
 | Data and messaging | PostgreSQL and Redis |
 | Frontend | React, TypeScript, Vite |
 
-> **Specification convention & Coverage Matrix (`Task 04B.2-G-R` `CR-01` / `OD-08` Reconciled):** “Source requirement” identifies behavior explicitly present in the supplied BRD/FRD/SRS. “Implementation contract” is the detailed API design required to implement that behavior consistently. See [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md), [canonical_api_mapping_register.md](../../contracts/openapi/canonical_api_mapping_register.md), and binding Owner Decisions (**`OD-02`, `OD-03`, `OD-05`, `OD-08`**) in [hospital_policy_register.md](../requirements/hospital_policy_register.md) §3 for verified counts (`480` pre-`CR-01` / **`483` post-`CR-01`** unique backticked Spec `02` ops [`501` expanded with `18` §42 L1666–1690 rows] vs `8` implemented in [nextcare-v1.yaml](../../contracts/openapi/nextcare-v1.yaml) = `488`/`504`; Sprint 1 reconciles `20` Dev B [`20/20` matched] + `24` Dev A [`14/24` matched, `10` net-new `FR-ADM` CRUD/sequence ops] draft ops into **`498` canonical unique routes** [`514` expanded] without duplicating business endpoints or claiming unimplemented routes as live OpenAPI). Drafted Sprint 1 contracts live in [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md) and [sprint1_admin_billing_contracts.md](../../contracts/openapi/sprint1_admin_billing_contracts.md). Historical horizontal `Member A` / `Member B` tags in section headings below are superseded by **Task 03E-R Domain-Based Full-Stack Ownership (`22` A ERP+Shared / `22` B Clinical HMS+Shared UI)**. Planned entries are not treated as implemented APIs.
+> **Specification convention & Coverage Matrix (`Task 04B.2-G2-F` `CR-01` / `OD-08` / `G2-F01` Reconciled):** “Source requirement” identifies behavior explicitly present in the supplied BRD/FRD/SRS. “Implementation contract” is the detailed API design required to implement that behavior consistently. See [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md), [canonical_api_mapping_register.md](../../contracts/openapi/canonical_api_mapping_register.md), and binding Owner Decisions (**`OD-02`, `OD-03`, `OD-05`, `OD-08`, `G2-F01`–`G2-F06`**) in [hospital_policy_register.md](../requirements/hospital_policy_register.md) §§3–4 for verified counts (**`483` unique backticked Spec `02` ops / `501` expanded** with `18` §42 L1666–1690 rows vs `8` implemented in [nextcare-v1.yaml](../../contracts/openapi/nextcare-v1.yaml); Sprint 1 reconciles `20` Dev B [`CON-DRAFT`] + `24` Dev A [`CON-DRAFT`] = `52` mutually disjoint mapped ops into **`498` backticked / `514` expanded canonical inventory unions**, neither final prior to Phases `2–8` `G2` reviews). Drafted Sprint 1 contracts (`CON-DRAFT`) live in [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md) and [sprint1_admin_billing_contracts.md](../../contracts/openapi/sprint1_admin_billing_contracts.md). Historical horizontal `Member A` / `Member B` tags in section headings below are superseded by **Task 03E-R Domain-Based Full-Stack Ownership (`22` A ERP+Shared / `22` B Clinical HMS+Shared UI)**. Planned entries are not treated as implemented APIs.
 
 ---
 
@@ -333,7 +333,7 @@ Only authorized administrators may manage users and roles. IT administration doe
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/patients/` | Authorized patient search |
-| POST | `/patients/` | Register patient |
+| POST | `/patients/` | Register patient (**mandatory `Idempotency-Key` for all callers incl. direct API clients `G2-F03`**) |
 | GET | `/patients/{id}/` | Patient details |
 | PATCH | `/patients/{id}/` | Update permitted demographic/contact fields |
 | GET | `/patients/{id}/identifiers/` | Identifiers and aliases |
@@ -391,7 +391,7 @@ The API must not invent mandatory email/mobile requirements. Rural and assisted 
 | PATCH | `/appointments/{id}/` | Update allowed appointment fields |
 | POST | `/appointments/{id}/confirm/` | Confirm appointment |
 | POST | `/appointments/{id}/reschedule/` | Reschedule |
-| POST | `/appointments/{id}/cancel/` | Cancel with reason |
+| POST | `/appointments/{id}/cancel/` | Cancel with reason (**mandatory `Idempotency-Key` for all callers incl. direct API clients `G2-F04`**) |
 | POST | `/appointments/{id}/check-in/` | Patient arrival/check-in |
 | POST | `/appointments/{id}/complete/` | Mark completed |
 | GET | `/appointments/availability/` | Search available slots |
@@ -413,7 +413,7 @@ The API must not invent mandatory email/mobile requirements. Rural and assisted 
 | POST | `/queue/tokens/{id}/transfer/` | Transfer to another queue |
 | GET | `/queue/boards/{department_id}/display/` | Public-safe display projection *(canonical param; supersedes `{id}`)* |
 
-Queue status values are implementation-controlled and must be documented in the state machine. Proposed values: `waiting`, `called`, `recalled`, `in_service`, `on_hold`, `skipped`, `transferred`, `completed`, `cancelled`, and `no_show`. Public display projections must not reveal diagnosis, phone number, full patient name, or other confidential information.
+Queue status values are implementation-controlled and must be documented in the state machine. Proposed values: `waiting`, `called`, `recalled`, `in_service`, `on_hold`, `skipped`, `transferred`, `completed`, `cancelled`, and `no_show`. `display_token` MUST be server-generated from approved `QueueSequence`, and optional `counter_label` on `/call/`, `/recall/`, or `/queue/tokens/` MUST match an authorized, configured hospital room/counter allow-list for the token's department & caller scope (`400 VALIDATION_ERROR` with zero echo of rejected patient strings; regex/`maxLength` alone does not prove zero PHI). Public display projections must not reveal diagnosis, phone number, full patient name, or other confidential information.
 
 ### 6.3 Concurrency
 
@@ -1259,7 +1259,7 @@ The server must verify department membership and resource scope before group mem
 | `queue.token.skipped` | Token skipped | `token_id`, `display_token`, `status`, `department_id` | Department queue and display |
 | `appointment.status_changed` | Appointment status changes | `appointment_id`, `status`, `slot_start`, `doctor_id`, `department_id` only to authorized staff | Authorized appointment group |
 
-Public display event must not include patient name, diagnosis, mobile number, or UHID. A display token is a non-identifying queue label approved by the hospital.
+Public display event must not include patient name, diagnosis, mobile number, or UHID. `display_token` is a server-generated `QueueSequence` identifier and `counter_label` is restricted server-side to an authorized configured room/counter allow-list (never arbitrary free-text, and regex/`maxLength` alone is never treated as proof of zero PHI).
 
 ### 29.2 Bed and admission events — Member A
 

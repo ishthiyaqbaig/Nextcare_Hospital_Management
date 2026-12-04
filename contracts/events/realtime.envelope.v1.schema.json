@@ -24,8 +24,20 @@
     "occurred_at": { "type": "string", "format": "date-time" },
     "correlation_id": { "type": "string", "format": "uuid" },
     "department_id": { "type": ["string", "null"], "format": "uuid" },
-    "display_token": { "type": ["string", "null"], "maxLength": 40 },
+    "display_token": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[A-Z0-9][A-Z0-9-]*$",
+      "description": "Server-generated daily queue sequence token only. Pattern/maxLength alone does not prove zero PHI; enforced server-side."
+    },
     "status": { "type": ["string", "null"], "maxLength": 40 },
-    "counter_label": { "type": ["string", "null"], "maxLength": 40 }
+    "counter_label": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^\\S.*\\S$|^\\S$",
+      "description": "Authorized configured hospital room/counter allow-list value within department scope only; arbitrary free-text rejected 400 and never echoed. Schema constraints alone do not prove zero PHI."
+    }
   }
 }
