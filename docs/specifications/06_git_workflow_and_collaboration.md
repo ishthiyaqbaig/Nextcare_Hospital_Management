@@ -14,29 +14,32 @@ Use one private GitHub repository for the modular monolith. Confirm repository o
 
 | Proposed path | Content | Accountable |
 |---|---|---|
-| backend/config/ | Django settings, URLs, ASGI, Celery | A |
-| backend/apps/ | Domain apps, each with models, services, API, migrations and tests | Module lead |
-| backend/apps/iam/ | Identity, sessions, permission policy | A |
-| frontend/src/app/ | Router, providers, session and workspace shell | B; A security review |
-| frontend/src/features/ | Module-specific screens, hooks and tests | B UI; domain lead contract |
-| frontend/src/components/ | Shared accessible components and design tokens | B |
-| frontend/src/lib/ | API client, socket client, localization and utilities | B; A contract review |
-| contracts/ | OpenAPI, event schemas, fixtures and compatibility notes | A + B |
-| docs/specifications/ | Files 01–06, traceability and approved source references | Both |
-| docs/adr/ | Architecture decisions and approved change records | Both |
-| docs/runbooks/ | Setup, deployment, restore, downtime and incident procedures | A + B |
-| docs/design/ | V4 prototype (`nextcare_v4.html`), traceability, and approved assets | B |
-| tests/e2e/ | Cross-module acceptance and browser tests | Both |
-| infra/ | Docker, Compose, Nginx and deployment configuration | A |
-| .github/ | Workflows, issue/PR templates, CODEOWNERS | Both |
-| README.md | Setup, links, scope and contribution entry point | Both |
-| .env.example | Variable names and harmless defaults only | A |
+| `backend/config/` & `requirements*.txt` | Shared backend config, URLs, ASGI, Celery, Python deps, migration review | Developer A |
+| `backend/apps/` (A modules) | ERP, Shared Platform (`ADM`, `IAM`, `SYS`), Revenue, HR, Inventory, Support & Reporting models, services, APIs, migrations, tests | Developer A |
+| `backend/apps/` (B modules) | Clinical HMS, Diagnostics (`LAB`, `RAD`, `BBK`), Pharmacy, Portal, Telemedicine, Rural, MRD, Website models, services, APIs, migrations, tests | Developer B (A reviews migrations & shared boundaries) |
+| `backend/apps/iam/`, `audit/`, `integration/` | Identity, sessions, permission policy, immutable audit, outbox/inbox | Developer A |
+| `frontend/src/app/`, `components/`, `styles/`, `lib/` | Shared V4 router, shell, accessible components, design tokens, API/WS client, `package*.json` | Developer B (A security/contract review on IAM & API client) |
+| `frontend/src/features/` (B modules) | Clinical, Diagnostics, Pharmacy, Portal, Telemedicine, Rural, MRD, Public screens & tests | Developer B |
+| `frontend/src/features/` (A modules) | Administration, Billing, Payments, Insurance, Finance, HR, Inventory, Facilities, Quality, Reporting screens & tests | Developer A (B reviews shared UI & V4 token usage) |
+| `contracts/` | OpenAPI, event schemas, cross-module integration register, fixtures | A + B (both review) |
+| `docs/specifications/`, `docs/adr/`, `docs/runbooks/`, `docs/requirements/` | Architecture, traceability, ADRs, runbooks, verification logs | A + B |
+| `docs/design/` | V4 historical (`nextcare_v4.html`), revised (`nextcare_v4_revised.html`), traceability, and approved assets | Developer B |
+| `tests/e2e/` | Cross-module acceptance and browser tests (Session C / integration) | Both |
+| `infra/` & `.env.example` | Docker, Compose, Nginx, deployment config, env template | Developer A |
+| `.github/` & `README.md` | Workflows, issue/PR templates, CODEOWNERS, entry points | Both |
 
 Folder names are proposed; reconcile with File 01 before creating paths. Keep source DOCX in approved restricted storage if it contains confidential information; commit only with hospital permission. Do not commit actual patient data, exports, database dumps, uploaded files, secrets, virtual environments, node_modules, build output or local IDE state. Commit dependency lockfiles and migrations. Use synthetic fixtures only.
 
 ## 3. Branch and merge strategy
 
-Use protected main as the single integration branch; release tags identify deployed versions. Avoid a permanent develop branch unless both agree to change the workflow. Create short-lived branches from current main: feat/123-fr-pat-registration, fix/124-fr-iam-session, docs/125-traceability, chore/126-ci. Each branch corresponds to one issue and one coherent change. A and B never edit the same branch concurrently unless explicitly pairing. Draft PR early for shared contracts. Keep branches small, ideally one to three working days; split larger work by vertical slice. No direct pushes, force pushes or branch deletion on main. Require one independent approval, passing checks, resolved conversations and up-to-date integration results; dismiss stale approvals after substantive changes. Squash merge with issue reference, delete merged branch, then update local main. For shared branches merge main rather than rewriting published history; rebase only personal branches with coordination. Never use force push on protected branches. Emergency fixes use the same checks and expedited peer review, not bypasses.
+Use protected `main` as the production-clean baseline integration branch; release tags identify deployed versions. Under **Task 03E-R (Domain-Based Full-Stack Development with Contract-First Parallel Implementation and CI)**, use:
+- `main` (protected final phase/sprint acceptance branch)
+- `integration/sprint-NN` (or `integration/phase-NN` continuous integration branch, created after docs baseline approval)
+- Developer A domain feature branches (`feat/a-<module>`, e.g. `feat/a-billing-foundation`; existing `feat/a-patient-appointment-queue` retired/reconciled on baseline transition before new domain coding)
+- Developer B domain feature branches (`feat/b-<module>`, e.g. `feat/b-patient-appointment-queue` / `feat/b-clinical-reception-sprint1`; existing `feat/b-reception-doctor-ui` reconciled onto domain scope)
+- Approved short-lived `fix/*` or `docs/*` branches where needed.
+
+Feature/checkpoint PRs target **`integration/sprint-NN`** using **ancestry-preserving merges (`git merge --no-ff`)** — **never repeatedly squash-merge a long-lived `feat/*` branch**, so commit ancestry remains intact across continuous checkpoint integrations. Require clean tree, current integration baseline, contract compatibility, unit/contract tests, non-author peer review, passing CI (`register-and-docs`, `backend`, `frontend` triggered on both `main` and `integration/sprint-*`), and live integration verification (see [docs/runbooks/setup.md](../runbooks/setup.md) §5 for `CODEOWNERS` 1-approver behavior vs mutual A+B agreement required on `/contracts/`). After completing all checkpoints and independent Session C audit ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)) with owner acceptance, open the final Sprint PR from `integration/sprint-NN` → `main`. No direct pushes, force pushes, or branch deletion on `main`. *(Historical note: prior wording below suggesting single-branch direct squash merges is superseded by `integration/sprint-NN` checkpoint integration.)*
 
 ## 4. Issue and task protocol
 
@@ -48,7 +51,7 @@ A publishes reviewed OpenAPI and event contracts before B integrates. B uses syn
 
 ## 6. Canonical module ownership
 
-> **Active Option B Ownership (`ADR-003` / Task 03D.2):** Historical `Lead` values (`A`/`B`) in the File 05 register below remain preserved for domain traceability, while active Option B execution assigns **Backend (all 44 modules) → Member A** and **Frontend (all 24 V4 portals) → Member B** ([MEMBER_A.md](../../MEMBER_A.md), [MEMBER_B.md](../../MEMBER_B.md)). Every sprint additionally requires the 14-stage [sprint_audit_protocol.md](../runbooks/sprint_audit_protocol.md).
+> **Active Option B Ownership (`Task 03E-R` Domain-Based Full-Stack Parallel):** The historical File 05 register rows below are superseded as an ownership assignment. Authoritative full-stack ownership (`22` Developer A / `22` Developer B) and Phase `0–9` sequencing live in [docs/module_register.csv](../module_register.csv), [traceability_matrix.md](../requirements/traceability_matrix.md), and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md). Every sprint/phase requires the 19-step checkpoint execution, 14-stage [sprint_audit_protocol.md](../runbooks/sprint_audit_protocol.md), and independent [post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md).
 
 The following register is copied from File 05, with A/B accountable leads. B delivers UI for A-led modules; A reviews B backend, financial, stock, security and migration changes. Sections 9, 10, 52 are shared foundation (A accountable); section 50 is shared reporting (B accountable). Ownership does not grant runtime permissions.
 

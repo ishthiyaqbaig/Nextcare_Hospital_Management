@@ -1,27 +1,40 @@
-# Sprint 1 Prompt — Member B (Frontend & Design Lead)
+# Phase 1 Prompt — Developer B (`@Abhiramtshetty`, Clinical HMS & Shared Frontend Lead)
 
-**Branch (create from approved `main` only):** `feat/b-reception-doctor-ui`  
-**Scope:** V4 Reception Workspace (`FR-PAT`, `FR-APT`, `FR-QUE` — consuming the `20` finalized operations in `sprint1_reception_contracts.md`) + Doctor Workspace Foundation (queue/patient-banner view)
+**Domain Feature Branch:** `feat/b-patient-appointment-queue` *(consolidation of `feat/b-reception-doctor-ui` for full-stack Clinical Phase 1; integrate via PR into `integration/sprint-01`)*<br>
+**Checkpoint Integration Target:** `integration/sprint-01` (ancestry-preserving `--no-ff` merges; final Sprint/Phase 1 PR → `main` only after Session C audit)<br>
+**Scope (`Task 03E-R` Phase 1):** **Full-Stack** delivery (PostgreSQL models, Django migrations, services, DRF APIs, Channels WS events, backend `pytest` tests + V4 React Portal `2` Reception & Portal `3` Doctor UI + Vitest tests) for **`FR-PAT` (§11)**, **`FR-APT` (§12)**, and **`FR-QUE` (§13)** + shared UI/WS client updates!
 
 Read before editing:
-- [AGENTS.md](../../AGENTS.md) and [MEMBER_B.md](../../MEMBER_B.md)
-- [contracts/openapi/sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md)
-- [docs/runbooks/sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (14-stage mandatory sprint gate)
-- [docs/design/nextcare_v4.html](../../docs/design/nextcare_v4.html) and [docs/specifications/04_ui_ux_design_system.md](../../docs/specifications/04_ui_ux_design_system.md) §§8–10, §20
+- [AGENTS.md](../../AGENTS.md), [MEMBER_B.md](../../MEMBER_B.md), and [setup.md](../../docs/runbooks/setup.md) (§2A **Developer B Full-Stack Local Setup**)
+- [contract_handoff.md](../shared/contract_handoff.md), [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md), and [integration_register.md](../../contracts/events/integration_register.md) (`INT-01`)
+- [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (19-step Checkpoint + 14-stage Audit Protocol)
+- [01_architecture_and_db.md](../../docs/specifications/01_architecture_and_db.md) §§7.1–7.9, [02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) §§5–6, [03_roles_and_workflows.md](../../docs/specifications/03_roles_and_workflows.md) §§6.1–6.3
+- [nextcare_v4_revised.html](../../docs/design/nextcare_v4_revised.html), [NextCare_V4_traceability.md](../../docs/design/NextCare_V4_traceability.md), and [04_ui_ux_design_system.md](../../docs/specifications/04_ui_ux_design_system.md) §§8–10, §20
 
-## Owned Files (Non-Overlapping)
-- `frontend/src/features/clinical/` (Reception & Doctor workspace components, forms, hooks, tests)
-- `frontend/src/mocks/receptionFixtures.ts` (synthetic fixtures matching `sprint1_reception_contracts.md` for parallel development before Member A merges)
-- `frontend/src/features/iam/WorkspaceView.tsx` (wire Reception & Doctor portal tabs cleanly to `frontend/src/features/clinical/`)
+---
 
-## Acceptance Requirements
-1. Preserve **NextCare V4** design tokens, typography, card/table layouts, `Pause motion`, `Theme`, and Telugu/English heading patterns. Do not redesign V4 or add V4.1 elements.
-2. **Reception Workspace (`/portal/reception`):**
-   - Patient Search & Directory (`DataTable`, `SearchInput`, loading/empty/error states).
-   - Patient Registration form allowing submission **without mobile number or email**, supporting DOB or approximate age, preferred language (`en`/`te`), and displaying duplicate candidate warnings clearly without silent merges.
-   - Appointment Booking interface (select patient, department, doctor, date, available slots, handle `409` slot conflict cleanly).
-   - Queue & Token Desk (generate token, call/recall/skip with reason, plus privacy-safe Public Token Display view showing only token numbers and statuses — zero patient names/diagnoses).
-3. **Doctor Workspace Foundation (`/portal/doctor`):**
-   - Today's doctor queue worklist (`waiting` / `called` / `in_service`) + `PatientIdentityBanner` for selected patient + clearly labeled consultation/Rx placeholders for Sprint 2.
-4. Reuse shared components in `frontend/src/components/shared/`; do not duplicate primitives or store fake sessions in `localStorage`.
-5. Run `npm run lint`, `npx tsc -b --noEmit`, `npm test` (Vitest tests for form validation, optional phone/email, conflict/error states, and zero-PHI public display), and `npm run build` before requesting Member A review.
+## Owned Files (Phase 1 Full-Stack + Shared Frontend)
+- **Backend (`FR-PAT`, `FR-APT`, `FR-QUE`):**
+  - `backend/apps/patients/` (`Patient`, `PatientIdentifier`, `PatientGuardian`, `PatientConsent`, `PatientIdentityMerge`, migrations, UHID sequence caller, duplicate similarity service, views/serializers/urls, `pytest` tests)
+  - `backend/apps/appointments/` (`DoctorProfile`, `DoctorSchedule`, `Appointment`, `QueueToken`, migrations, `select_for_update()` slot/token locking, post-commit outbox → Channels WS broadcast, views/serializers/urls, `pytest` tests)
+  - `backend/config/urls.py` & `backend/apps/common/consumers.py` (URL mount + WS group additions submitted for Developer A review)
+- **Frontend (`V4` + Shared UI/WS):**
+  - `frontend/src/features/clinical/` (Portal `2` Reception tabs + Portal `3` Doctor queue/patient banner UI + API/WS hooks + Vitest suites)
+  - `frontend/src/lib/realtime/` (WebSocket subscription client wrapper around `buildWebSocketUrl` + authoritative REST refetch on reconnect)
+  - `frontend/src/features/iam/WorkspaceView.tsx` (wire Portal `2` Reception & Portal `3` Doctor tabs to `features/clinical/`)
+  - `frontend/src/components/shared/` (support Developer A's Portal `14`/`0` UI consumption of shared primitives)
+
+---
+
+## Phase 1 Checkpoints (`P01-B-CP01`–`P01-B-CP06`) — Developer B Full-Stack Deliverables
+
+| Checkpoint | Reqs & Module | Full-Stack Deliverables (Backend + V4 UI) | Cross-Domain & Review Rules | Acceptance Tests & Evidence |
+|---|---|---|---|---|
+| **P01-B-CP01:** Patient registration (`FR-PAT`) | `FR-PAT-01,02,04,09,10`, `BRL-001..003` | `patients` app + `0001_initial` migration; `POST /api/v1/patients/` generating atomic UHID (`ADM` seq + `select_for_update`), optional phone/email, DOB or `approximate_age`, `duplicate_candidates`, `AuditEvent`, `INT-01` outbox event + V4 `Reception -> Patients -> Register` UI | Developer A reviews migration & `ADM`/`BIL` contract usage; never write directly to `billing.*` | `pytest`: `TC-001`, `TC-003`, 403 negative role; `vitest`: submit without phone/email succeeds & duplicate banner shows |
+| **P01-B-CP02:** Patient search, detail & update (`FR-PAT`) | `FR-PAT-03,05`, `BRL-014..015` | `GET /api/v1/patients/`, `GET /api/v1/patients/{id}/`, `PATCH /api/v1/patients/{id}/`, `GET /api/v1/patients/duplicate-candidates/` with scoped RBAC + audit before/after + `SearchInput`/`DataTable`/`PatientIdentityBanner` UI | Zero unauthorized clinical leak to Reception | `pytest`: `TC-002`, `TC-026`, `TC-040`; `vitest`: search filter, detail drawer, `403`/`404` banner + PG reload persistence |
+| **P01-B-CP03:** Appointment availability & booking (`FR-APT`) | `FR-APT` §12 | `appointments` models/migration; `GET /api/v1/doctors/`, `GET /api/v1/appointments/availability/`, `POST /api/v1/appointments/` with `select_for_update()` slot lock (`409 SLOT_CONFLICT`) + `Idempotency-Key` + V4 booking UI | Developer A reviews migration & `config/urls.py` wiring | `pytest`: `TC-004` + concurrent slot `409` test; `vitest`: `409` recovery banner & loading/empty states |
+| **P01-B-CP04:** Appointment management (`FR-APT`) | `FR-APT` §12 | `GET /api/v1/appointments/`, `POST /api/v1/appointments/{id}/{check-in,reschedule,cancel}/` (atomic slot release/lock, cancel reason, `409` guard) + Schedule List modals (`Check-In`, `Reschedule`, `Cancel`) | Audit trail for every cancellation/reschedule | `pytest`: valid/invalid transitions (`409`); `vitest`: mandatory cancel reason validation & live status update |
+| **P01-B-CP05:** Queue token, Doctor worklist & real-time WS (`FR-QUE`) | `FR-QUE` §13, `BRL-014` | `QueueToken` + `GET/POST /api/v1/queue/tokens/`, `call/recall/start/complete/skip`, `GET /api/v1/queue/boards/{dept_id}/display/` (**zero PHI**), post-commit `IntegrationOutbox` → `/ws/v1/workspace/{reception,doctor}/` + Reception Token Desk, Doctor Queue Worklist & Public Display Board + `lib/realtime/` WS reconnect client | Explicit Sprint/Phase 2 placeholder note on OPD clinical notes/Rx tabs; A reviews WS channel scoping | `pytest`: `TC-005`, duplicate token race, `409` state guards, WS `4401`/`4403`, zero PHI broadcast check; `vitest`: 2-tab live WS + zero PHI public display |
+| **P01-B-CP06:** Integrated verification & Session C prep | All Phase 1 V4 screens (`0`, `2`, `3`, `23`) | Remove any remaining temporary mocks from completed Phase 1 screens, verify joint `PAT -> BIL` (`INT-01`) with Developer A in `integration/sprint-01`, fix Session C findings ([post_merge_sprint_audit.md](../shared/post_merge_sprint_audit.md)) | Full CI green (`pytest`, `ruff`, `vitest`, `lint`, `tsc`, `build`) + `makemigrations --check` | Zero `Critical`/`High` defects; `nextcare_v4_revised.html` accessibility/motion rules intact |
+
+*Full-Stack Discipline:* Always keep business rules on the Django server (`401`/`403`/`404`/`409`), never store fake sessions in `localStorage`, and never commit local DB dumps or unreviewed shared backend/dependency edits.

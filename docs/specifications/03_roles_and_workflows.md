@@ -2,12 +2,12 @@
 
 > **V4 Baseline Reconciliation (`ADR-001` / `ADR-002`):** The project owner selected **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html)) as the final UI/UX baseline. V4 department-specific login screens remain presentation entry points into one centralized Django IAM and RBAC engine enforcing role, department, workspace grant, and patient scope on every request. Historical V2/V3.2 notes below remain preserved.
 
-**Project:** NextCare — Hospital Management & Enterprise Resource Planning System  
-**Client:** Lakshmi Kishore Super Speciality Hospital  
-**Document reference:** TN-LKSH-NC-BRD-FRD-001  
-**Version:** 2.0  
-**Status:** Implementation specification — subject to hospital validation  
-**Technology:** Django, Django REST Framework, Django Channels, PostgreSQL, Redis, Celery; React, TypeScript, Vite  
+**Project:** NextCare — Hospital Management & Enterprise Resource Planning System<br>
+**Client:** Lakshmi Kishore Super Speciality Hospital<br>
+**Document reference:** TN-LKSH-NC-BRD-FRD-001<br>
+**Version:** 2.0<br>
+**Status:** Implementation specification — subject to hospital validation<br>
+**Technology:** Django, Django REST Framework, Django Channels, PostgreSQL, Redis, Celery; React, TypeScript, Vite<br>
 **Operating context:** Single hospital; INR; Indian Standard Time (IST)
 
 ---
@@ -173,8 +173,8 @@ Legend: **A** = administer/configure; **C** = create/update within scope; **V** 
 | Reports / dashboards | A** | V** | V** | V** | V** | V** | V** | V** | V** | V** | V** | V** | V** | Own permitted | V | Technical |
 | Audit / backup / system | A** | V** | — | — | — | — | — | — | — | — | — | — | — | — | V | A/X** |
 
-\* Access administration is subject to separation of duties, privileged-user controls and audit. No single administrator may approve their own privilege escalation where an independent approver is configured.  
-\** Only assigned department, task, patient, store, service, record class or operational scope.  
+\* Access administration is subject to separation of duties, privileged-user controls and audit. No single administrator may approve their own privilege escalation where an independent approver is configured.
+\** Only assigned department, task, patient, store, service, record class or operational scope.
 \*** Management access is primarily aggregate/operational. Access to identifiable clinical detail requires an explicit approved purpose and permission.
 
 ### 3.4 Explicit prohibitions
@@ -267,7 +267,7 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 6.1 Patient registration and identity — FR-PAT (Member A)
 
-**Actors:** Receptionist; authorized registration supervisor; Doctor/Nurse read within care scope.  
+**Actors:** Receptionist; authorized registration supervisor; Doctor/Nurse read within care scope.<br>
 **Preconditions:** Registration desk access; patient/attendant details available to the extent possible.
 
 **Workflow**
@@ -291,7 +291,7 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 6.2 Appointment management — FR-APT (Member A)
 
-**Actors:** Receptionist, patient, authorized scheduling staff, doctor/department scheduler.  
+**Actors:** Receptionist, patient, authorized scheduling staff, doctor/department scheduler.<br>
 **Preconditions:** Patient identity or permitted provisional patient; active doctor/service schedule.
 
 **Workflow**
@@ -308,14 +308,14 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 6.3 Queue and token management — FR-QUE (Member A)
 
-**Actors:** Receptionist, queue operator, Doctor, patient display system.  
+**Actors:** Receptionist, queue operator, Doctor, patient display system.<br>
 **Workflow:** Arrived appointment or walk-in → token generated → department/doctor queue assignment → called → in consultation → completed/deferred/cancelled. Token sequence must be concurrency-safe and scoped to the configured queue/date/service. Public display must use minimal information and must not expose diagnoses or other sensitive details.
 
 **Live updates:** Queue position and call status may be published through the approved real-time event contract. Clients reconnecting after interruption must refresh authoritative queue state through REST.
 
 ### 6.4 OPD consultation — FR-OPD and EMR — Member A
 
-**Actors:** Doctor; Nurse for permitted vitals; Receptionist for arrival/administrative status.  
+**Actors:** Doctor; Nurse for permitted vitals; Receptionist for arrival/administrative status.<br>
 **Preconditions:** Correct patient and active encounter; clinician has patient scope.
 
 **Workflow**
@@ -331,7 +331,7 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 6.5 Prescription workflow — FR-RX (Member A; pharmacy execution Member B)
 
-**Actors:** Doctor creates; Pharmacist validates and dispenses; Nurse records administration for applicable inpatient workflow.  
+**Actors:** Doctor creates; Pharmacist validates and dispenses; Nurse records administration for applicable inpatient workflow.<br>
 **Workflow:** Draft prescription → clinician signs → transmitted to pharmacy → pharmacist validates patient, drug, dose, route, frequency, duration, allergies/interactions according to approved checks → stock/batch/expiry validation → dispense full/partial/alternative only as permitted → issue instructions → close or mark pending. Medication administration is a separate clinical record and must not be inferred from dispensing.
 
 **Controls:** No dispensing of expired stock; quantity and batch traceability; prevent over-dispensing; record substitution and reason; controlled medicines require configured additional controls; cancelled prescriptions remain auditable.
@@ -340,14 +340,14 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 7.1 Emergency and casualty — FR-ER (Member A)
 
-**Actors:** Emergency clinician, Nurse, Receptionist, authorized registration supervisor.  
+**Actors:** Emergency clinician, Nurse, Receptionist, authorized registration supervisor.<br>
 **Workflow:** Arrival → rapid identity or temporary emergency identity → emergency assessment/triage by qualified staff → immediate care actions and orders → patient disposition decision → admit/transfer/discharge/referral → reconcile temporary identity and encounter data.
 
 **Controls:** Triage categories and clinical thresholds must be approved by the hospital; software must not invent triage rules. Registration or payment completion must not block urgent care. Critical alerts are restricted to relevant staff. Temporary patient identity merge follows the controlled identity process.
 
 ### 7.2 Inpatient admission — FR-IPD (Member A)
 
-**Actors:** Doctor initiates; admission desk verifies; Nurse receives; Billing/insurance records financial arrangements.  
+**Actors:** Doctor initiates; admission desk verifies; Nurse receives; Billing/insurance records financial arrangements.<br>
 **Workflow**
 1. Doctor records admission recommendation and clinical indication.
 2. Admission request is created with priority and required service/ward.
@@ -363,91 +363,91 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 7.3 Ward and bed management — FR-BED (Member A)
 
-**Actors:** Admission staff, Nurse, bed manager, housekeeping.  
+**Actors:** Admission staff, Nurse, bed manager, housekeeping.<br>
 **Resource states:** available → reserved → occupied → cleaning → available; maintenance/blocked are controlled alternate states.
 
 **Controls:** One active occupancy per bed; atomic allocation; transfer requires destination validation and a recorded effective time; bed cannot become available until discharge/transfer and required cleaning/maintenance clearance; occupancy history is retained. Concurrent allocation attempts must produce one successful allocation at most.
 
 ### 7.4 Nursing management — FR-NUR (Member A)
 
-**Actors:** Nurse; Nurse supervisor; Doctor read/review within scope.  
+**Actors:** Nurse; Nurse supervisor; Doctor read/review within scope.<br>
 **Workflow:** Shift/assignment handover → patient assessment → observations and care plan → nursing interventions → medication administration record where applicable → escalation/notification → reassessment → handover.
 
 **Controls:** Record author, time, patient, encounter, measurement unit and correction history. Late entries must be identified as late entries. Clinical observation thresholds and escalation protocols are hospital-approved configuration. A nurse may document care within scope but cannot sign a physician-only order.
 
 ### 7.5 ICU — FR-ICU (Member A)
 
-**Actors:** Authorized ICU Doctor, Nurse, ICU supervisor.  
+**Actors:** Authorized ICU Doctor, Nurse, ICU supervisor.<br>
 **Workflow:** ICU admission/transfer → bed/equipment assignment → baseline assessment → monitoring observations and care records → orders and interventions → escalation → transfer/discharge.
 
 **Controls:** Device integrations are subject to compatibility and validation; imported readings retain source/device metadata and review status. Critical events must alert assigned care team. No unvalidated device feed should automatically become a finalized clinical record.
 
 ### 7.6 Operation theatre — FR-OT (Member A)
 
-**Actors:** Surgeon, anesthetist, OT Nurse/coordinator, authorized scheduling staff.  
+**Actors:** Surgeon, anesthetist, OT Nurse/coordinator, authorized scheduling staff.<br>
 **Workflow:** Procedure request → clinical/administrative review → OT slot and resource scheduling → pre-operative checklist and consent → team/time-out checklist → procedure and anesthesia documentation → post-operative handover → recovery/ward/ICU transfer → procedure completion and charge handoff.
 
 **Controls:** Scheduling conflicts are prevented or explicitly overridden; consent and required checklist completion are traceable; surgical notes are attributable and versioned. The checklist and clinical protocol are approved by the OT governance team.
 
 ### 7.7 Maternity and newborn — FR-MAT (Member A)
 
-**Actors:** Authorized obstetrician, pediatric/newborn clinician, Nurse/midwife.  
+**Actors:** Authorized obstetrician, pediatric/newborn clinician, Nurse/midwife.<br>
 **Workflow:** Maternal encounter/admission → assessment and monitoring → delivery/procedure documentation → newborn record creation and linkage → postnatal care → discharge/follow-up.
 
 **Controls:** Maternal and newborn identities remain distinct and linked through a documented relationship. Newborn identity details may be provisional until finalized. Access is restricted to assigned care team; clinical forms and mandatory fields require clinical approval.
 
 ### 7.8 Laboratory — FR-LAB (Member A; cross-domain billing/IT contracts shared)
 
-**Actors:** Doctor orders; Nurse/authorized collector collects; Lab Technician processes; Lab Approver verifies/releases.  
+**Actors:** Doctor orders; Nurse/authorized collector collects; Lab Technician processes; Lab Approver verifies/releases.<br>
 **Workflow:** Order → specimen labels/accession → collection → receipt → processing → draft result → technical/clinical verification → release → treating team notified → result visible in authorized patient record.
 
 **Controls:** Specimen identity and patient identity must match; barcode/accession uniqueness; rejection reason recorded; critical result escalation uses approved thresholds and recipient rules; no unapproved result release; amendment retains original released version and reason. Analyzer integration is subject to device protocol validation.
 
 ### 7.9 Radiology — FR-RAD (Member A — Sprint 3 Option B Scope)
 
-**Actors:** Doctor orders (`FR-OPD`, `FR-ER` STAT without billing block, `FR-IPD` portable/ward); Radiology Technologist (`R-10`) schedules/performs/uploads validated JPEG/PNG/PDF attachments; Radiologist (`R-09`) authors findings/impression, approves/releases, and issues versioned amendments.  
+**Actors:** Doctor orders (`FR-OPD`, `FR-ER` STAT without billing block, `FR-IPD` portable/ward); Radiology Technologist (`R-10`) schedules/performs/uploads validated JPEG/PNG/PDF attachments; Radiologist (`R-09`) authors findings/impression, approves/releases, and issues versioned amendments.<br>
 **Workflow:** Imaging order with snapshotted patient prep instructions → scheduling → procedure status tracking (`ordered → scheduled → in_progress → performed`) → quarantined multi-attachment upload → draft report (`findings`/`impression`) → formal `R-09` approval & release (`final`, ReportLab PDF) → idempotent `billing.charge_requested.v1` → longitudinal `FR-EMR` & released-only `FR-POR` visibility; conditional PACS/DICOM linkage (`Orthanc`/`DICOMweb`/`OHIF`) when hospital equipment is approved.
 
 **Controls & Acceptance Baseline:** Strict patient/encounter/admission match; magic-byte MIME & size enforcement (`JPEG`/`PNG`/`PDF`); quarantine gate before preview/download; immutable `radiology_report_approvals` amendment chain; draft/unapproved reports strictly blocked from `FR-POR`. See [07_diagnostic_imaging_and_radiology.md](07_diagnostic_imaging_and_radiology.md) §7.4 for `TC-RAD-001`–`TC-RAD-010`.
 
 ### 7.10 Blood bank — FR-BBK (Member A)
 
-**Actors:** Authorized clinician requests; blood bank staff process; designated approver authorizes issue.  
+**Actors:** Authorized clinician requests; blood bank staff process; designated approver authorizes issue.<br>
 **Workflow:** Request → patient/sample identity verification → compatibility/testing workflow → component availability and expiry validation → approval → issue/dispatch → transfusion record/handover where in scope → traceability and reaction/return records.
 
 **Controls:** Blood group, compatibility, component selection, release and transfusion protocols must be approved by qualified blood bank professionals and comply with applicable requirements. No software-generated assumption may replace required testing or authorization.
 
 ### 7.11 Ambulance — FR-AMB (Member A)
 
-**Actors:** Dispatch/ambulance coordinator, driver, authorized clinical staff.  
+**Actors:** Dispatch/ambulance coordinator, driver, authorized clinical staff.<br>
 **Workflow:** Request → urgency and destination details → vehicle/crew assignment → dispatch → pickup/transfer status → handover at destination → trip completion and resource availability.
 
 **Controls:** Patient information shared only with assigned crew and destination as permitted; timestamps and handover are recorded; vehicle readiness and maintenance status are checked.
 
 ### 7.12 Mortuary — FR-MOR (Member A)
 
-**Actors:** Authorized mortuary staff, authorized clinical/administrative staff.  
+**Actors:** Authorized mortuary staff, authorized clinical/administrative staff.<br>
 **Workflow:** Receipt/identification → custody record → storage location assignment → authorized release request → identity and documentation verification → handover and closure.
 
 **Controls:** Strict access scope, chain-of-custody audit, identity verification, release authorization and retention of all handover events. Detailed legal requirements and forms require hospital/legal confirmation.
 
 ### 7.13 Telemedicine — FR-TEL (Member A)
 
-**Actors:** Patient, authorized medical practitioner, assisted-care staff where approved.  
+**Actors:** Patient, authorized medical practitioner, assisted-care staff where approved.<br>
 **Workflow:** Appointment/consent → identity verification → consultation session → clinician documentation → prescription/referral/follow-up → session closure.
 
 **Controls:** Practitioner eligibility, consent, documentation and prescription restrictions must follow applicable telemedicine requirements and hospital policy. Session links and notifications must not disclose sensitive details.
 
 ### 7.14 Rural healthcare and accessibility — FR-RUR (Member A)
 
-**Actors:** Assisted registration staff, health-camp staff, Doctor, Nurse, patient.  
+**Actors:** Assisted registration staff, health-camp staff, Doctor, Nurse, patient.<br>
 **Workflow:** Assisted or camp registration → unique patient identity → village/taluk/district address and preferred language → consultation/referral → investigations/pharmacy/billing as applicable → follow-up communication.
 
 **Controls:** No smartphone/email requirement; shared family contacts do not combine patient identities; printable cards, prescriptions and reports; low-bandwidth behavior; regional-language content approved by hospital; offline synchronization is not assumed. Downtime records are reconciled after restoration.
 
 ### 7.15 Medical records — FR-MRD (Member A)
 
-**Actors:** Medical Records Department staff; authorized clinicians; auditor.  
+**Actors:** Medical Records Department staff; authorized clinicians; auditor.<br>
 **Workflow:** Document classification/indexing → encounter/admission linkage → completeness check → record request → authorization check → release/export → access audit → retention/archival.
 
 **Controls:** Only authorized staff release records; amendment history and original references preserved; export purpose and recipient captured; retention and disclosure rules require hospital/legal confirmation.
@@ -456,14 +456,14 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 8.1 Pharmacy operations — FR-PHM (Member B)
 
-**Actors:** Pharmacist, Inventory Manager, Billing Executive.  
+**Actors:** Pharmacist, Inventory Manager, Billing Executive.<br>
 **Workflow:** Receive prescription → validate patient and prescription status → check item, batch, expiry and stock → reserve/dispense → record batch/quantity → generate charge handoff → provide dispensing instructions → handle return/correction under policy.
 
 **Controls:** Block expired stock and over-dispensing; maintain batch traceability; stock decrement and dispense record must be atomic; partial fulfillment and unavailable items must be explicit. Pharmacy does not modify the doctor's signed prescription; clarification returns to prescriber.
 
 ### 8.2 Service charge posting and billing — FR-BIL (Member B; cross-domain contract shared)
 
-**Actors:** Source department creates chargeable event; billing reviews tariff/eligibility; Billing Executive issues invoice; Accountant performs approved financial review.  
+**Actors:** Source department creates chargeable event; billing reviews tariff/eligibility; Billing Executive issues invoice; Accountant performs approved financial review.<br>
 **Workflow**
 1. Clinical/operational module completes a billable service or dispense event.
 2. Source module emits a unique charge event with patient, encounter/admission, service, quantity, timestamp and source reference.
@@ -477,127 +477,127 @@ A transition must be validated server-side against the current state, actor perm
 
 ### 8.3 Payments and refunds — FR-PAY (Member B)
 
-**Actors:** Billing Executive records permitted receipts; Accountant/authorized approver approves refunds and reconciliation.  
+**Actors:** Billing Executive records permitted receipts; Accountant/authorized approver approves refunds and reconciliation.<br>
 **Workflow:** Invoice/advance → payment initiation → pending/confirmed/failed state → receipt issuance on confirmed payment → allocation to invoice → reconciliation → close. Refund request → reason/evidence → independent approval → refund execution → ledger entry and receipt/reference.
 
 **Controls:** Payment request idempotency; gateway callback deduplication; immutable payment ledger; partial payment allocation; pending timeout reconciliation; refund cannot exceed refundable balance; approval limits configured; cancelled invoice handled by adjustment/reversal, not deletion. Cash and digital payment modes are supported subject to hospital controls.
 
 ### 8.4 Insurance and TPA — FR-INS (Member B)
 
-**Actors:** Insurance/TPA desk (mapped to approved Billing/Finance permissions), Billing Executive, Accountant, authorized clinical staff for documents.  
+**Actors:** Insurance/TPA desk (mapped to approved Billing/Finance permissions), Billing Executive, Accountant, authorized clinical staff for documents.<br>
 **Workflow:** Capture payer/policy details → eligibility/preauthorization request → record authorization and limits → attach approved clinical/financial documents → generate claim → submit through supported channel → track query/rejection/approval → reconcile settlement and patient balance.
 
 **Controls:** Payer-specific rules are configurable; approval is not assumed from submission; claim documents are access-controlled; patient liability and insurer liability remain separately traceable. External interfaces depend on insurer/TPA availability and approved integration scope.
 
 ### 8.5 Government healthcare schemes — FR-GOV (Member B)
 
-**Actors:** Authorized scheme desk, Billing Executive, Accountant, clinical department for supporting records.  
+**Actors:** Authorized scheme desk, Billing Executive, Accountant, clinical department for supporting records.<br>
 **Workflow:** Record scheme and beneficiary identifiers → validate available eligibility evidence → map approved package/service → capture authorization → link services and documentation → submit claim → track queries/settlement → reconcile.
 
 **Controls:** Scheme rules, package rates, eligibility, document checklist and portal integration must be confirmed per participating scheme. Do not infer eligibility or guarantee reimbursement from stored demographics alone.
 
 ### 8.6 Finance and accounting — FR-FIN (Member B)
 
-**Actors:** Accountant; Hospital Director/authorized approver; Billing for source transactions.  
+**Actors:** Accountant; Hospital Director/authorized approver; Billing for source transactions.<br>
 **Workflow:** Approved operational transaction → accounting mapping → journal preparation/posting → reconciliation → period review/close → financial statements and management reports.
 
 **Controls:** Posted journals are immutable; corrections use reversal/adjustment; balanced journal validation; period locks; maker-checker for configured transactions; audit trail from ledger entry to source invoice/payment/purchase/payroll. Accounting policy, chart of accounts and tax mappings require finance approval.
 
 ### 8.7 Human resources — FR-HR (Member B)
 
-**Actors:** HR Manager; authorized department approver; employee self-service if enabled.  
+**Actors:** HR Manager; authorized department approver; employee self-service if enabled.<br>
 **Workflow:** Employee record creation → document verification → department/designation assignment → employment status tracking → changes recorded with effective date → separation/exit process.
 
 **Controls:** HR records are restricted; sensitive employee documents protected; changes retain history; access to payroll details limited to authorized HR/Finance roles.
 
 ### 8.8 Attendance and shifts — FR-ATT (Member B)
 
-**Actors:** Employee, HR Manager, authorized supervisor.  
+**Actors:** Employee, HR Manager, authorized supervisor.<br>
 **Workflow:** Shift/roster publication → attendance capture (manual/biometric if integrated) → exception/regularization request → supervisor/HR review → approved attendance period.
 
 **Controls:** Device integration depends on compatibility; manual corrections require reason and approver; attendance records retain original capture and adjustment history.
 
 ### 8.9 Payroll — FR-PRL (Member B)
 
-**Actors:** HR prepares; Finance/authorized approver verifies; authorized payment role executes.  
+**Actors:** HR prepares; Finance/authorized approver verifies; authorized payment role executes.<br>
 **Workflow:** Approved employee and attendance inputs → effective-dated salary components and deductions → draft payroll calculation → exception review → independent approval → payroll finalization → payslip/register → salary payment record → accounting handoff.
 
 **Controls:** PF, ESI, professional tax, TDS, gratuity, bonus, overtime and other rules must be configured to applicable legal obligations and validated by qualified payroll professionals. No universal statutory rate is hardcoded. Finalized payroll is corrected through controlled adjustment in a later cycle or approved reversal process.
 
 ### 8.10 Procurement — FR-PRO (Member B)
 
-**Actors:** Department requester; Inventory Manager; authorized approver; purchasing staff; receiving/inspection staff; Accountant.  
+**Actors:** Department requester; Inventory Manager; authorized approver; purchasing staff; receiving/inspection staff; Accountant.<br>
 **Workflow:** Requisition → budget/need review → approval → supplier quotations → comparison → purchase order → supplier confirmation → goods receipt → quantity/quality inspection → inventory receipt → supplier invoice matching → payable handoff.
 
 **Controls:** Approval limits configured; requester/approver separation where required; purchase order changes versioned; goods receipt cannot exceed ordered quantity without authorized exception; supplier invoice match must identify variances; return process links to original receipt/order.
 
 ### 8.11 Inventory — FR-INV (Member B)
 
-**Actors:** Inventory Manager and authorized store staff; Pharmacist for pharmacy stock scope.  
+**Actors:** Inventory Manager and authorized store staff; Pharmacist for pharmacy stock scope.<br>
 **Workflow:** Item/store setup → opening balance → receipt → put-away → issue/transfer/return → batch/expiry tracking → stock verification → approved adjustment/disposal → reorder alerts and reports.
 
 **Controls:** Stock movements are ledger-like and traceable; no direct quantity overwrite; batch/expiry support; stock reservation and issue concurrency-safe; expired/damaged stock quarantined and disposed through approval; minimum/maximum levels configurable.
 
 ### 8.12 Assets and equipment — FR-AST (Member B)
 
-**Actors:** Inventory/asset custodian; department user; maintenance staff.  
+**Actors:** Inventory/asset custodian; department user; maintenance staff.<br>
 **Workflow:** Asset registration → tagging/location/custodian assignment → issue/transfer → maintenance schedule/work order → service history → downtime status → disposal approval.
 
 **Controls:** Asset identity and movement history retained; critical equipment availability/maintenance alerts; calibration and statutory records only as defined by hospital policy.
 
 ### 8.13 Housekeeping and laundry — FR-HSK (Member B)
 
-**Actors:** Housekeeping supervisor, assigned staff, ward Nurse.  
+**Actors:** Housekeeping supervisor, assigned staff, ward Nurse.<br>
 **Workflow:** Cleaning/laundry request → assignment → in progress → completion confirmation → inspection/rework if required → resource/bed status update.
 
 **Controls:** A bed in cleaning state is not available for allocation; task timestamps and responsible staff recorded; infection-control checklists and cleaning protocols approved by hospital.
 
 ### 8.14 Dietary and kitchen — FR-DIE (Member B)
 
-**Actors:** Dietician/authorized clinician, kitchen staff, Nurse, patient-care team.  
+**Actors:** Dietician/authorized clinician, kitchen staff, Nurse, patient-care team.<br>
 **Workflow:** Authorized diet order → dietary restriction/allergy review → meal plan → kitchen preparation/dispatch → ward delivery confirmation → change/cancel when clinical order changes.
 
 **Controls:** Diet order source and version retained; allergy and restriction alerts visible to relevant staff; clinical diet rules are approved by qualified professionals.
 
 ### 8.15 CSSD — FR-CSSD (Member B)
 
-**Actors:** CSSD staff, OT/ward receiving staff.  
+**Actors:** CSSD staff, OT/ward receiving staff.<br>
 **Workflow:** Instrument set receipt → cleaning/decontamination → packing → sterilization cycle record → release/quality check → dispatch → receiving confirmation → traceability to set/batch/cycle.
 
 **Controls:** Cycle parameters, release criteria and regulatory documentation must be approved by CSSD leadership; failed cycle cannot be released; traceability retained.
 
 ### 8.16 Porter and internal transport — optional extension, not baseline FRD (Member B if approved)
 
-**Actors:** Porter coordinator, assigned porter, ward staff.  
+**Actors:** Porter coordinator, assigned porter, ward staff.<br>
 **Workflow:** Transport request → priority and destination → staff assignment → pickup → in transit → handover → completion.
 
 **Controls:** Patient identity and destination confirmed at handover; task access limited to operational details necessary for safe transport; timestamps and cancellation reason retained.
 
 ### 8.17 Communication and notifications — FR-COM (Member B)
 
-**Actors:** Authorized module/service initiators; communications administrator.  
+**Actors:** Authorized module/service initiators; communications administrator.<br>
 **Events:** Appointment confirmation/reminder, token call, report availability, payment confirmation, follow-up, hospital announcement, staff alert, low-stock and equipment maintenance alert.
 
 **Controls:** Approved channels only (SMS, email, WhatsApp business interface and in-app notifications subject to provider approval); templates and regional language variants controlled; delivery status retained; no unnecessary confidential clinical information in messages; consent/preferences and opt-out rules applied where required.
 
 ### 8.18 Quality and incident management — FR-QLT (Member B)
 
-**Actors:** All authorized staff may report; Quality team investigates; designated approvers close.  
+**Actors:** All authorized staff may report; Quality team investigates; designated approvers close.<br>
 **Workflow:** Feedback/complaint/incident → severity and category → assignment → investigation → corrective/preventive action (CAPA) → effectiveness verification → closure → indicator reporting.
 
 **Controls:** Reporter identity and confidentiality managed by policy; clinical safety incidents are not hidden by routine operational closure; evidence and actions versioned; closure requires assigned authority and rationale.
 
 ### 8.19 Patient portal — FR-WEB / FR-PATIENT portal scope (Member B)
 
-**Actors:** Verified patient or authorized proxy; support staff for assisted access.  
+**Actors:** Verified patient or authorized proxy; support staff for assisted access.<br>
 **Workflow:** Identity verification and account linking → consent/preferences → view permitted appointments, released reports, prescriptions, invoices and payment status → request appointment/follow-up → receive approved notifications → revoke session/access.
 
 **Controls:** Shared phone numbers do not merge patient identities; account recovery must not disclose records; proxy access is explicit, scoped and revocable; unreleased results and internal notes remain hidden unless policy authorizes access.
 
 ### 8.20 Hospital website — FR-WEB (Member B)
 
-**Actors:** Authorized content editor/administrator; public visitors.  
-**Workflow:** Draft public content → review/approval → publish → version/retire.  
+**Actors:** Authorized content editor/administrator; public visitors.<br>
+**Workflow:** Draft public content → review/approval → publish → version/retire.<br>
 **Controls:** Public site is separated from authenticated clinical application; no patient data or internal operational records exposed; approved branding and accessibility standards applied.
 
 ### 8.21 Reports and dashboards — FR-RPT (shared split)
@@ -933,23 +933,22 @@ This section records the decisions needed to make the source requirements implem
 | `CTL-22` | `BRL-015` | `FR-SYS` | Mutating or deleting audit logs | ORM `PermissionError` on update/delete (DB trigger recommended in Sprint 12) | `test_audit_immutability` | **ORM Enforced+Tested** |
 | `CTL-23` | `FR-SYS` | `FR-SYS` | Unverified backup / unapproved restore execution | Encrypted `pg_dump` + private storage checksum verification + change approval | `TC-029` | **Designed (Sprint 12)** |
 
-## 15. Ownership and implementation boundaries
+## 15. Ownership and implementation boundaries (`Task 03E-R`)
 
-> **Active Option B Execution Split (`ADR-003` / Task 03D.2):** Active implementation assigns **backend architecture & all 44 domain services/APIs to Member A** and **all 24 V4 portal UIs to Member B** (bounded B backend work only by A's review; see [MEMBER_A.md](../../MEMBER_A.md) and [MEMBER_B.md](../../MEMBER_B.md)). Historical V2 domain workstream accountability (`Member A`/`Member B` clinical vs ERP split) below remains preserved for traceability and cross-domain boundary enforcement.
+> **Active Option B Execution Split (`Task 03E-R` Domain-Based Full-Stack Parallel):** NextCare assigns **full-stack domain ownership** across 44 modules (`22` Developer A / `22` Developer B): **Developer A (`@ishthiyaqbaig`)** owns the 22 ERP & Shared Platform modules full-stack plus shared backend infrastructure (`config/`, `iam`, `audit`, `integration`, migrations review); **Developer B (`@Abhiramtshetty`)** owns the 22 Clinical HMS, Diagnostics, Pharmacy, Portal & Public modules full-stack plus the shared V4 React foundation (`app/`, `components/`, `styles/`, `lib/`). See [AGENTS.md](../../AGENTS.md), [MEMBER_A.md](../../MEMBER_A.md), [MEMBER_B.md](../../MEMBER_B.md), and [contracts/events/integration_register.md](../../contracts/events/integration_register.md).
 
 | Workstream | Primary owner | Shared dependency |
 |---|---|---|
-| Patient, appointment, queue, OPD, EMR, prescription authoring | Member A | IAM, patient identity, audit, shared UI |
-| ER, IPD, beds, nursing, ICU, OT, maternity | Member A | Shared events, audit, billing charge contract |
-| Lab, radiology, blood bank, ambulance, mortuary, telemedicine, rural, MRD | Member A | Shared IAM, documents, notifications, billing |
-| Pharmacy, billing, payments, insurance, government schemes | Member B | A's clinical source events and shared charge contract |
-| Finance, HR, attendance, payroll, procurement, inventory, assets | Member B | Shared IAM, audit, reporting |
-| Housekeeping, diet, CSSD, porter, communication, quality, website | Member B | Shared configuration, events, notification and UI contracts |
-| FR-RPT clinical operational reports | Member A | Shared metric definitions |
-| FR-RPT finance/executive/enterprise reports | Member B | Shared metric definitions |
-| FR-ADM, FR-IAM, FR-SYS and common platform | Shared ownership with named maintainer | Both members consume approved contracts |
+| `FR-ADM`, `FR-IAM`, `FR-SYS` and common platform (`config/`, `audit`, `integration`) | Developer A (full-stack + Shared Backend Lead) | Developer B consumes approved contracts & IAM/session APIs |
+| Billing (`FR-BIL`), payments (`FR-PAY`), insurance (`FR-INS`), government schemes (`FR-GOV`), finance (`FR-FIN`) | Developer A (full-stack) | Developer B clinical source events and shared charge contract |
+| HR (`FR-HR`, `FR-ATT`), payroll (`FR-PRL`), procurement (`FR-PRO`), inventory (`FR-INV`), assets (`FR-AST`) | Developer A (full-stack) | Shared IAM, audit, pharmacy stock contract (`INV -> PHM`) |
+| Housekeeping (`FR-HSK`), diet (`FR-DIE`), CSSD (`FR-CSSD`), ambulance (`FR-AMB`), mortuary (`FR-MOR`), communications (`FR-COM`), quality (`FR-QLT`), reporting (`FR-RPT`) | Developer A (full-stack) | Bed/Nursing/OT/ER/MRD event contracts from Developer B |
+| Patient (`FR-PAT`), appointment (`FR-APT`), queue (`FR-QUE`), OPD (`FR-OPD`), EMR (`FR-EMR`), prescription authoring (`FR-RX`) | Developer B (full-stack) | IAM, patient identity, audit, charge contract (`FR-BIL`), shared V4 shell |
+| ER (`FR-ER`), IPD (`FR-IPD`), beds (`FR-BED`), nursing (`FR-NUR`), ICU (`FR-ICU`), OT (`FR-OT`), maternity (`FR-MAT`) | Developer B (full-stack) | Shared events (`HSK`, `DIE`, `CSSD`, `AMB`, `MOR`), audit, billing charge contract |
+| Lab (`FR-LAB`), radiology (`FR-RAD`), pharmacy (`FR-PHM`), blood bank (`FR-BBK`), portal (`FR-POR`), telemedicine (`FR-TEL`), rural (`FR-RUR`), MRD (`FR-MRD`), website (`FR-WEB`) | Developer B (full-stack) | Shared IAM, documents, notifications (`FR-COM`), inventory (`FR-INV`), billing (`FR-BIL`) |
+| Shared V4 React shell, component kit, design system, API/WS client | Developer B (Shared Frontend Lead) | Developer A builds ERP/admin module UIs using B's shared UI kit |
 
-**Boundary rule:** A module owner may expose an approved service/API/event contract to another module, but may not directly modify another owner's application tables or bypass its business rules. Shared changes require review and agreement before merge.
+**Boundary rule:** A module owner may expose an approved service/API/event contract to another module, but may not directly modify another owner's application tables or bypass its business rules. Shared backend, shared frontend, and `/contracts/` changes require peer review before merge.
 
 ## 16. Configuration and hospital decisions required before production
 
@@ -991,5 +990,5 @@ No developer may silently alter an approved clinical or financial workflow to ma
 
 ---
 
-**End of document — File 3 of 6**  
+**End of document — File 3 of 6**<br>
 **Next document:** `04_ui_ux_design_system.md`

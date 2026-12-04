@@ -1,20 +1,46 @@
 # Permanent Sprint-Wise Audit & Verification Protocol
 
-> **Authority:** Mandatory quality gate for every Option B sprint (`Sprints 0–12`) and Dec 7–8 demonstration slice (`AGENTS.md`).  
-> **Rule:** **Do NOT pre-create empty audit reports for future sprints.** Generate actual evidence inside [verification.md](verification.md) (or a linked sprint audit record) only as each sprint executes.
+> **Authority:** Mandatory quality gate for every Option B phase (`Phases 0–9`) and Dec 7–8 demonstration slice ([AGENTS.md](../../AGENTS.md)).<br>
+> **Methodology:** **Domain-Based Full-Stack Development with Contract-First Parallel Implementation and CI** (`Task 03E-R`).<br>
+> **Rule:** **Do NOT pre-create empty audit reports for future phases.** Record actual audit evidence inside [verification.md](verification.md) (or a phase/sprint-specific report) only when each phase/sprint executes, verified independently by Session C ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)).
 
 ---
 
-## Mandatory 14-Stage Sprint Lifecycle Gate
+## Part I — 19-Step Permanent Checkpoint Execution Protocol
 
-Every sprint must execute and record verified evidence for all 14 stages below before owner acceptance or PR merge to `main`:
+Every sprint executes cleanly across small parallel checkpoints (`S<NN>-CP<XX>`) without end-of-sprint big-bang integration:
+1. Analyze authoritative source requirements (`TN-LKSH-NC-BRD-FRD-001` & [traceability_matrix.md](../requirements/traceability_matrix.md)).
+2. Identify affected modules, business rules, and V4 pages/tabs/states.
+3. Identify upstream/downstream dependencies and shared service/event boundaries.
+4. Partition the sprint into small functional checkpoints (`S<NN>-CP01..`).
+5. Draft, review, and jointly approve API, schema, permission, DB, and event contracts ([contract_handoff.md](../../prompts/shared/contract_handoff.md)).
+6. Assign Domain-Based Full-Stack ownership (`22` Developer A ERP & Shared Platform / `22` Developer B Clinical HMS & Shared UI per `docs/module_register.csv`), locking cross-module contracts (`contracts/events/integration_register.md`) before coding.
+7. Developer A implements full-stack checkpoint deliverables for A-owned ERP/shared modules on `feat/a-*` (following shared backend/migration checks).
+8. Developer B implements full-stack checkpoint deliverables for B-owned Clinical HMS modules on `feat/b-*` (consuming A's IAM/outbox contracts and submitting new Django migrations for A's review).
+9. Both run full backend (`pytest --reuse-db`, `ruff`, `makemigrations --check`) AND frontend (`eslint`, `tsc`, `vitest`, `build`) tests for their full-stack checkpoints.
+10. Review checkpoint PRs across shared boundaries (A reviews B's migrations/shared backend hooks; B reviews A's shared UI/token consumption; both verify contract compatibility and security).
+11. Merge approved checkpoint PRs into **`integration/sprint-NN`** using **ancestry-preserving merges (`--no-ff`)** (do not repeatedly squash-merge long-lived feature branches).
+12. Replace temporary UI mock dependencies on that checkpoint with actual Django REST API & Channels WebSocket integration.
+13. Verify the real merged checkpoint feature end-to-end including PostgreSQL row & `audit_events` persistence (`post-merge checkpoint verification`).
+14. Log any checkpoint defects, fix in scope, and retest before closing the checkpoint.
+15. Repeat steps 5–14 for subsequent checkpoints (overlapping independent checkpoints where dependencies permit — no unnecessary idle waiting).
+16. Upon completing all sprint checkpoints on `integration/sprint-NN`, execute **Independent Session C Full-Sprint Functional Audit** ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)) inside the isolated integration environment (`D:\Nextcare-integration`, `nextcare_integration` + `test_nextcare_integration`, Redis `:6381`, ASGI `:8010`, Vite `:5183`).
+17. **Defect Policy & Owner Acceptance:** **Zero unresolved `Critical` or `High` severity defects are permitted for sprint acceptance.** Any lower-severity defect requires explicit owner review. Obtain explicit owner acceptance.
+18. Merge the accepted `integration/sprint-NN` PR into protected **`main`**.
+19. Synchronize both Member A and Member B local branches from updated `main` before starting Sprint `NN+1`.
+
+---
+
+## Part II — Mandatory 14-Stage Audit Verification Matrix
+
+Every executed sprint must capture empirical evidence across all 14 stages (checked both during checkpoint integration and final Session C sprint audit):
 
 1. **Pre-Sprint Requirements Verification** — Confirm exact authoritative FRD section numbers, requirement IDs (`TN-LKSH-NC-BRD-FRD-001` & [traceability_matrix.md](../requirements/traceability_matrix.md)), and identify `[ORIG]` vs `[DER]` vs `[POL]` vs `[COND]`; stop on unapproved clinical/financial rules.
 2. **Page Inventory** — Enumerate every V4 portal (`0..23`), tab, form, table, modal, print view, and negative/loading/empty/error state in scope per [04_ui_ux_design_system.md](../specifications/04_ui_ux_design_system.md) & [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md).
 3. **API & Database Contract Verification** — Review [01_architecture_and_db.md](../specifications/01_architecture_and_db.md), [02_api_and_socket_specs.md](../specifications/02_api_and_socket_specs.md), and [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md); publish finalized sprint contract specs + event schemas (`contracts/openapi/`, `contracts/events/`) and run pre-migration joint review before `migrate`.
 4. **Dependency Verification** — Confirm upstream sprint deliverables/shared contracts are live; verify zero unapproved packages added to `requirements*.txt`, `package*.json`, or `docker-compose.yml` without owner sign-off.
-5. **Individual Implementation** — Member A builds backend models/migrations/services/APIs/tests on `feat/a-*`; Member B builds V4 UI/shared component compositions/Vitest tests using labeled mocks (`frontend/src/mocks/`) on `feat/b-*`. No direct cross-domain table writes.
-6. **Actual Frontend-Backend Integration** — Replace temporary mock fixtures on completed sprint flows with live Django REST + CSRF session + scoped WebSocket integration; verify `spectacular --validate --fail-on-warn` and clean TypeScript client typing.
+5. **Individual Domain Implementation** — Developer A builds full-stack ERP/Shared checkpoints on `feat/a-*`; Developer B builds full-stack Clinical HMS + Shared UI checkpoints on `feat/b-*`. Both use their own private local PostgreSQL instances (`nextcare_dev` / `test_nextcare_dev`), never merge local DBs, and enforce zero direct cross-domain table writes (`integration_register.md`).
+6. **Cross-Module Integration (`integration/sprint-NN`)** — Replace any labeled temporary UI mocks or simulated cross-module stubs with live Django REST + CSRF session + `IntegrationOutbox`/`Inbox` + scoped WebSocket integration; verify `spectacular --validate --fail-on-warn` and clean TypeScript client typing.
 7. **Page-by-Page Functional Audit** — Walk every page in the sprint's Page Inventory against functional requirements, edge cases, loading/empty/error states, and zero-PHI rules (`P2` screens explicitly marked preview-only).
 8. **Business Control Verification** — Verify server/DB enforcement (never UI-only!) of every in-scope `CTL-*` rule (`03_roles_and_workflows.md` §14.2: atomic UHID/tokens, `409` slot/bed locks, immutable signed clinical/billing records, idempotent charges/payments, no pre-pay ER block).
 9. **Security & Permission Testing** — Execute negative tests via direct API & WebSocket requests: `401` unauthenticated, `403`/`404` wrong portal/role/department/cross-patient scope, CSRF rejection, session revocation, unapproved report release denial, malformed upload rejection.

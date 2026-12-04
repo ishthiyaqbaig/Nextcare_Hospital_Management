@@ -1,7 +1,7 @@
 # NextCare HMS/ERP — Specification 07: Diagnostic Imaging & Radiology Reconciliation (`FR-RAD`)
 
-> **Task 03D / 03D.1 Specification** | **Module:** `FR-RAD` (§25) | **Option B Scope:** Complete **Sprint 3** Delivery (Deferred `P2` / Preview in Dec 7–8 Demo)  
-> **Companion Master Plan:** [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md)  
+> **Task 03D / 03D.1 Specification** | **Module:** `FR-RAD` (§25) | **Option B Scope:** Complete **Sprint 3** Delivery (Deferred `P2` / Preview in Dec 7–8 Demo)<br>
+> **Companion Master Plan:** [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md)<br>
 > **Reconciles Across:** `FR-PAT` (§11), `FR-OPD` (§14), `FR-EMR` (§15), `FR-ER` (§17), `FR-IPD` (§18), `FR-LAB` (§24), `FR-RAD` (§25), `FR-BIL` (§28), `FR-POR` (§44), `FR-COM` (§46), `FR-MRD` (§48), `FR-SYS` (§52)
 
 ---
@@ -31,7 +31,7 @@
 ## 2. Sprint Assignment & Option B Alignment
 
 - **Dec 7–8, 2026 Demo:** `FR-RAD` remains `P2` (`Preview only` on V4 Portal 11 `Radiology` shell) per `docs/module_register.csv` and `prompts/sprint/accelerated_dec7_sprint_plan.md`.
-- **Option B Master Plan:** Complete `FR-RAD` functionality (backend domain models, file security pipeline, ReportLab PDF, billing/EMR/portal integration, V4 Portal 11 UI, and full positive + negative tests) is assigned to **Sprint 3** in [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md).
+- **Option B Master Plan & Ownership (`Task 03E-R`):** Complete `FR-RAD` full-stack functionality (backend domain models, migrations, file security pipeline, ReportLab PDF, `billing.charge_requested.v1` emission, EMR/portal integration, V4 Portal 11 UI, and full positive + negative backend/frontend tests) is owned full-stack by **Developer B (`@Abhiramtshetty`, Clinical HMS & Diagnostics Domain Lead)** in **Phase 3**, with Developer A reviewing migrations, file security/shared storage boundaries, and `FR-BIL` charge contract consumption in [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md).
 
 ---
 

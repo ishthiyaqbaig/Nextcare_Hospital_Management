@@ -2,17 +2,17 @@
 
 > **V4 Baseline Reconciliation (`ADR-001` / `ADR-002` / `ADR-003`):** The project owner selected **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html) and [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md)) as the final UI/UX baseline. V4.1 and V3.2 HTML references below are historical and superseded; V4 department-specific login screens authenticate against the single centralized `iam_users` / `iam_workspace_grants` schema (`ADR-002`). Reconciled frontend paths follow `frontend/src/{app,styles,components/ui,components/shared,lib/api,lib/realtime,features/...}` (`04` §18 + `06` §2). Locked stack versions reflect verified environment: Python 3.11.9, Django 5.2 LTS, PostgreSQL 18.1, Node 24.12.0. Original hospital requirements remain unchanged.
 
-**Project:** NextCare — Lakshmi Kishore Super Speciality Hospital  
-**Document:** Architecture and PostgreSQL Database Specification  
-**Version:** 2.0  
-**Status:** Implementation baseline — subject to hospital architecture and clinical/finance sign-off  
-**Deployment scope:** One hospital, India  
-**Currency:** INR (₹)  
-**Timezone:** `Asia/Kolkata`  
-**Backend:** Python, Django, Django REST Framework, Django Channels, Celery  
-**Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui, Recharts, Lucide Icons  
-**Data:** PostgreSQL, Redis  
-**Reporting:** ReportLab, openpyxl  
+**Project:** NextCare — Lakshmi Kishore Super Speciality Hospital<br>
+**Document:** Architecture and PostgreSQL Database Specification<br>
+**Version:** 2.0<br>
+**Status:** Implementation baseline — subject to hospital architecture and clinical/finance sign-off<br>
+**Deployment scope:** One hospital, India<br>
+**Currency:** INR (₹)<br>
+**Timezone:** `Asia/Kolkata`<br>
+**Backend:** Python, Django, Django REST Framework, Django Channels, Celery<br>
+**Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui, Recharts, Lucide Icons<br>
+**Data:** PostgreSQL, Redis<br>
+**Reporting:** ReportLab, openpyxl<br>
 **Infrastructure:** Docker, Docker Compose, Nginx, Gunicorn, ASGI server for Channels
 
 ---
@@ -136,75 +136,41 @@ Never copy production patient data into development or routine test environments
 
 ## 3. Repository and code ownership boundaries
 
-### 3.1 Backend application ownership
+### 3.1 Full-stack domain & shared application ownership (`Task 03E-R`)
 
-> **Active Option B Ownership (`ADR-003` / Task 03D.2):** Per [MEMBER_A.md](../../MEMBER_A.md) and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md), **Member A leads backend architecture, Django apps, PostgreSQL models/migrations, API/event contracts, and security across all 44 modules**, while **Member B leads React/V4 frontend delivery across all 24 portals** (with optional bounded backend slices only by A's explicit review). **Domain module isolation below remains strictly binding regardless of contributor:** clinical apps (`patients`, `appointments`, `clinical`, `laboratory`, `radiology`, etc.) and ERP/revenue apps (`pharmacy`, `billing`, `inventory`, `finance`, etc.) never write directly across domain tables and communicate only via versioned service contracts (`billing.charge_requested.v1`) and outbox/inbox tables. Historical File 05/V2 domain attribution (`A`/`B`) in the tables below is preserved for traceability.
+> **Active Option B Ownership (`Task 03E-R` Domain-Based Full-Stack Parallel):** Per [AGENTS.md](../../AGENTS.md), [MEMBER_A.md](../../MEMBER_A.md), [MEMBER_B.md](../../MEMBER_B.md), [docs/module_register.csv](../module_register.csv), and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md), NextCare uses **Domain-Based Full-Stack Development with Contract-First Parallel Implementation and CI**. **Developer A (`@ishthiyaqbaig`)** owns the **22 ERP & Shared Platform modules** full-stack (Django models, migrations, APIs, business logic, React screens, tests) plus **shared backend governance** (`backend/config/`, `apps/common/`, `apps/iam/`, `apps/audit/`, `apps/integration/`, migrations review, Python dependencies, Celery/outbox, infrastructure). **Developer B (`@Abhiramtshetty`)** owns the **22 Clinical HMS, Diagnostics, Pharmacy, Portal & Public modules** full-stack (Django models, migrations, APIs, business logic, React screens, tests) plus **shared frontend governance** (shared React components, V4 app shell, routing, API/WebSocket client, TypeScript/Vite configs, `npm` dependencies). **Cross-domain isolation remains strictly binding:** modules never write directly across domain tables and communicate only via versioned REST/service/outbox contracts ([contracts/events/integration_register.md](../../contracts/events/integration_register.md)).
 
 | Path | Owner | Boundary |
 |---|---|---|
-| `backend/config/` | Shared foundation maintainer | Settings, root URL routing, ASGI/WSGI, Celery bootstrap |
-| `backend/apps/common/` | Shared | Base model, shared enums, common errors, pagination, utilities |
-| `backend/apps/iam/` | Shared | User, role, permission, user-role assignments, sessions and access policy |
-| `backend/apps/administration/` | Shared | Hospital profile, departments, specialities, services, tariffs, templates and numbering |
-| `backend/apps/audit/` | Shared | Immutable audit events and access logs |
-| `backend/apps/integration/` | Shared | Cross-domain contracts, outbox, inbox and reconciliation framework |
-| `backend/apps/patients/` | Member A | Patient, identifiers, demographics, guardian, consent |
-| `backend/apps/appointments/` | Member A | Schedules, appointments and queue tokens |
-| `backend/apps/clinical/` | Member A | Encounters, diagnosis, notes, allergies, observations and amendments |
-| `backend/apps/prescriptions/` | Member A | Prescription and medication orders |
-| `backend/apps/emergency/` | Member A | Emergency encounter, triage and identity reconciliation |
-| `backend/apps/inpatient/` | Member A | Admission, ward/room/bed allocation and transfer |
-| `backend/apps/nursing/` | Member A | Assessments, nursing notes, care plans and medication administration |
-| `backend/apps/icu/` | Member A | ICU observations, flowsheets and critical care records |
-| `backend/apps/ot/` | Member A | OT schedules, procedures and surgical checklists |
-| `backend/apps/maternity/` | Member A | Maternity and newborn records |
-| `backend/apps/laboratory/` | Member A | Lab catalogue, orders, samples, results and reports |
-| `backend/apps/radiology/` | Member A | Imaging orders, reports and attachments metadata |
-| `backend/apps/blood_bank/` | Member A | Blood units, requests, compatibility and issue records |
-| `backend/apps/ambulance/` | Member A | Ambulance requests, fleet and trip records |
-| `backend/apps/mortuary/` | Member A | Mortuary admission, release and records |
-| `backend/apps/telemedicine/` | Member A | Teleconsultation scheduling and session records |
-| `backend/apps/rural_access/` | Member A | Assisted registration, outreach and regional access workflows |
-| `backend/apps/mrd/` | Member A | Medical record indexing, retrieval and release tracking |
-| `backend/apps/clinical_reporting/` | Member A | Clinical operational reporting queries and aggregates |
-| `backend/apps/pharmacy/` | Member B | Medicine catalogue, batches, dispensing and pharmacy stock transactions |
-| `backend/apps/billing/` | Member B | Charges, invoices, invoice items, discounts and credit/debit adjustments |
-| `backend/apps/payments/` | Member B | Payments, allocations, refunds and cash counters |
-| `backend/apps/insurance/` | Member B | Insurers, policies, authorizations, claims and settlements |
-| `backend/apps/government_schemes/` | Member B | Government scheme eligibility and scheme claims |
-| `backend/apps/finance/` | Member B | Chart of accounts, journals, journal lines, expenses and financial periods |
-| `backend/apps/hrms/` | Member B | Employees, qualifications, shifts, leave and attendance |
-| `backend/apps/payroll/` | Member B | Salary structures, payroll runs, payroll items and payslips |
-| `backend/apps/procurement/` | Member B | Suppliers, purchase requests, purchase orders and goods receipts |
-| `backend/apps/inventory/` | Member B | Items, stores, stock batches, stock movements and valuation |
-| `backend/apps/assets/` | Member B | Assets, maintenance, calibration, breakdown and disposal |
-| `backend/apps/facilities/` | Member B | Housekeeping, laundry, diet and CSSD workflows |
-| `backend/apps/communications/` | Member B | Notification templates, notifications and delivery logs |
-| `backend/apps/quality/` | Member B | Incidents, complaints and corrective actions |
-| `backend/apps/patient_portal/` | Member B | Patient-facing authorized views and requests |
-| `backend/apps/hospital_website/` | Member B | Public content and appointment request content |
-| `backend/apps/executive_reporting/` | Member B | Enterprise KPIs and financial reporting queries |
+| `backend/config/` & `requirements*.txt` | Developer A (Shared Backend Lead) | Settings, root URL routing, ASGI/WSGI, Celery bootstrap, Python deps, migration review |
+| `backend/apps/common/` | Developer A (B reviews shared schema changes) | Base model, shared enums, common errors, pagination, utilities |
+| `backend/apps/iam/` (`FR-IAM`) | Developer A (full-stack) | User, role, permission, user-role assignments, sessions and access policy |
+| `backend/apps/administration/` (`FR-ADM`) | Developer A (full-stack) | Hospital profile, departments, specialities, services, tariffs, templates and numbering |
+| `backend/apps/audit/` & `FR-SYS` | Developer A (full-stack) | Immutable audit events, access logs, backups, system administration |
+| `backend/apps/integration/` | Developer A (Shared Event Bus Lead) | Cross-domain contracts, outbox, inbox and reconciliation framework |
+| `backend/apps/billing/` (`FR-BIL`), `payments/` (`FR-PAY`), `insurance/` (`FR-INS`), `government_schemes/` (`FR-GOV`), `finance/` (`FR-FIN`) | Developer A (full-stack) | Charges, invoices, payments, refunds, insurance, government schemes, GL/journals |
+| `backend/apps/hrms/` (`FR-HR`, `FR-ATT`), `payroll/` (`FR-PRL`), `procurement/` (`FR-PRO`), `inventory/` (`FR-INV`), `assets/` (`FR-AST`) | Developer A (full-stack) | Employees, shifts, attendance, payroll, procurement, stock batches, assets |
+| `backend/apps/facilities/` (`FR-HSK`, `FR-DIE`, `FR-CSSD`), `ambulance/` (`FR-AMB`), `mortuary/` (`FR-MOR`) | Developer A (full-stack) | Housekeeping, diet, CSSD sterilization, ambulance trips, mortuary records |
+| `backend/apps/communications/` (`FR-COM`), `quality/` (`FR-QLT`), `executive_reporting/` (`FR-RPT`) | Developer A (full-stack) | Notifications, quality incidents/NABH, cross-system enterprise & KPI reporting |
+| `backend/apps/patients/` (`FR-PAT`), `appointments/` (`FR-APT`, `FR-QUE`) | Developer B (full-stack; A reviews migrations/shared) | Patient registry, identifiers, schedules, appointments, queue tokens |
+| `backend/apps/clinical/` (`FR-OPD`, `FR-EMR`), `prescriptions/` (`FR-RX`) | Developer B (full-stack; A reviews migrations/shared) | OPD encounters, EMR notes/allergies/diagnoses, prescriptions |
+| `backend/apps/emergency/` (`FR-ER`), `inpatient/` (`FR-IPD`, `FR-BED`), `nursing/` (`FR-NUR`), `icu/` (`FR-ICU`), `ot/` (`FR-OT`), `maternity/` (`FR-MAT`) | Developer B (full-stack; A reviews migrations/shared) | Emergency triage, admissions, ward/bed allocation, nursing, ICU, OT, maternity |
+| `backend/apps/laboratory/` (`FR-LAB`), `radiology/` (`FR-RAD`), `pharmacy/` (`FR-PHM`), `blood_bank/` (`FR-BBK`) | Developer B (full-stack; A reviews migrations/shared) | Lab LIS, imaging orders/reports, pharmacy dispensing/batches, blood bank |
+| `backend/apps/patient_portal/` (`FR-POR`), `telemedicine/` (`FR-TEL`), `rural_access/` (`FR-RUR`), `mrd/` (`FR-MRD`), `hospital_website/` (`FR-WEB`) | Developer B (full-stack; A reviews migrations/shared) | Patient portal, teleconsultation, rural outreach, medical records, public website |
 
-**Ownership note:** `FR-RPT` is one functional module with two implementation domains: Member A owns clinical operational reports; Member B owns financial and executive reports. `FR-ADM`, `FR-IAM` and `FR-SYS` are shared foundation modules. FR-SYS cross-cutting audit and backup policy is shared; domain apps emit their own audit facts.
+**Ownership note:** Under `Task 03E-R`, `FR-RPT` (50) is wholly owned full-stack by Developer A (consuming read-only clinical aggregates/events from Developer B's clinical modules); `FR-ADM`, `FR-IAM`, and `FR-SYS` are owned full-stack by Developer A with Developer B consuming shared contracts/UI shell hooks.
 
-### 3.2 Frontend ownership (`ADR-001` & Option B Reconciled Layout)
+### 3.2 Frontend & shared UI ownership (`Task 03E-R` & `ADR-001`)
 
-> **Baseline Layout (`ADR-001` / Actual `frontend/src/`):** Implemented root layout uses `frontend/src/app/`, `frontend/src/styles/`, `frontend/src/components/ui/`, `frontend/src/components/shared/`, `frontend/src/lib/api/`, `frontend/src/lib/realtime/`, `frontend/src/features/{administration,billing,clinical,diagnostics,iam,pharmacy,portal,public}/`, and `frontend/src/mocks/`. Under Option B & `ADR-003`, Member B initially leads V4 UI delivery across portals/features, with domain-lead/Member A contract review. Historical V1 path labels below remain superseded reference only.
+> **Baseline Layout (`ADR-001` / Actual `frontend/src/`):** Implemented root layout uses `frontend/src/app/`, `frontend/src/styles/`, `frontend/src/components/ui/`, `frontend/src/components/shared/`, `frontend/src/lib/api/`, `frontend/src/lib/realtime/`, `frontend/src/features/{administration,billing,clinical,diagnostics,iam,pharmacy,portal,public}/`, and `frontend/src/mocks/`. Under `Task 03E-R`, **Developer B (`@Abhiramtshetty`)** owns the shared frontend foundation, V4 shell, design system ([nextcare_v4_revised.html](../design/nextcare_v4_revised.html)), shared components, and all 22 clinical module UIs, while **Developer A (`@ishthiyaqbaig`)** implements the UI screens for Developer A's 22 ERP/admin modules using Developer B's shared components and V4 shell (`B` reviews shared UI/accessibility changes).
 
 | Path | Owner | Rule |
 |---|---|---|
-| `frontend/src/app/` | Shared | Root providers, router, guards and bootstrap |
-| `frontend/src/components/shared/` | Shared | Generic reusable components and hooks |
-| `frontend/src/styles/` & `components/ui/` | Shared | V4 tokens, typography, layout primitives and shadcn/ui registry |
-| `frontend/src/features/iam/` | Shared | V4 gateway, department login UI, session and access-denied flows |
-| `frontend/src/features/administration/` | B UI; Shared review | Hospital master and configuration screens |
-| `frontend/src/features/clinical/` | B UI (A review / S1 per `ADR-003`) | Patient care, reception/queue, OPD, EMR, ER, IPD, Nursing, ICU, OT, MAT |
-| `frontend/src/features/diagnostics/` | B UI (A contract) | Laboratory (`FR-LAB`), Radiology (`FR-RAD`), Blood Bank (`FR-BBK`) |
-| `frontend/src/features/pharmacy/` | B UI | Pharmacy (`FR-PHM`) |
-| `frontend/src/features/billing/` | B UI | Billing, payments, insurance, finance, enterprise ERP |
-| `frontend/src/features/portal/` & `public/` | B UI | Patient portal (`FR-POR`), public website (`FR-WEB`), notifications |
+| `frontend/src/app/`, `styles/`, `components/ui/`, `components/shared/`, `lib/` | Developer B (Shared Frontend Lead) | Root providers, router, V4 shell, tokens, reusable components, typed API/WS client |
+| `frontend/src/features/clinical/`, `diagnostics/`, `pharmacy/`, `portal/`, `public/` | Developer B (full-stack domain owner) | All 22 Clinical HMS, Diagnostics, Pharmacy, Portal, Telemedicine, Rural, MRD, Public screens |
+| `frontend/src/features/iam/`, `administration/`, `billing/` (plus ERP/HR/Inventory/Facilities/Quality/Reports features) | Developer A (B reviews shared V4/UI compliance) | Full-stack UI for Developer A's 22 ERP/admin/support modules consuming B's shared UI kit |
 
-No developer may create a second shared Button, Modal, DataTable, PatientIdentityHeader, KPI card, chart wrapper or status badge. Propose additions to the shared component registry and wait for approval.
+No developer may create a second shared Button, Modal, DataTable, PatientIdentityHeader, KPI card, chart wrapper or status badge. Propose additions to Developer B's shared component registry and wait for approval.
 
 ---
 
@@ -212,15 +178,15 @@ No developer may create a second shared Button, Modal, DataTable, PatientIdentit
 
 ### 4.1 Direct-write prohibition
 
-Member A must not import Member B Django models to create or update invoices, invoice items, payments, refunds, accounting journals or stock ledgers. Member B must not import Member A models to edit encounters, clinical notes, prescriptions, lab results, admissions or bed allocations.
+Developer B (clinical modules) must not import Developer A's Django models (`billing`, `payments`, `insurance`, `finance`, `inventory`, `hrms`, etc.) to create or update invoices, invoice items, payments, refunds, accounting journals, or stock ledgers. Developer A (ERP/billing/inventory/support modules) must not import Developer B's clinical models (`patients`, `appointments`, `clinical`, `prescriptions`, `inpatient`, `laboratory`, `radiology`, `pharmacy`, etc.) to edit encounters, clinical notes, prescriptions, lab results, admissions, or bed allocations.
 
-A foreign key may reference a stable shared identifier only where the integration design explicitly permits it. Cross-domain references are represented by UUID and source metadata; cross-domain state changes go through service contracts.
+A foreign key may reference a stable shared identifier only where the integration design explicitly permits it (and never across database boundaries cleanly isolated by contracts). Cross-domain references are represented by UUID and source metadata; cross-domain state changes go through service/outbox contracts in [contracts/events/integration_register.md](../../contracts/events/integration_register.md).
 
 ### 4.2 Clinical-to-billing charge contract
 
-**Producer:** Member A domain service.  
-**Consumer:** Member B billing application service.  
-**Transport:** In-process application service contract plus transactional outbox for reliable deferred delivery.  
+**Producer:** Developer B clinical/diagnostic/pharmacy domain service (`FR-PAT`, `FR-OPD`, `FR-ER`, `FR-IPD`, `FR-LAB`, `FR-RAD`, `FR-PHM`, etc.).<br>
+**Consumer:** Developer A billing application service (`FR-BIL`).<br>
+**Transport:** In-process application service contract plus transactional outbox for reliable deferred delivery.<br>
 **Canonical event:** `billing.charge_requested.v1`.
 
 | Field | Type | Required | Meaning |
@@ -1547,12 +1513,12 @@ Indexes `(medicine_id, expires_on)`; `(store_id, medicine_id, expires_on)`; UQ `
 |---|---|---:|---|
 | `id` | UUID | No | PK |
 | `dispense_number` | VARCHAR(30) | No | UQ |
-| `prescription_reference_id` | UUID | Yes | Member A prescription reference |
+| `prescription_reference_id` | UUID | Yes | Developer B (`FR-RX`) prescription reference |
 | `patient_id` | UUID | No | Shared patient reference |
 | `dispensed_at` | TIMESTAMPTZ | No | NN |
 | `dispensed_by_id` | UUID | No | FK IAM users |
 | `status` | VARCHAR(20) | No | Draft/dispensed/part-dispensed/reversed |
-| `invoice_reference_id` | UUID | Yes | Member B invoice reference |
+| `invoice_reference_id` | UUID | Yes | Developer A (`FR-BIL`) invoice reference (contract-linked) |
 | `created_at` | TIMESTAMPTZ | No | NN |
 
 ### 8.4 `dispensing_items`

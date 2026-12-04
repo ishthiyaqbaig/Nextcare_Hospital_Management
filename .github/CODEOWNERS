@@ -1,32 +1,102 @@
-# NextCare CODEOWNERS
+# NextCare CODEOWNERS (Task 03E-R Domain-Based Full-Stack Ownership)
 # GitHub uses the last matching pattern in this file.
-# Note: CODEOWNERS requires Member B (@Abhiramtshetty) to accept the repository
-# collaborator invitation before GitHub enforces/displays ownership for that handle.
-# CODEOWNERS alone does not enforce mandatory approvals; configure branch protection on main.
+# Note 1: Developer B (@Abhiramtshetty) must accept the repository collaborator invitation
+# before GitHub resolves or assigns reviews for that handle.
+# Note 2: In GitHub CODEOWNERS, listing two handles on one path requires approval from
+# ANY ONE listed owner, NOT both automatically, unless separated or gated via GitHub
+# Rulesets / peer-review policy. Mutual A+B approval for /contracts/ and shared
+# governance docs is enforced through PR peer review + contract-handoff agreement.
+# Note 3: Patterns below include both existing apps and planned Phase 1-8 module paths
+# so directory ownership stays protected as modules are scaffolded.
 
 # Default repository ownership
-*                               @ishthiyaqbaig
+*                                       @ishthiyaqbaig
 
-# Backend, migrations, and shared core (Member A)
-/backend/                       @ishthiyaqbaig
-/backend/apps/*/migrations/     @ishthiyaqbaig
+# Shared backend core, IAM, migrations governance, infra & Python deps (Developer A)
+/backend/config/                        @ishthiyaqbaig
+/backend/requirements.txt               @ishthiyaqbaig
+/backend/requirements.lock              @ishthiyaqbaig
+/backend/pyproject.toml                 @ishthiyaqbaig
+/backend/pytest.ini                     @ishthiyaqbaig
+/backend/apps/common/                   @ishthiyaqbaig
+/backend/apps/administration/           @ishthiyaqbaig
+/backend/apps/iam/                      @ishthiyaqbaig
+/backend/apps/audit/                    @ishthiyaqbaig
+/backend/apps/integration/              @ishthiyaqbaig
+/infra/                                 @ishthiyaqbaig
+/docker-compose.yml                     @ishthiyaqbaig
+/.github/workflows/                     @ishthiyaqbaig
 
-# Infrastructure and CI workflows (Member A)
-/infra/                         @ishthiyaqbaig
-/docker-compose.yml             @ishthiyaqbaig
-/.github/workflows/             @ishthiyaqbaig
+# Developer A domain apps (ERP + support backend apps)
+/backend/apps/billing/                  @ishthiyaqbaig
+/backend/apps/payments/                 @ishthiyaqbaig
+/backend/apps/insurance/                @ishthiyaqbaig
+/backend/apps/government_schemes/       @ishthiyaqbaig
+/backend/apps/finance/                  @ishthiyaqbaig
+/backend/apps/hrms/                     @ishthiyaqbaig
+/backend/apps/payroll/                  @ishthiyaqbaig
+/backend/apps/procurement/              @ishthiyaqbaig
+/backend/apps/inventory/                @ishthiyaqbaig
+/backend/apps/assets/                   @ishthiyaqbaig
+/backend/apps/facilities/               @ishthiyaqbaig
+/backend/apps/ambulance/                @ishthiyaqbaig
+/backend/apps/mortuary/                 @ishthiyaqbaig
+/backend/apps/communications/           @ishthiyaqbaig
+/backend/apps/quality/                  @ishthiyaqbaig
+/backend/apps/executive_reporting/      @ishthiyaqbaig
 
-# Frontend and V4 design baseline (Member B)
-/frontend/                      @Abhiramtshetty
-/docs/design/                   @Abhiramtshetty
+# Developer B domain apps (Clinical HMS + Patient Engagement backend apps; A reviews migrations/shared boundaries)
+/backend/apps/patients/                 @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/appointments/             @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/clinical/                 @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/prescriptions/            @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/emergency/                @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/inpatient/                @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/beds/                     @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/nursing/                  @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/icu/                      @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/ot/                       @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/maternity/                @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/laboratory/               @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/radiology/                @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/pharmacy/                 @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/blood_bank/               @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/patient_portal/           @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/telemedicine/             @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/rural_access/             @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/mrd/                      @Abhiramtshetty @ishthiyaqbaig
+/backend/apps/hospital_website/         @Abhiramtshetty @ishthiyaqbaig
 
-# Shared API & event contracts (Both)
-/contracts/                     @ishthiyaqbaig @Abhiramtshetty
+# Shared frontend foundation, npm/TS config & V4 design baseline (Developer B)
+/frontend/package.json                  @Abhiramtshetty
+/frontend/package-lock.json             @Abhiramtshetty
+/frontend/tsconfig.json                 @Abhiramtshetty
+/frontend/tsconfig.app.json             @Abhiramtshetty
+/frontend/tsconfig.node.json            @Abhiramtshetty
+/frontend/src/app/                      @Abhiramtshetty
+/frontend/src/styles/                   @Abhiramtshetty
+/frontend/src/components/               @Abhiramtshetty
+/frontend/src/lib/                      @Abhiramtshetty
+/frontend/src/mocks/                    @Abhiramtshetty
+/frontend/src/features/iam/             @Abhiramtshetty @ishthiyaqbaig
+/frontend/src/features/clinical/        @Abhiramtshetty
+/frontend/src/features/diagnostics/     @Abhiramtshetty
+/frontend/src/features/pharmacy/        @Abhiramtshetty
+/frontend/src/features/portal/          @Abhiramtshetty
+/frontend/src/features/public/          @Abhiramtshetty
+/frontend/src/features/administration/  @ishthiyaqbaig @Abhiramtshetty
+/frontend/src/features/billing/         @ishthiyaqbaig @Abhiramtshetty
+/docs/design/                           @Abhiramtshetty
 
-# Shared governance, specifications, ADRs, runbooks, and module register (Both)
-/README.md                      @ishthiyaqbaig @Abhiramtshetty
-/AGENTS.md                      @ishthiyaqbaig @Abhiramtshetty
-/docs/specifications/           @ishthiyaqbaig @Abhiramtshetty
-/docs/adr/                      @ishthiyaqbaig @Abhiramtshetty
-/docs/runbooks/                 @ishthiyaqbaig @Abhiramtshetty
-/docs/module_register.csv       @ishthiyaqbaig @Abhiramtshetty
+# Shared API & event contracts and governance (Non-author peer review + explicit A+B agreement required)
+/contracts/                             @ishthiyaqbaig @Abhiramtshetty
+/README.md                              @ishthiyaqbaig @Abhiramtshetty
+/AGENTS.md                              @ishthiyaqbaig @Abhiramtshetty
+/MEMBER_A.md                            @ishthiyaqbaig @Abhiramtshetty
+/MEMBER_B.md                            @ishthiyaqbaig @Abhiramtshetty
+/docs/specifications/                   @ishthiyaqbaig @Abhiramtshetty
+/docs/adr/                              @ishthiyaqbaig @Abhiramtshetty
+/docs/requirements/                     @ishthiyaqbaig @Abhiramtshetty
+/docs/runbooks/                         @ishthiyaqbaig @Abhiramtshetty
+/prompts/                               @ishthiyaqbaig @Abhiramtshetty
+/docs/module_register.csv               @ishthiyaqbaig @Abhiramtshetty

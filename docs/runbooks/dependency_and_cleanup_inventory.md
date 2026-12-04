@@ -1,6 +1,6 @@
 # Software Dependency Verification & Repository Cleanup Approval Inventory
 
-> **Task:** 03D.1 | **Rule:** **ZERO files deleted or packages changed during review.** Deletions in Category A require explicit project owner approval.  
+> **Task:** 03D.1 | **Rule:** **ZERO files deleted or packages changed during review.** Deletions in Category A require explicit project owner approval.<br>
 > **Companion Registry:** [traceability_matrix.md](../requirements/traceability_matrix.md)
 
 ---
@@ -21,7 +21,7 @@
 | 2 | `infra/docker/backend.Dockerfile` vs `.github/workflows/ci.yml` | Dockerfile installs unpinned `requirements.txt` while CI installs `requirements.lock` | **Deployment blocker** | Causes image build package drift vs CI; switch `backend.Dockerfile` to `-r /app/backend/requirements.lock` with owner approval |
 | 3 | `docker-compose.yml` + `infra/nginx/default.conf` | Isolated Docker `api-web`/`realtime-asgi` commands do not run `migrate` or `collectstatic`; Nginx has no `/static/` block | **Deployment blocker** *(Manual step works for local Compose dev)* | Add controlled migration/static startup handling & Nginx `/static/` location before staging/production deploy |
 | 4 | `backend/config/urls.py` vs `apps/iam/admin.py` | `django.contrib.admin` is in `INSTALLED_APPS` and models registered in `admin.py`, without `admin.site.urls` mounted | **Future improvement** | Confirm whether `contrib.admin` stays disabled or is mounted behind a hardened admin path |
-| 5 | Proposed Future Packages (NOT Installed) | `playwright` (`@playwright/test`), security audit CLI (`pip-audit`/`bandit`), virus-scan adapter (`clamd` / ClamAV service), and conditional DICOM (`pydicom`, `Orthanc`, `OHIF Viewer` / `Cornerstone3D`) | **Future improvement** *(Blocked until Sprint 2+/3+ & owner/hardware approval)* | Add only via separate approved dependency PRs per Sprint (`Playwright` S2/Demo, AV + `FR-RAD` S3, DICOM post-conformance) |
+| 5 | Proposed Future Packages (NOT Installed) | `playwright` (`@playwright/test` — evaluated in Task 03E for reproducible headless/headed browser E2E & Session C UI QA where interactive Chrome DevTools fails), security audit CLI (`pip-audit`/`bandit`), virus-scan adapter (`clamd` / ClamAV service), and conditional DICOM (`pydicom`, `Orthanc`, `OHIF Viewer` / `Cornerstone3D`) | **Future improvement** *(Blocked until Sprint 1/2/3+ & explicit owner/hardware approval)* | Keep uninstalled during Task 03E; add `@playwright/test` (or Python Playwright) via dedicated approved dependency PR before automated E2E gates; AV + `FR-RAD` S3; DICOM post-conformance. **Technext Deployment Server Note (`Task 03E` §23):** Technext will provide a separate deployment server; preserve Docker/Compose/Nginx/native deployment options while leaving hardware sizing & production approval outside dev baselines. |
 
 ---
 
@@ -44,7 +44,7 @@ Inspection scanned all **169** non-ignored/visible repository workspace files (e
 
 ### Category C — Protected Files & Directories *(NEVER Delete or Alter Unapproved)*
 
-- **V4 Design Freeze:** `docs/design/nextcare_v4.html`, `docs/design/NextCare_V4_traceability.md`, `docs/design/README.md`
+- **V4 Design Freeze (`ADR-001` & `Task 03E-R`):** `docs/design/nextcare_v4.html` (historical unchanged), `docs/design/nextcare_v4_revised.html` (revised baseline without `Pause motion` toggle/handler), `docs/design/NextCare_V4_traceability.md` (unchanged), `docs/design/README.md`
 - **Authoritative Confidential Source (Relocated Outside Repo):** Moved from `D:\Nextcare\Nextcare-private-requirements\` to `D:\Nextcare-private-requirements\LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL.docx` (`*.docx` also ignored in `.gitignore` line 52 — **keep external & never commit/push**).
 - **Active Backend Code & Migrations:** `backend/manage.py`, `backend/config/*`, `backend/apps/{common,administration,audit,integration,iam}/*` (including all 5 migration modules), `backend/requirements.{txt,lock}`
 - **Active Frontend Code & Planned Feature Anchors:** `frontend/package*.json`, `frontend/src/{app,components,lib,styles,features/iam,features/public}/*`, **and** `.gitkeep` folders (`frontend/src/features/{administration,billing,clinical,diagnostics,pharmacy,portal}/.gitkeep`, `frontend/src/mocks/.gitkeep`, `tests/{contracts,e2e,integration}/.gitkeep`) — these are planned module/test anchors (SHA-256 empty file duplicates intentionally placed for clean Git directory structure).
@@ -68,13 +68,13 @@ D:\Nextcare/
 ├── backend/                  # Django 5.2 LTS monolith (config/ + apps/{common,administration,audit,integration,iam})
 ├── frontend/                 # React 19 + TS + Vite + Tailwind + shadcn/ui (V4 baseline)
 ├── contracts/
-│   ├── events/               # billing.charge_requested.v1 & realtime.envelope.v1 JSON schemas
+│   ├── events/               # billing.charge_requested.v1, realtime.envelope.v1, integration_register.md
 │   └── openapi/              # nextcare-v1.yaml, sprint1_reception_contracts.md, api_coverage_matrix.md
 ├── docs/
 │   ├── adr/                  # ADR-001..003
 │   ├── archive/              # 00_SHARED_REPO_PROTOCOL.md (historical)
-│   ├── design/               # nextcare_v4.html (frozen), NextCare_V4_traceability.md (frozen)
-│   ├── requirements/         # README.md (custody), traceability_matrix.md (44-mod matrix + deps + approvals)
+│   ├── design/               # nextcare_v4.html (historical frozen), nextcare_v4_revised.html (revised baseline), NextCare_V4_traceability.md
+│   ├── requirements/         # README.md (custody), traceability_matrix.md (44-mod ownership/effort/deps + approvals)
 │   ├── runbooks/             # setup.md (incl. Member B onboarding), verification.md, scaffolding_plan.md, dependency_and_cleanup_inventory.md
 │   ├── specifications/       # 01..07 technical specs
 │   └── module_register.csv   # Canonical 44-module CSV register
