@@ -18,7 +18,7 @@
 | Data and messaging | PostgreSQL and Redis |
 | Frontend | React, TypeScript, Vite |
 
-> **Specification convention & Coverage Matrix (`Task 04B.2-B-R` Reconciled):** “Source requirement” identifies behavior explicitly present in the supplied BRD/FRD/SRS. “Implementation contract” is the detailed API design required to implement that behavior consistently. See [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md) for verified counts (`504` raw rows = `23` §1 + `481` §§4–25; `480` unique planned operations after removing `1` duplicate `POST /nursing/observations/`; `404` unique URL paths; plus `5` implemented foundation endpoints in [nextcare-v1.yaml](../../contracts/openapi/nextcare-v1.yaml) = `485` union; `468` module-row sum explained in Matrix §1.1). Drafted Sprint 1 contracts live in [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md) and [sprint1_admin_billing_contracts.md](../../contracts/openapi/sprint1_admin_billing_contracts.md). Historical horizontal `Member A` / `Member B` tags in section headings below are superseded by **Task 03E-R Domain-Based Full-Stack Ownership (`22` A ERP+Shared / `22` B Clinical HMS+Shared UI)**. Planned entries are not treated as implemented APIs.
+> **Specification convention & Coverage Matrix (`Task 04B.2-G-R` `CR-01` / `OD-08` Reconciled):** “Source requirement” identifies behavior explicitly present in the supplied BRD/FRD/SRS. “Implementation contract” is the detailed API design required to implement that behavior consistently. See [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md), [canonical_api_mapping_register.md](../../contracts/openapi/canonical_api_mapping_register.md), and binding Owner Decisions (**`OD-02`, `OD-03`, `OD-05`, `OD-08`**) in [hospital_policy_register.md](../requirements/hospital_policy_register.md) §3 for verified counts (`480` pre-`CR-01` / **`483` post-`CR-01`** unique backticked Spec `02` ops [`501` expanded with `18` §42 L1666–1690 rows] vs `8` implemented in [nextcare-v1.yaml](../../contracts/openapi/nextcare-v1.yaml) = `488`/`504`; Sprint 1 reconciles `20` Dev B [`20/20` matched] + `24` Dev A [`14/24` matched, `10` net-new `FR-ADM` CRUD/sequence ops] draft ops into **`498` canonical unique routes** [`514` expanded] without duplicating business endpoints or claiming unimplemented routes as live OpenAPI). Drafted Sprint 1 contracts live in [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md) and [sprint1_admin_billing_contracts.md](../../contracts/openapi/sprint1_admin_billing_contracts.md). Historical horizontal `Member A` / `Member B` tags in section headings below are superseded by **Task 03E-R Domain-Based Full-Stack Ownership (`22` A ERP+Shared / `22` B Clinical HMS+Shared UI)**. Planned entries are not treated as implemented APIs.
 
 ---
 
@@ -83,7 +83,7 @@ The supplied SRS explicitly lists the following REST endpoints:
 | POST | `/api/v1/lab/results/` | Record laboratory result |
 | POST | `/api/v1/radiology/orders/` | Create imaging order |
 | POST | `/api/v1/pharmacy/dispensations/` | Dispense medicine |
-| POST | `/api/v1/invoices/` | Generate invoice |
+| POST | `/api/v1/billing/invoices/` | Generate invoice *(canonical namespace; supersedes §1 `/api/v1/invoices/`) * |
 | POST | `/api/v1/payments/` | Record payment |
 | POST | `/api/v1/refunds/` | Request refund |
 | POST | `/api/v1/insurance/claims/` | Create claim |
@@ -255,8 +255,8 @@ Required for payment capture/recording, refund requests, pharmacy dispensing, st
 | Key scope | Authenticated principal + endpoint operation + key |
 | Retention | Configurable; financial keys retained according to approved audit/retention policy |
 | Same key, same payload | Return the original result without repeating the side effect |
-| Same key, different payload | Return 409 `IDEMPOTENCY_KEY_REUSED` |
-| Concurrent same key | One operation executes; other requests wait or receive a deterministic in-progress response |
+| Same key, different payload | Return 409 `IDEMPOTENCY_PAYLOAD_CONFLICT` *(reconciles draft alias `IDEMPOTENCY_KEY_REUSED`)* |
+| Concurrent same key | One operation executes (`in_progress` claim); concurrent identical callers return deterministic `409 IDEMPOTENCY_REQUEST_IN_PROGRESS` (`retryable: true`) |
 | Client timeout | Client retries with the same key, never a new key for the same intended operation |
 
 ### 3.7 Optimistic concurrency
@@ -315,8 +315,8 @@ Authentication requirements:
 | PATCH | `/users/{id}/` | Update allowed profile/account fields | Shared |
 | POST | `/users/{id}/activate/` | Activate account | Shared |
 | POST | `/users/{id}/deactivate/` | Deactivate account | Shared |
-| GET | `/roles/` | List roles | Shared |
-| GET | `/permissions/` | List permission catalogue | Shared |
+| GET | `/iam/roles/` | List roles *(canonical; supersedes `/roles/`)* | Shared (`A`) |
+| GET | `/iam/permissions/` | List permission catalogue *(canonical; supersedes `/permissions/`)* | Shared (`A`) |
 | PUT | `/users/{id}/roles/` | Assign approved roles | Shared |
 | GET | `/users/{id}/access-history/` | Authorized access history | Shared |
 | POST | `/access/break-glass/` | Request emergency access | Shared |
@@ -411,7 +411,7 @@ The API must not invent mandatory email/mobile requirements. Rural and assisted 
 | POST | `/queue/tokens/{id}/complete/` | Complete token |
 | POST | `/queue/tokens/{id}/skip/` | Skip with reason |
 | POST | `/queue/tokens/{id}/transfer/` | Transfer to another queue |
-| GET | `/queue/boards/{id}/display/` | Public-safe display projection |
+| GET | `/queue/boards/{department_id}/display/` | Public-safe display projection *(canonical param; supersedes `{id}`)* |
 
 Queue status values are implementation-controlled and must be documented in the state machine. Proposed values: `waiting`, `called`, `recalled`, `in_service`, `on_hold`, `skipped`, `transferred`, `completed`, `cancelled`, and `no_show`. Public display projections must not reveal diagnosis, phone number, full patient name, or other confidential information.
 
@@ -730,21 +730,24 @@ Rules:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/billing/tariffs/` | View authorized tariff catalogue |
-| POST | `/billing/tariffs/` | Configure tariff with approval |
-| PATCH | `/billing/tariffs/{id}/` | Update effective-dated tariff |
-| GET | `/invoices/` | Search invoices |
-| POST | `/invoices/` | Generate invoice (source endpoint) |
-| GET | `/invoices/{id}/` | Invoice detail |
-| GET | `/invoices/{id}/items/` | Invoice lines |
-| POST | `/invoices/{id}/items/` | Add permitted draft line |
-| POST | `/invoices/{id}/finalize/` | Finalize invoice |
-| POST | `/invoices/{id}/cancel/` | Cancel only under approval and policy |
-| POST | `/invoices/{id}/credit-notes/` | Create credit adjustment |
-| POST | `/invoices/{id}/debit-notes/` | Create debit adjustment |
-| GET | `/invoices/{id}/print/` | Printable invoice |
-| GET | `/billing/charges/pending/` | Reconciliation queue for charge events |
-| POST | `/billing/charges/{source_event_id}/reconcile/` | Reconcile charge event |
+| GET | `/admin/tariffs/` | View authorized tariff catalogue *(canonical `FR-ADM`; supersedes `/billing/tariffs/`)* |
+| GET | `/admin/tariffs/resolve/` | Authoritative active tariff lookup (`INR`) |
+| POST | `/admin/tariffs/` | Configure tariff with approval *(canonical `FR-ADM`; supersedes `/billing/tariffs/`)* |
+| PATCH | `/admin/tariffs/{id}/` | Update effective-dated tariff *(canonical `FR-ADM`; supersedes `/billing/tariffs/{id}/`)* |
+| GET | `/billing/invoices/` | Search invoices *(canonical namespace; supersedes `/invoices/`)* |
+| POST | `/billing/invoices/` | Generate invoice from charges *(canonical namespace; supersedes `/invoices/`)* |
+| GET | `/billing/invoices/{id}/` | Invoice detail *(canonical namespace; supersedes `/invoices/{id}/`)* |
+| GET | `/billing/invoices/{id}/items/` | Invoice lines *(canonical namespace; supersedes `/invoices/{id}/items/`)* |
+| POST | `/billing/invoices/{id}/items/` | Add permitted draft line *(canonical namespace; supersedes `/invoices/{id}/items/`)* |
+| POST | `/billing/invoices/{id}/finalize/` | Finalize invoice *(canonical namespace; supersedes `/invoices/{id}/finalize/`)* |
+| POST | `/billing/invoices/{id}/cancel/` | Cancel only under approval and policy *(canonical namespace; supersedes `/invoices/{id}/cancel/`)* |
+| POST | `/billing/invoices/{id}/credit-notes/` | Create credit adjustment *(canonical namespace; supersedes `/invoices/{id}/credit-notes/`)* |
+| POST | `/billing/invoices/{id}/debit-notes/` | Create debit adjustment *(canonical namespace; supersedes `/invoices/{id}/debit-notes/`)* |
+| GET | `/billing/invoices/{id}/print/` | Printable invoice *(canonical namespace; supersedes `/invoices/{id}/print/`)* |
+| GET | `/billing/charges/` | List/filter billing charge requests *(supports `?status=pending`; consolidates `/billing/charges/pending/`)* |
+| POST | `/billing/charges/` | Authorized manual billing charge intake (`Idempotency-Key`) |
+| GET | `/billing/reconciliation/rejected/` | List failed/rejected DLQ inbox charge events |
+| POST | `/billing/reconciliation/inbox/{inbox_id}/replay/` | Reconcile/replay rejected charge event *(canonical; supersedes `/billing/charges/{source_event_id}/reconcile/`)* |
 | GET | `/billing/discounts/` | Search discount requests |
 | POST | `/billing/discounts/` | Request discount |
 | POST | `/billing/discounts/{id}/approve/` | Approve discount |
@@ -859,7 +862,7 @@ Journal posting must balance debits and credits within the configured currency a
 | POST | `/hr/employees/` | Create employee |
 | GET | `/hr/employees/{id}/` | Employee detail |
 | PATCH | `/hr/employees/{id}/` | Update authorized employee fields |
-| GET | `/hr/departments/` | Departments |
+| GET | `/admin/departments/` | Departments *(canonical `FR-ADM` master; supersedes `/hr/departments/`)* |
 | GET | `/hr/designations/` | Designations |
 | GET | `/hr/shifts/` | Shift definitions |
 | POST | `/hr/shifts/` | Configure shift |
@@ -1252,8 +1255,9 @@ The server must verify department membership and resource scope before group mem
 | `queue.token.started` | Service begins | `token_id`, `status`, `updated_at` | Department queue |
 | `queue.token.held` | Token held | `token_id`, `status`, `reason_code` where safe | Department queue |
 | `queue.token.transferred` | Token transferred | `token_id`, `from_queue_id`, `to_queue_id`, `status` | Authorized source/destination queue |
-| `queue.token.completed` | Token completed | `token_id`, `status` | Department queue |
-| `appointment.status_changed` | Appointment status changes | `appointment_id`, `status`, `slot_start`, `doctor_id` only to authorized staff | Authorized appointment group |
+| `queue.token.completed` | Token completed | `token_id`, `status`, `department_id` | Department queue |
+| `queue.token.skipped` | Token skipped | `token_id`, `display_token`, `status`, `department_id` | Department queue and display |
+| `appointment.status_changed` | Appointment status changes | `appointment_id`, `status`, `slot_start`, `doctor_id`, `department_id` only to authorized staff | Authorized appointment group |
 
 Public display event must not include patient name, diagnosis, mobile number, or UHID. A display token is a non-identifying queue label approved by the hospital.
 

@@ -6,7 +6,7 @@ Private single-hospital ERP for Lakshmi Kishore Super Speciality Hospital (`INR`
 
 ## Entry Points
 - Governance & Rules: [AGENTS.md](AGENTS.md)
-- Team Briefs: [Developer A](MEMBER_A.md) | [Developer B](MEMBER_B.md) | [Session C Post-Merge Audit Prompt](prompts/shared/post_merge_sprint_audit.md) | [Contract Handoff Protocol](prompts/shared/contract_handoff.md)
+- Team Briefs: [Developer A](MEMBER_A.md) | [Developer B](MEMBER_B.md) | [Dual Session C Post-Merge Audit Prompt](prompts/shared/post_merge_sprint_audit.md) | [Contract Handoff Protocol](prompts/shared/contract_handoff.md)
 - Architecture Decisions: [ADR-001 (V4 Baseline)](docs/adr/ADR-001-v4-baseline-and-spec-reconciliation.md) | [ADR-002 (Centralized IAM)](docs/adr/ADR-002-centralized-iam-and-custom-user-model.md) | [ADR-003 (Demo Scope & Stack)](docs/adr/ADR-003-accelerated-demo-scope-and-stack.md)
 - Canonical Module Register & Traceability: [docs/module_register.csv](docs/module_register.csv) | [Requirements Traceability & Dependency Matrix](docs/requirements/traceability_matrix.md) | [API Coverage Matrix](contracts/openapi/api_coverage_matrix.md) | [Cross-Module Integration Register](contracts/events/integration_register.md)
 - Design Baseline: [docs/design/README.md](docs/design/README.md) | [NextCare V4 Revised HTML](docs/design/nextcare_v4_revised.html) | [docs/design/NextCare_V4_traceability.md](docs/design/NextCare_V4_traceability.md)

@@ -8,6 +8,8 @@ This directory holds the reviewed REST API contracts published by Member A befor
 - Response envelopes: `data`, `meta` (`request_id`, `timestamp`, `pagination`), `links`, and standardized `error` envelope.
 
 ## Contract Artifacts
-- [nextcare-v1.yaml](nextcare-v1.yaml) — generated directly from implemented Django views via `drf-spectacular`.
-- [api_coverage_matrix.md](api_coverage_matrix.md) — canonical 44-module planned vs implemented REST/WS coverage matrix (`480` unique planned ops vs `8` implemented paths).
-- [sprint1_reception_contracts.md](sprint1_reception_contracts.md) — finalized Sprint 1 `FR-PAT` (`5`) / `FR-APT` (`7`) / `FR-QUE` (`8`) = **`20`** REST operations & WebSocket contract baseline.
+- [nextcare-v1.yaml](nextcare-v1.yaml) — generated directly from implemented Django views via `drf-spectacular` (**`8`** implemented ops; unimplemented Sprint 1 draft routes are never claimed here).
+- [canonical_api_mapping_register.md](canonical_api_mapping_register.md) — normalized `METHOD + path` mapping register reconciling Spec `02` legacy routes, `nextcare-v1.yaml`, and all `44` Sprint 1 draft operations (`CR-01`).
+- [api_coverage_matrix.md](api_coverage_matrix.md) — canonical 44-module planned vs implemented REST/WS coverage matrix (`480` backticked / `498` expanded Spec `02` ops vs `8` implemented paths).
+- [sprint1_reception_contracts.md](sprint1_reception_contracts.md) — Sprint 1 `FR-PAT` (`5`) / `FR-APT` (`7`) / `FR-QUE` (`8`) = **`20`** REST draft operations & WS contract baseline (`CON-DRAFT`).
+- [sprint1_admin_billing_contracts.md](sprint1_admin_billing_contracts.md) — Sprint 1 `FR-ADM` (`15`) / `FR-IAM` (`2`) / `FR-BIL` (`7`) = **`24`** REST draft operations (`CON-DRAFT`).

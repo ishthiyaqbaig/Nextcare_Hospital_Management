@@ -1,8 +1,8 @@
 # Permanent Sprint-Wise Audit & Verification Protocol
 
-> **Authority:** Mandatory quality gate for every Option B phase (`Phases 0–9`) and Dec 7–8 demonstration slice ([AGENTS.md](../../AGENTS.md)).<br>
+> **Authority:** Mandatory quality gate (`OD-09`, `OD-10` in [hospital_policy_register.md](../requirements/hospital_policy_register.md) §3) for every Option B phase (`Phases 0–9`) and Dec 7–8 demonstration slice ([AGENTS.md](../../AGENTS.md)).<br>
 > **Methodology:** **Domain-Based Full-Stack Development with Contract-First Parallel Implementation and CI** (`Task 03E-R`).<br>
-> **Rule:** **Do NOT pre-create empty audit reports for future phases.** Record actual audit evidence inside [verification.md](verification.md) (or a phase/sprint-specific report) only when each phase/sprint executes, verified independently by Session C ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)).
+> **Rule:** **Do NOT pre-create empty audit reports for future phases.** Record actual audit evidence inside [verification.md](verification.md) (or a phase/sprint-specific report) only when each phase/sprint executes, verified independently under the **Dual Session C (`Session C-A` & `Session C-B`)** governance model ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)).
 
 ---
 
@@ -15,8 +15,11 @@ Every Option B phase must pass all 9 sequential review gates (`G0`–`G8`) befor
 - **`G3` — Controlled Implementation:** Execute independent (`I`) and contract-dependent (`C`) domain slices on `feat/<a|b>-<module>` without unauthorized shared edits or cross-domain table writes.
 - **`G4` — Developer Self-Audit:** Run `ruff`, `manage.py check`, `makemigrations --check`, `spectacular --validate`, `pytest --reuse-db -v`, `eslint`, `tsc -b --noEmit`, `vitest`, `vite build`, and live local smoke checks.
 - **`G5` — Peer Review & Passing CI:** Obtain non-author peer review + green CI (`register-and-docs`, `backend`, `frontend`) before merging via `--no-ff` into `integration/sprint-NN`.
-- **`G6` — Independent Session C Integration Audit:** Execute full-stack live API, PG persistence, Redis/Celery, cross-dev (`X`) workflow, and browser verification inside `D:\Nextcare-integration` (`nextcare_integration` + `test_nextcare_integration`, Redis `:6381`, ASGI `:8010`, Vite `:5183`).
-- **`G7` — Owner Acceptance:** Enforce zero unresolved `Critical`/`High` defects; any deferred `Medium`/`Low` defect requires explicit documented owner decision before acceptance.
+- **`G6` — Independent Dual Session C Integration Audit (`Session C-A` & `Session C-B`):** Execute mandatory verification in **BOTH** isolated integration worktrees (**`Session C-A`** on `ISHTHIYAQ`: `D:\Nextcare-integration`; **`Session C-B`** on Developer B's host: `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration` — `nextcare_integration` + `test_nextcare_integration`, `nextcare_integration_user`, Redis `:6381`, Celery `-Q integration_sprint,celery` on `:6381/1`, ASGI `:8010`, Vite `:5183` per [setup.md](setup.md) §3A) against the **exact same Candidate Integration Commit SHA** on `integration/sprint-NN`.
+  - **Per-Checkpoint Role Split (Zero `N/A` Permitted):** For **every** checkpoint (`P<N>-<A|B>-CP<XX>`), the **checkpoint author's Session C** executes integrated regression + affected dependency tests (explicitly classified as *integrated regression confirmation*, **never** independent acceptance), while the **non-author's Session C** executes mandatory baseline + affected dependency tests + independent reciprocal functional, security/RBAC, PG persistence, and live browser verification (detailed exploratory cases may be cleanly divided). **Neither Session C field (`#10` or `#11`) may be marked `N/A`** for an accepted checkpoint. If fixes alter the Candidate SHA, reconcile and retest affected scope in **both** `Session C-A` and `Session C-B` before acceptance.
+- **`G7` — Acceptance Authority (`Checkpoint` vs `Sprint`):**
+  - **Checkpoint-Level Acceptance:** Authorized jointly via `G5` non-author peer approval + green CI + matching verified Candidate SHAs in **both** `Session C-A` and `Session C-B` (`0` unresolved `Critical`/`High` defects; `17/17` fields complete), establishing the **Accepted Integration Commit SHA**. Both developers synchronize active `feat/*` branches to the Accepted SHA before dependent work proceeds (independent `I` work continues only where no unaccepted hard prerequisite exists).
+  - **Sprint-Level Owner Acceptance (`G7`):** Mandatory **both `Session C-A` and `Session C-B`** consolidated end-of-sprint verification on the identical final `integration/sprint-NN` SHA (`0` unresolved `Critical`/`High` defects; any deferred `Medium`/`Low` defect requires explicit owner decision) + explicit **Project Owner approval** before `G8`.
 - **`G8` — Merge & Synchronize:** Merge `integration/sprint-NN` → `main`, verify CI on `main`, and synchronize Developer A and Developer B branches before next phase.
 
 **Canonical Requirement Status Taxonomy:** `planned` → `design approved` → `contract approved` → `implemented` → `self-tested` → `peer reviewed` → `integrated` → `audited` → `accepted` | `blocked`.
@@ -26,30 +29,30 @@ Every Option B phase must pass all 9 sequential review gates (`G0`–`G8`) befor
 
 ---
 
-## Part I — 19-Step Permanent Checkpoint Execution Protocol
+## Part I — Mandatory 13-Step Dual Session C Checkpoint Execution Protocol
 
-Every sprint executes cleanly across small parallel checkpoints (`P<N>-<A|B>-CP<XX>`, legacy `S<NN>-CP<XX>`) without big-bang end-of-sprint integration or unfinished merges to `main`:
+Every sprint executes cleanly across small parallel checkpoints (`P<N>-<A|B>-CP<XX>`, legacy `S<NN>-CP<XX>`) across **four strictly separated workspaces** (`Session A`: `D:\Nextcare`, `Session B`: `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare_Hospital_Management`, `Session C-A`: `D:\Nextcare-integration`, `Session C-B`: `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration`) without big-bang end-of-sprint integration or unfinished merges to `main`:
 
-### Mandatory 13-Step Checkpoint Integration Workflow (`Task 04B.2-B-P`)
-1. Developer completes an approved checkpoint slice on `feat/<a|b>-<module>` without unauthorized cross-domain edits.
-2. Developer executes **Gate `G4` Self-Audit** (`validate_repo`, `ruff`, `check`, `makemigrations --check`, `spectacular --validate`, `pytest --reuse-db -v`, `eslint`, `tsc -b --noEmit`, `vitest`, `vite build`, local smoke).
-3. Developer pushes the feature branch (`feat/<a|b>-<module>`).
-4. Developer opens a PR targeting the active sprint integration branch (`integration/sprint-NN`), never directly into `main`.
-5. Peer developer performs **Gate `G5` Review** (`A` reviews `B`'s Django migrations/shared hooks; `B` reviews `A`'s shared UI/token usage; mutual `contracts/` agreement verified).
-6. Required CI checks (`register-and-docs`, `backend`, `frontend`) must pass cleanly.
-7. Authorized non-author reviewer approves and merges via ancestry-preserving `--no-ff` into `integration/sprint-NN` (never merge unfinished feature work directly to `main`, and do not require merging every micro-commit).
-8. **Session C** synchronizes the exact merged commit inside isolated `D:\Nextcare-integration` (`nextcare_integration` + `test_nextcare_integration`, independent DB role, `.venv`, `node_modules`, Redis `:6381`, Celery `-Q integration_sprint`, ASGI `:8010`, Vite `:5183` per [setup.md](setup.md) §3A).
-9. **Session C** verifies affected migrations, APIs, UI flows, RBAC/security, and runtime dependencies cleanly (a checkpoint with unavailable upstream runtime dependencies may be individually verified, **but must remain marked pending integrated acceptance — never accepted solely on contract stubs or mocks**).
-10. Defects discovered are assigned to the owning developer and resolved through reviewed PRs.
-11. Record complete **Checkpoint Acceptance Evidence** (`17` required fields below).
-12. **Mandatory Reciprocal Local Verification:** Both **Developer A and Developer B synchronize and locally verify each other's accepted checkpoint** on their own workstations cleanly (pull `integration/sprint-NN` / inspect affected tests & behavior).
-13. Proceed with downstream dependent checkpoints only after prerequisite readiness is verified (`integration/sprint-NN` -> `main` happens only after full sprint `G6` Session C audit + `G7` owner acceptance).
+### Mandatory 13-Step Checkpoint Integration Workflow (`Task 04B.2-G` Dual Session C)
+1. Author completes an approved checkpoint slice in their **development workspace** (`Session A` for Developer A or `Session B` for Developer B, local `nextcare_dev`/`test_nextcare_dev`) on `feat/<a|b>-<module>` without unauthorized cross-domain edits.
+2. Author executes **Gate `G4` Self-Audit** locally (`validate_repo`, `ruff`, `check`, `makemigrations --check`, `spectacular --validate`, `pytest --reuse-db -v`, `eslint`, `tsc -b --noEmit`, `vitest`, `vite build`, local smoke).
+3. Author pushes the feature branch (`feat/<a|b>-<module>`) to `origin`.
+4. Author opens a PR targeting the active sprint integration branch (`integration/sprint-NN`), never directly into `main`, filling author fields of the **17 Mandatory Checkpoint Evidence Fields**.
+5. Non-author peer developer performs **Gate `G5` Review** (`A` reviews `B`'s Django migrations/shared backend hooks; `B` reviews `A`'s shared UI/token usage; mutual `contracts/` agreement verified).
+6. Required CI checks (`register-and-docs`, `backend`, `frontend`) must pass cleanly on the PR.
+7. Non-author peer reviewer approves and merges via ancestry-preserving `--no-ff` into `integration/sprint-NN`, recording the **Candidate Integration Commit SHA** (never merge unfinished feature work directly to `main`, and never repeatedly squash-merge long-lived feature branches).
+8. **Mandatory Dual Integration Worktree Checkout (`G6` — Both `Session C-A` & `Session C-B`):** Both **Developer A (`Session C-A`: `D:\Nextcare-integration`)** and **Developer B (`Session C-B`: `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration`)** fetch `origin` and check out the **exact same merged Candidate Integration Commit SHA** (`git fetch origin && git checkout <candidate_sha>`). Never run integration verification in `Session A` / `Session B` dev databases/ports, and never test a stale SHA.
+9. **Dual Verification & Independent Reciprocal Audit (`Session C-A` + `Session C-B`, Zero `N/A`):** Inside their isolated environments ([setup.md](setup.md) §3A: `nextcare_integration`, `test_nextcare_integration`, `nextcare_integration_user`, Redis `:6381`, Celery `-Q integration_sprint,celery` with `--concurrency=2` sequential stop/start on Dev B, ASGI `:8010`, Vite `:5183`), **both** execute mandatory baseline & affected dependency suites against the identical Candidate SHA: the **author's Session C** runs integrated regression & affected dependency verification (explicitly *not* independent acceptance), while the **non-author's Session C** executes independent reciprocal functional, migration, PG persistence, RBAC (`401`/`403`/`404`/`409`), WebSocket/Celery, and browser (`Chrome`/`Edge` on `:5183`) verification (exploratory scenarios may be cleanly divided). Checkpoints with unavailable upstream dependencies must remain marked pending integrated `G6` acceptance — never accepted solely on mocks.
+10. Defects discovered in Steps 5–9 are logged with the owning developer (`A` or `B`) and resolved through reviewed `--no-ff` PRs into `integration/sprint-NN`. **Any Candidate SHA change requires reconciling and retesting affected scope in BOTH `Session C-A` and `Session C-B`** against the new Candidate SHA before acceptance.
+11. **Dual Confirmation & Checkpoint Acceptance Evidence (`#1`–`#17`):** Jointly complete all **17 Mandatory Checkpoint Evidence Fields** in [verification.md](verification.md) / PR evidence with **both `#10` (`Session C-A`) and `#11` (`Session C-B`) populated for the same SHA (never `N/A`)** and `0` unresolved `Critical`/`High` defects, establishing the **Accepted Integration Commit SHA** (checkpoint-level acceptance).
+12. **Mandatory Feature-Branch Synchronization (`A` & `B`):** Before proceeding with any dependent work, **both developers synchronize their active feature branches (`feat/a-*`, `feat/b-*`) cleanly to the Accepted Integration Commit SHA** prior to dependent coding; independent (`I`) work may continue in parallel only where no unaccepted hard (`H`/`C`) prerequisite exists.
+13. Proceed to downstream dependent checkpoints (`C`/`H`/`X`) only after prerequisite SHAs are accepted in **both** `Session C-A` and `Session C-B`; at sprint completion, both complete full end-of-sprint `G6` verification against the identical final `integration/sprint-NN` candidate SHA before **Project Owner `G7` acceptance** and the final PR `integration/sprint-NN` → `main` (`G8`).
 
 ---
 
 ## Part II — Mandatory 14-Stage Audit Verification Matrix
 
-Every executed sprint must capture empirical evidence across all 14 stages (checked both during checkpoint integration and final Session C sprint audit):
+Every executed sprint must capture empirical evidence across all 14 stages (checked both during reciprocal checkpoint integration and final dual Session C-A / Session C-B end-of-sprint audit):
 
 1. **Pre-Sprint Requirements Verification** — Confirm exact authoritative FRD section numbers, requirement IDs (`TN-LKSH-NC-BRD-FRD-001` & [traceability_matrix.md](../requirements/traceability_matrix.md)), and identify `[ORIG]` vs `[DER]` vs `[POL]` vs `[COND]`; stop on unapproved clinical/financial rules.
 2. **Page Inventory** — Enumerate every V4 portal (`0..23`), tab, form, table, modal, print view, and negative/loading/empty/error state in scope per [04_ui_ux_design_system.md](../specifications/04_ui_ux_design_system.md) & [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md).
@@ -71,13 +74,20 @@ Every executed sprint must capture empirical evidence across all 14 stages (chec
 ## Part III — Required Phase-Wise Audit & Evidence Checklist (`Task 04A.1` §10)
 
 Every checkpoint & phase audit summary (recorded in [verification.md](verification.md) at execution time — never pre-created empty) must capture all **17 Mandatory Checkpoint Evidence Fields**:
-1. **Checkpoint ID** (`P<N>-<A|B>-CP<XX>`) & Source **Module + Requirement IDs** (`FR-*`, `BRL-*`, `CTL-*`, `TC-*`).
-2. **Developer** (`A` or `B`) + **PR Number**.
-3. **Feature Commit SHA** & **Integration Commit SHA** (`integration/sprint-NN` `--no-ff` merge).
-4. **Changed Files** & **Migration Dependencies** (`makemigrations --check --dry-run` clean).
-5. **Automated Test Results** (`validate_repo`, `ruff`, `check`, `spectacular --validate`, `pytest --reuse-db`, `eslint`, `tsc`, `vitest`, `build`).
-6. **Browser Verification** (live Chrome/Edge execution or explicit `BLOCKED / UNEXECUTED`) & **Permission Verification** (`401`/`403`/`404` + `AuditEvent` checks).
-7. **Dependency Classification (`I`, `C`, `H`, `X`)** & **Outstanding Runtime Prerequisites** (`G6` blocks mock-only substitutions).
-8. **Defects and Retest Results** (`Critical`/`High` must equal `0`; `Medium`/`Low` owner notes).
-9. **Peer-Review Status (`G5`)**, **Session C Verification Status (`G6`)**, & **Owner Acceptance Status (`G7`/`G8`)**.
-10. **Reciprocal Local Verification Confirmation:** Explicit note that Developer A pulled & verified Developer B's accepted checkpoint locally (and reciprocally B verified A's checkpoint).
+1. **Checkpoint ID** (`P<N>-<A|B>-CP<XX>` or `Final Sprint NN -> main`).
+2. **Module & Source Requirement IDs** (`FR-*`, `BRL-*`, `CTL-*`, `TC-*`, `INT-*`).
+3. **Developer Owner (`A` or `B`) & PR Number**.
+4. **Dependency Classification (`I`, `C`, `H`, `X`) & Demo Priority (`P0`/`P1`/`P2`)**.
+5. **Feature Branch & Feature Commit SHA** (`feat/<a|b>-<module>`).
+6. **Candidate Integration Commit SHA** (`integration/sprint-NN` `--no-ff` merge SHA entering Session C audit).
+7. **Changed Files & Migration Dependencies** (`makemigrations --check --dry-run` clean).
+8. **Author Self-Audit Test Results (`G4`)** (`validate_repo`, `ruff`, `check`, `spectacular --validate`, `pytest --reuse-db`, `eslint`, `tsc`, `vitest`, `vite build`).
+9. **Peer Reviewer Identity, Peer-Review (`G5`) & CI Status** (`register-and-docs`, `backend`, `frontend`).
+10. **Session C-A Verified Commit SHA & Environment Evidence (`D:\Nextcare-integration`):** Mandatory for **every** accepted checkpoint (never `N/A`) — records exact verified SHA (`== #6`), `nextcare_integration`/`test_nextcare_integration` (`:6381`/`:8010`/`:5183`), and role (`Independent reciprocal G6` for B's PRs & sprint end; `Integrated regression & dependency confirmation — not independent acceptance` for A's PRs).
+11. **Session C-B Verified Commit SHA & Environment Evidence (`C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration`):** Mandatory for **every** accepted checkpoint (never `N/A`) — records exact verified SHA (`== #6`), `nextcare_integration`/`test_nextcare_integration` (`:6381`/`:8010`/`:5183`), and role (`Independent reciprocal G6` for A's PRs & sprint end; `Integrated regression & dependency confirmation — not independent acceptance` for B's PRs).
+12. **Live API, PostgreSQL Persistence & Permission Verification** (`401`/`403`/`404`/`409`, `AuditEvent`, `IntegrationOutbox`/`Inbox`).
+13. **Browser Verification Evidence** (live Chrome/Edge execution against integration ASGI/Vite or explicit `BLOCKED / UNEXECUTED` with exact reason).
+14. **Outstanding Runtime Prerequisites** (upstream `INT-*` / `[POL]` / `[COND]` blockers; mock stubs never satisfy `G6`).
+15. **Defects Found & Retest Results** (`Critical`/`High` must equal `0`; if Candidate SHA changes on fixes, retest in both Session C-A & C-B; `Medium`/`Low` owner notes).
+16. **Feature Branch Synchronization & Reciprocal Confirmation** (`A` & `B` explicitly confirm pulling/merging the Accepted Integration Commit SHA into `feat/a-*` / `feat/b-*` before dependent work, never mixing dev & integration DBs or SHAs).
+17. **Accepted Integration Commit SHA & Acceptance Authority (`Checkpoint` / `G7` / `G8`)** (checkpoint-level joint peer + dual Session C SHA agreement; sprint-level explicit Project Owner `G7` approval required before `integration/sprint-NN` → `main` `G8`).

@@ -34,10 +34,11 @@ Under **Domain-Based Full-Stack Development (`Task 03E-R` / `Task 04A.1`)**, Dev
 - **Database Isolation Rule:** Developer B runs their own local PostgreSQL `nextcare_dev` and `test_nextcare_dev` instances and their own `.env`. **Developers never merge local PostgreSQL databases or share `.env`/passwords** — Git shares source code, migrations, contracts, approved seed scripts, and tests only.
 
 1. **Inspect Existing Clone First vs. Fresh Clone (No Unnecessary Re-Cloning):**
-   - **Always inspect and preserve an existing checkout first** (`Test-Path D:\Nextcare`; `git status -sb`, `git remote -v`, `git log -1 --oneline`). Preserve any valid work cleanly (`git fetch origin; git checkout main; git merge --ff-only origin/main`). Clone fresh **only** if no usable checkout exists:
+   - **Developer B confirmed local development workspace (`Session B`):** `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare_Hospital_Management` (never confuse with Developer A's host path `D:\Nextcare` or the separate integration audit worktree `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration`).
+   - **Always inspect and preserve an existing checkout first** (`Test-Path "C:\Users\ABHIRAM T SHETTY\Documents\Nextcare_Hospital_Management"`; `git status -sb`, `git remote -v`, `git log -1 --oneline`). Preserve any valid work cleanly (`git fetch origin; git checkout main; git merge --ff-only origin/main`). Clone fresh **only** if no usable checkout exists:
    ```powershell
-   git clone https://github.com/ishthiyaqbaig/Nextcare_Hospital_Management.git D:\Nextcare
-   cd D:\Nextcare
+   git clone https://github.com/ishthiyaqbaig/Nextcare_Hospital_Management.git "C:\Users\ABHIRAM T SHETTY\Documents\Nextcare_Hospital_Management"
+   cd "C:\Users\ABHIRAM T SHETTY\Documents\Nextcare_Hospital_Management"
    git config user.name "Abhiramtshetty"
    git config user.email "<YOUR_VERIFIED_GITHUB_EMAIL>"
    git fetch origin
@@ -140,31 +141,71 @@ Nginx listens on `http://127.0.0.1:8080`, isolated PostgreSQL on `127.0.0.1:5433
 
 ---
 
-## 3A. Proposed Independent Integration Environment (`D:\Nextcare-integration` — Pre-Approval Proposal)
+## 3A. Approved Dual Session C Integration Environments (`Session C-A` & `Session C-B` — Not Provisioned Yet)
 
-> **Status:** Proposed baseline only (`Task 03E` §18 & `Task 03F`). **Do NOT create worktrees, branches, containers, or databases during verification/docs tasks until owner approves Phase 1 execution.**
+> **Status (`Task 04B.2-G` / `Task 04B.2-G-R-ADDENDUM` — `OD-04`, `OD-07`, `OD-09` in [hospital_policy_register.md](../requirements/hospital_policy_register.md) §3):** **Approved architecture across the 44-module lifecycle (`Session C-A` on Developer A's host + `Session C-B` on Developer B's host, synthetic data only). NOT provisioned yet** — **do NOT create `Session C-A` / `Session C-B` worktrees, `integration/sprint-*` branches, integration databases, PG `btree_gist` installs, or integration Redis/Docker containers until Sprint 1 kickoff / integration branch creation.**
 
-To run clean post-merge checkpoint verification, cross-module outbox/contract tests (`INT-01`–`INT-15`), and Session C independent audits ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)) without disturbing either developer's active work (`D:\Nextcare`, `nextcare_dev`, `test_nextcare_dev`, port `8000`/`5173`/`6379`):
-- **Proposed Worktree:** `D:\Nextcare-integration` checked out on `integration/sprint-NN` (`git worktree add D:\Nextcare-integration -b integration/sprint-01 origin/main` once approved).
-- **Isolated Runtimes & Dependencies (Zero Shared Env):**
-  - Independent least-privilege PostgreSQL role (**`nextcare_integration_user`**) owning dedicated runtime DB **`nextcare_integration`** and dedicated test DB **`test_nextcare_integration`** (so automated `pytest --reuse-db` never overwrites runtime data or touches local `nextcare_dev`).
-  - Independent Python virtual environment (**`D:\Nextcare-integration\.venv`** via `pip install -r backend/requirements.lock`) and independent frontend dependencies (**`D:\Nextcare-integration\frontend\node_modules`** via `npm ci`).
-- **Separate Redis Instance (Port `6381`) + Celery + Channels Isolation:**
-  - Dedicated Redis container **`nextcare-redis-integration`** on **`127.0.0.1:6381`** (`CACHE_URL=redis://127.0.0.1:6381/0`, `CELERY_BROKER_URL=redis://127.0.0.1:6381/1`, `CELERY_RESULT_BACKEND=redis://127.0.0.1:6381/2`, Channels layer `redis://127.0.0.1:6381/3`).
-  - Isolated Linux Celery worker (`-n integration@%h`) listening on dedicated queue **`-Q integration_sprint`** pointing strictly to `redis://127.0.0.1:6381/1`.
-- **Non-Conflicting Application Ports & Origin Settings:**
-  - **Django ASGI:** **`127.0.0.1:8010`** · **React Vite Frontend:** **`127.0.0.1:5183`** (`VITE_DEV_PROXY_TARGET=http://127.0.0.1:8010`, WS proxy `/ws` -> `ws://127.0.0.1:8010`)
-  - **Isolated `.env.integration` (gitignored):** Dedicated `DJANGO_SECRET_KEY`, `POSTGRES_USER=nextcare_integration_user`, `POSTGRES_DB=nextcare_integration`, `CORS_ALLOWED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, `CSRF_TRUSTED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, Redis `:6381` URLs, and integration Celery queue settings.
-- **Windows Startup Sequence (After Approval):**
+NextCare uses a strict **four-workspace model**:
+1. **Session A (Developer A development workspace on `ISHTHIYAQ`):** `D:\Nextcare` (`nextcare_dev` / `test_nextcare_dev`, Redis `:6379`, ASGI `:8000`, Vite `:5173`).
+2. **Session C-A (Developer A's independent integration audit workspace on `ISHTHIYAQ`):** `D:\Nextcare-integration` — verifies Developer B's merged checkpoints + end-of-sprint `G6` audit.
+3. **Session B (Developer B development workspace on Developer B's computer):** `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare_Hospital_Management` (`nextcare_dev` / `test_nextcare_dev`, Redis `:6379`, ASGI `:8000`, Vite `:5173`).
+4. **Session C-B (Developer B's independent integration audit workspace on Developer B's computer):** `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration` — verifies Developer A's merged checkpoints + end-of-sprint `G6` audit.
+
+Every rule below applies identically inside each developer's isolated integration workspace (`Session C-A` / `Session C-B`). **Every candidate checkpoint SHA on `integration/sprint-NN` MUST be verified in BOTH `Session C-A` and `Session C-B`** against the exact same SHA (author's Session C = integrated regression + affected dependency tests, never independent acceptance; non-author's Session C = mandatory baseline + affected deps + independent reciprocal functional, security/RBAC, PG, and browser verification; neither Session C field may ever be `N/A`), and neither integration session may ever touch `nextcare_dev`, `test_nextcare_dev`, port `8000`/`5173`/`6379`, or unmerged development commits ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md), [sprint_audit_protocol.md](sprint_audit_protocol.md)):
+- **Isolated Worktree Paths (Provisioned Only at Sprint Kickoff):**
+  - **Session C-A (Developer A):** `git worktree add D:\Nextcare-integration integration/sprint-01` (tracking `origin/integration/sprint-01`; always `git checkout <candidate_integration_SHA>` cleanly before verifying).
+  - **Session C-B (Developer B):** `git worktree add "C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration" integration/sprint-01` (fetching `origin` first; never create competing integration branches).
+- **Developer B Workstation Capacity & Sequential Runtime Protocol (`GOV-02`):**
+  - Verified host resources on Developer B's workstation: **15.65 GB RAM** (`2.32 GB` available during active dev runtime), **12 logical CPUs**, **27.65 GB free `C:` disk**.
+  - **Mandatory Initial Sequential Operation for Developer B:**
+    - Keep **both worktrees preserved** (`C:\Users\ABHIRAM T SHETTY\Documents\Nextcare_Hospital_Management` `Session B` and `C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration` `Session C-B`), and keep the host PostgreSQL 18 service running cleanly for both DB pairs (`nextcare_dev`/`test_nextcare_dev` and `nextcare_integration`/`test_nextcare_integration`).
+    - **Before `Session C-B` verification:** Stop `Session B` runtime processes (Django `:8000`, Vite `:5173`, dev Celery worker, `docker stop nextcare-redis` / `nextcare-celery-hybrid`).
+    - **Before resuming `Session B` feature work:** Stop `Session C-B` runtime processes (Django `:8010`, Vite `:5183`, integration Celery worker, `docker stop nextcare-redis-integration`) and start `Session B` runtime processes cleanly.
+    - **Initial Celery Worker Concurrency on Developer B:** Limit `Session C-B` Celery worker concurrency initially (`--concurrency=2`), subject to empirical memory/CPU verification at Sprint 1 execution.
+    - **Safe Start/Stop Only (Never Destroy Data/Volumes):** Stop/start containers only (`docker stop <container>` / `docker start <container>` or `docker compose ... stop` / `start`); **NEVER** run `docker compose down -v`, `docker rm -v`, or `DROP DATABASE` unless intentionally resetting synthetic test state.
+- **Least-Privilege PostgreSQL Database Isolation:**
+  - Dedicated role **`nextcare_integration_user`** (`NOSUPERUSER NOCREATEDB NOCREATEROLE`) owning **only** runtime database **`nextcare_integration`** and dedicated test database **`test_nextcare_integration`** (so `pytest --reuse-db` never overwrites runtime rows or touches `nextcare_dev` / `test_nextcare_dev`), with a separate integration password unrelated to `nextcare_dev`.
+  - Explicitly isolate privileges on both workstations so dev and integration roles cannot cross-connect:
+    ```sql
+    REVOKE ALL ON DATABASE nextcare_dev FROM PUBLIC;
+    REVOKE ALL ON DATABASE test_nextcare_dev FROM PUBLIC;
+    REVOKE ALL ON DATABASE nextcare_integration FROM PUBLIC;
+    REVOKE ALL ON DATABASE test_nextcare_integration FROM PUBLIC;
+    GRANT CONNECT ON DATABASE nextcare_dev, test_nextcare_dev TO nextcare_dev;
+    GRANT CONNECT ON DATABASE nextcare_integration, test_nextcare_integration TO nextcare_integration_user;
+    ```
+- **Independent Python `.venv`, Frontend `node_modules` & Isolated Docker Compose Project:**
+  - Dedicated `<SESSION_C_DIR>\.venv` (`pip install -r backend/requirements.lock`) and dedicated `<SESSION_C_DIR>\frontend\node_modules` (`npm ci`).
+  - Dedicated Redis container **`nextcare-redis-integration`** on **`127.0.0.1:6381`** (`REDIS_URL=redis://127.0.0.1:6381/0`, `CELERY_BROKER_URL=redis://127.0.0.1:6381/1`, `CELERY_RESULT_BACKEND=redis://127.0.0.1:6381/2`, `CHANNEL_LAYERS_URL=redis://127.0.0.1:6381/3`).
+  - If running Docker Compose containers for integration, enforce a separate project name and explicit env-file flag (`docker compose --project-name nextcare_integration --env-file .env.integration ...` with distinct volume/container names `nextcare_integration_*`), never reusing the dev Compose project, `nextcare-redis` (`:6379`), or `nextcare_pg_data` (note: current `docker-compose.yml` line 131 hardcodes `env_file: .env` on `celery-hybrid`; overriding via isolated worktree `.env` or dedicated integration Compose override is a provisioning prerequisite).
+- **Verified Environment-Loading & Celery Queue Compatibility Findings (`GOV-02`):**
+  1. **Django / Uvicorn / Celery `.env` Loading:** Inspection of `backend/manage.py`, `backend/config/asgi.py`, `backend/config/wsgi.py`, and `backend/config/celery.py` confirms all four call `load_dotenv(root_dir / ".env")` (`override=False`) — `.env.integration` is **NOT automatically detected by filename**.
+     - *Authorized Working Mechanism (Without Altering App Code):* Inside each **separate** `<SESSION_C_DIR>` worktree (which starts with no `.env`), store your integration reference in `.env.integration` (gitignored via `.env.*`) and copy it to that worktree's isolated `<SESSION_C_DIR>\.env` **OR** load/export the variables into the PowerShell process environment prior to launching `python`/`uvicorn`/`celery`/`vite` (`load_dotenv(override=False)` respects already-exported env vars). Never modify dev worktree `.env` (`D:\Nextcare\.env` or `...\Nextcare_Hospital_Management\.env`).
+     - *Recorded Provisioning / `P01-A-CP01` Prerequisite:* Adding optional `NEXTCARE_ENV_FILE` selector support across `manage.py`/`asgi.py`/`wsgi.py`/`celery.py` if direct `--env-file` switching is later desired.
+  2. **Celery Queue Routing Compatibility:** `backend/config/settings/base.py` currently reads `CELERY_BROKER_URL`/`CELERY_RESULT_BACKEND` from env vars **without** `CELERY_TASK_DEFAULT_QUEUE` or `CELERY_TASK_ROUTES` (default Celery queue = `"celery"`).
+     - *Authorized Working Mechanism:* Point `CELERY_BROKER_URL=redis://127.0.0.1:6381/1` (isolated Redis container/port, separate from dev `:6379/1`) and start the integration worker consuming `-Q integration_sprint,celery --concurrency=2 -n integration@%h` so both default-queue tasks and explicitly routed `integration_sprint` tasks execute safely without touching dev workers.
+     - *Recorded `P01-A-CP01` Prerequisite:* Add `CELERY_TASK_DEFAULT_QUEUE = os.environ.get("CELERY_TASK_DEFAULT_QUEUE", "celery")` to `config/settings/base.py` during Phase 1 implementation if dedicated queue isolation (`-Q integration_sprint` alone) is enforced.
+  3. **Vite Proxy Loading:** `frontend/vite.config.ts` directly reads `process.env.VITE_DEV_PROXY_TARGET || "http://127.0.0.1:8000"`. Exporting `$env:VITE_DEV_PROXY_TARGET="http://127.0.0.1:8010"` cleanly routes `/api` and `/ws` from `127.0.0.1:5183` to `127.0.0.1:8010` with zero code modifications.
+- **Non-Conflicting Application Ports & Isolated Worktree Integration Config:**
+  - **Django ASGI:** **`127.0.0.1:8010`** · **React Vite Frontend:** **`127.0.0.1:5183`** (`VITE_DEV_PROXY_TARGET=http://127.0.0.1:8010`)
+  - **Dedicated Integration Credentials/Origins:** Separate `DJANGO_SECRET_KEY`, `POSTGRES_USER=nextcare_integration_user`, `POSTGRES_PASSWORD=<distinct_integration_pw>`, `POSTGRES_DB=nextcare_integration`, `CORS_ALLOWED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, `CSRF_TRUSTED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, Redis `:6381` URLs.
+- **Windows Startup & Sequential Switch Sequence (After Sprint Kickoff Provisioning):**
   ```powershell
-  docker run -d --name nextcare-redis-integration -p 127.0.0.1:6381:6379 redis:7-alpine
-  cd D:\Nextcare-integration\backend
+  # Dev B: stop Session B runtime first (keep PG18 running; never docker compose down -v)
+  docker stop nextcare-redis
+  docker start nextcare-redis-integration  # or first time: docker run -d --name nextcare-redis-integration -p 127.0.0.1:6381:6379 redis:7-alpine
+  cd <SESSION_C_DIR>
+  Copy-Item .env.integration .env -Force  # worktree-local .env inside <SESSION_C_DIR> ONLY (gitignored)
+  cd backend
   ..\.venv\Scripts\python.exe manage.py migrate
   ..\.venv\Scripts\python.exe manage.py seed_demo
   ..\.venv\Scripts\uvicorn.exe config.asgi:application --host 127.0.0.1 --port 8010
   ```
   ```powershell
-  cd D:\Nextcare-integration\frontend
+  # Separate terminal — integration Celery worker (Dev B concurrency=2) & Vite :5183
+  cd <SESSION_C_DIR>\backend
+  ..\.venv\Scripts\celery.exe -A config worker -l info -Q integration_sprint,celery --concurrency=2 -n integration@%h
+  cd <SESSION_C_DIR>\frontend
   npm ci; $env:VITE_DEV_PROXY_TARGET="http://127.0.0.1:8010"; npx vite --host 127.0.0.1 --port 5183
   ```
 

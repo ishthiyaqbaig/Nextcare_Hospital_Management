@@ -1,28 +1,35 @@
 # Sprint 1 API & WebSocket Contracts (`FR-PAT`, `FR-APT`, `FR-QUE`)
 
-> **Task 03E-R / 04B.2-B-R Reconciliation:** Full-stack domain ownership updated from earlier horizontal `Member A/B` draft to **Domain-Based Full-Stack Development (`Developer B` owns backend + frontend)**.
+> **Status:** Draft (`Task 04B.2-G-R` Reconciled `CON-DRAFT` — Planned Unimplemented Sprint 1 Contract; Pending Joint `G2` Review)<br>
+> **Full-Stack Owner:** Developer B (`@Abhiramtshetty`, branch `feat/b-patient-appointment-queue` → target `integration/sprint-01`)<br>
+> **Canonical Checkpoints:** `P01-B-CP01`..`P01-B-CP06` *(with **`QueueSequence`/`QueueToken` core allocator placed inside `P01-B-CP04`** for non-mock atomic `check-in`; `P01-A-CP01` `common.RequestIdempotency` + `R-05` `ScopeType.HOSPITAL` prereq for `CP01` accepted gate)*<br>
+> **Scope Count:** **`20`** core HTTP draft operations (`5 FR-PAT` + `7 FR-APT` + `8 FR-QUE`) + scoped WS `/ws/v1/workspace/{reception,doctor}/`. Extended **`23`** operations in Spec `02` §§5–6 are mapped in [api_coverage_matrix.md](api_coverage_matrix.md) §3.1.<br>
+> **Companion Artifacts:** [canonical_api_mapping_register.md](canonical_api_mapping_register.md) | [sprint1_admin_billing_contracts.md](sprint1_admin_billing_contracts.md) | [integration_register.md](../events/integration_register.md) | [hospital_policy_register.md](../../docs/requirements/hospital_policy_register.md) *(Binding Owner Decisions `OD-01`, `OD-02`, `OD-04`, `OD-05`, `OD-06` [Doctor Queue inside Portal 3 `Overview` tab; future tabs marked Phase 2 planned], `OD-07`)*
 
-**Full-Stack Owner:** Developer B (`@Abhiramtshetty`, branch `feat/b-patient-appointment-queue` → `integration/sprint-01`)<br>
-**Canonical Checkpoints:** `P01-B-CP01`..`P01-B-CP06` *(legacy mapping: `S01-CP01..05` -> `P01-B-CP01..05`, `S01-CP07` -> `P01-B-CP06`)*<br>
-**Companion Admin & Billing Contracts:** [sprint1_admin_billing_contracts.md](sprint1_admin_billing_contracts.md)<br>
-**Scope Count:** **`20`** finalized core REST operations (`5 FR-PAT` + `7 FR-APT` + `8 FR-QUE`) + scoped WebSocket channels (`/ws/v1/workspace/reception/`, `/ws/v1/workspace/doctor/`). Remaining **`23`** extended operations (`18` after §1 deduplication) in `02_api_and_socket_specs.md` §§5–6 are assigned to Sprints 2/5/9/10 in [api_coverage_matrix.md](api_coverage_matrix.md) §3.1.<br>
-**Authority:** [02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) §§5–6, [03_roles_and_workflows.md](../../docs/specifications/03_roles_and_workflows.md) §§6.1–6.3, [ADR-002](../../docs/adr/ADR-002-centralized-iam-and-custom-user-model.md).
-
-All responses use standard NextCare envelopes (`data` + `meta.request_id` + `meta.timestamp` + `meta.pagination`, or `error.{code,message,field_errors,request_id}`). All endpoints enforce Django session + CSRF + server-side role/department/workspace grant checks (`401`/`403`/`404`/`409`).
+All responses use standard NextCare envelopes (`data` + `meta.request_id` + `meta.timestamp` + `meta.pagination` + `links`, or `error.{code,message,details,field_errors,request_id,retryable}`), `NextCareSessionAuthentication` (`HttpOnly` session + `X-CSRFToken`), server-side role/department/workspace grant validation (`401`/`403`/`404`/`409`), and immutable `AuditEvent` logging. Pagination uses `page` (`>=1`, default `1`) and `page_size` (`1..100`, default `20`). Unimplemented endpoints **must NOT be added to [nextcare-v1.yaml](nextcare-v1.yaml)** before live implementation.
 
 ---
 
-## 1. Patient Registration & Management (`FR-PAT`)
+## 1. Patient Registration & Management (`FR-PAT` — `P01-B-CP01`, `P01-B-CP02`, `5` HTTP Ops)
 
-| Method | Path | Permitted Roles / Scope | Contract Rules |
-|---|---|---|---|
-| `GET` | `/api/v1/patients/` | `R-05` (Reception), `R-03` (Doctor, care/dept scope), `R-01`/`R-15` (read policy) | Server pagination (`page`, `page_size`), `search` by UHID, name, or phone. Never exposes unauthorized clinical notes. |
-| `POST` | `/api/v1/patients/` | `R-05` (Reception) | Generates atomic unique `UHID` (e.g. `NC-2026-001001`). **Mobile number and email MUST be optional** (`FR-PAT` acceptance criterion). Accepts `date_of_birth` OR `approximate_age`. Flags advisory `duplicate_candidates` in response without auto-merging. Records `AuditEvent`. |
-| `GET` | `/api/v1/patients/{id}/` | Scoped care / Reception / Admin | Returns demographics, identifiers, emergency contact, guardian, preferred language (`en`/`te`). Returns `404`/`403` when out of scope. |
-| `PATCH` | `/api/v1/patients/{id}/` | `R-05` (Reception) | Updates permitted demographic/contact fields with audit before/after snapshot. |
-| `GET` | `/api/v1/patients/duplicate-candidates/` | `R-05` (Reception) | Advisory match query (`name`, `phone`, `dob`) returning possible matches; no auto-merge. |
+### 1.1 Contact, Guardian & Consent Authority Separation (`CR-02`)
+1. **Guardian / Attendant (`patient_guardians`):** Child rows created ONLY when `guardian` (or legacy non-empty `guardian_name`) is provided. Columns: `full_name` (NN), `relationship` (**nullable** `VARCHAR(40)` — **never fabricated**), `phone` (`nullable`), `email` (`nullable`), `address` (`nullable`), `is_primary`, `is_legal_guardian` (`bool`, default `false`).
+2. **Emergency Contact (`patient_emergency_contacts`):** Separate `1:N` child table (`contact_name` NN, `relationship` **nullable** — **never fabricated**, `phone` **nullable**, `priority_order`, `is_active`). **An emergency contact NEVER creates `patient_guardians` rows and NEVER grants consent authority.**
+3. **Consent Authority (`patient_consents`):** Sole record of patient/surrogate legal consent (Phase 2/6 endpoints). Neither `guardian` nor `emergency_contact` silently records consent.
+4. **Permanent Identity & Optional Contacts:** Every registration mints a permanent UUID and atomic UHID (`ADM` `next_sequence("UHID")`, default format `NC-YYYY-NNNNNN` `[POL-01]`); **`phone` and `email` MUST stay optional**; accepts `date_of_birth` OR `approximate_age` (`0..130`); returns advisory `duplicate_candidates` (zero silent auto-merge); **no hard deletion** permitted; supports `Idempotency-Key` (`common.RequestIdempotency`).
 
-**Minimum `POST /api/v1/patients/` Request Payload:**
+### 1.2 `FR-PAT` Endpoints (`5` Ops)
+
+| # | Method & Path | Roles & Scope | Search / Filter / Ordering | Request Schema & Header / `PATCH` Allow-List | Response (`data`) | Status & Errors | Idempotency & Audit |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | `GET /api/v1/patients/` | `R-05` (`HOSPITAL`), `R-03` (`DEPARTMENT`/care scope), `R-01, R-15` read | `search` (`uhid`, `first_name`, `last_name`, `phone`); `identity_status`; `ordering` (`-registered_at`, `uhid`, `first_name`) | Query params (`page`, `page_size`) | Paginated `{id, uhid, patient_type, first_name, last_name, date_of_birth, approximate_age, sex, phone, email, village, district, identity_status, registered_at}` (zero clinical notes) | `200`, `401`, `403` | Read-only scoped query |
+| 2 | `POST /api/v1/patients/` | `R-05` (`HOSPITAL`) only | N/A | **Header:** `Idempotency-Key` (`<=120`, Opt recommended / Req on UI submit). **Req:** `first_name` (`<=100`), `(date_of_birth \| approximate_age 0..130)`. **Opt:** `middle_name`, `last_name`, `sex` (`male\|female\|other\|unspecified`), `phone` (`<=20`), `email`, `preferred_language` (`en\|te`), `address_line`, `address_line_2`, `village`, `mandal`, `district`, `state`, `pin_code` (`^[0-9]{6}$`), `guardian` (`{full_name, relationship?, phone?, address?, is_legal_guardian?}`), `emergency_contact` (`{contact_name, relationship?, phone?}`) | `PatientDetail` + `duplicate_candidates[]` (`advisory_only: true`) | `201`, `200` (idempotent replay), `400`, `401`, `403`, `409 IDEMPOTENCY_PAYLOAD_CONFLICT` / `IDEMPOTENCY_REQUEST_IN_PROGRESS` | `RequestIdempotency` + `next_sequence("UHID")` + `AuditEvent` + optional `INT-01` outbox (`registration_fee_enabled` dev default `false`) |
+| 3 | `GET /api/v1/patients/{id}/` | `R-05`, `R-03` (dept scope), `R-01, R-15` | N/A | Path `id` (`uuid`) | Demographics + `guardians[]` + `emergency_contacts[]` + `identifiers[]` | `200`, `401`, `403`, `404` | Read-only (no clinical notes to `R-05`) |
+| 4 | `PATCH /api/v1/patients/{id}/` | `R-05` (`HOSPITAL`) only | N/A | **PATCH allow-list:** `first_name`, `middle_name`, `last_name`, `date_of_birth`, `approximate_age`, `sex`, `phone`, `email`, `preferred_language`, `address_line`, `address_line_2`, `village`, `mandal`, `district`, `state`, `pin_code`, `guardian`, `emergency_contact` (`uhid`, `id`, `identity_status`, `merged_into_patient_id` immutable) | Updated `PatientDetail` | `200`, `400`, `401`, `403`, `404` | Single tx; `AuditEvent` before/after |
+| 5 | `GET /api/v1/patients/duplicate-candidates/` | `R-05` (`HOSPITAL`) | Query: `name` (`str`), `phone` (`str`), `date_of_birth` (`YYYY-MM-DD`) (min 1 filter) | Query params (`page`, `page_size`) | `[{patient_id, uhid, full_name, date_of_birth, approximate_age, sex, phone_masked, village, district, match_score, matched_on[]}]` | `200`, `400`, `401`, `403` | Advisory read-only; zero auto-merge |
+
+### 1.3 `FR-PAT` Sample Request, Success & Failure Payloads
+- **`POST /api/v1/patients/` Request (without phone/email, distinct guardian & emergency contact):**
 ```json
 {
   "first_name": "Ramesh",
@@ -38,67 +45,89 @@ All responses use standard NextCare envelopes (`data` + `meta.request_id` + `met
   "state": "Andhra Pradesh",
   "pin_code": "500001",
   "preferred_language": "te",
-  "guardian_name": "",
-  "emergency_contact_name": "Lakshmi K",
-  "emergency_contact_phone": ""
+  "guardian": null,
+  "emergency_contact": {
+    "contact_name": "Lakshmi K",
+    "relationship": null,
+    "phone": ""
+  }
+}
+```
+- **Missing Both `date_of_birth` & `approximate_age` (`400 VALIDATION_ERROR`):**
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Either date_of_birth or approximate_age is required for regular registration.",
+    "field_errors": { "date_of_birth": ["Provide date_of_birth or approximate_age."] },
+    "request_id": "11111111-2222-4333-8444-555555555555",
+    "retryable": false
+  }
 }
 ```
 
 ---
 
-## 2. Appointment Management (`FR-APT`)
+## 2. Appointment Management (`FR-APT` — `P01-B-CP03`, `P01-B-CP04`, `7` HTTP Ops)
 
-| Method | Path | Permitted Roles / Scope | Contract Rules |
-|---|---|---|---|
-| `GET` | `/api/v1/doctors/` | `R-05`, `R-03` | Lists active doctors & department linkage for scheduling. |
-| `GET` | `/api/v1/appointments/availability/` | `R-05`, `R-03` | Query params: `doctor_id`, `department_id`, `date` (`YYYY-MM-DD`). Returns configured time slots and remaining capacity. |
-| `GET` | `/api/v1/appointments/` | `R-05` (dept/desk), `R-03` (assigned doctor/dept) | Filter by `date`, `doctor_id`, `department_id`, `status`, `patient_id`. |
-| `POST` | `/api/v1/appointments/` | `R-05` (`HOSPITAL` desk scope) | Requires `Idempotency-Key` header (backed by durable request-idempotency key). Locks doctor/schedule + uses PostgreSQL range overlap guard (`APPOINTMENT_SLOT_UNAVAILABLE`, HTTP `409`). Status starts `confirmed` (or `requested`). Records `AuditEvent`. |
-| `POST` | `/api/v1/appointments/{id}/check-in/` | `R-05` (`HOSPITAL` desk scope) | Transitions `confirmed` → `checked_in`. *(Pending Joint Approval §6)* Recommended single atomic/idempotent check-in + token allocation service (`allocate_token=true` default): returns existing active token if already issued rather than duplicating; invalid transition returns `409`. |
-| `POST` | `/api/v1/appointments/{id}/reschedule/` | `R-05` (`HOSPITAL` desk scope) | Locks source + target doctor/slot keys in canonical ascending UUID/timestamp order to prevent deadlocks (retries SQLSTATE `40001` cleanly up to 3x), releases old slot and claims new slot atomically (`409 APPOINTMENT_SLOT_UNAVAILABLE` if occupied). |
-| `POST` | `/api/v1/appointments/{id}/cancel/` | `R-05` (`HOSPITAL` desk scope) | Requires non-empty `reason` (`400` if blank). Transitions to `cancelled`, frees slot for future booking without deleting appointment row, emits `INT-10A` outbox event, writes `AuditEvent`. |
+- **Atomic Check-In Prerequisite (`DEP-01`):** `QueueSequence` and `QueueToken` tables + `allocate_queue_token()` service MUST land inside `appointments 0001` / `P01-B-CP04` so `POST /appointments/{id}/check-in/` (`allocate_token=true` default) persists real PostgreSQL tokens without any mock service.
+- **Canonical Appointment Statuses:** `requested`, `confirmed`, `checked_in`, `waiting`, `in_consultation`, `completed`, `cancelled`, `no_show`. Active overlap-blocking statuses in PostgreSQL `ExclusionConstraint`: `confirmed`, `checked_in`, `waiting`, `in_consultation`.
 
-**Canonical Appointment Statuses (`appointments.status` API & DB aligned):** `requested`, `confirmed`, `checked_in` *(replaces draft `01` `arrived`)*, `waiting`, `in_consultation`, `completed`, `cancelled`, `no_show`. Active overlap-blocking statuses: `confirmed`, `checked_in`, `waiting`, `in_consultation`.
+| # | Method & Path | Roles & Scope | Search / Filter / Ordering | Request Schema & Header | Response (`data`) | Status & Errors | Idempotency & Tx |
+|---:|---|---|---|---|---|---|---|---|
+| 6 | `GET /api/v1/doctors/` | `R-05`, `R-03` | `search` (`full_name`, `registration_number`); filters: `department_id`, `specialization_id`, `available_only`; `ordering` (`full_name`) | Query params | Paginated `{id, user_id, display_name, registration_number, department_id, department_name, specialization_id, consultation_duration_minutes, consultation_room_label, is_available_for_booking}` | `200`, `401`, `403` | Read-only |
+| 7 | `GET /api/v1/appointments/availability/` | `R-05`, `R-03` | N/A | **Query Req:** `doctor_id` (`uuid`), `date` (`YYYY-MM-DD` IST). **Opt:** `department_id` | `{doctor_id, department_id, date_ist, timezone: "Asia/Kolkata", slots: [{start_at, end_at, start_ist, end_ist, status: "available\|booked\|blocked", remaining_capacity}]}` | `200`, `400`, `401`, `403`, `404` | Derived from `DoctorSchedule` minus active `appointments` |
+| 8 | `GET /api/v1/appointments/` | `R-05` (`HOSPITAL`), `R-03` (`DEPARTMENT`) | Filters: `date` (`YYYY-MM-DD`), `doctor_id`, `department_id`, `patient_id`, `status`; `ordering` (`start_at`, `-created_at`) | Query params (`page`, `page_size`) | Paginated `{id, appointment_number, patient_id, uhid, patient_name, doctor_id, doctor_name, department_id, start_at, end_at, appointment_type, booking_channel, status, cancel_reason}` | `200`, `401`, `403` | Read-only scoped list |
+| 9 | `POST /api/v1/appointments/` | `R-05` (`HOSPITAL`) only | N/A | **Header:** `Idempotency-Key` (`<=120`, Req). **Req:** `patient_id`, `doctor_id`, `department_id`, `start_at` (`ISO UTC/IST`), `end_at` (`> start_at`, or derived from schedule slot duration). **Opt:** `appointment_type` (`new\|follow_up\|urgent`, default `new`), `booking_channel` (`counter\|phone`, default `counter`), `reason` (`<=300`) | Created `Appointment` (`status: "confirmed"`) | `201`, `200` (replay), `400`, `401`, `403`, `404`, `409 APPOINTMENT_SLOT_UNAVAILABLE` / `IDEMPOTENCY_*` | `DoctorProfile` lock + `btree_gist` `ExclusionConstraint` + `RequestIdempotency` + same-tx `INT-10A` + `AuditEvent` |
+| 10 | `POST /api/v1/appointments/{id}/check-in/` | `R-05` (`HOSPITAL`) only | N/A | **Header:** `Idempotency-Key` (`<=120`, Req). **Opt Body:** `{allocate_token?: bool=true}` | `{appointment, queue_token}` (`status: "checked_in"` + live `QueueToken` when `allocate_token=true`) | `200`, `400`, `401`, `403`, `404`, `409 APPOINTMENT_INVALID_TRANSITION` / `IDEMPOTENCY_*` | Single tx calling real `allocate_queue_token()` (`QueueSequence` + `QueueToken`); same-tx `queue.token.created` + `appointment.status_changed`; `AuditEvent` |
+| 11 | `POST /api/v1/appointments/{id}/reschedule/` | `R-05` (`HOSPITAL`) only | N/A | **Header:** `Idempotency-Key` (`<=120`, Req). **Req:** `new_doctor_id` (or same), `new_start_at`, `new_end_at`. **Opt:** `reason` (`<=300`) | Updated `Appointment` | `200`, `400`, `401`, `403`, `404`, `409 APPOINTMENT_SLOT_UNAVAILABLE` / `APPOINTMENT_INVALID_TRANSITION` / `IDEMPOTENCY_*` | Canonical ascending `(doctor_id, slot_start)` lock (`40001`/`40P01` `<=3x` retry) + `INT-10A` + `AuditEvent` |
+| 12 | `POST /api/v1/appointments/{id}/cancel/` | `R-05` (`HOSPITAL`) only | N/A | **Header:** `Idempotency-Key` (`<=120`, Opt/Req on UI). **Req:** `reason` (non-blank string) | Cancelled `Appointment` (`status: "cancelled"`) | `200` (incl. same-key/same-payload replay!), `400` blank `reason`, `401`, `403`, `404`, `409 APPOINTMENT_INVALID_TRANSITION` (without matching key) / `IDEMPOTENCY_PAYLOAD_CONFLICT` | **Cancellation Replay Rule:** same `Idempotency-Key` + same canonical payload safely returns stored `200`; `INT-10A` outbox + `AuditEvent` |
 
----
-
-## 3. Queue & Token Management (`FR-QUE` — `P01-B-CP05`)
-
-| Method | Path | Permitted Roles / Scope | Contract Rules |
-|---|---|---|---|
-| `GET` | `/api/v1/queue/tokens/` | `R-05` (`HOSPITAL` desk scope), `R-03` (`DEPARTMENT` own/dept scope) | Filter by `department_id`, `doctor_id`, `queue_date` (`YYYY-MM-DD` in `Asia/Kolkata`), `status`. Paginated. |
-| `POST` | `/api/v1/queue/tokens/` | `R-05` (`HOSPITAL` desk scope) | Requires `Idempotency-Key`. Atomically increments `queue_sequences` (`SELECT FOR UPDATE` on `(department_id, queue_date)` using `Asia/Kolkata` IST rollover, distinct from FY `DocumentNumberSequence`) to emit `Q-{DEPT}-{NNN}`. Walk-in (`appointment_id=null`) permitted; appointment-linked enforces single non-terminal token via partial UQ. Same-tx `IntegrationOutbox` → post-commit Channels broadcast. |
-| `POST` | `/api/v1/queue/tokens/{id}/call/` | `R-05`, `R-03` (`DEPARTMENT` for `R-03`) | `waiting` → `called` (invalid transition → `409 QUEUE_INVALID_TRANSITION`). |
-| `POST` | `/api/v1/queue/tokens/{id}/recall/` | `R-05`, `R-03` (`DEPARTMENT` for `R-03`) | `called` / `skipped` → `recalled`. |
-| `POST` | `/api/v1/queue/tokens/{id}/start/` | `R-03` (`DEPARTMENT`) | `called` / `recalled` → `in_service` *(replaces draft `01` `in-consultation`)*. |
-| `POST` | `/api/v1/queue/tokens/{id}/complete/` | `R-03` (`DEPARTMENT`) | `in_service` → `completed` (terminal). |
-| `POST` | `/api/v1/queue/tokens/{id}/skip/` | `R-05`, `R-03` | `waiting` / `called` / `recalled` → `skipped`. Requires non-empty `reason` (`400` if blank). |
-| `GET` | `/api/v1/queue/boards/{department_id}/display/` | `R-05`, `R-03` (`R-14`/`AllowAny` blocked unless dedicated display policy `[POL]` approved) | **Zero-PHI rule:** returns ONLY `token_number`, `status`, `department_name`, `counter_label`, `updated_at` — **never patient name, UHID, diagnosis, or phone**. |
-
-**Canonical Queue Statuses (`queue_tokens.status` API & DB aligned):** Non-terminal (`waiting`, `called`, `recalled`, `in_service`, `skipped`); Terminal (`completed`, `cancelled`; `on_hold`/`transferred` deferred to Phase 2).
+### 2.1 `FR-APT` Slot Conflict Failure Example (`409 APPOINTMENT_SLOT_UNAVAILABLE`)
+```json
+{
+  "error": {
+    "code": "APPOINTMENT_SLOT_UNAVAILABLE",
+    "message": "Selected doctor slot overlaps an existing active booking.",
+    "conflict_resource": { "doctor_id": "44444444-5555-4666-8777-888888888888", "start_at": "2026-12-05T04:00:00Z" },
+    "request_id": "99999999-1111-4222-8333-444444444444",
+    "retryable": false
+  }
+}
+```
 
 ---
 
-## 4. Reconciled API-to-Model Field Mapping (`Task 04B.2-B-R`)
+## 3. Queue & Token Management (`FR-QUE` — `P01-B-CP04` Core / `P01-B-CP05` Full, `8` HTTP Ops)
 
-| Module | API Contract Field (JSON) | DB Column (`01_architecture_and_db.md`) | Resolution & Rule |
-|---|---|---|---|
-| `FR-PAT` | `phone` | `patients.mobile_primary` | API uses `phone` (optional); serializer maps 1:1 to `mobile_primary` |
-| `FR-PAT` | `approximate_age` | `patients.age_years_estimate` | Optional if `date_of_birth` present; integer `0..130` |
-| `FR-PAT` | `sex` | `patients.sex_at_registration` | Configured code (`male\|female\|other\|unspecified`) mapped 1:1 |
-| `FR-PAT` | `address_line`, `village` | `address_line_1`, `village_or_locality` | Serializer exposes short JSON keys; DB retains canonical columns |
-| `FR-PAT` | `guardian_name`, `emergency_contact_*` | `patient_guardians` (`is_primary=True`) | Persisted in normalized `patient_guardians` child row inside same tx |
-| `FR-APT` | `status: "checked_in"` | `appointments.status` | Replaces legacy `arrived` string in `01` §7.8 |
-| `FR-QUE` | `status: "in_service"` / `"recalled"` | `queue_tokens.status` | Replaces legacy `in-consultation` string in `01` §7.9 |
+- **`counter_label` Source of Truth (`CR-03`):** `DoctorProfile.consultation_room_label VARCHAR(40)` (nullable, e.g. `"OPD Room 1"`) provides the default room label; `QueueToken.counter_label VARCHAR(40)` captures the immutable per-token/display snapshot (`doctor_profile.consultation_room_label` fallback, overridable via optional `{counter_label}` on `/call/` or `/recall/`). Zero separate counter catalog table needed in Sprint 1.
+- **Canonical Sprint 1 Queue Statuses & State Transitions:**
+  - Non-terminal: `waiting`, `called`, `recalled`, `in_service`, `skipped` *(Phase 1 Sprint 1 scope; `on_hold` & `transferred` deferred to Phase 2 per Spec `02` §6.2)*. Terminal: `completed`, `cancelled`.
+  - Valid Transitions (`else 409 QUEUE_INVALID_TRANSITION`): `waiting -> called` (`call`), `called|skipped -> recalled` (`recall`), `called|recalled -> in_service` (`start`), `in_service -> completed` (`complete`), `waiting|called|recalled -> skipped` (`skip`, non-blank `reason`).
+
+| # | Method & Path | Roles & Scope | Filters / Ordering | Request Schema & Header | Response (`data`) | Status & Errors | Idempotency & WS Events |
+|---:|---|---|---|---|---|---|---|---|
+| 13 | `GET /api/v1/queue/tokens/` | `R-05` (`HOSPITAL`), `R-03` (`DEPARTMENT`) | `department_id`, `doctor_id`, `queue_date` (`YYYY-MM-DD` IST), `status`; `ordering` (`priority`, `sequence_number`, `-created_at`) | Query params (`page`, `page_size`) | Paginated `{id, token_number, queue_date, department_id, doctor_id, patient_id, uhid, patient_name, appointment_id, priority, counter_label, status, version, called_at, completed_at}` | `200`, `401`, `403` | Scoped list (authoritative REST sync after WS reconnect) |
+| 14 | `POST /api/v1/queue/tokens/` | `R-05` (`HOSPITAL`) only | N/A | **Header:** `Idempotency-Key` (`<=120`, Req). **Req:** `patient_id`, `department_id`. **Opt:** `doctor_id`, `appointment_id` (`null` walk-in), `priority` (`int 1..5=3`), `counter_label` (`<=40`) | Created `QueueToken` (`Q-{DEPT}-{NNN}`, `status: "waiting"`) | `201`, `200` (replay), `400`, `401`, `403`, `404`, `409 QUEUE_DUPLICATE_ACTIVE_TOKEN` / `IDEMPOTENCY_*` | `QueueSequence` (`ON CONFLICT DO NOTHING` + `select_for_update`) + `RequestIdempotency` + same-tx `queue.token.created` |
+| 15 | `POST /api/v1/queue/tokens/{id}/call/` | `R-05` (`HOSPITAL`), `R-03` (`DEPARTMENT`) | N/A | **Opt:** `{counter_label?: str <=40, expected_version?: int}` | Updated `QueueToken` (`status: "called"`) | `200`, `400`, `401`, `403`, `404`, `409 QUEUE_INVALID_TRANSITION` / `VERSION_CONFLICT` | Sets `called_at`; outbox `queue.token.called`; `AuditEvent` |
+| 16 | `POST /api/v1/queue/tokens/{id}/recall/` | `R-05` (`HOSPITAL`), `R-03` (`DEPARTMENT`) | N/A | **Opt:** `{counter_label?: str <=40, expected_version?: int}` | Updated `QueueToken` (`status: "recalled"`) | `200`, `400`, `401`, `403`, `404`, `409` | Outbox `queue.token.recalled`; `AuditEvent` |
+| 17 | `POST /api/v1/queue/tokens/{id}/start/` | `R-03` (`DEPARTMENT`) only | N/A | **Opt:** `{expected_version?: int}` | Updated `QueueToken` (`status: "in_service"`) | `200`, `401`, `403`, `404`, `409` | Outbox `queue.token.started`; `AuditEvent` |
+| 18 | `POST /api/v1/queue/tokens/{id}/complete/` | `R-03` (`DEPARTMENT`) only | N/A | **Opt:** `{expected_version?: int}` | Updated `QueueToken` (`status: "completed"`, updates linked `Appointment` if applicable) | `200`, `401`, `403`, `404`, `409` | Sets `completed_at`; outbox `queue.token.completed`; `AuditEvent` |
+| 19 | `POST /api/v1/queue/tokens/{id}/skip/` | `R-05` (`HOSPITAL`), `R-03` (`DEPARTMENT`) | N/A | **Req:** `reason` (non-blank string `<=300`). **Opt:** `expected_version` | Updated `QueueToken` (`status: "skipped"`) | `200`, `400` blank `reason`, `401`, `403`, `404`, `409` | Outbox `queue.token.skipped`; `AuditEvent` |
+| 20 | `GET /api/v1/queue/boards/{department_id}/display/` | `R-05`, `R-03` (auth staff dev default `[POL-08]`; `403` `R-14`, `401` anon) | `status` default active display | Path `department_id` (`uuid`, supersedes `{id}` alias) | `{department_id, department_name, queue_date, tokens: [{token_number, status, counter_label, updated_at}]}` (**ZERO PHI — value-enforced**) | `200`, `401`, `403`, `404` | Value check (`RV-04`): `token_number` `^[A-Z0-9-]+$`, `counter_label` configured room only — zero name, UHID, phone, or clinical text allowed in field values |
 
 ---
 
-## 5. Concurrency, Transactions & WebSocket Security Rules
+## 4. Field Mapping (`CR-02`/`CR-03`), Concurrency & WebSocket Prerequisites (`CR-05`)
 
-1. **Appointment Slot Locking (`btree_gist` + `DoctorProfile` Lock — `RC-03`):** Do **not** rely on locking nonexistent appointment rows. Validate active `DoctorSchedule` window (`Asia/Kolkata` local wall-clock normalized to UTC `TIMESTAMPTZ`), acquire `select_for_update()` on `DoctorProfile` (canonical ascending `(doctor_id, slot_start)` sort on reschedule with bounded retry up to `3x` on `SQLSTATE 40001`/`40P01`), AND enforce PostgreSQL `ExclusionConstraint` (`btree_gist`, available as `trusted=True` extension v`1.8` on PostgreSQL `18.1` — DB owner/admin runs `CREATE EXTENSION IF NOT EXISTS btree_gist;` cleanly across dev/test/CI/integration without `SUPERUSER`) on `(doctor_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&)` `WHERE status IN ('confirmed','checked_in','waiting','in_consultation')`. Overlapping requests fail with canonical **`409 APPOINTMENT_SLOT_UNAVAILABLE`**.
-2. **Daily Queue Sequence Safe Initialization (`QueueSequence` — `RC-04`):** Compute `queue_date` in `Asia/Kolkata` IST rollover (distinct from FY `DocumentNumberSequence`). Inside `transaction.atomic()`, ensure the daily row safely without first-request `IntegrityError` races via `INSERT ... ON CONFLICT (department_id, queue_date) DO NOTHING` (or savepoint `get_or_create`), immediately lock with `QueueSequence.objects.select_for_update().get(department_id=..., queue_date=...)`, increment atomically, and insert `QueueToken` inside the same tx (bounded retry on `40001`/`40P01`).
-3. **Request Idempotency Persistence (`RC-06` — Pending Joint `G2` Approval):** Persist `Idempotency-Key` claims for `POST /appointments/`, `reschedule`, `check-in`, and `POST /queue/tokens/` in shared table `request_idempotency` (`UQ(scope, actor_user_id, idempotency_key)`, `request_sha256`, `status`, cached JSON response, configurable `[POL]` TTL **SYNTHETIC DEV DEFAULT: 30 days**); conflicting `request_sha256` raises `409 IDEMPOTENCY_PAYLOAD_CONFLICT`.
-4. **Atomic Transactional Outbox & WebSockets (`/ws/v1/workspace/reception/` & `/ws/v1/workspace/doctor/`):**
-   - Domain mutations insert `IntegrationOutbox` rows **inside the same `transaction.atomic()`**; dispatch runs strictly via `transaction.on_commit()` / Celery fallback.
-   - `WorkspaceNotificationConsumer` verifies active Django session, non-revoked `UserSession`, active `WorkspaceGrant`, and department/resource scope (`4401`/`4403`), disconnects or denies upon session/grant revocation on periodic/heartbeat check, emits minimal `realtime.envelope.v1` (`queue.token.updated`, zero PHI), and frontend refetches REST `/api/v1/queue/tokens/` upon reconnect.
-5. **Unresolved Contract Decisions Pending Joint B Approval:** Confirm `(a)` atomic idempotent `check-in` + token option, `(b)` `RequestIdempotency` shared table design, `(c)` `seed_demo` `DoctorProfile` + weekday schedule fixture values, `(d)` Doctor Queue Worklist placement inside Portal `3` `Overview` tab (keeping `Patients`/`Consultations`/`Orders` Phase 2 placeholders), and `(e)` `FR-ADM` + `FR-BIL` contracts in [sprint1_admin_billing_contracts.md](sprint1_admin_billing_contracts.md).
+| Module | JSON Contract Field | DB Table & Column (`01_architecture_and_db.md`) | Authoritative Rule |
+|---|---|---|---|
+| `FR-PAT` | `phone` / `approximate_age` / `sex` / `address_line` / `village` | `patients.{mobile_primary, age_years_estimate, sex_at_registration, address_line_1, village_or_locality}` | `phone` & `email` strictly optional; `approximate_age` allowed `0..130` when DOB null |
+| `FR-PAT` | `guardian` object (`full_name`, `relationship?`, `phone?`, `address?`, `is_legal_guardian?`) | `patient_guardians` (`is_legal_guardian DEFAULT FALSE`) | Created ONLY when `guardian` provided; `relationship` nullable (never fabricated); does not infer consent |
+| `FR-PAT` | `emergency_contact` object (`contact_name`, `relationship?`, `phone?`) | `patient_emergency_contacts` | Separate child table; `relationship` & `phone` nullable; **zero consent/guardian authority** |
+| `FR-APT` | `status: "checked_in"` | `appointments.status` | Replaces historical Spec 01 draft `arrived` |
+| `FR-QUE` | `counter_label` / `status: "in_service"` | `doctor_profiles.consultation_room_label` -> `queue_tokens.counter_label` / `status` | Snapshot from `DoctorProfile` or `/call/` body; replaces legacy `in-consultation` |
+
+### 4.1 Real-Time WebSocket Contract & Recorded Prerequisite Gap (`CR-03` & `CR-05`)
+- **Scoped Invalidation & Value-Level PHI Guard (`CR-03` / `RV-04`):** `/ws/v1/workspace/{workspace_slug}/` delivers strictly zero-PHI [realtime.envelope.v1](../events/realtime.envelope.v1.schema.json) notifications (`queue.token.{created,called,recalled,started,completed,skipped}`, `appointment.status_changed`) carrying optional non-PHI `department_id` & `counter_label`. **Field-value safeguard (`RV-04`):** In addition to omitting PHI keys, `display_token` (`^[A-Z0-9-]+$`) and `counter_label` (configured `DoctorProfile.consultation_room_label` / room code only) must never embed patient names, phone numbers, UHIDs, or clinical notes. **Frontend (`frontend/src/lib/realtime/`) ALWAYS fetches authoritative queue data via REST upon notification or reconnect.**
+- **Recorded Implementation Gap & Hard Activation Gate (`CR-05` / `RV-04` — Do Not Edit `consumers.py` Now):** Existing [WorkspaceNotificationConsumer](../../backend/apps/common/consumers.py#L58-L102) checks `_is_authorized_for_workspace` ONLY inside `connect()`, lacks mid-session session-revocation & grant-expiry closure, lacks department-filtered group routing (`department.{dept_id}.queue` for `R-03`), and lacks a `workspace_event` channel handler. **Departmental/workspace events MUST NOT be enabled until these safeguards land in `P01-A-CP01` / `P01-B-CP05`** with mandatory negative tests: unauthenticated `4401`, cross-portal/cross-department `4403`, active socket closed when `UserSession` revoked or `WorkspaceGrant` expired, value-level zero-PHI check on outbound frames & display API, and `R-05` `403` when accessing `/api/v1/billing/*` or clinical notes.
