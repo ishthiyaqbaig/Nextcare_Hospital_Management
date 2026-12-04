@@ -1,6 +1,6 @@
 # V4 alignment addendum (authoritative for conflicts — confirmed by ADR-001)
 
-> **V4 Baseline Confirmed (`ADR-001` / `ADR-002`):** **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html) and [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md)) is the final selected design baseline. V4.1 is removed as an active requirement; V4 department-specific login interfaces are preserved and backed by one centralized Django IAM service (`ADR-002`). Canonical §44 module ID is **`FR-POR`**. Historical V2/V3.2 notes below are retained for reference.
+> **V4 Baseline Confirmed (`ADR-001` / `ADR-002` / `Task 03E-R`):** **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html) historical baseline; [nextcare_v4_revised.html](../design/nextcare_v4_revised.html) revised baseline removing only the `Pause motion` button and toggle handler while keeping `prefers-reduced-motion`; and [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md)) is the final selected design baseline. Proposed V4.1 and V5 consolidation are rejected (`ADR-001`, `ADR-003`). Staff portals preserve V4 department-specific login screens backed by one centralized Django IAM service (`ADR-002`). Canonical §44 module ID is **`FR-POR`**. Historical V2/V3.2 notes below are retained for reference.
 
 Use #F8FAFC light background, #087F80 primary, #102D43 secondary, #16A34A success, #F59E0B warning, #DC2626 error. Inter or accessible equivalent. Distinguish semantic severity from portal accents. Limit motion in clinical screens; provide reduced-motion control. Add searchable registers, identity/allergy banners, print layouts, approved Telugu translations and per-screen accessibility tests. V4 traceability report maps all 44 sections; preview coverage is not implementation coverage.
 
@@ -324,21 +324,21 @@ Permission-aware UI is not authorization. Backend enforces role, department and 
 
   frontend/src/lib/realtime           Shared; connection lifecycle and invalidation
 
-> **Reconciled Frontend Ownership & Folder Layout (`ADR-001` / `ADR-003` / Actual `frontend/src/`):** Implemented directories in `frontend/src/features/` are `administration`, `billing`, `clinical`, `diagnostics`, `iam`, `pharmacy`, `portal`, and `public` (plus `mocks/`). Under Option B and `ADR-003`, **Member B leads React/V4 UI implementation across all 24 portals** (including `features/clinical/`, `diagnostics/`, `pharmacy/`, `billing/`, `portal/`), with Member A owning API/contract review. Note `Supply Chain` (`index: 18`) is `P2` in `portals.ts` while core `FR-INV` batch/stock enforcement (`P0`) integrates into Pharmacy/Billing flows.
+> **Reconciled Frontend Ownership & Folder Layout (`ADR-001` / `Task 03E-R` Domain-Based Full-Stack Parallel / Actual `frontend/src/`):** Implemented directories in `frontend/src/features/` are `administration`, `billing`, `clinical`, `diagnostics`, `iam`, `pharmacy`, `portal`, and `public` (plus `mocks/`). Under **Domain-Based Full-Stack Development (`Task 03E-R`)**, **Developer B (`@Abhiramtshetty`)** owns the shared frontend foundation (`app/`, `components/`, `styles/`, `lib/`), V4 shell, navigation, routing, API/WS client, `npm` deps, plus all UI screens for B's 22 Clinical HMS modules. **Developer A (`@ishthiyaqbaig`)** implements the React screens for A's 22 ERP/admin/support modules using Developer B's shared components and V4 design tokens (`B` reviews shared UI/accessibility changes). Note `Supply Chain` (`index: 18`) is `P2` in `portals.ts` while core `FR-INV` batch/stock enforcement (`P0`) integrates into Pharmacy/Billing flows.
 
-  frontend/src/features/clinical      B UI; A contract review (Sprint 1+: PAT, APT, QUE, OPD, EMR, RX, ER, IPD, BED, NUR, ICU, OT, MAT)
+  frontend/src/features/clinical      Developer B (full-stack Clinical HMS: PAT, APT, QUE, OPD, EMR, RX, ER, IPD, BED, NUR, ICU, OT, MAT)
 
-  frontend/src/features/diagnostics   B UI; A contract review (LAB, RAD, BBK)
+  frontend/src/features/diagnostics   Developer B (full-stack Diagnostics: LAB, RAD, BBK)
 
-  frontend/src/features/pharmacy      B UI (PHM dispensing & expiry)
+  frontend/src/features/pharmacy      Developer B (full-stack PHM dispensing & expiry)
 
-  frontend/src/features/billing       B UI (BIL, PAY, INS, GOV, FIN, PRO, INV, AST, HSK, DIE, CSSD, HRMS, RPT, QLT)
+  frontend/src/features/billing       Developer A (full-stack ERP: BIL, PAY, INS, GOV, FIN, HR, ATT, PRL, PRO, INV, AST, HSK, DIE, CSSD, AMB, MOR, COM, QLT, RPT; B reviews shared UI usage)
 
-  frontend/src/features/administration B UI; Shared review (ADM, IAM, SYS)
+  frontend/src/features/administration Developer A (full-stack ADM, IAM, SYS; B reviews shared UI/shell changes)
 
-  frontend/src/features/portal        B; patient-facing access
+  frontend/src/features/portal        Developer B (full-stack patient portal FR-POR, FR-TEL)
 
-  frontend/src/features/public        B; public website
+  frontend/src/features/public        Developer B (full-stack public website FR-WEB, FR-RUR, FR-MRD UI routes)
   ------------------------------------------------------------------------------------------------
 
 Paths are proposed and must be reconciled with the repository before implementation. Use strict TypeScript, typed API contracts, feature-local state and explicit shared interfaces. Do not introduce competing component libraries. Keep business rules on the backend; frontend checks improve usability but cannot replace server enforcement. A and B review shared changes together. Use Lucide icons with accessible names; use Recharts only where a chart is useful.
@@ -371,7 +371,7 @@ No screen is done solely because its happy path renders. Require lint, type chec
 
 ## 20. Module screen inventory
 
-The following proposed screens map the 44 FRD modules. Note: historical `Owner` values (`A`/`B`) in the table below reflect legacy File 05 domain accountability; under approved Option B & `ADR-003`, **Member B leads frontend UI across all 24 V4 portals** (with Member A owning backend contracts and clinical/API review). They are a minimum implementation inventory, not a replacement for the full functional requirements. Every screen inherits the shared loading, empty, error, authorization, accessibility and audit conventions.
+The following proposed screens map the 44 FRD modules. Note: historical `Owner` values (`A`/`B`) in the table below reflect legacy File 05 domain accountability; under approved **`Task 03E-R` Domain-Based Full-Stack Parallel**, see [docs/module_register.csv](../module_register.csv) and [traceability_matrix.md](../requirements/traceability_matrix.md) for the authoritative `22` Developer A (ERP + Shared) / `22` Developer B (Clinical HMS + Shared UI) full-stack ownership split. They are a minimum implementation inventory, not a replacement for the full functional requirements. Every screen inherits the shared loading, empty, error, authorization, accessibility and audit conventions.
 
   ------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   FRD section / ID   Owner             Screens and principal actions                                                 Key UI acceptance
@@ -511,8 +511,7 @@ Use V3.2 as visual reference: teal/navy base, workspace accent registry, gradien
 | Press/hover | 120–180 ms; no layout shift |
 | Panel reveal | 180–300 ms; no delay to interaction |
 | Decorative floating/orbit | 4–20 seconds; landing/login only by default |
-| Reduced motion | Disable nonessential motion and reveal delays |
-| Pause motion | Persistent accessible toggle; aria-pressed and clear label |
+| Reduced motion | Disable nonessential motion and reveal delays via `@media (prefers-reduced-motion: reduce)` (`nextcare_v4_revised.html` removes manual `Pause motion` toggle button/JS handler) |
 
 > **Implemented Components Note (`frontend/src/components/shared/` & `features/iam/`):** Current shared primitives are `AppShell`, `Sidebar`, `Topbar`, `PortalCard`, `DataTable`, `PatientIdentityBanner`, `CurrencyDisplay`, `FormField`, `SearchInput`, `LoadingState`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `StatusBadge`, plus IAM views `PortalGateway`, `PortalLogin`, `WorkspaceView`, `PortalArt`, and `AuthContext`. Remaining future components below (`ActivationForm`, `MfaChallenge`, `AccountLifecyclePanel`, `HandoffInbox`, `JourneyTimeline`, `NotificationCenter`) belong to Option B Sprints 4–12.
 

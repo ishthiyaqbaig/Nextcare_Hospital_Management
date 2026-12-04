@@ -2,7 +2,7 @@ name: NextCare CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "integration/sprint-*"]
   push:
     branches: [main]
 

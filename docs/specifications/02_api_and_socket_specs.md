@@ -126,34 +126,32 @@ No API in this specification silently activates those integrations. A provider, 
 
 PostgreSQL remains the authoritative source of business state. Redis is a delivery/cache layer and is not the source of truth for patient, clinical, financial, inventory, or bed records.
 
-### 2.2 Ownership and route responsibility
+### 2.2 Ownership and route responsibility (`Task 03E-R`)
 
-> **Active Option B Execution Split (`ADR-003` / Task 03D.2):** Member A owns backend REST APIs, serializers, PostgreSQL persistence, and event contracts across all 44 modules; Member B owns React/V4 UI integration across all 24 portals (see [MEMBER_A.md](../../MEMBER_A.md) and [MEMBER_B.md](../../MEMBER_B.md)). Producer/consumer service boundaries and non-direct-write rules below remain enforced between clinical domains and pharmacy/billing/ERP apps. Historical V2 domain accountability labels (`Member A`/`Member B`) remain preserved for reference.
+> **Active Option B Execution Split (`Task 03E-R` Domain-Based Full-Stack Parallel):** Developer A (`@ishthiyaqbaig`) owns the 22 ERP & Shared Platform modules full-stack plus shared backend infrastructure (`backend/config/`, `iam`, `audit`, `integration`, migrations review); Developer B (`@Abhiramtshetty`) owns the 22 Clinical HMS, Diagnostics, Pharmacy, Portal & Public modules full-stack plus shared frontend foundation (`app/`, `components/`, `styles/`, `lib/`). Producer/consumer service boundaries and non-direct-write rules remain strictly enforced across domain boundaries; see [AGENTS.md](../../AGENTS.md) and [contracts/events/integration_register.md](../../contracts/events/integration_register.md).
 
 | Area | Primary owner | Contract responsibility |
 |---|---|---|
-| Shared IAM, authentication, RBAC, session policy | Shared platform owner | Login/logout, current user, permissions, access-denied semantics |
-| Shared API infrastructure | Shared platform owner | Versioning, envelopes, pagination, errors, tracing, throttling, OpenAPI |
-| Shared audit and outbox | Shared platform owner | Immutable audit contract, transactional outbox, event envelope and dispatch |
-| Shared documents | Shared platform owner | Upload authorization, malware/format checks, metadata, download grants |
-| Patient, appointment, queue, clinical, emergency, IPD, bed, nursing, ICU, OT, maternity, LIS, radiology, blood bank, ambulance, mortuary, MRD | Member A | Clinical and patient-care endpoints/events |
-| Pharmacy, billing, payment, insurance, schemes, finance, HR, attendance, payroll, procurement, inventory, assets, housekeeping, dietary, CSSD, portal, communication, quality, website, enterprise reporting | Member B | Enterprise and operational endpoints/events |
-| FR-RPT | Split ownership | Member A owns clinical operational metrics; Member B owns finance/enterprise metrics; shared API/reporting envelope |
-| Cross-domain charge posting | Member A originates; Member B owns billing ledger | A emits chargeable source event; B validates tariff and posts invoice line; A must not write billing tables |
-| Identity and patient scope | Shared contract; A owns patient record | All modules reference canonical patient UUID and enforce scope |
-| Employee identity | Shared stable identifier contract; B owns employee master | A may reference employee UUID but must not write employee master data |
+| Shared IAM (`FR-IAM`), Administration (`FR-ADM`), System (`FR-SYS`), API infra, Audit & Outbox, Shared Documents | Developer A (Shared Backend Lead) | Login/logout, RBAC, hospital/service masters, API envelopes, outbox dispatch, upload security |
+| Shared V4 Frontend Shell, UI Kit & API/WS Client | Developer B (Shared Frontend Lead) | V4 layout shell, shared components, typed `apiClient`/WebSocket client consumed by both devs |
+| Patient (`FR-PAT`), Appointment (`FR-APT`), Queue (`FR-QUE`), OPD (`FR-OPD`), EMR (`FR-EMR`), Rx (`FR-RX`), ER, IPD, Bed, Nursing, ICU, OT, Maternity, Lab (`FR-LAB`), Radiology (`FR-RAD`), Pharmacy (`FR-PHM`), Blood Bank (`FR-BBK`), Portal (`FR-POR`), Telemedicine (`FR-TEL`), Rural (`FR-RUR`), MRD (`FR-MRD`), Public Web (`FR-WEB`) | Developer B (full-stack; A reviews migrations/shared boundaries) | Clinical, diagnostic, pharmacy, portal, and public endpoints, UI, and domain events |
+| Billing (`FR-BIL`), Payments (`FR-PAY`), Insurance (`FR-INS`), Schemes (`FR-GOV`), Finance (`FR-FIN`), HR (`FR-HR`, `FR-ATT`), Payroll (`FR-PRL`), Procurement (`FR-PRO`), Inventory (`FR-INV`), Assets (`FR-AST`), Housekeeping/Diet/CSSD (`FR-HSK`, `FR-DIE`, `FR-CSSD`), Ambulance (`FR-AMB`), Mortuary (`FR-MOR`), Communications (`FR-COM`), Quality (`FR-QLT`), Reporting (`FR-RPT`) | Developer A (full-stack; B reviews shared UI usage) | ERP, revenue, support, communications, quality, and reporting endpoints, UI, and events |
+| `FR-RPT` (Enterprise, Clinical & Operational Reporting) | Developer A (consumes clinical read contracts from B) | KPIs, statutory, financial, and clinical operational reports across domains |
+| Cross-domain charge posting (`billing.charge_requested.v1`) | Developer B clinical services originate; Developer A owns billing ledger | B emits chargeable source event; A validates tariff and posts invoice line; B never writes billing tables |
+| Identity and patient scope | Shared IAM (`A`); Developer B owns `FR-PAT` record | All modules reference canonical patient UUID and enforce server-side scope |
+| Employee identity | Shared stable identifier contract; Developer A owns `FR-HR` master | B may reference employee/doctor UUID read-only via IAM/HR contract |
 
 ### 2.3 Cross-domain service rules
 
-- A module may call another module only through its published application-service contract or versioned API contract.
+- A module may call another module only through its published application-service contract or versioned API/event contract ([contracts/events/integration_register.md](../../contracts/events/integration_register.md)).
 - Do not import another domain's private ORM models, serializers, querysets, or internal utility modules.
 - No direct writes across domain-owned tables.
 - No circular app dependencies.
 - Cross-domain events carry stable UUID references and a schema version.
 - Synchronous service calls are reserved for decisions that must be known before committing the originating operation. Durable notifications and downstream work use the outbox.
-- Member A clinical services may request a billable service posting using the shared charge-posting contract. Member B validates the service code, tariff, payer context and duplicate source reference before creating a billing record.
-- Member B must not infer clinical completion solely from a payment or invoice event.
-- Shared changes require review by both owners before merge.
+- Developer B clinical/diagnostic/pharmacy services may request a billable service posting using the shared charge-posting contract. Developer A (`FR-BIL`) validates the service code, tariff, payer context, and duplicate source reference before creating a billing record.
+- Developer A ERP services must not infer clinical completion solely from a payment or invoice event.
+- Shared backend changes (`config/`, `iam`, `common`, `integration`) require Developer A approval; shared frontend changes (`app/`, `components/`, `styles/`, `lib/`) require Developer B approval; `/contracts/` changes require both owners' review before merge.
 
 ---
 

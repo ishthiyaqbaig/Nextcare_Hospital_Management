@@ -1,26 +1,34 @@
-# Sprint 1 Prompt — Member A (Backend & Integration Lead)
+# Phase 1 Prompt — Developer A (`@ishthiyaqbaig`, ERP & Shared Backend Lead)
 
-**Branch (create from approved `main` only):** `feat/a-patient-appointment-queue`  
-**Scope Modules:** `FR-PAT` (§11: `5` finalized core ops), `FR-APT` (§12: `7` core ops), `FR-QUE` (§13: `8` core ops) — **`20` finalized Sprint 1 REST ops** + Channels WS events (`18` extended ops in `02` §§5–6 deferred to later slices).
+**Domain Feature Branch:** `feat/a-billing-foundation` *(supersedes old horizontal branch `feat/a-patient-appointment-queue`; integrate via PR into `integration/sprint-01`)*<br>
+**Checkpoint Integration Target:** `integration/sprint-01` (ancestry-preserving `--no-ff` merges; final Sprint/Phase 1 PR → `main` only after Session C audit)<br>
+**Scope (`Task 03E-R` Phase 1):** Full-stack **`FR-BIL` (§28 Billing Foundation)** + **`FR-ADM`/`FR-IAM` Shared Foundation Completeness** + **`INT-01`/`INT-02` `billing.charge_requested.v1` Consumer** + **Migration/Contract Review of Developer B's Clinical Phase 1 (`FR-PAT`, `FR-APT`, `FR-QUE`)**.
 
 Read before editing:
-- [AGENTS.md](../../AGENTS.md) and [MEMBER_A.md](../../MEMBER_A.md)
-- [contracts/openapi/sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md)
-- [docs/runbooks/sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (14-stage mandatory sprint gate)
-- [docs/specifications/01_architecture_and_db.md](../../docs/specifications/01_architecture_and_db.md) §§7.1–7.9
-- [docs/specifications/02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) §§5–6
-- [docs/specifications/03_roles_and_workflows.md](../../docs/specifications/03_roles_and_workflows.md) §§6.1–6.3
+- [AGENTS.md](../../AGENTS.md), [MEMBER_A.md](../../MEMBER_A.md), and [option_b_master_implementation_plan.md](option_b_master_implementation_plan.md)
+- [contract_handoff.md](../shared/contract_handoff.md), [integration_register.md](../../contracts/events/integration_register.md) (`INT-01`, `INT-02`, `INT-13`)
+- [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md) & [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md)
+- [01_architecture_and_db.md](../../docs/specifications/01_architecture_and_db.md) §§4, 7.1, 8.10; [02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) §§4.3, 17; [03_roles_and_workflows.md](../../docs/specifications/03_roles_and_workflows.md) §11
 
-## Owned Files (Non-Overlapping)
-- `backend/apps/patients/` (new Django app: models, migrations, services, serializers, views, urls, tests)
-- `backend/apps/appointments/` (new Django app covering schedules, appointments, queue tokens, Channels post-commit broadcast, tests)
-- `backend/config/settings/base.py` & `backend/config/urls.py` (register `apps.patients` and `apps.appointments` only)
-- `contracts/openapi/nextcare-v1.yaml` (re-export with `manage.py spectacular --validate --fail-on-warn`)
+---
 
-## Acceptance Requirements
-1. Register patients **without mandatory phone number or email** (`TC-001`), generating atomic unique `UHID` via `DocumentNumberSequence` (`select_for_update`), supporting DOB or approximate age, and flagging duplicate candidates without auto-merging (`TC-003`).
-2. Prevent double-booking of doctor slots using database transaction locking (`409 SLOT_CONFLICT`, `TC-004`).
-3. Generate atomic queue tokens (`TC-005`), validate state transitions (`waiting` → `called` → `in_service` → `completed`), broadcast minimal non-PHI `realtime.envelope.v1` events after `transaction.on_commit`, and ensure public queue display exposes zero PHI.
-4. Enforce centralized IAM role + department scope on every endpoint (`401`/`403`/`404`) and write append-only `AuditEvent` records.
-5. Do **not** implement `FR-OPD`, `FR-RX`, `FR-LAB`, `FR-PHM`, `FR-BIL`, or `FR-PAY` in this branch.
-6. Run `pytest --reuse-db -v` (positive + negative + concurrency tests), `ruff check .`, and `manage.py spectacular --validate --fail-on-warn`, reporting actual outputs before requesting Member B review.
+## Owned Files (Phase 1)
+- `backend/apps/billing/` (models `Invoice`, `InvoiceItem`, `ChargeRequest` / `IntegrationInbox` consumer, migrations, services, serializers, views, urls, ReportLab draft invoice stub, tests)
+- `backend/apps/administration/` & `backend/apps/iam/` (shared `ServiceCatalog`/`Tariff`/`DocumentNumberSequence` CRUD APIs needed by Phase 1 reception/billing)
+- `backend/apps/integration/` (transactional `IntegrationOutbox` → `IntegrationInbox` dispatch helpers for `billing.charge_requested.v1`)
+- `frontend/src/features/billing/` & `frontend/src/features/administration/` (V4 Portal `14` Billing Charge Intake / Draft Invoice view + Portal `0` Service/Tariff master view consuming Developer B's shared UI kit)
+- `contracts/openapi/nextcare-v1.yaml` (jointly exported after `FR-PAT`/`FR-APT`/`FR-QUE`/`FR-BIL` checks pass `manage.py spectacular --validate --fail-on-warn`)
+
+---
+
+## Phase 1 Checkpoints (`P01-A-CP01`–`P01-A-CP05`) — Developer A Full-Stack Deliverables
+
+| Checkpoint | Reqs & Module | Full-Stack Deliverables (Backend + V4 UI) | Cross-Module / DB Dependencies | Acceptance Tests & Review Gate |
+|---|---|---|---|---|
+| **P01-A-CP01:** Shared masters & billing contracts | `FR-ADM` §9, `FR-SYS` §52 | Expose `/api/v1/admin/{departments,service-catalog,tariffs,document-sequences}/` read/CRUD + verify `next_sequence()` (`UHID`, `TOKEN`, `INV`) concurrency lock for B; publish/lock `INT-01` & `INT-02` schemas | `iam.User`, `administration.*`, `audit.AuditEvent` | Concurrent `DocumentNumberSequence` test; Portal `0` Tariff & Sequence list view + Vitest |
+| **P01-A-CP02:** `billing` schema & idempotent charge consumer | `FR-BIL` §28 (`INT-01`, `INT-02`, `CTL-16`) | `billing` app initial migration (`Invoice`, `InvoiceItem`, `NUMERIC(14,2)` INR, unique `(source_module, idempotency_key)` on `IntegrationInbox`); consume `billing.charge_requested.v1` from `patients`/`appointments` without importing B models | `integration.IntegrationInbox`, `administration.Tariff` | Idempotent duplicate-event test (replayed charge creates 0 duplicate rows); missing-tariff DLQ test; audit persisted |
+| **P01-A-CP03:** Billing charge review APIs & Portal 14 UI | `FR-BIL` §28 (`R-10`) | `GET/POST /api/v1/billing/charges/`, `GET /api/v1/billing/invoices/`, draft invoice assembly from pending charges (`R-10` only); V4 Portal `14` (`Billing` Charge Queue & Draft Invoice tab using B's `DataTable`/`CurrencyDisplay`) | Developer B `patients` UUID read contract (`INT-01`) | `TC-017`; negative `403` when Reception (`R-05`) or Patient (`R-14`) calls `/api/v1/billing/*`; Vitest Portal 14 state/RBAC tests |
+| **P01-A-CP04:** Cross-domain review of Developer B Phase 1 | `FR-PAT`, `FR-APT`, `FR-QUE` | Review B's `patients` & `appointments` Django migrations, `select_for_update` slot/token locks, `401`/`403`/`404`/`409` enforcement, zero-PHI WS payload, and `INT-01` emission before merging B's PRs into `integration/sprint-01` | Developer B PRs (`feat/b-patient-appointment-queue`) | Verify B never writes to `billing.*` or mutates `iam.*`; confirm clean `makemigrations --check --dry-run` on merged branch |
+| **P01-A-CP05:** Phase 1 integrated verification & OpenAPI export | All Phase 1 (`FR-ADM`, `FR-BIL`, `FR-PAT`, `FR-APT`, `FR-QUE`) | Re-export `nextcare-v1.yaml` via `spectacular --validate --fail-on-warn`, verify live PG persistence on `PAT -> BIL` optional card fee, support Session C audit ([post_merge_sprint_audit.md](../shared/post_merge_sprint_audit.md)) | Full `integration/sprint-01` stack | Zero unresolved `Critical`/`High` defects; owner acceptance recorded before `integration/sprint-01` → `main` |
+
+*Boundary Rule:* Never edit Developer B's clinical models/UI directly; never bypass PR review for shared `config/` or `iam/` changes; keep all local testing on your own PG instance and verify integrated work in `D:\Nextcare-integration`.
