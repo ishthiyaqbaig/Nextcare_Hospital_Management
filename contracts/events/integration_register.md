@@ -13,7 +13,7 @@
 | Standard | Contract Rule |
 |---|---|
 | **Outbox Delivery** | Producer writes domain row + `IntegrationOutbox` record inside the same `transaction.atomic()` block. Post-commit dispatch publishes to Celery / in-process consumer (`on_commit`). |
-| **Idempotency** | Every state-mutating event/service call carries a deterministic `idempotency_key`. Consumer records `(source_module, idempotency_key)` in `IntegrationInbox` inside `transaction.atomic()` and returns the existing result cleanly on replay. |
+| **Idempotency (`SCH-01` Prerequisite Gate)** | Every state-mutating event/service call carries a deterministic `idempotency_key`. **Blocking Phase 1 Prerequisite (`SCH-01`):** `IntegrationInbox` currently enforces `(consumer_name, event_id)` only and MUST add nullable `idempotency_key` + partial unique `(consumer_name, idempotency_key)` (`~Q(status='rejected')`) BEFORE Phase 1 `FR-BIL` ingestion begins (`01_architecture_and_db.md` §16.D), alongside business-level uniqueness on billing's own charge table inside the same `transaction.atomic()`. |
 | **Retries & DLQ** | Transient consumer errors retry with exponential backoff (up to 5 attempts in Celery); permanent validation/policy errors move to `dead_letter` status + immutable `AuditEvent` alert without corrupting financial or clinical state. |
 | **Auth & Scope** | Internal application-service calls still validate `actor_id`, role/department permissions, and patient/tenant scope from `FR-IAM`. No anonymous internal bypass of clinical safety gates. |
 | **Zero-PHI Broadcasts** | External/public queues and Redis/Channels `realtime.envelope.v1` broadcasts carry event IDs, resource IDs, statuses, and counters only — never clinical notes, diagnoses, or patient names on public displays. |

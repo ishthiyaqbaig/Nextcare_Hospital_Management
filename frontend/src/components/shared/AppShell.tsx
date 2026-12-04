@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { WorkspaceGrantSummary } from "@/features/iam/AuthContext";
+import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
 
 import { Sidebar } from "./Sidebar";

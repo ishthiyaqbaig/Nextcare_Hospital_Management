@@ -8,7 +8,7 @@ import { LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
-import { useAuth } from "./AuthContext";
+import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
 
@@ -44,6 +44,8 @@ export function WorkspaceView() {
     return <Navigate to={`/login/${portal.slug}`} replace />;
   }
 
+  const safeActiveTab = portal.tabs.includes(activeTab) ? activeTab : "Overview";
+
   const handleSwitchGrant = async (grantId: string) => {
     await switchWorkspace(grantId);
     const target = grants.find((g) => g.grant_id === grantId);
@@ -58,13 +60,13 @@ export function WorkspaceView() {
       portal={portal}
       userName={user.full_name}
       roleCode={authorizedGrant.role_code}
-      activeTab={activeTab}
+      activeTab={safeActiveTab}
       onSelectTab={setActiveTab}
       grants={grants}
       activeGrantId={authorizedGrant.grant_id}
       onSwitchGrant={handleSwitchGrant}
     >
-      {activeTab === "Overview" ? (
+      {safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
             className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
@@ -101,12 +103,12 @@ export function WorkspaceView() {
             <p className="text-sm text-muted">
               {portal.demoPriority === "P2"
                 ? "This V4 workspace is preserved in the 44-module register as a P2 visual preview and is not implemented for transaction processing."
-                : "Centralized Django IAM, RBAC, and session tracking are active. Clinical and enterprise workflow modules start in Task 03."}
+                : "Centralized Django IAM, RBAC, and session tracking are active. Domain module workflows start in Phase 1+ of the Option B roadmap."}
             </p>
             {portal.slug === "billing" && (
               <div className="pt-2">
                 <p className="text-xs text-muted mb-2">
-                  INR currency foundation sample:
+                  Synthetic development foundation sample (not live billing data):
                 </p>
                 <DataTable
                   columns={[
@@ -134,20 +136,20 @@ export function WorkspaceView() {
       ) : (
         <Card className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">{activeTab}</h2>
+            <h2 className="text-lg font-semibold">{safeActiveTab}</h2>
             <StatusBadge
               label={
                 portal.demoPriority === "P2"
                   ? "Preview only"
-                  : "Pending module sprint"
+                  : "Planned (Phase 1+)"
               }
               tone="warn"
             />
           </div>
           <p className="text-sm text-muted">
             Module layout preview for <strong>{portal.name}</strong> —
-            transaction forms and clinical/financial records will be added in
-            Task 03+.
+            transaction forms and clinical/financial records remain planned for
+            Phase 1+ Option B implementation.
           </p>
         </Card>
       )}

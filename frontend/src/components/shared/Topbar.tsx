@@ -5,8 +5,6 @@ import { Button } from "@/components/ui/button";
 export interface TopbarProps {
   language: "en" | "te";
   onToggleLanguage: () => void;
-  motionOff: boolean;
-  onToggleMotion: () => void;
   dark: boolean;
   onToggleTheme: () => void;
   authenticatedUserName?: string | null;
@@ -16,8 +14,6 @@ export interface TopbarProps {
 export function Topbar({
   language,
   onToggleLanguage,
-  motionOff,
-  onToggleMotion,
   dark,
   onToggleTheme,
   authenticatedUserName,
@@ -35,14 +31,6 @@ export function Topbar({
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="secondary" onClick={onToggleLanguage}>
           {language === "en" ? "తెలుగు" : "English"}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-pressed={motionOff}
-          onClick={onToggleMotion}
-        >
-          {motionOff ? "Resume motion" : "Pause motion"}
         </Button>
         <Button
           type="button"

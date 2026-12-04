@@ -6,6 +6,26 @@
 
 ---
 
+## Part 0 — Mandatory Phase Gates (`G0`–`G8`) & Requirement Lifecycle (`Task 04A.1`)
+
+Every Option B phase must pass all 9 sequential review gates (`G0`–`G8`) before closing:
+- **`G0` — Requirements Review:** Verify exact FRD §§, requirement IDs (`TN-LKSH-NC-BRD-FRD-001` & `traceability_matrix.md`), and `[ORIG]`/`[DER]`/`[POL]`/`[COND]` tags; halt on unapproved rules.
+- **`G1` — Architecture, ERD, UI & Security Review:** Approve domain entities, migration sequence, shared component usage, RBAC/scope rules, and design parity with `nextcare_v4_revised.html`.
+- **`G2` — Contract Approval:** Jointly sign off on all 18 Contract-First items (`contract_handoff.md`), OpenAPI routes, and `contracts/events/integration_register.md` before domain coding.
+- **`G3` — Controlled Implementation:** Execute independent (`I`) and contract-dependent (`C`) domain slices on `feat/<a|b>-<module>` without unauthorized shared edits or cross-domain table writes.
+- **`G4` — Developer Self-Audit:** Run `ruff`, `manage.py check`, `makemigrations --check`, `spectacular --validate`, `pytest --reuse-db -v`, `eslint`, `tsc -b --noEmit`, `vitest`, `vite build`, and live local smoke checks.
+- **`G5` — Peer Review & Passing CI:** Obtain non-author peer review + green CI (`register-and-docs`, `backend`, `frontend`) before merging via `--no-ff` into `integration/sprint-NN`.
+- **`G6` — Independent Session C Integration Audit:** Execute full-stack live API, PG persistence, Redis/Celery, cross-dev (`X`) workflow, and browser verification inside `D:\Nextcare-integration` (`nextcare_integration` + `test_nextcare_integration`, Redis `:6381`, ASGI `:8010`, Vite `:5183`).
+- **`G7` — Owner Acceptance:** Enforce zero unresolved `Critical`/`High` defects; any deferred `Medium`/`Low` defect requires explicit documented owner decision before acceptance.
+- **`G8` — Merge & Synchronize:** Merge `integration/sprint-NN` → `main`, verify CI on `main`, and synchronize Developer A and Developer B branches before next phase.
+
+**Canonical Requirement Status Taxonomy:** `planned` → `design approved` → `contract approved` → `implemented` → `self-tested` → `peer reviewed` → `integrated` → `audited` → `accepted` | `blocked`.
+- **Foundation Acceptance vs. Module Acceptance:** Phase 0 foundation acceptance confirms clean platform architecture, IAM/RBAC, V4 shell parity (`nextcare_v4_revised.html`), and green baseline tests while explicitly recording scoped future prerequisites below. Functional module acceptance (`Phase 1`+) requires complete `G0`–`G8` verification of each delivered clinical/ERP slice.
+- **Zero Silent Deferral Rule:** No current `Critical` or `High` foundation defect may be silently deferred (`G7`). Any unresolved prerequisite affecting upcoming modules MUST carry an explicit **Owner**, **Blocking Condition**, **Target Phase**, and **Acceptance Test** (for example, `SCH-01`: Developer A owns adding `IntegrationInbox` `(consumer_name, idempotency_key)` uniqueness, **blocking `FR-BIL` charge ingestion in Phase 1**, verified by `test_integration_idempotency.py`).
+- Independent (`I`) slices may progress when approved; dependent (`C`) slices require approved contracts; hard (`H`) dependencies must pass before slice acceptance; cross-developer (`X`) edges require live combined Session C workflow evidence.
+
+---
+
 ## Part I — 19-Step Permanent Checkpoint Execution Protocol
 
 Every sprint executes cleanly across small parallel checkpoints (`S<NN>-CP<XX>`) without end-of-sprint big-bang integration:
@@ -49,3 +69,23 @@ Every executed sprint must capture empirical evidence across all 14 stages (chec
 12. **Regression Testing** — Run `py -3.11 scripts/validate_repo.py`, `ruff check .`, `manage.py check`, `manage.py makemigrations --check --dry-run`, `manage.py spectacular --validate --fail-on-warn`, `pytest --reuse-db -v`, `npm run lint`, `npx tsc -b --noEmit`, `npm test`, and `npm run build` with **zero ignored failures**.
 13. **Defect Correction** — Log every functional, security, UI, or contract defect surfaced in Stages 7–12, fix in scope with regression tests, and re-run affected checks.
 14. **Owner Acceptance** — Summarize exact source IDs, changed files, real test outputs, V4 compliance, unresolved `[POL]`/`[COND]` boundaries, and open PR to `main` for peer review + CI + project owner acceptance (**dev complete ≠ hospital production UAT**).
+
+---
+
+## Part III — Required Phase-Wise Audit & Evidence Checklist (`Task 04A.1` §10)
+
+Every phase audit summary (recorded in [verification.md](verification.md) at phase close) must capture:
+1. Source requirement references (`FR-*`, `BRL-*`, `CTL-*`, `TC-*`).
+2. Module & slice ownership (`22` A / `22` B).
+3. Dependency classification (`I`, `C`, `H`, `X`) and hard-dependency status.
+4. Approved ERD & OpenAPI/event contracts (`integration_register.md`).
+5. UI portal & route inventory (distinguishing implemented vs planned `P2`).
+6. Django model & migration inventory (`makemigrations --check --dry-run` clean).
+7. Actual REST & WebSocket/Outbox interfaces exercised.
+8. Security, RBAC, CSRF, patient-scope & immutable `AuditEvent` verification.
+9. Individual developer self-audit evidence (`G4`).
+10. Cross-domain integration evidence in `integration/sprint-NN` (`G6`).
+11. Live Chrome/Edge browser verification (or exact documented blocker).
+12. Severity-ranked defect register (`Critical`/`High` must equal `0`; `Medium`/`Low` owner decisions noted).
+13. Full regression command results (exact exit codes & counts).
+14. Formal owner acceptance decision (`G7`/`G8`).

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AlertCircle, Inbox, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,17 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onCancel]);
+
   if (!open) return null;
   return (
     <div

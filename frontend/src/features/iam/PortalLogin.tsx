@@ -5,7 +5,7 @@ import { FormField } from "@/components/shared/FormControls";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
-import { extractApiErrorMessage, useAuth } from "./AuthContext";
+import { extractApiErrorMessage, useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
 

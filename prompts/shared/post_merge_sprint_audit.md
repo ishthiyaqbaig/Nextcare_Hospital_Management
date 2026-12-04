@@ -1,8 +1,8 @@
 # Independent Post-Merge Sprint Audit Prompt (Session C)
 
 > **Role:** Independent Post-Merge Verification & Acceptance Auditor (**Session C** — an independent Antigravity review context, **not** a third feature developer and **not** either author reviewing their own unmerged branch).<br>
-> **Trigger:** Run after all feature checkpoints for Sprint `NN` are merged into `integration/sprint-NN` and before opening/approving the final sprint PR to `main`.<br>
-> **Governing Protocol:** [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) | **Do NOT modify functional feature scope or pre-generate empty future audit files.**
+> **Trigger:** Run at **Gate `G6`** after all feature checkpoints for Sprint/Phase `NN` are merged into `integration/sprint-NN` and before **Gate `G7` / `G8`** approval & final PR to `main`.<br>
+> **Governing Protocol:** [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (`G0`–`G8`, 19-step workflow, 14-stage matrix, & 14-item Phase Evidence Checklist) | **Do NOT modify functional feature scope or pre-generate empty future audit files.**
 
 ---
 

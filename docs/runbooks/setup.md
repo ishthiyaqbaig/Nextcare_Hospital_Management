@@ -21,38 +21,44 @@ Confirm hospital permission before pushing source-derived documents (`docs/requi
 
 ## 2A. Developer B (`@Abhiramtshetty`) — Full-Stack Clinical HMS Onboarding (Windows)
 
-Under **Domain-Based Full-Stack Development (`Task 03E-R`)**, Developer B owns full-stack delivery (Django models, migrations, APIs, business logic, `pytest` tests + V4 React frontend, Vitest tests) for all **22 Clinical HMS, Diagnostics, Pharmacy, Portal & Public modules** plus the shared frontend foundation. **Both developers now require the full-stack local stack:**
+Under **Domain-Based Full-Stack Development (`Task 03E-R` / `Task 04A.1`)**, Developer B owns full-stack delivery (Django models, migrations, APIs, business logic, `pytest` tests + V4 React frontend, Vitest tests) for all **22 Clinical HMS, Diagnostics, Pharmacy, Portal & Public modules** plus the shared frontend foundation (`app/`, `components/`, `styles/`, `lib/`).
 
-- **Required Prerequisites:** Git for Windows, accepted GitHub collaborator invite on `ishthiyaqbaig/Nextcare_Hospital_Management`, Google Antigravity, **Python 3.11.9**, **Node.js 24.x** (24.12.0 baseline) + **npm**, **PostgreSQL 18.1** (`nextcare_dev` + `test_nextcare_dev` local databases), **Docker Desktop + Redis (`nextcare-redis` on `127.0.0.1:6379`) + `celery-hybrid` (or WSL2)**, Chrome or Edge.
+> **Important Readiness & Branching Rules (`Task 04A.2`):**
+> - **Wait Before Coding:** Functional module implementation (`FR-PAT`, `FR-APT`, `FR-QUE`, `FR-BIL`, etc.) starts **ONLY** after explicit owner approval of the Phase 0 baseline PR on `main` and Sprint 1 kickoff confirmation.
+> - **Same Approved Baseline:** Both developers must synchronize to the **current approved `main` commit after the Phase 0 PR merges** (do not lock onto an outdated commit or begin work on pre-Phase-0 refs).
+> - **Integration Branch Governance:** **Developer A** publishes the `integration/sprint-NN` branch (`--no-ff` checkpoint merges). **Developer B must not create competing integration branches**; B branches module feature work from the approved baseline/integration branch after coordination.
+> - **Shared Files & Migrations:** Both developers maintain completely **independent local PostgreSQL databases** (`nextcare_dev` + `test_nextcare_dev`). Schema changes propagate strictly through **jointly reviewed Django migrations**, and shared backend/frontend/contract edits require coordination per `.github/CODEOWNERS`.
+> - **Phase 0 Frontend Changes to Note (`Task 04A.1` / `Task 04A.2`):** Developer A performed authorized Phase 0 V4/accessibility/lint fixes on shared UI prior to B's kickoff — removing `motionOff`/`Pause motion` from `App.tsx`, `Topbar.tsx`, and `tokens.css` (preserving `@media (prefers-reduced-motion: reduce)`), adding `aria-current="page"` in `Sidebar.tsx`, adding `Escape` close on `ConfirmDialog` (`StateViews.tsx`), fixing `safeActiveTab` & synthetic billing labels in `WorkspaceView.tsx`, separating Fast Refresh non-component helpers out of `AuthContext.tsx`, and updating regression tests in `App.test.tsx`.
+
+- **Required Prerequisites:** Git for Windows, accepted GitHub collaborator invite on `ishthiyaqbaig/Nextcare_Hospital_Management` (`main` after Phase 0 baseline merge), Google Antigravity, **Python 3.11.9**, **Node.js 24.x** (24.12.0 baseline) + **npm**, **PostgreSQL 18.1** (`nextcare_dev` + `test_nextcare_dev` local databases), **Docker Desktop + Redis (`nextcare-redis` on `127.0.0.1:6379`) + `celery-hybrid` (or WSL2)**, Chrome or Edge.
 - **Database Isolation Rule:** Developer B runs their own local PostgreSQL `nextcare_dev` and `test_nextcare_dev` instances and their own `.env`. **Developers never merge local PostgreSQL databases or share `.env`/passwords** — Git shares source code, migrations, contracts, approved seed scripts, and tests only.
 
-1. **Accept invite, clone & track assigned Phase 1 domain branch (`feat/b-patient-appointment-queue`):**
+1. **Inspect Existing Clone First vs. Fresh Clone (No Unnecessary Re-Cloning):**
+   - **Always inspect and preserve an existing checkout first** (`Test-Path D:\Nextcare`; `git status -sb`, `git remote -v`, `git log -1 --oneline`). Preserve any valid work cleanly (`git fetch origin; git checkout main; git merge --ff-only origin/main`). Clone fresh **only** if no usable checkout exists:
    ```powershell
    git clone https://github.com/ishthiyaqbaig/Nextcare_Hospital_Management.git D:\Nextcare
    cd D:\Nextcare
    git config user.name "Abhiramtshetty"
    git config user.email "<YOUR_VERIFIED_GITHUB_EMAIL>"
    git fetch origin
-   git checkout -b feat/b-patient-appointment-queue origin/main
+   git checkout main
+   git pull --ff-only origin main
    ```
-   *(If migrating from earlier `feat/b-reception-doctor-ui` after `Task 03E-R` baseline approval, rebase/merge updated `origin/main` cleanly; if `D:\Nextcare` already exists cleanly, run `git fetch origin` and `git merge origin/main`.)*
-2. **Initialize full local backend environment & DB (`Section 2` steps 2–4 below):**
-   - Copy `.env.example` → `.env` with your own local `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`.
-   - Create least-privilege PG role `nextcare_dev` + databases `nextcare_dev` and `test_nextcare_dev`.
-   - Create `.venv` with Python 3.11.9, install `backend/requirements.lock`, run `manage.py migrate`, `manage.py seed_demo`, and verify `pytest.exe --reuse-db -v`.
-3. **Install & verify frontend workspace:**
-   ```powershell
-   cd D:\Nextcare\frontend
-   npm ci
-   npm run lint
-   npx tsc -b --noEmit
-   npm test
-   npm run build
-   ```
-4. **Parallel Full-Stack Rules & Design References:**
-   - Review V4 design baseline ([nextcare_v4.html](../design/nextcare_v4.html), revised [nextcare_v4_revised.html](../design/nextcare_v4_revised.html), [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md), [04_ui_ux_design_system.md](../specifications/04_ui_ux_design_system.md)), cross-module contracts ([integration_register.md](../../contracts/events/integration_register.md), [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md)), shared workflow ([06_git_workflow_and_collaboration.md](../specifications/06_git_workflow_and_collaboration.md)), and mandatory [sprint_audit_protocol.md](sprint_audit_protocol.md).
-   - Submit all Clinical Django migrations, `backend/config/urls.py` mounts, and `IntegrationOutbox` usage for Developer A review on PRs targeting `integration/sprint-NN`; never write directly to ERP tables (`billing`, `inventory`, `finance`).
-   - Run full ASGI + Vite hybrid stack locally (`uvicorn` on `:8000`, `vite` on `:5173`, `nextcare-redis` on `:6379`) to verify end-to-end PostgreSQL persistence before requesting PR review.
+   - When Developer A publishes `integration/sprint-01` and the owner confirms **Sprint 1 kickoff**, branch cleanly from that approved integration baseline (without creating competing integration branches):
+   `git checkout -b feat/b-patient-appointment-queue origin/integration/sprint-01` *(or approved updated `origin/main`; keep old `feat/b-reception-doctor-ui` archived/reconciled)*.
+2. **Initialize Private Env, Databases, Locked Deps, Migrations & Synthetic Seed (`Section 2` steps 2–4):**
+   - Copy `.env.example` → `.env` with private `DJANGO_SECRET_KEY` and local `POSTGRES_PASSWORD`.
+   - Create least-privilege PostgreSQL role `nextcare_dev` + separate runtime database `nextcare_dev` and test database `test_nextcare_dev`.
+   - Create `.venv` with Python `3.11.9`, install locked packages (`pip install -r backend/requirements.lock`), run `manage.py migrate` and `manage.py seed_demo` (password saved locally in gitignored `secrets/demo_seed_password.txt`).
+3. **Install Locked Frontend Deps & Run Both Test Suites:**
+   - Run `ruff check .`, `manage.py check`, `manage.py makemigrations --check --dry-run`, `manage.py spectacular --validate --fail-on-warn`, and `pytest --reuse-db -v` in `backend/`.
+   - Install locked packages (`npm ci`) and run `npm run lint`, `npx tsc -b --noEmit`, `npm test`, and `npm run build` in `frontend/`.
+4. **Local Runtime Startup, Redis/Celery & Live Browser Verification:**
+   - Start Redis (`nextcare-redis` `:6379`) + `docker compose --profile hybrid up -d celery-hybrid` (`celery -A config inspect ping` → `pong`).
+   - Run Django ASGI (`uvicorn config.asgi:application --host 127.0.0.1 --port 8000`) + React Vite (`npm run dev` on `:5173`), then test Gateway (`24` cards, no `Pause motion` button), `/public`, staff login (`/login/reception`, `/login/doctor`), reload persistence, and logout in Chrome/Edge.
+5. **Parallel Governance, Contract Handoff & Phase Acceptance (`G0`–`G8`):**
+   - Review V4 design ([nextcare_v4_revised.html](../design/nextcare_v4_revised.html), [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md), [04_ui_ux_design_system.md](../specifications/04_ui_ux_design_system.md)), integration contracts ([integration_register.md](../../contracts/events/integration_register.md), [sprint1_reception_contracts.md](../../contracts/openapi/sprint1_reception_contracts.md)), shared-file governance ([06_git_workflow_and_collaboration.md](../specifications/06_git_workflow_and_collaboration.md)), Contract-First 18-point handoff ([contract_handoff.md](../../prompts/shared/contract_handoff.md)), and mandatory `G0`–`G8` gates in [sprint_audit_protocol.md](sprint_audit_protocol.md).
+   - Submit Clinical Django migrations and shared backend hooks for Developer A review on PRs targeting `integration/sprint-NN` (`--no-ff`); never modify `backend/config/`, `iam/`, `requirements*`, or ERP tables without mutual agreement.
 
 ## 2. Full-Stack Clean-Clone Initialization (Developer A `@ishthiyaqbaig` & Developer B Local Stack)
 
