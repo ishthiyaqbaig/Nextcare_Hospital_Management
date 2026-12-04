@@ -28,26 +28,22 @@ Every Option B phase must pass all 9 sequential review gates (`G0`–`G8`) befor
 
 ## Part I — 19-Step Permanent Checkpoint Execution Protocol
 
-Every sprint executes cleanly across small parallel checkpoints (`S<NN>-CP<XX>`) without end-of-sprint big-bang integration:
-1. Analyze authoritative source requirements (`TN-LKSH-NC-BRD-FRD-001` & [traceability_matrix.md](../requirements/traceability_matrix.md)).
-2. Identify affected modules, business rules, and V4 pages/tabs/states.
-3. Identify upstream/downstream dependencies and shared service/event boundaries.
-4. Partition the sprint into small functional checkpoints (`S<NN>-CP01..`).
-5. Draft, review, and jointly approve API, schema, permission, DB, and event contracts ([contract_handoff.md](../../prompts/shared/contract_handoff.md)).
-6. Assign Domain-Based Full-Stack ownership (`22` Developer A ERP & Shared Platform / `22` Developer B Clinical HMS & Shared UI per `docs/module_register.csv`), locking cross-module contracts (`contracts/events/integration_register.md`) before coding.
-7. Developer A implements full-stack checkpoint deliverables for A-owned ERP/shared modules on `feat/a-*` (following shared backend/migration checks).
-8. Developer B implements full-stack checkpoint deliverables for B-owned Clinical HMS modules on `feat/b-*` (consuming A's IAM/outbox contracts and submitting new Django migrations for A's review).
-9. Both run full backend (`pytest --reuse-db`, `ruff`, `makemigrations --check`) AND frontend (`eslint`, `tsc`, `vitest`, `build`) tests for their full-stack checkpoints.
-10. Review checkpoint PRs across shared boundaries (A reviews B's migrations/shared backend hooks; B reviews A's shared UI/token consumption; both verify contract compatibility and security).
-11. Merge approved checkpoint PRs into **`integration/sprint-NN`** using **ancestry-preserving merges (`--no-ff`)** (do not repeatedly squash-merge long-lived feature branches).
-12. Replace temporary UI mock dependencies on that checkpoint with actual Django REST API & Channels WebSocket integration.
-13. Verify the real merged checkpoint feature end-to-end including PostgreSQL row & `audit_events` persistence (`post-merge checkpoint verification`).
-14. Log any checkpoint defects, fix in scope, and retest before closing the checkpoint.
-15. Repeat steps 5–14 for subsequent checkpoints (overlapping independent checkpoints where dependencies permit — no unnecessary idle waiting).
-16. Upon completing all sprint checkpoints on `integration/sprint-NN`, execute **Independent Session C Full-Sprint Functional Audit** ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)) inside the isolated integration environment (`D:\Nextcare-integration`, `nextcare_integration` + `test_nextcare_integration`, Redis `:6381`, ASGI `:8010`, Vite `:5183`).
-17. **Defect Policy & Owner Acceptance:** **Zero unresolved `Critical` or `High` severity defects are permitted for sprint acceptance.** Any lower-severity defect requires explicit owner review. Obtain explicit owner acceptance.
-18. Merge the accepted `integration/sprint-NN` PR into protected **`main`**.
-19. Synchronize both Member A and Member B local branches from updated `main` before starting Sprint `NN+1`.
+Every sprint executes cleanly across small parallel checkpoints (`P<N>-<A|B>-CP<XX>`, legacy `S<NN>-CP<XX>`) without big-bang end-of-sprint integration or unfinished merges to `main`:
+
+### Mandatory 13-Step Checkpoint Integration Workflow (`Task 04B.2-B-P`)
+1. Developer completes an approved checkpoint slice on `feat/<a|b>-<module>` without unauthorized cross-domain edits.
+2. Developer executes **Gate `G4` Self-Audit** (`validate_repo`, `ruff`, `check`, `makemigrations --check`, `spectacular --validate`, `pytest --reuse-db -v`, `eslint`, `tsc -b --noEmit`, `vitest`, `vite build`, local smoke).
+3. Developer pushes the feature branch (`feat/<a|b>-<module>`).
+4. Developer opens a PR targeting the active sprint integration branch (`integration/sprint-NN`), never directly into `main`.
+5. Peer developer performs **Gate `G5` Review** (`A` reviews `B`'s Django migrations/shared hooks; `B` reviews `A`'s shared UI/token usage; mutual `contracts/` agreement verified).
+6. Required CI checks (`register-and-docs`, `backend`, `frontend`) must pass cleanly.
+7. Authorized non-author reviewer approves and merges via ancestry-preserving `--no-ff` into `integration/sprint-NN` (never merge unfinished feature work directly to `main`, and do not require merging every micro-commit).
+8. **Session C** synchronizes the exact merged commit inside isolated `D:\Nextcare-integration` (`nextcare_integration` + `test_nextcare_integration`, independent DB role, `.venv`, `node_modules`, Redis `:6381`, Celery `-Q integration_sprint`, ASGI `:8010`, Vite `:5183` per [setup.md](setup.md) §3A).
+9. **Session C** verifies affected migrations, APIs, UI flows, RBAC/security, and runtime dependencies cleanly (a checkpoint with unavailable upstream runtime dependencies may be individually verified, **but must remain marked pending integrated acceptance — never accepted solely on contract stubs or mocks**).
+10. Defects discovered are assigned to the owning developer and resolved through reviewed PRs.
+11. Record complete **Checkpoint Acceptance Evidence** (`17` required fields below).
+12. **Mandatory Reciprocal Local Verification:** Both **Developer A and Developer B synchronize and locally verify each other's accepted checkpoint** on their own workstations cleanly (pull `integration/sprint-NN` / inspect affected tests & behavior).
+13. Proceed with downstream dependent checkpoints only after prerequisite readiness is verified (`integration/sprint-NN` -> `main` happens only after full sprint `G6` Session C audit + `G7` owner acceptance).
 
 ---
 
@@ -74,18 +70,14 @@ Every executed sprint must capture empirical evidence across all 14 stages (chec
 
 ## Part III — Required Phase-Wise Audit & Evidence Checklist (`Task 04A.1` §10)
 
-Every phase audit summary (recorded in [verification.md](verification.md) at phase close) must capture:
-1. Source requirement references (`FR-*`, `BRL-*`, `CTL-*`, `TC-*`).
-2. Module & slice ownership (`22` A / `22` B).
-3. Dependency classification (`I`, `C`, `H`, `X`) and hard-dependency status.
-4. Approved ERD & OpenAPI/event contracts (`integration_register.md`).
-5. UI portal & route inventory (distinguishing implemented vs planned `P2`).
-6. Django model & migration inventory (`makemigrations --check --dry-run` clean).
-7. Actual REST & WebSocket/Outbox interfaces exercised.
-8. Security, RBAC, CSRF, patient-scope & immutable `AuditEvent` verification.
-9. Individual developer self-audit evidence (`G4`).
-10. Cross-domain integration evidence in `integration/sprint-NN` (`G6`).
-11. Live Chrome/Edge browser verification (or exact documented blocker).
-12. Severity-ranked defect register (`Critical`/`High` must equal `0`; `Medium`/`Low` owner decisions noted).
-13. Full regression command results (exact exit codes & counts).
-14. Formal owner acceptance decision (`G7`/`G8`).
+Every checkpoint & phase audit summary (recorded in [verification.md](verification.md) at execution time — never pre-created empty) must capture all **17 Mandatory Checkpoint Evidence Fields**:
+1. **Checkpoint ID** (`P<N>-<A|B>-CP<XX>`) & Source **Module + Requirement IDs** (`FR-*`, `BRL-*`, `CTL-*`, `TC-*`).
+2. **Developer** (`A` or `B`) + **PR Number**.
+3. **Feature Commit SHA** & **Integration Commit SHA** (`integration/sprint-NN` `--no-ff` merge).
+4. **Changed Files** & **Migration Dependencies** (`makemigrations --check --dry-run` clean).
+5. **Automated Test Results** (`validate_repo`, `ruff`, `check`, `spectacular --validate`, `pytest --reuse-db`, `eslint`, `tsc`, `vitest`, `build`).
+6. **Browser Verification** (live Chrome/Edge execution or explicit `BLOCKED / UNEXECUTED`) & **Permission Verification** (`401`/`403`/`404` + `AuditEvent` checks).
+7. **Dependency Classification (`I`, `C`, `H`, `X`)** & **Outstanding Runtime Prerequisites** (`G6` blocks mock-only substitutions).
+8. **Defects and Retest Results** (`Critical`/`High` must equal `0`; `Medium`/`Low` owner notes).
+9. **Peer-Review Status (`G5`)**, **Session C Verification Status (`G6`)**, & **Owner Acceptance Status (`G7`/`G8`)**.
+10. **Reciprocal Local Verification Confirmation:** Explicit note that Developer A pulled & verified Developer B's accepted checkpoint locally (and reciprocally B verified A's checkpoint).

@@ -1,7 +1,8 @@
 # Option B Phase Execution Prompts (Phases 0–9)
 
 > **Master Plan:** [option_b_master_implementation_plan.md](option_b_master_implementation_plan.md) | **Phase 1 Detailed Prompts:** [sprint1_member_a_prompt.md](sprint1_member_a_prompt.md) & [sprint1_member_b_prompt.md](sprint1_member_b_prompt.md)<br>
-> **Dec 7–8 Demo Target:** [accelerated_dec7_sprint_plan.md](accelerated_dec7_sprint_plan.md) | **Cross-Module Contracts:** [integration_register.md](../../contracts/events/integration_register.md)
+> **Dec 7–8 Demo Target:** [accelerated_dec7_sprint_plan.md](accelerated_dec7_sprint_plan.md) | **Cross-Module Contracts:** [integration_register.md](../../contracts/events/integration_register.md)<br>
+> **Sprint 1 Checkpoint Standardization (`Task 04B.2-B-R`):** Canonical IDs are **`P01-A-CP01`..`P01-A-CP05`** (Developer A) and **`P01-B-CP01`..`P01-B-CP06`** (Developer B). Non-1:1 legacy mapping from earlier horizontal drafts (`S01-CP01..07`): `S01-CP01` → spans `P01-A-CP01` + `P01-B-CP01`; `S01-CP02` → `P01-B-CP01`/`P01-B-CP02`; `S01-CP03..04` → `P01-B-CP03`/`P01-B-CP04`; `S01-CP05` → `P01-B-CP05`; `S01-CP06` → `P01-A-CP02` + `P01-A-CP03`; `S01-CP07` → `P01-A-CP04` + `P01-A-CP05` + `P01-B-CP06`.
 
 Use the template below at the start of every Option B phase under **Review-Gated, Contract-First, Domain-Based Full-Stack Development (`Task 03E-R` / `Task 04A.1`)**: every phase follows **Gates `G0`–`G8`** ([sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md)) and tracks each requirement (`planned`, `design approved`, `contract approved`, `implemented`, `self-tested`, `peer reviewed`, `integrated`, `audited`, `accepted`, `blocked`). Independent (`I`) and contract-ready (`C`) slices proceed while hard (`H`) and cross-developer (`X`) edges require live integration proof before Session C acceptance (`G6`). Never pre-create empty future audit reports or mark mock-only UI complete.
 
@@ -14,8 +15,8 @@ Implement Option B Phase [N] / Checkpoint [P<N>-CP<XX>] ([MODULE IDS]) under Dom
 1. Read AGENTS.md, MEMBER_A.md / MEMBER_B.md, docs/specifications/01–07, docs/requirements/traceability_matrix.md, contracts/openapi/api_coverage_matrix.md, contracts/events/integration_register.md, prompts/shared/contract_handoff.md, and docs/runbooks/sprint_audit_protocol.md.
 2. Complete all 18 Contract-First pre-checkpoint definitions (requirements, V4 pages, REST/outbox schemas, scopes, DB constraints, events, fixtures) with joint A+B approval BEFORE coding.
 3. Implement full-stack vertical slices within your owned domain on feat/<a|b>-<module> (Django models/migrations/services/APIs/tests + V4 React screens/Vitest consuming shared B UI components and shared A IAM/audit/outbox contracts). Submit Django migrations for Developer A review and shared UI updates for Developer B review.
-4. Merge checkpoint PRs via --no-ff into integration/sprint-[NN], verify live API + PostgreSQL persistence + browser UI with zero unauthorized cross-domain writes, and resolve defects before next checkpoint.
-5. After final checkpoint, run Session C audit (prompts/shared/post_merge_sprint_audit.md) in isolated D:\Nextcare-integration; resolve all Critical/High defects before owner acceptance and final PR to main.
+4. Merge checkpoint PRs via --no-ff into integration/sprint-[NN] following the 13-step checkpoint workflow, record 17-field evidence, run reciprocal A<->B local verification of accepted checkpoints, and verify live API + PG persistence before next dependent checkpoint.
+5. After final checkpoint, run Session C audit (prompts/shared/post_merge_sprint_audit.md) in isolated D:\Nextcare-integration (nextcare_integration, test_nextcare_integration, Redis :6381, ASGI :8010, Vite :5183); resolve all Critical/High defects before owner acceptance and final PR to main.
 ```
 
 ---

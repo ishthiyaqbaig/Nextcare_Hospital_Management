@@ -9,5 +9,5 @@ Review the diff against exact source requirement IDs, `AGENTS.md`, `ADR-001..003
 - Verify P2 preview screens do not claim functional completion and V4 `nextcare_v4_revised.html` design tokens/reduced-motion baseline are respected.
 - Verify Contract-First compliance (`contracts/` & `integration_register.md` approved before coding, no silent breaking changes).
 - Verify ancestry-preserving merge discipline for `integration/sprint-NN` (no repeated squash merges of long-lived feature branches).
-- Verify in-scope 19-step checkpoint & 14-stage [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) evidence (page audit, DB persistence, server business controls, negative security tests, browser QA); Session C uses [post_merge_sprint_audit.md](post_merge_sprint_audit.md).
+- Verify in-scope 13-step checkpoint workflow, 14-stage [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) evidence (17-field checkpoint evidence record, DB persistence, server business controls, negative security tests, browser QA, and **mandatory reciprocal local verification** across Developer A & Developer B); Session C uses [post_merge_sprint_audit.md](post_merge_sprint_audit.md).
 - Rank findings by severity (`Critical`, `High`, `Medium`, `Low`) with exact file paths, reproduction, and fix. Do not self-approve or merge with failing checks.

@@ -12,37 +12,37 @@
 
 | Standard | Contract Rule |
 |---|---|
-| **Outbox Delivery** | Producer writes domain row + `IntegrationOutbox` record inside the same `transaction.atomic()` block. Post-commit dispatch publishes to Celery / in-process consumer (`on_commit`). |
-| **Idempotency (`SCH-01` Prerequisite Gate)** | Every state-mutating event/service call carries a deterministic `idempotency_key`. **Blocking Phase 1 Prerequisite (`SCH-01`):** `IntegrationInbox` currently enforces `(consumer_name, event_id)` only and MUST add nullable `idempotency_key` + partial unique `(consumer_name, idempotency_key)` (`~Q(status='rejected')`) BEFORE Phase 1 `FR-BIL` ingestion begins (`01_architecture_and_db.md` §16.D), alongside business-level uniqueness on billing's own charge table inside the same `transaction.atomic()`. |
-| **Retries & DLQ** | Transient consumer errors retry with exponential backoff (up to 5 attempts in Celery); permanent validation/policy errors move to `dead_letter` status + immutable `AuditEvent` alert without corrupting financial or clinical state. |
-| **Auth & Scope** | Internal application-service calls still validate `actor_id`, role/department permissions, and patient/tenant scope from `FR-IAM`. No anonymous internal bypass of clinical safety gates. |
-| **Zero-PHI Broadcasts** | External/public queues and Redis/Channels `realtime.envelope.v1` broadcasts carry event IDs, resource IDs, statuses, and counters only — never clinical notes, diagnoses, or patient names on public displays. |
+| **Outbox Delivery** | Producer writes domain row + `IntegrationOutbox` row inside the **exact same `transaction.atomic()`** block (never create `IntegrationOutbox` only after commit). Post-commit dispatch runs strictly via `transaction.on_commit()` with Celery retry sweep fallback. |
+| **Idempotency (`SCH-01` Prerequisite Gate)** | Every state-mutating event/service call carries a deterministic semantic `idempotency_key`. **Blocking Phase 1 Prerequisite (`SCH-01`):** `IntegrationInbox` currently enforces `(consumer_name, event_id)` only and MUST add nullable `idempotency_key` (blank `"" -> None`), `payload_sha256`, `replayed_from_inbox_id`, durable outer-scope `attempt_count`/`last_attempt_at`, and partial unique `(consumer_name, idempotency_key)` (`idempotency_key__isnull=False & ~Q(status='rejected')`) BEFORE Phase 1 `FR-BIL` ingestion begins (`01_architecture_and_db.md` §16.E), alongside `uq_billing_active_source_charge` inside billing's `transaction.atomic()`. Reusing an active `idempotency_key` with a **conflicting `payload_sha256`** returns `409 IDEMPOTENCY_PAYLOAD_CONFLICT` / permanent `rejected` escalation (never silently overwrites). |
+| **Retries, Rollback & Replay Lineage (`RC-05`)** | Billing transaction errors roll back inside an inner `transaction.atomic()` savepoint (`0` partial charges), while an outer handler durably persists `attempt_count` / `last_error` on the inbox row or DLQ (`SQLSTATE 40001`/`40P01` cleanly retried up to `3x` with jitter before recording failure). Authorized `R-10`/`R-01` replay creates a new `IntegrationInbox` row with a **distinct newly minted `event_id` (`uuid4()`)** and `replayed_from_inbox_id -> original.id` without violating `(consumer_name, event_id)`, locks original under `select_for_update()` to block concurrent double-replay, and leaves historical `rejected` rows intact. Post-posting corrections use explicit `CreditNote` + authorized re-issue (`charge_key` versioned), never silent overwrite. |
+| **Auth & Scope** | Internal application-service calls validate `actor_id`, role/department permissions, and patient/tenant scope from `FR-IAM`. Cross-dev `X` boundaries require live `G6` execution — **an approved contract or mocked producer alone NEVER counts as `G6` integration acceptance** (e.g., `INV->PHM`, `HSK->BED`, `DIE<-NUR`, `CSSD->OT`, `document_files->LAB/RAD`, `FIN`, `AMB->ER`, `COM/QLT/RPT`). |
+| **Zero-PHI Broadcasts** | Redis/Channels `realtime.envelope.v1` broadcasts verify active `UserSession`, active `WorkspaceGrant`, department/resource room scope (rejecting cross-department leaks and disconnecting on session revocation), carry zero PHI, and frontend refetches REST authoritative state upon reconnect. |
 
 ---
 
 ## 2. Individually Traceable Cross-Module Integration Contracts (`INT-01` – `INT-15`)
 
 ### `INT-01`: `FR-PAT` (Developer B) → `FR-BIL` (Developer A) — Patient Registration & Demographics Context
-- **Contract Status:** `PLAN-PHASE-1` *(uses `IMPL-BASE` `IntegrationOutbox`/`IntegrationInbox` & `billing.charge_requested.v1`)*
+- **Contract Status:** `PLAN-PHASE-1` *(uses `IMPL-BASE` `IntegrationOutbox`/`IntegrationInbox` + [billing.charge_requested.v1.schema.json](billing.charge_requested.v1.schema.json))*
 - **Producer / Consumer:** `FR-PAT` (`patients`) → `FR-BIL` (`billing`)
-- **Contract Type & Version:** Read-only Application Service Contract `patients.profile.v1` + Outbox `patient.registered_or_merged.v1` + optional `billing.charge_requested.v1`
-- **Payload Fields:** `patient_id` (UUID), `uhid`, `full_name`, `identity_status` (`permanent` | `temporary_emergency` | `merged`), `merged_into_patient_id` (nullable UUID), `optional_billing_charge_flag` (configurable card fee via `service_catalog_id`), `idempotency_key: pat-reg-{patient_id}`
-- **Validation Rules:** Patient UUID must exist; `mobile` and `email` remain optional; registration card charge emitted only if hospital tariff policy `[POL]` configures a chargeable registration fee.
+- **Contract Type & Version:** Read-only Application Service Contract `patients.profile.v1` + Outbox `patient.registered_or_merged.v1` + optional `billing.charge_requested.v1` *(emitted ONLY when `SystemConfiguration("billing.registration_fee_enabled")` is `true`)*
+- **Payload Fields (`billing.charge_requested.v1` exact schema):** `event_id`, `source_module: "FR-PAT"`, `source_record_id` (`patient_id`), `patient_id`, `encounter_id: null`, `admission_id: null`, `service_code` (`REG-OPD-CARD`), `description`, `quantity: "1.000"`, `unit_price` *(indicative/ignored by consumer)*, `discount_amount: "0.00"`, `tax_code: null`, `performed_at`, `ordered_by_user_id`, `approved_by_user_id: null`, `idempotency_key: "pat-reg-{patient_id}"`, `correlation_id`.
+- **Validation Rules:** Patient UUID must exist; `mobile` and `email` remain optional; registration MUST NEVER be blocked by unpaid/missing fee or billing outage (`FR-BIL` resolves authoritative `FR-ADM` `INR` tariff, ignoring payload `unit_price`).
 - **Permission & Scope:** `R-05` Reception / `R-10` Billing scoped read; billing cannot mutate clinical demographics.
-- **Transaction Boundary:** `FR-PAT` commits patient + UHID atomically, then emits optional card charge via `IntegrationOutbox`. Merge events notify `FR-BIL` asynchronously so ledger display resolves aliases without rewriting immutable posted invoices.
-- **Error Handling / Retry / Idempotency:** Invalid `patient_id` raises `404`/`422`; replay deduplicated by `pat-reg-{patient_id}`; merge notifications retried idempotently via `IntegrationInbox`.
-- **Acceptance Evidence:** `TC-001`, `TC-003`, `TC-040` (registration with no phone/email succeeds; UHID propagated; merge leaves historical invoices auditable).
+- **Transaction Boundary:** `FR-PAT` commits patient + UHID + same-tx `IntegrationOutbox` atomically, dispatching post-commit. Merge events notify `FR-BIL` asynchronously so ledger display resolves aliases without rewriting immutable posted invoices.
+- **Error Handling / Retry / Idempotency:** Replay deduplicated by `pat-reg-{patient_id}`; conflicting payload for same `idempotency_key` raises `IDEMPOTENCY_PAYLOAD_CONFLICT`; missing tariff rejects to reconciliation queue (`GET /api/v1/billing/reconciliation/rejected/`).
+- **Acceptance Evidence:** `TC-001`, `TC-003`, `TC-040`, `TC-S1-10..12`.
 
 ### `INT-02`: `FR-OPD` (Developer B) → `FR-BIL` (Developer A) — Outpatient Consultation Charge
-- **Contract Status:** `PLAN-PHASE-2` *(contract defined alongside Phase 1 `FR-BIL` intake; OPD producer built in Phase 2)*
+- **Contract Status:** `PLAN-PHASE-2` *(intake consumer schema locked in Phase 1 `FR-BIL`; OPD producer built in Phase 2)*
 - **Producer / Consumer:** `FR-OPD` (`clinical`) → `FR-BIL` (`billing`)
 - **Contract Type & Version:** Outbox Event `billing.charge_requested.v1` (`contracts/events/billing.charge_requested.v1.schema.json`)
-- **Payload Fields:** `event_id`, `idempotency_key: opd-enc-{encounter_id}`, `source_module: "FR-OPD"`, `source_record_id` (`encounter_id`), `patient_id`, `encounter_id`, `service_catalog_id`, `quantity: 1`, `currency: "INR"`, `ordered_by_id`, `occurred_at`
-- **Validation Rules:** Valid active `service_catalog_id` (`FR-ADM`), non-cancelled encounter, `quantity > 0`.
-- **Permission & Scope:** Initiated on authorized `R-03`/`R-05` consultation check-in/completion; `FR-BIL` validates tariff (`NUMERIC(14,2)`) under `FR-ADM`.
-- **Transaction Boundary:** `FR-OPD` commits encounter state + outbox row atomically; `FR-BIL` creates/appends unfinalized charge item in separate transaction via `IntegrationInbox`.
-- **Error Handling / Retry / Idempotency:** Missing tariff routes event to `dead_letter` (never fails clinical save); replay with `opd-enc-{encounter_id}` returns existing charge item.
-- **Acceptance Evidence:** `TC-006`, `TC-017` (one OPD visit posts exactly one charge line at active effective tariff).
+- **Payload Fields (Schema-Aligned):** `event_id`, `source_module: "FR-OPD"`, `source_record_id` (`encounter_id`), `patient_id`, `encounter_id`, `admission_id: null`, `service_code` (e.g., `"CONS-OPD-GEN"`), `description`, `quantity: "1.000"`, `unit_price` *(producer snapshot only — ignored by `FR-BIL`)*, `discount_amount: "0.00"`, `tax_code`, `performed_at`, `ordered_by_user_id`, `approved_by_user_id: null`, `idempotency_key: "opd-enc-{encounter_id}"`, `correlation_id`.
+- **Validation Rules:** Valid active `service_code` (`FR-ADM`), non-cancelled encounter, decimal `quantity > 0`. `FR-BIL` resolves authoritative `Tariff.unit_price` (`INR`, `NUMERIC(14,2)`) under `FR-ADM`.
+- **Permission & Scope:** Initiated on authorized `R-03`/`R-05` consultation check-in/completion.
+- **Transaction Boundary:** `FR-OPD` commits encounter state + outbox row atomically; `FR-BIL` consumes via `SCH-01` `IntegrationInbox` + `BillingChargeRequest` inside one atomic tx.
+- **Error Handling / Retry / Idempotency:** Missing tariff routes event to `rejected` reconciliation queue (never fails clinical save); replay with `opd-enc-{encounter_id}` returns existing charge item.
+- **Acceptance Evidence:** `TC-006`, `TC-017`.
 
 ### `INT-03A`: `FR-LAB` (Developer B) → `FR-BIL` (Developer A) — Laboratory Investigation Charge
 - **Contract Status:** `PLAN-PHASE-3`
