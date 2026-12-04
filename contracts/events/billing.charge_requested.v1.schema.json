@@ -8,6 +8,7 @@
     "event_id",
     "source_module",
     "source_record_id",
+    "charge_key",
     "patient_id",
     "service_code",
     "description",
@@ -23,9 +24,11 @@
     "source_module": { "type": "string", "maxLength": 40 },
     "source_record_id": { "type": "string", "format": "uuid" },
     "charge_key": {
-      "type": ["string", "null"],
+      "type": "string",
+      "minLength": 1,
       "maxLength": 80,
-      "pattern": "^[a-z0-9][a-z0-9._:-]*$"
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+      "description": "Mandatory canonical lowercase business charge unit key (strip().lower(), 1..80 chars) for all Sprint 1+ producers. Coordinated contract update; not backward-compatible with drafts omitting charge_key or requiring unit_price."
     },
     "patient_id": { "type": "string", "format": "uuid" },
     "encounter_id": { "type": ["string", "null"], "format": "uuid" },
