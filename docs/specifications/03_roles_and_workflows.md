@@ -1,6 +1,6 @@
 # NextCare — Roles, Permissions & End-to-End Workflows
 
-> **V4 Baseline Reconciliation (`ADR-001` / `ADR-002`):** The project owner selected **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html)) as the final UI/UX baseline. V4 department-specific login screens remain presentation entry points into one centralized Django IAM and RBAC engine enforcing role, department, workspace grant, and patient scope on every request. Historical V2/V3.2 notes below remain preserved.
+> **V4 Baseline Reconciliation (`ADR-001` / `ADR-002` / `Task 03E-R` / `Task 04B.2-B-R`):** The project owner selected **NextCare V4** ([nextcare_v4_revised.html](../design/nextcare_v4_revised.html) active baseline; [nextcare_v4.html](../design/nextcare_v4.html) historical baseline) as the final UI/UX baseline. V4 department-specific login screens remain presentation entry points into one centralized Django IAM and RBAC engine enforcing role, department, workspace grant, and patient scope on every request. **Active Module Ownership (`Task 03E-R`):** Historical `V2` and §6–§9 / §13.1 horizontal `A/B` tags below are **superseded** by the authoritative `22` Developer A (ERP + Shared Backend) / `22` Developer B (Clinical HMS + Shared UI) full-stack split in `docs/module_register.csv`, preserved intact below only for historical traceability.
 
 **Project:** NextCare — Hospital Management & Enterprise Resource Planning System<br>
 **Client:** Lakshmi Kishore Super Speciality Hospital<br>
@@ -132,7 +132,7 @@ Use granular permissions with a consistent resource-action pattern. The followin
 | Scope dimension | Enforcement expectation |
 |---|---|
 | Hospital | Single-hospital boundary; all records belong to the configured hospital |
-| Department | User must be assigned to the relevant department or have approved cross-department duty |
+| Department | User must be assigned to the relevant department or have approved cross-department duty *(e.g. `R-05` Reception holds cross-clinic desk registration/appointment booking scope without unrestricted clinical note access)* |
 | Ward/bed | Nursing and ward operations limited to assigned ward/shift/patients |
 | Store/pharmacy | Stock, dispensing and transfer actions restricted to assigned stores |
 | Patient | Patient record access based on care relationship, task assignment, approved operational need or authorized exception |

@@ -219,15 +219,15 @@ NextCare is a **modular monolith backed by one PostgreSQL database** — **not**
 **Rules:**
 
 1. A chargeable event is created only after the clinical service reaches its configured billable state.
-2. The clinical transaction writes its source record and outbox event atomically.
-3. The billing consumer stores the event in its inbox before processing.
-4. Unique `(source_module, source_record_id, event_type)` prevents duplicate charge creation.
-5. Billing resolves tariff and tax rules using effective dates; it retains a price snapshot on the posted invoice item.
-6. Billing returns a posting reference or a structured rejection reason.
-7. Rejected events remain visible in an integration reconciliation queue.
-8. A source clinical record is not deleted if billing is unavailable.
-9. A cancellation after posting creates a reversal/credit workflow; it does not erase the original event.
-10. Financial posting (`invoices`, `invoice_items`, `payments`, `journals`) is owned exclusively by Developer A (`FR-BIL`, `FR-PAY`, `FR-FIN`).
+2. The clinical transaction writes its source record and `IntegrationOutbox` event atomically inside the same `transaction.atomic()` block (never after commit).
+3. The billing consumer stores and deduplicates the event in `IntegrationInbox` (event ID + active semantic `idempotency_key` + `payload_sha256` conflict check) inside one atomic transaction with `BillingChargeRequest` creation; outer retry bookkeeping persists durably on rollback.
+4. Active business uniqueness on `(source_module, source_record_id, charge_key)` (`WHERE is_reversed = FALSE`) prevents duplicate charge creation across both async outbox and synchronous manual intake.
+5. Even though `unit_price`/`discount_amount` appear in `billing.charge_requested.v1.schema.json`, caller prices are untrusted: `FR-BIL` always resolves the authoritative active `Tariff.unit_price` (`INR`, `NUMERIC(14,2)`) from `FR-ADM` effective at `performed_at`.
+6. Billing returns a posting reference or a structured rejection reason (`TARIFF_NOT_CONFIGURED`, `IDEMPOTENCY_PAYLOAD_CONFLICT`).
+7. Rejected events having no `BillingChargeRequest` row remain visible in the integration reconciliation queue (`GET /api/v1/billing/reconciliation/rejected/`) and require explicit `R-10`/`R-01` replay approval (`replayed_from_inbox_id` lineage).
+8. A source clinical record is never deleted or rolled back if billing is unavailable or unconfigured (and `FR-PAT` registration never requires an unpaid registration fee).
+9. A cancellation after posting creates a formal reversal/credit note (`is_reversed=True`) plus authorized re-issue key (`charge_key` versioned); it never erases the original event.
+10. Financial posting (`billing_charge_requests`, `invoices`, `invoice_items`, `payments`, `journals`) is owned exclusively by Developer A (`FR-BIL`, `FR-PAY`, `FR-FIN`).
 
 ### 4.3 Other cross-domain contracts (`Task 03E-R` / `Task 04A.2` Aligned)
 
@@ -2766,6 +2766,82 @@ Direct PostgreSQL inspection confirms **`31` physical base tables**, **`315` con
 4. **Legitimate Repeated Business Operations:** Semantic keys must mirror atomic billable units rather than coarse encounter/patient IDs: `opd-enc-{encounter_id}` (1 consult), `lab-order-{lab_order_item_id}` (multiple lab tests per visit), `rad-order-{radiology_order_id}`, `phm-disp-{dispense_id}-line-{item_id}` (partial/repeat dispenses), `ipd-bed-{allocation_id}-{YYYY-MM-DD}` (daily recurring bed accrual), and distinct return/credit keys (`phm-ret-{return_id}`).
 5. **Defense-in-Depth Billing Business Uniqueness:** In Phase 1 (`billing/migrations/0001_initial.py`), `FR-BIL` MUST also enforce business-level uniqueness directly on billing's ledger (`UniqueConstraint(fields=["source_module", "source_record_id", "charge_key"], condition=Q(is_reversed=False), name="uq_billing_active_source_charge")`), protecting against double charges even across direct synchronous service calls.
 6. **Backward-Compatible Migration Plan & Mandatory Tests (Pre-Approved for Phase 1 `integration/migrations/0002_*`):** Adding nullable `idempotency_key` + partial `UniqueConstraint` is non-breaking for `0001_initial.py` and existing empty/populated rows (`makemigrations` creates clean additive migration `0002_integrationinbox_idempotency_key.py`). Required Phase 1 tests (`test_integration_idempotency.py`): (a) identical `event_id` replay creates 1 charge; (b) different `event_id` + same active `idempotency_key` creates 1 charge; (c) concurrent threads/savepoints race safely (`select_for_update` / `IntegrityError`); (d) retry after transient failure or post-`rejected` correction succeeds; (e) legitimate multi-day/multi-line keys succeed independently; (f) distinct `consumer_name` (`FR-BIL` vs `FR-COM`) both process the same `event_id` cleanly.
+
+### E. Sprint 1 Corrected Logical ERD, Concurrency & `SCH-01` Final Draft (`Task 04B.2-B-R`)
+
+> **Physical vs. Logical Boundary:** On approved `main` (`91d89e2`), PostgreSQL contains **`31` verified physical base tables** (`8` `administration`, `11` + `2` `iam`, `1` `audit`, `2` `integration`, `7` Django framework). **All entities listed in §§E.1–E.3 below are UNIMPLEMENTED PROPOSED LOGICAL SPRINT 1 ENTITIES** until jointly approved at `G2` and migrated via acyclic Sprint 1 migrations (never create migrations before `G2`). All retention intervals remain subject to hospital approval `[POL]` (never invent permanent statutory retention periods).
+
+#### E.1 Sprint 1 Proposed Logical Entity Specifications (`patients`, `appointments`, `queue_sequences`, `integration 0002`, `billing`)
+
+1. **`patients` (`patients` app, `FR-PAT`, Dev B, Unimplemented):** PK `id UUID`. FK `hospital_id -> administration.hospital_profiles (PROTECT, N:1)`, `merged_into_patient_id -> self (PROTECT, N:1 nullable)`. API aliases (`phone` -> `mobile_primary`, `approximate_age` -> `age_years_estimate`, `sex` -> `sex_at_registration`, `address_line` -> `address_line_1`, `village` -> `village_or_locality`). Constraints: `UQ(hospital_id, uhid)`, `CK merged_into_patient_id != id`, `CK (date_of_birth IS NOT NULL OR age_years_estimate IS NOT NULL)` when `patient_type='regular'`. States: `identity_status`: `unverified | verified | merged`; `patient_type`: `regular | temporary`. Deletion: **no hard delete** (retain per `[POL]`); UHID minted via `FR-ADM next_sequence("UHID")` inside tx; `AuditEvent` on create/update/merge.
+2. **`patient_identifiers` (`patients`, `FR-PAT`, Dev B, Unimplemented):** PK `id`. FK `patient_id -> patients (PROTECT, N:1)`. Nullable `issuing_authority`, `verified_by_id`, `verified_at`, `valid_from`, `valid_to`. Partial `UQ(identifier_type, issuing_authority, identifier_value)` where `identifier_value != ''`. Preserved unchanged on merge so aliases stay traceable.
+3. **`patient_guardians` (`patients`, `FR-PAT`, Dev B, Unimplemented):** PK `id`. FK `patient_id -> patients (PROTECT, N:1)`. Nullable `mobile`, `address`. Index `(patient_id, is_primary)`. Soft-retire; never deleted on merge.
+4. **`patient_consents` (`patients`, `FR-PAT`, Dev B, Unimplemented):** PK `id`. FK `patient_id -> patients (PROTECT, N:1)`. Non-FK UUID `document_id` (decoupled until Phase 3 `document_files`). `CK consent_status IN ('granted','denied','withdrawn')`. Full grant/withdrawal audit trail.
+5. **`patient_identity_merges` (`patients`, `FR-PAT`, Dev B, Unimplemented):** PK `id`. FKs `source_patient_id -> patients (PROTECT, 1:1 UQ active)`, `target_patient_id -> patients (PROTECT, N:1 — permits multiple distinct source patients to merge into one canonical target)`. Constraints: `CK source_patient_id != target_patient_id`; service layer walks ancestor chain with cycle guard to prevent `A -> B -> A` merge cycles and rejects re-merging an already `merged` target cleanly (`409`). Distinct requester/approver (`requested_by_id != approved_by_id`). Source row is never deleted.
+6. **`doctor_profiles` & `doctor_schedules` (`appointments`, `FR-APT`, Dev B, Unimplemented):** `DoctorProfile` PK `id`, `1:1 user_id -> iam.iam_users (PROTECT, UQ)`, `N:1 department_id -> administration.departments (PROTECT)`, `N:1 specialization_id -> administration.specializations (PROTECT, null)`, non-FK `employee_id` (`[Ph 6]`), `UQ registration_number`, `CK consultation_duration_minutes > 0`. `DoctorSchedule` `N:1 doctor_id (PROTECT)`, `N:1 department_id (PROTECT)`, `weekday (1..7)`, `end_time > start_time`, `slot_duration_minutes > 0`, `effective_from..effective_to` (IST date).
+7. **`appointments` (`appointments`, `FR-APT`, Dev B, Unimplemented) + `request_idempotency`:** PK `id`, `UQ appointment_number`, FKs `patient_id -> patients (PROTECT)`, `doctor_id -> doctor_profiles (PROTECT)`, `department_id -> administration.departments (PROTECT)`, nullable `schedule_id -> doctor_schedules (PROTECT)`. Nullable `reason`, `cancel_reason`, `booked_by_id`, `cancelled_by_id`, `idempotency_key` + `payload_sha256`. **Concurrency & Extension Prerequisite (`RC-03`):** `CK end_at > start_at`; **PostgreSQL `ExclusionConstraint` (`btree_gist`, trusted v`1.8` on PG `18.1` — runnable by least-privilege DB owner via `CREATE EXTENSION IF NOT EXISTS btree_gist;` before exclusion index creation, verified without `SUPERUSER`) on `(doctor_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&)` `WHERE status IN ('confirmed','checked_in','waiting','in_consultation')`** + `select_for_update()` on `DoctorProfile` / canonical ascending `(doctor_id, start_at)` lock order on reschedule + bounded retry on `40001`/`40P01`. **Recommended (`RC-06`, Pending `G2`):** Shared `common.RequestIdempotency` (`request_idempotency`) table keyed by `UQ(scope, actor_user_id, idempotency_key)` with `request_sha256`, cached response, & `[POL]` TTL (`30d` dev default). States: `requested -> confirmed -> checked_in -> waiting -> in_consultation -> completed | cancelled | no_show` (canonical `409 APPOINTMENT_SLOT_UNAVAILABLE`). Soft-cancel (`reason` required) releases slot immediately; same-tx `INT-10A` outbox hook.
+8. **`queue_sequences` & `queue_tokens` (`appointments`, `FR-QUE`, Dev B, Unimplemented):**
+   - `QueueSequence` (`queue_sequences`): PK `id`, `FK department_id -> administration.departments (PROTECT)`, `queue_date DATE` (**normalized in `Asia/Kolkata` IST** — cleanly separated from FY `DocumentNumberSequence`), `current_value INTEGER >= 0`, `UQ (department_id, queue_date)`. Initialized race-safely via `INSERT ... ON CONFLICT (department_id, queue_date) DO NOTHING` (or savepoint `get_or_create`) immediately followed by `SELECT ... FOR UPDATE` inside caller tx (`RC-04`).
+   - `QueueToken` (`queue_tokens`): PK `id`, `FK department_id (PROTECT)`, nullable `FK doctor_id (PROTECT)`, `FK patient_id (PROTECT)`, nullable `FK appointment_id -> appointments (PROTECT)` (**null for walk-ins, set for scheduled check-in**), non-FK `encounter_id UUID null`. **Constraints:** `UQ (department_id, queue_date, token_number)` preserves daily + historical records safely; partial `UQ (appointment_id) WHERE appointment_id IS NOT NULL AND status IN ('waiting','called','recalled','in_service','skipped')` prevents duplicate active tokens per appointment while permitting new tokens after terminal `completed`/`cancelled`; `RequestIdempotency` key support. States: `waiting -> called | skipped`; `called|skipped -> recalled`; `called|recalled -> in_service -> completed` (terminal: `completed`, `cancelled`). Emits same-tx zero-PHI `IntegrationOutbox` (`realtime.envelope.v1`).
+9. **`integration_inbox` Upgrade (`integration` `0002`, `FR-SYS` `SCH-01`, Dev A, Unimplemented GATE):** Retains `UQ (consumer_name, event_id)`; adds `idempotency_key VARCHAR(120) null` (normalized `"" -> None`), `payload_sha256 CHAR(64) null`, `replayed_from_inbox_id -> self (PROTECT, null)`, `attempt_count INTEGER >= 1`, `last_attempt_at TIMESTAMPTZ null`; adds partial `UQ (consumer_name, idempotency_key) WHERE idempotency_key IS NOT NULL AND status <> 'rejected'`. Inner savepoint handles billing atomicity + rollback; outer transaction cleanly increments durable `attempt_count` or records `rejected`; authorized replay mints a distinct `event_id = uuid4()` + links `replayed_from_inbox_id` under `select_for_update()` lock (`RC-05`), handling `40001`/`40P01` cleanly.
+10. **`billing_charge_requests`, `invoices`, `invoice_items` (`billing` `0001`, `FR-BIL`, Dev A, Unimplemented):** Non-FK UUID refs (`patient_id`, `encounter_id`, `admission_id`, `source_record_id`, `ordered_by_user_id` validated via `FR-PAT` `patients.profile.v1` contract), FKs `service_id -> administration.service_catalog (PROTECT)`, nullable `tariff_id -> administration.tariffs (PROTECT)`, nullable `inbox_record_id -> integration.integration_inbox (PROTECT)`. `BillingChargeRequest`: active partial `UQ (source_module, source_record_id, charge_key) WHERE is_reversed = FALSE`, `CK quantity > 0 AND unit_price >= 0 AND net_amount >= 0`, states `pending -> invoiced | reversed | on_hold_tariff`. `Invoice`: `UQ invoice_number`, `FK finalized_by_id -> iam.iam_users (PROTECT null)`, states `draft -> final -> part_paid -> paid | cancelled | adjusted`, immutable once non-draft. `InvoiceItem`: `UQ (invoice_id, line_number)`, partial `UQ charge_request_id`, partial `UQ source_event_id`. No hard deletion; retention `[POL]`.
+
+#### E.2 Sprint 1 Corrected Mermaid ERD *(Solid = Physical FK; Dotted = Async Event / Decoupled Contract)*
+
+```mermaid
+erDiagram
+  HOSPITAL_PROFILES ||--o{ DEPARTMENTS : owns
+  DEPARTMENTS ||--o{ SERVICE_CATALOG : categorizes
+  SERVICE_CATALOG ||--o{ TARIFFS : prices
+  IAM_USERS ||--o{ IAM_USER_ROLES : holds
+  IAM_WORKSPACES ||--o{ IAM_WORKSPACE_GRANTS : grants
+
+  HOSPITAL_PROFILES ||--o{ PATIENTS : registers
+  PATIENTS ||--o{ PATIENT_IDENTIFIERS : aliases
+  PATIENTS ||--o{ PATIENT_GUARDIANS : contacts
+  PATIENTS ||--o{ PATIENT_CONSENTS : signs
+  PATIENTS ||--o{ PATIENT_IDENTITY_MERGES : "merged_sources (N:1)"
+  PATIENTS |o--o{ PATIENTS : canonical_target
+
+  IAM_USERS ||--o| DOCTOR_PROFILES : doctor_user
+  DEPARTMENTS ||--o{ DOCTOR_PROFILES : assigns
+  DOCTOR_PROFILES ||--o{ DOCTOR_SCHEDULES : defines
+  PATIENTS ||--o{ APPOINTMENTS : books
+  DOCTOR_PROFILES ||--o{ APPOINTMENTS : "slot_excl_guard"
+  DEPARTMENTS ||--o{ QUEUE_SEQUENCES : daily_ist_counter
+  APPOINTMENTS |o--o{ QUEUE_TOKENS : "optional (null=walk-in)"
+  PATIENTS ||--o{ QUEUE_TOKENS : queues
+  DEPARTMENTS ||--o{ QUEUE_TOKENS : scopes
+
+  PATIENTS }o..o{ INTEGRATION_OUTBOX : "INT-01 optional"
+  INTEGRATION_OUTBOX }o..|| INTEGRATION_INBOX : "SCH-01 idempotency"
+  INTEGRATION_INBOX |o--o| BILLING_CHARGE_REQUESTS : "atomic intake"
+  SERVICE_CATALOG ||--o{ BILLING_CHARGE_REQUESTS : active_tariff
+  TARIFFS |o--o{ BILLING_CHARGE_REQUESTS : resolves_price
+  INVOICES ||--o{ INVOICE_ITEMS : contains
+  BILLING_CHARGE_REQUESTS |o--o| INVOICE_ITEMS : assemblies
+```
+
+#### E.3 Acyclic Sprint 1 Migration DAG *(Zero Circular Migration Dependencies)*
+
+```mermaid
+flowchart TD
+  ADM1["administration 0001 (existing)"] --> IAM1["iam 0001 (existing)"]
+  AUD1["audit 0001 (existing)"] --> IAM1
+  ADM1 --> AUD2["audit 0002 (existing)"]
+  IAM1 --> AUD2
+  INT1["integration 0001 (existing)"] --> INT2["integration 0002: SCH-01 Upgrade (Dev A Gate)"]
+
+  ADM1 --> PAT1["patients 0001: Patient, Identifier, Guardian, Consent, Merge (Dev B, A-reviewed)"]
+  IAM1 --> PAT1
+  PAT1 --> APT1["appointments 0001: DoctorProfile, Schedule, Appointment + btree_gist, QueueSequence, QueueToken (Dev B, A-reviewed)"]
+  ADM1 --> APT1
+  IAM1 --> APT1
+
+  INT2 --> BIL1["billing 0001: BillingChargeRequest, Invoice, InvoiceItem (Dev A; non-FK UUID to patients)"]
+  ADM1 --> BIL1
+  IAM1 --> BIL1
+```
 
 ---
 

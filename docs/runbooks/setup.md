@@ -146,17 +146,15 @@ Nginx listens on `http://127.0.0.1:8080`, isolated PostgreSQL on `127.0.0.1:5433
 
 To run clean post-merge checkpoint verification, cross-module outbox/contract tests (`INT-01`–`INT-15`), and Session C independent audits ([post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md)) without disturbing either developer's active work (`D:\Nextcare`, `nextcare_dev`, `test_nextcare_dev`, port `8000`/`5173`/`6379`):
 - **Proposed Worktree:** `D:\Nextcare-integration` checked out on `integration/sprint-NN` (`git worktree add D:\Nextcare-integration -b integration/sprint-01 origin/main` once approved).
-- **Isolated Databases (Runtime + Test):**
-  - Dedicated PostgreSQL runtime database **`nextcare_integration`** (owned by least-privilege `nextcare_dev`) for live browser/API QA and Session C walkthroughs.
-  - Dedicated PostgreSQL test database **`test_nextcare_integration`** (owned by `nextcare_dev`, configured via test DB override when running `pytest --reuse-db -v` inside `D:\Nextcare-integration` so automated test runs never overwrite `nextcare_integration` runtime data or collide with local `test_nextcare_dev`).
+- **Isolated Runtimes & Dependencies (Zero Shared Env):**
+  - Independent least-privilege PostgreSQL role (**`nextcare_integration_user`**) owning dedicated runtime DB **`nextcare_integration`** and dedicated test DB **`test_nextcare_integration`** (so automated `pytest --reuse-db` never overwrites runtime data or touches local `nextcare_dev`).
+  - Independent Python virtual environment (**`D:\Nextcare-integration\.venv`** via `pip install -r backend/requirements.lock`) and independent frontend dependencies (**`D:\Nextcare-integration\frontend\node_modules`** via `npm ci`).
 - **Separate Redis Instance (Port `6381`) + Celery + Channels Isolation:**
-  - Prefer running a separate Redis container **`nextcare-redis-integration`** on **`127.0.0.1:6381`** (distinct from dev `nextcare-redis` on `6379` and full-Docker Redis on `6380`) rather than relying solely on logical Redis DBs on `6379`:
-    `CACHE_URL=redis://127.0.0.1:6381/0`, `CELERY_BROKER_URL=redis://127.0.0.1:6381/1`, `CELERY_RESULT_BACKEND=redis://127.0.0.1:6381/2`, Channels layer `redis://127.0.0.1:6381/3`.
-  - Run an isolated Linux Celery worker identity (`-n integration@%h`) listening on dedicated integration queue (`-Q integration_sprint`) pointing strictly to `redis://127.0.0.1:6381/1`.
+  - Dedicated Redis container **`nextcare-redis-integration`** on **`127.0.0.1:6381`** (`CACHE_URL=redis://127.0.0.1:6381/0`, `CELERY_BROKER_URL=redis://127.0.0.1:6381/1`, `CELERY_RESULT_BACKEND=redis://127.0.0.1:6381/2`, Channels layer `redis://127.0.0.1:6381/3`).
+  - Isolated Linux Celery worker (`-n integration@%h`) listening on dedicated queue **`-Q integration_sprint`** pointing strictly to `redis://127.0.0.1:6381/1`.
 - **Non-Conflicting Application Ports & Origin Settings:**
-  - **Django ASGI:** **`127.0.0.1:8010`**
-  - **React Vite Frontend:** **`127.0.0.1:5183`** (with `VITE_DEV_PROXY_TARGET=http://127.0.0.1:8010`)
-  - **Isolated `.env.integration` (gitignored, outside Git):** Dedicated `DJANGO_SECRET_KEY`, `POSTGRES_DB=nextcare_integration`, `CORS_ALLOWED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, `CSRF_TRUSTED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, Redis `127.0.0.1:6381` URLs, and integration Celery queue settings.
+  - **Django ASGI:** **`127.0.0.1:8010`** · **React Vite Frontend:** **`127.0.0.1:5183`** (`VITE_DEV_PROXY_TARGET=http://127.0.0.1:8010`, WS proxy `/ws` -> `ws://127.0.0.1:8010`)
+  - **Isolated `.env.integration` (gitignored):** Dedicated `DJANGO_SECRET_KEY`, `POSTGRES_USER=nextcare_integration_user`, `POSTGRES_DB=nextcare_integration`, `CORS_ALLOWED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, `CSRF_TRUSTED_ORIGINS=http://127.0.0.1:5183,http://localhost:5183`, Redis `:6381` URLs, and integration Celery queue settings.
 - **Windows Startup Sequence (After Approval):**
   ```powershell
   docker run -d --name nextcare-redis-integration -p 127.0.0.1:6381:6379 redis:7-alpine

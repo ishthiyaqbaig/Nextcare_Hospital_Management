@@ -1,31 +1,42 @@
 # NextCare Canonical API & Real-Time Coverage Matrix (`TN-LKSH-NC-BRD-FRD-001`)
 
-> **Authority:** [02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) | **Implemented Schema:** [nextcare-v1.yaml](nextcare-v1.yaml) | **Sprint 1 / Phase 1 Contracts:** [sprint1_reception_contracts.md](sprint1_reception_contracts.md)<br>
-> **Event Schemas & Cross-Module Contracts:** [contracts/events/README.md](../events/README.md) | [contracts/events/integration_register.md](../events/integration_register.md) | **Task:** 03E-R Domain-Based Full-Stack Reconciliation
+> **Authority:** [02_api_and_socket_specs.md](../../docs/specifications/02_api_and_socket_specs.md) | **Implemented Schema:** [nextcare-v1.yaml](nextcare-v1.yaml) | **Sprint 1 / Phase 1 Contracts:** [sprint1_reception_contracts.md](sprint1_reception_contracts.md) & [sprint1_admin_billing_contracts.md](sprint1_admin_billing_contracts.md)<br>
+> **Event Schemas & Cross-Module Contracts:** [contracts/events/README.md](../events/README.md) | [contracts/events/integration_register.md](../events/integration_register.md) | **Task:** 03E-R / 04B.2-B-R Reconciliation
 
 ---
 
 ## 1. Verified API, Service & Event Counts
 
-Counts below were measured directly from `docs/specifications/02_api_and_socket_specs.md`, `contracts/openapi/nextcare-v1.yaml`, `backend/config/urls.py`, `backend/apps/iam/urls.py`, and `backend/apps/common/routing.py` on 2026-12-03. Supplementary `NextCare_V4_Option_B_Complete_Reference.html` is absent from the workspace; `02_api_and_socket_specs.md` counts are never equated with implemented backend APIs.
+Counts below were measured deterministically across `docs/specifications/02_api_and_socket_specs.md`, `contracts/openapi/nextcare-v1.yaml`, `backend/config/urls.py`, `backend/apps/iam/urls.py`, and `backend/apps/common/routing.py` (`Task 04B.2-B-R`). Supplementary `NextCare_V4_Option_B_Complete_Reference.html` is absent from the workspace; planned specifications are never claimed as implemented backend endpoints.
 
-| Category | Verified Count | Scope & Notes |
+| Category | Verified Count | Scope & Exact Reconciliation Basis |
 |---|---:|---|
-| **Unique API URL paths (`02_api_and_socket_specs.md`)** | **404** | Distinct endpoint paths (multiple HTTP verbs like `GET`/`POST`/`PATCH` share a path) |
-| **Expanded method+path rows (`02_api_and_socket_specs.md`)** | **504** | Includes 23 summary rows in §1 (`Purpose and scope`) plus multi-method rows expanded per HTTP verb |
-| **Unique planned REST `METHOD + path` operations (`02_api_and_socket_specs.md`)** | **480** | Deduplicated across all sections (24 overlaps: 23 in §1 summary table + 1 duplicate `POST /api/v1/nursing/observations/` across §7 and §11) |
-| **Finalized detailed REST contracts (`Sprint 1` + `IAM`/System)** | **28** | `6` IAM/Auth + `2` Health/Readiness (`nextcare-v1.yaml`) + **`20`** finalized Sprint 1 `FR-PAT` (`5`) / `FR-APT` (`7`) / `FR-QUE` (`8`) operations (`sprint1_reception_contracts.md`) |
-| **Pending detailed contract finalization** | **452** | `480 - 28` remaining unique planned operations across Sprints 1-ext / 2–12 (`02_api_and_socket_specs.md` §§4.3, 5–25; Sprint 3 `FR-RAD` aligned in [07_diagnostic_imaging_and_radiology.md](../../docs/specifications/07_diagnostic_imaging_and_radiology.md)) |
+| **Unique URL paths (`02_api_and_socket_specs.md`)** | **404** | Normalized distinct `/api/v1/...` paths across §§4–25 (`0` §1 paths unrepresented in §§4–25) |
+| **Raw specification rows (`02_api_and_socket_specs.md`)** | **504** | `23` summary rows in §1 + **`481`** expanded `METHOD+path` pairs across §§4–25 |
+| **Unique planned REST `METHOD + path` operations (`02_api_and_socket_specs.md`)** | **480** | `481` §§4–25 pairs minus `1` duplicate (`POST /api/v1/nursing/observations/` appears in both §7 and §11) |
+| **Module-summary row sum in §3 below** | **468** | Net `-12` vs `480` explained transparently in **§1.1** below (zero artificial row padding or deletions) |
+| **Implemented endpoints in `nextcare-v1.yaml` absent from Spec `02`** | **5** | `GET /api/health/`, `GET /api/ready/`, `GET /api/v1/auth/portals/`, `GET /api/v1/auth/workspaces/`, `POST /api/v1/auth/workspaces/select/` (total union = **`485`** ops) |
+| **Finalized Approved OpenAPI (`nextcare-v1.yaml` — Implemented)** | **8** | Approved & implemented in `backend/` (`3` overlap with Spec `02` §4.1 + `5` additional platform endpoints) |
+| **Sprint 1 Draft Detailed Contracts (Pending `G2` Sign-Off)** | **44** *(20 + 24)* | **`20`** Dev B Core (`5 FR-PAT + 7 FR-APT + 8 FR-QUE` in `sprint1_reception_contracts.md`) + **`24`** explicit HTTP Dev A Draft ops (`14 FR-ADM + 2 FR-IAM + 8 FR-BIL` in `sprint1_admin_billing_contracts.md`, unpacked 1-per-row from earlier `16` grouped table rows + `1` internal `PortalPermission` helper) · `0` overlap with `8` implemented ops |
+| **Combined Detailed/Implemented Operation Union (`8 ∪ 44`)** | **52** | `8` Implemented + `44` Sprint 1 Draft (`0` intersection between the `8` implemented ops and `44` new S1 draft ops; note `1` of the `24` Dev A draft ops `/billing/invoices/` overlaps Spec `02` §17, and `1` of `20` Dev B ops `/queue/boards/{department_id}/display/` normalizes Spec `02` `{id}` -> `{department_id}`) |
+| **Pending Detailed Contract Finalization** | **433** | `485` total union minus `52` (`8` implemented + `44` S1 draft) across Phases `2–8` & extended Sprint 1 routes |
 | **Implemented backend REST operations (`backend/` & `nextcare-v1.yaml`)** | **8** | `/api/health/`, `/api/ready/`, `/api/v1/auth/{portals,login,logout,me,workspaces,workspaces/select}/` |
-| **OpenAPI documentation endpoints (`config/urls.py`, excluded from REST ops)** | **2** | `/api/schema/` (`SpectacularAPIView`) and `/api/docs/` (`SpectacularSwaggerView`) |
+| **OpenAPI documentation endpoints (`config/urls.py`, excluded)** | **2** | `/api/schema/` (`SpectacularAPIView`) and `/api/docs/` (`SpectacularSwaggerView`) |
 | **Frontend-integrated REST operations (`frontend/src/`)** | **6** | `/api/v1/auth/*` wired in `AuthContext.tsx` via `client.ts` |
 | **Automated-tested REST operations (`pytest` / `vitest`)** | **8** | `2` health/readiness probes + `6` IAM/Auth operations |
-| **Extended `FR-PAT`/`FR-APT`/`FR-QUE` operations (`02` §§5.1, 6.1, 6.2)** | **23** *(18 §1-dedup)* | Spec 02 §§5.1–6.2 hold `43` rows (`16 PAT + 15 APT + 12 QUE` = `20` Sprint 1 core + **`23`** extended operations; `18` after subtracting §1-repeated + `{id}` display overlap). Assigned below without altering sprint schedule. |
-| **Implemented WebSocket consumers (`apps/common/routing.py`)** | **2** | `/ws/v1/health/`, `/ws/v1/workspace/<slug>/` (`socket.ts` has types/URL builder only; no live WS subscription client yet) |
-| **Catalogued WebSocket event types (`02` §29)** | **42** | Scoped invalidation/notification events across Queue/Appt (8), Bed/IPD (6), ER (4), Lab/Rad (10), Pharmacy/Inv/Asset (8), Billing/Pay/Ins (7 -> 6 unique non-charge + 1 charge ack = 7), Notification/System (6) — total 45 entries across §§29.1–29.7; zero-PHI broadcast rule |
+| **Extended `FR-PAT`/`FR-APT`/`FR-QUE` operations (`02` §§5.1, 6.1, 6.2)** | **23** *(18 §1-dedup)* | Spec 02 §§5–6 hold `43` rows (`16 PAT + 15 APT + 12 QUE` = **`20`** Sprint 1 core + **`23`** extended assigned in §3.1) |
+| **Implemented WebSocket consumers (`apps/common/routing.py`)** | **2** | `/ws/v1/health/`, `/ws/v1/workspace/<slug>/` (`socket.ts` has types/URL builder only; live subscription built in S1 `P01-B-CP05`) |
+| **Catalogued WebSocket event types (`02` §29)** | **42** | Scoped notification events across §§29.1–29.7; zero-PHI broadcast rule |
 | **Domain outbox event schemas (`contracts/events/`)** | **2** | `billing.charge_requested.v1`, `realtime.envelope.v1` |
-| **Internal business service boundaries (must NOT be cross-domain REST)** | **10** | Atomic UHID `DocumentNumberSequence`, slot locking, bed allocation locking, OT room locking, `billing.charge_requested.v1` outbox/inbox, stock FEFO deduction, immutable clinical addendum snapshots, GL balanced journal engine, `document_files` magic-byte/quarantine pipeline, append-only `AuditEvent` writer |
-| **Conditional external integrations (`02` §32)** | **12** | Payment gateway, SMS, WhatsApp, Email, ABDM/ABHA, Lab analyzers, PACS/DICOM (`Orthanc`/`DICOMweb`/`OHIF`/`pydicom`), Biometric devices, Insurer/TPA APIs, External accounting, Barcode printers, Thermal printers |
+| **Internal business service boundaries / Conditional external integrations** | **10 / 12** | UHID/slot/bed/OT/FEFO/outbox/addendum/GL/doc-quarantine/audit; `12` `[COND]` external integrations (`02` §32) |
+
+### 1.1 Exact Mathematical Reconciliation (`480` Unique Spec `02` Operations vs `468` Module-Table Sum)
+
+The `-12` difference between `480` deduplicated Spec `02` operations and the `468` sum of `§3` is an exact, traceable grouping variance rather than missing requirements:
+- **Platform Consolidation (`+4` net in `§3`):** Spec `02` §4 (`22`) + §25.3 (`16`) = `38` ops, whereas `§3` allocates `FR-ADM` (`8`) + `FR-IAM` (`18`) + `FR-SYS` (`16`) = `42` ops (`+4` net: includes `5` implemented auth/health endpoints from `nextcare-v1.yaml` and separates `FR-ADM` tariff/sequence CRUD while consolidating `4` self-service password/refresh ops in §4.1).
+- **Duplicate Removal (`+1` offset):** Deduplicating `POST /api/v1/nursing/observations/` (counted in both §7 and §11 of `481`) shifts raw->unique down by `1`.
+- **Condensed Sub-Routes Across Modules (`-17` gross in `§3`):** Compared directly against `02` §§7–25 raw endpoint tables: `§7–§8` OPD/EMR/RX (`32` -> `29`, `-3`), `§10` IPD/BED (`20` -> `18`, `-2`), `§11` NUR/ICU (`23` -> `22`, `-1`), `§13` LAB (`19` -> `17`, `-2`), `§14` RAD (`22` -> `21`, `-1`), `§16` PHM (`18` -> `17`, `-1`), `§17` BIL (`19` -> `18`, `-1`), `§18` PAY (`15` -> `13`, `-2`), `§19` INS/GOV (`16` -> `15`, `-1`), `§22` PRO..CSSD (`39` -> `37`, `-2`), `§25.1` RPT (`24` -> `23`, `-1`).
+- **Exact Identity:** `480 (Spec 02 Unique) + 4 (Platform Net) - 16 (Condensed Sub-Routes beyond the 1 duplicate) = 468 (§3 Sum)`, while total union including the `5` implemented-not-in-02 endpoints equals **`485`**. Every single Spec `02` route remains authoritative and in scope at each module's `G2` contract gate.
 
 ---
 
@@ -93,16 +104,16 @@ Counts below were measured directly from `docs/specifications/02_api_and_socket_
 
 ---
 
-### 3.1 Explicit Slice Assignment for Extended `FR-PAT` / `FR-APT` / `FR-QUE` Operations (No Schedule Change)
+### 3.1 Explicit Slice Assignment for Extended `FR-PAT` / `FR-APT` / `FR-QUE` Operations (Active Phase `0–9` Mapping)
 
-`02_api_and_socket_specs.md` §§5.1, 6.1, 6.2 define `43` total routes (`20` finalized in `sprint1_reception_contracts.md` + `23` extended routes — previously summarized as `18` after subtracting §1 overlaps). Every extended operation is preserved and assigned explicitly below without changing sprint durations or Dec demo priorities:
+`02_api_and_socket_specs.md` §§5.1, 6.1, 6.2 define `43` total routes (`20` in `sprint1_reception_contracts.md` + `23` extended routes — previously summarized as `18` after subtracting §1 overlaps). Legacy sprint numbers (`Sprints 2, 5, 9, 10`) are mapped explicitly below to the active **Phase `0–9`** roadmap ([option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md)) without deleting any operations or adding a 10th phase:
 
-| Module | Extended Operation (`METHOD path`) | Target Option B Slice | Rationale |
+| Module | Extended Operation (`METHOD path`) | Active Phase (Legacy Sprint Equiv) | Rationale |
 |---|---|---|---|
-| `FR-PAT` | `GET/POST /patients/{id}/identifiers/`, `GET/POST /patients/{id}/contacts/`, `GET/POST /patients/{id}/consents/` | **Sprint 2** (`OPD/EMR` identity) & **Sprint 9** (`FR-RUR`/`FR-MRD`) | Required for full guardian/consent audit & ABHA/MRD completeness (`S01-CP02` handles core demographics; `FR-PAT` §11 rules) |
-| `FR-PAT` | `GET /patients/{id}/timeline/` | **Sprint 2** (`FR-EMR`) | Longitudinal visit/encounter timeline (`FR-EMR` dependency) |
-| `FR-PAT` | `POST /patients/{id}/merge-requests/`, `POST /patient-merge-requests/{id}/approve/` | **Sprint 9** (`FR-MRD` / supervised admin) | Dual-control duplicate merge (`CTL-02`); `S01` warns duplicates without silent merge |
-| `FR-PAT` | `POST /patients/{id}/temporary-identifiers/`, `POST /temporary-identifiers/{id}/reconcile/` | **Sprint 5** (`FR-ER`) | Unidentified emergency registration & identity reconciliation (`BRL-013`, `TC-033`) |
-| `FR-APT` | `GET /doctors/{id}/`, `GET /doctors/{id}/schedules/`, `POST /doctor-schedules/`, `PATCH /doctor-schedules/{id}/` | **Sprint 2** (`FR-OPD` / `FR-ADM` admin config) | Schedule CRUD UI/API (`S01` uses seeded/configured schedules via `/doctors/` & `/availability/`) |
-| `FR-APT` | `GET /appointments/{id}/`, `PATCH /appointments/{id}/`, `POST /appointments/{id}/confirm/`, `POST /appointments/{id}/complete/` | **Sprint 2** (`FR-OPD` closure) & **Sprint 10** (`FR-POR` booking confirm) | Appointment detail/confirm/OPD encounter completion hooks |
-| `FR-QUE` | `GET /queue/boards/`, `GET /queue/tokens/{id}/`, `POST /queue/tokens/{id}/hold/`, `POST /queue/tokens/{id}/transfer/` | **Sprint 2** (`FR-OPD` cross-doctor queue transfer) | Multi-room transfer & hold transitions beyond core `S01` queue loop |
+| `FR-PAT` | `GET/POST /patients/{id}/identifiers/`, `GET/POST /patients/{id}/contacts/`, `GET/POST /patients/{id}/consents/` | **Phase 2** *(Legacy Sprint 2)* & **Phase 6** *(Legacy Sprint 9)* | Guardian/consent audit & ABHA/MRD completeness (`P01-B-CP01`/`CP02` cover core demographics) |
+| `FR-PAT` | `GET /patients/{id}/timeline/` | **Phase 2** *(Legacy Sprint 2 `FR-EMR`)* | Longitudinal encounter timeline |
+| `FR-PAT` | `POST /patients/{id}/merge-requests/`, `POST /patient-merge-requests/{id}/approve/` | **Phase 6** *(Legacy Sprint 9 `FR-MRD`)* | Dual-control duplicate merge (`CTL-02`); Phase 1 warns duplicates without silent merge |
+| `FR-PAT` | `POST /patients/{id}/temporary-identifiers/`, `POST /temporary-identifiers/{id}/reconcile/` | **Phase 4** *(Legacy Sprint 5 `FR-ER`)* | Unidentified emergency registration & reconciliation (`BRL-013`, `TC-033`) |
+| `FR-APT` | `GET /doctors/{id}/`, `GET /doctors/{id}/schedules/`, `POST /doctor-schedules/`, `PATCH /doctor-schedules/{id}/` | **Phase 2** *(Legacy Sprint 2 `FR-OPD`)* | Schedule CRUD UI/API (Phase 1 `P01-B-CP03` uses seeded schedules via `/doctors/` & `/availability/`) |
+| `FR-APT` | `GET /appointments/{id}/`, `PATCH /appointments/{id}/`, `POST /appointments/{id}/confirm/`, `POST /appointments/{id}/complete/` | **Phase 2** *(Legacy Sprint 2 `FR-OPD`)* & **Phase 7** *(Legacy Sprint 10 `FR-POR`)* | Appointment detail/confirm/OPD encounter completion hooks |
+| `FR-QUE` | `GET /queue/boards/`, `GET /queue/tokens/{id}/`, `POST /queue/tokens/{id}/hold/`, `POST /queue/tokens/{id}/transfer/` | **Phase 2** *(Legacy Sprint 2 `FR-OPD`)* | Multi-room transfer & hold transitions beyond core `P01-B-CP05` queue loop |

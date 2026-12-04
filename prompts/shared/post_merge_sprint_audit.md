@@ -2,7 +2,7 @@
 
 > **Role:** Independent Post-Merge Verification & Acceptance Auditor (**Session C** — an independent Antigravity review context, **not** a third feature developer and **not** either author reviewing their own unmerged branch).<br>
 > **Trigger:** Run at **Gate `G6`** after all feature checkpoints for Sprint/Phase `NN` are merged into `integration/sprint-NN` and before **Gate `G7` / `G8`** approval & final PR to `main`.<br>
-> **Governing Protocol:** [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (`G0`–`G8`, 19-step workflow, 14-stage matrix, & 14-item Phase Evidence Checklist) | **Do NOT modify functional feature scope or pre-generate empty future audit files.**
+> **Governing Protocol:** [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md) (`G0`–`G8`, 13-step checkpoint integration workflow, 14-stage matrix, & 17-field Checkpoint Evidence Record) | **Do NOT modify functional feature scope or pre-generate empty future audit files.**
 
 ---
 
@@ -17,7 +17,7 @@ Verify the merged `integration/sprint-NN` codebase empirically by **running the 
 2. **Requirement-to-Implementation & Contract Traceability:**
    - Reconcile every in-scope FRD section, [traceability_matrix.md](../../docs/requirements/traceability_matrix.md), [integration_register.md](../../contracts/events/integration_register.md), and [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md) against actual merged code; confirm zero direct cross-domain table writes (`A` vs `B` boundaries) and verify unresolved `[POL]`/`[COND]` rules were not silently invented.
 3. **Actual Merged Application Startup:**
-   - Boot isolated integration runtime database (`nextcare_integration`) + isolated test database (`test_nextcare_integration` for `pytest --reuse-db`) + dedicated Redis instance (`127.0.0.1:6381`) + isolated Celery worker (`-n integration@%h -Q integration_sprint` on `redis://127.0.0.1:6381/1`) + Channels on `redis://127.0.0.1:6381/3` + Django ASGI (`127.0.0.1:8010`) + React frontend (`127.0.0.1:5183` / `VITE_DEV_PROXY_TARGET=http://127.0.0.1:8010`) using synthetic data only (`seed_demo` / sprint synthetic seeds).
+   - Boot isolated integration runtime database (`nextcare_integration`) + isolated test database (`test_nextcare_integration` for `pytest --reuse-db`) under an independent least-privilege DB role + independent Python `.venv` (`D:\Nextcare-integration\.venv`) + independent frontend `node_modules` (`npm ci`) + dedicated Redis instance (`127.0.0.1:6381`) + isolated Celery worker (`-n integration@%h -Q integration_sprint` on `redis://127.0.0.1:6381/1`) + Channels on `redis://127.0.0.1:6381/3` + Django ASGI (`127.0.0.1:8010`) + React frontend (`127.0.0.1:5183` / `VITE_DEV_PROXY_TARGET=http://127.0.0.1:8010`) using synthetic data only (`seed_demo` / sprint synthetic seeds). Confirm checkpoints with unavailable upstream runtime dependencies stay pending integrated `G6` acceptance and both developers run reciprocal local verification of accepted checkpoints.
 4. **Page & Control Inventory:**
    - Walk every in-scope V4 portal (`0..23`), tab, form, table, filter, modal, loading/empty/error/`403`/`409` state, and print view; confirm `P2` modules remain explicitly labeled preview-only and zero mock-only screens pose as integrated features.
 5. **Real API & PostgreSQL Persistence Verification:**
