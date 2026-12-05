@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "apps.iam",
     "apps.audit",
     "apps.integration",
+    "apps.billing",
     # NextCare clinical HMS apps (Developer B)
     "apps.patients",
 ]
@@ -156,6 +157,10 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "BillingChargeStatusEnum": "apps.billing.models.BillingChargeStatus",
+        "BillingInvoiceStatusEnum": "apps.billing.models.InvoiceStatus",
+    },
 }
 
 # Redis, Channels & Celery

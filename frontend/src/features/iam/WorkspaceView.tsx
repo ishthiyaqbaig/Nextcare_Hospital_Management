@@ -2,13 +2,12 @@ import { useState, type CSSProperties } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/shared/AppShell";
-import { DataTable } from "@/components/shared/DataTable";
-import { CurrencyDisplay } from "@/components/shared/FormControls";
 import { LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import type { PreferredLanguage } from "@/features/patients/types";
@@ -78,6 +77,8 @@ export function WorkspaceView({
     >
       {portal.slug === "administration" ? (
         <AdministrationWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "billing" ? (
+        <BillingWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
@@ -117,32 +118,6 @@ export function WorkspaceView({
                 ? "This V4 workspace is preserved in the 44-module register as a P2 visual preview and is not implemented for transaction processing."
                 : "Centralized Django IAM, RBAC, and session tracking are active. Domain module workflows start in Phase 1+ of the Option B roadmap."}
             </p>
-            {portal.slug === "billing" && (
-              <div className="pt-2">
-                <p className="text-xs text-muted mb-2">
-                  Synthetic development foundation sample (not live billing data):
-                </p>
-                <DataTable
-                  columns={[
-                    { key: "code", header: "Service", render: (r) => r.code },
-                    { key: "name", header: "Description", render: (r) => r.name },
-                    {
-                      key: "tariff",
-                      header: "Sample Tariff (INR)",
-                      render: (r) => <CurrencyDisplay amount={r.tariff} />,
-                    },
-                  ]}
-                  rows={[
-                    {
-                      code: "CONS-OPD-GEN",
-                      name: "General Medicine OPD Consultation (Synthetic)",
-                      tariff: "500.00",
-                    },
-                  ]}
-                  rowKey={(r) => r.code}
-                />
-              </div>
-            )}
           </Card>
         </div>
       ) : portal.slug === "reception" && safeActiveTab === "Patients" ? (
