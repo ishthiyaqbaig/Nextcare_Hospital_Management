@@ -112,21 +112,47 @@ export function generateIdempotencyKey(prefix: string): string {
   return `${prefix}-${randomPart}`.slice(0, 120);
 }
 
+export interface PaginatedResult<T> {
+  items: T[];
+  totalCount: number;
+}
+
+function extractTotalCount<T>(data: T[], pagination: Record<string, unknown> | null): number {
+  if (pagination && typeof pagination.count === "number") {
+    return pagination.count;
+  }
+  return data.length;
+}
+
+export async function listBillingChargesPage(filters?: {
+  search?: string;
+  status?: string;
+  source_module?: string;
+  patient_id?: string;
+  page_size?: string;
+}): Promise<PaginatedResult<BillingChargeRequest>> {
+  const qs = makeQuery({
+    search: filters?.search,
+    status: filters?.status,
+    source_module: filters?.source_module,
+    patient_id: filters?.patient_id,
+    page_size: filters?.page_size ?? "50",
+  });
+  const res = await apiRequest<BillingChargeRequest[]>(`/billing/charges/${qs}`);
+  return {
+    items: res.data,
+    totalCount: extractTotalCount(res.data, res.meta.pagination),
+  };
+}
+
 export async function listBillingCharges(filters?: {
   search?: string;
   status?: string;
   source_module?: string;
   patient_id?: string;
 }): Promise<BillingChargeRequest[]> {
-  const qs = makeQuery({
-    search: filters?.search,
-    status: filters?.status,
-    source_module: filters?.source_module,
-    patient_id: filters?.patient_id,
-    page_size: "50",
-  });
-  const res = await apiRequest<BillingChargeRequest[]>(`/billing/charges/${qs}`);
-  return res.data;
+  const page = await listBillingChargesPage(filters);
+  return page.items;
 }
 
 export async function createBillingCharge(
@@ -151,19 +177,31 @@ export async function createBillingCharge(
   return res.data;
 }
 
-export async function listRejectedReconciliation(filters?: {
+export async function listRejectedReconciliationPage(filters?: {
   consumer_name?: string;
   source_module?: string;
-}): Promise<RejectedInboxItem[]> {
+  page_size?: string;
+}): Promise<PaginatedResult<RejectedInboxItem>> {
   const qs = makeQuery({
     consumer_name: filters?.consumer_name,
     source_module: filters?.source_module,
-    page_size: "50",
+    page_size: filters?.page_size ?? "50",
   });
   const res = await apiRequest<RejectedInboxItem[]>(
     `/billing/reconciliation/rejected/${qs}`,
   );
-  return res.data;
+  return {
+    items: res.data,
+    totalCount: extractTotalCount(res.data, res.meta.pagination),
+  };
+}
+
+export async function listRejectedReconciliation(filters?: {
+  consumer_name?: string;
+  source_module?: string;
+}): Promise<RejectedInboxItem[]> {
+  const page = await listRejectedReconciliationPage(filters);
+  return page.items;
 }
 
 export async function replayRejectedInbox(
@@ -182,19 +220,32 @@ export async function replayRejectedInbox(
   return res.data;
 }
 
+export async function listBillingInvoicesPage(filters?: {
+  patient_id?: string;
+  status?: string;
+  invoice_type?: string;
+  page_size?: string;
+}): Promise<PaginatedResult<BillingInvoice>> {
+  const qs = makeQuery({
+    patient_id: filters?.patient_id,
+    status: filters?.status,
+    invoice_type: filters?.invoice_type,
+    page_size: filters?.page_size ?? "50",
+  });
+  const res = await apiRequest<BillingInvoice[]>(`/billing/invoices/${qs}`);
+  return {
+    items: res.data,
+    totalCount: extractTotalCount(res.data, res.meta.pagination),
+  };
+}
+
 export async function listBillingInvoices(filters?: {
   patient_id?: string;
   status?: string;
   invoice_type?: string;
 }): Promise<BillingInvoice[]> {
-  const qs = makeQuery({
-    patient_id: filters?.patient_id,
-    status: filters?.status,
-    invoice_type: filters?.invoice_type,
-    page_size: "50",
-  });
-  const res = await apiRequest<BillingInvoice[]>(`/billing/invoices/${qs}`);
-  return res.data;
+  const page = await listBillingInvoicesPage(filters);
+  return page.items;
 }
 
 export async function getBillingInvoiceDetail(

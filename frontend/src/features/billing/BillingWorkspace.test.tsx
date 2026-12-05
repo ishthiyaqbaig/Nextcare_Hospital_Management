@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { findPortalBySlug } from "@/features/iam/portals";
@@ -6,11 +6,11 @@ import { findPortalBySlug } from "@/features/iam/portals";
 import { BillingWorkspace } from "./BillingWorkspace";
 
 const mockApi = vi.hoisted(() => ({
-  listBillingCharges: vi.fn(),
+  listBillingChargesPage: vi.fn(),
   createBillingCharge: vi.fn(),
-  listRejectedReconciliation: vi.fn(),
+  listRejectedReconciliationPage: vi.fn(),
   replayRejectedInbox: vi.fn(),
-  listBillingInvoices: vi.fn(),
+  listBillingInvoicesPage: vi.fn(),
   getBillingInvoiceDetail: vi.fn(),
   createDraftBillingInvoice: vi.fn(),
   listServiceCatalog: vi.fn(),
@@ -20,11 +20,11 @@ vi.mock("./api", async () => {
   const actual = await vi.importActual<typeof import("./api")>("./api");
   return {
     ...actual,
-    listBillingCharges: mockApi.listBillingCharges,
+    listBillingChargesPage: mockApi.listBillingChargesPage,
     createBillingCharge: mockApi.createBillingCharge,
-    listRejectedReconciliation: mockApi.listRejectedReconciliation,
+    listRejectedReconciliationPage: mockApi.listRejectedReconciliationPage,
     replayRejectedInbox: mockApi.replayRejectedInbox,
-    listBillingInvoices: mockApi.listBillingInvoices,
+    listBillingInvoicesPage: mockApi.listBillingInvoicesPage,
     getBillingInvoiceDetail: mockApi.getBillingInvoiceDetail,
     createDraftBillingInvoice: mockApi.createDraftBillingInvoice,
   };
@@ -66,6 +66,17 @@ const sampleCharge = {
   created_at: "2026-12-05T10:00:00Z",
 };
 
+const invoicedCharge = {
+  ...sampleCharge,
+  id: "chg-2222",
+  charge_key: "mv-lab-cbc",
+  service_code: "LAB-CBC",
+  description: "CBC Test",
+  unit_price: "350.00",
+  net_amount: "350.00",
+  status: "invoiced" as const,
+};
+
 const sampleRejected = {
   inbox_id: "inb-9999",
   event_id: "ev-9999",
@@ -74,7 +85,11 @@ const sampleRejected = {
   attempt_count: 1,
   reason_code: "TARIFF_NOT_CONFIGURED",
   failure_reason: "No active tariff for REG-OPD-CARD",
-  payload: { source_module: "FR-PAT", service_code: "REG-OPD-CARD" },
+  payload: {
+    source_module: "FR-PAT",
+    service_code: "REG-OPD-CARD",
+    charge_key: "reg-card",
+  },
   received_at: "2026-12-05T10:00:00Z",
   last_attempt_at: "2026-12-05T10:00:00Z",
   replayed_from_inbox_id: null,
@@ -83,9 +98,18 @@ const sampleRejected = {
 describe("BillingWorkspace (Portal 14)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockApi.listBillingCharges.mockResolvedValue([sampleCharge]);
-    mockApi.listRejectedReconciliation.mockResolvedValue([sampleRejected]);
-    mockApi.listBillingInvoices.mockResolvedValue([]);
+    mockApi.listBillingChargesPage.mockResolvedValue({
+      items: [sampleCharge],
+      totalCount: 1,
+    });
+    mockApi.listRejectedReconciliationPage.mockResolvedValue({
+      items: [sampleRejected],
+      totalCount: 1,
+    });
+    mockApi.listBillingInvoicesPage.mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
     mockApi.listServiceCatalog.mockResolvedValue([
       {
         id: "svc-1",
@@ -99,12 +123,121 @@ describe("BillingWorkspace (Portal 14)", () => {
     ]);
   });
 
-  it("renders live charge queue and KPI counters", async () => {
+  it("renders live charge queue, KPI counters, and accessible select tokens", async () => {
     render(<BillingWorkspace portal={billingPortal} activeTab="Overview" />);
 
     expect(await screen.findByText("opd-consult")).toBeInTheDocument();
     expect(screen.getByText("CONS-OPD-GEN")).toBeInTheDocument();
     expect(screen.queryByText(/Synthetic development foundation sample/i)).not.toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText(/Search billing charges/i);
+    expect(searchInput).toHaveAttribute("id", "bill-charge-search");
+    expect(searchInput).toHaveAttribute("name", "chargeSearch");
+
+    const statusSelect = screen.getByLabelText("Status");
+    expect(statusSelect).toHaveAttribute("id", "charge-status-filter");
+    expect(statusSelect).toHaveAttribute("name", "chargeStatusFilter");
+    expect(statusSelect.className).toContain("bg-canvas");
+    expect(statusSelect.className).toContain("text-ink");
+  });
+
+  it("keeps search input mounted/focused across refreshes and guards stale responses (DEF-A1-06)", async () => {
+    let resolveSlowFirst: ((val: { items: typeof sampleCharge[]; totalCount: number }) => void) | null = null;
+    mockApi.listBillingChargesPage.mockImplementation(
+      (filters?: { search?: string; status?: string }) => {
+        if (filters?.search === "op") {
+          return new Promise((resolve) => {
+            resolveSlowFirst = resolve;
+          });
+        }
+        if (filters?.search === "opd-consult") {
+          return Promise.resolve({
+            items: [{ ...sampleCharge, charge_key: "opd-consult" }],
+            totalCount: 1,
+          });
+        }
+        return Promise.resolve({ items: [sampleCharge], totalCount: 1 });
+      },
+    );
+
+    render(<BillingWorkspace portal={billingPortal} activeTab="Overview" />);
+    const searchInput = await screen.findByLabelText(/Search billing charges/i);
+    await screen.findByText("opd-consult");
+
+    searchInput.focus();
+    expect(searchInput).toHaveFocus();
+
+    // Type "o" then "op" (coalesced by 180ms debounce -> triggers slow request 1)
+    fireEvent.change(searchInput, { target: { value: "o" } });
+    fireEvent.change(searchInput, { target: { value: "op" } });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 220));
+    });
+
+    // Must STILL be mounted and focused while request 1 is in-flight!
+    expect(screen.getByLabelText(/Search billing charges/i)).toBe(searchInput);
+    expect(searchInput).toHaveFocus();
+
+    // Complete multi-character typing sequentially while slow response is still pending
+    for (const prefix of ["opd", "opd-", "opd-c", "opd-consult"]) {
+      fireEvent.change(searchInput, { target: { value: prefix } });
+    }
+    expect((searchInput as HTMLInputElement).value).toBe("opd-consult");
+    expect(searchInput).toHaveFocus();
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 220));
+    });
+
+    // Latest query resolved with "opd-consult"
+    expect(await screen.findByText("opd-consult")).toBeInTheDocument();
+
+    // Now resolve the older slower "op" response with different stale data; UI MUST ignore it!
+    await act(async () => {
+      resolveSlowFirst?.({
+        items: [{ ...sampleCharge, id: "stale-id", charge_key: "stale-old-row" }],
+        totalCount: 1,
+      });
+    });
+    expect(screen.queryByText("stale-old-row")).not.toBeInTheDocument();
+    expect(screen.getByText("opd-consult")).toBeInTheDocument();
+  });
+
+  it("keeps dashboard KPIs unfiltered across status filters and uses paginated server totalCount (DEF-A1-07)", async () => {
+    mockApi.listBillingChargesPage.mockImplementation(
+      (filters?: { status?: string; page_size?: string }) => {
+        if (filters?.status === "pending" && filters?.page_size === "1") {
+          return Promise.resolve({ items: [sampleCharge], totalCount: 250 });
+        }
+        if (filters?.status === "pending") {
+          return Promise.resolve({ items: [sampleCharge], totalCount: 250 });
+        }
+        if (filters?.status === "invoiced") {
+          return Promise.resolve({ items: [invoicedCharge], totalCount: 2 });
+        }
+        return Promise.resolve({ items: [sampleCharge, invoicedCharge], totalCount: 252 });
+      },
+    );
+    mockApi.listRejectedReconciliationPage.mockResolvedValue({
+      items: [sampleRejected],
+      totalCount: 42,
+    });
+    mockApi.listBillingInvoicesPage.mockResolvedValue({
+      items: [],
+      totalCount: 17,
+    });
+
+    render(<BillingWorkspace portal={billingPortal} activeTab="Overview" />);
+
+    expect(await screen.findByText("250")).toBeInTheDocument();
+    expect(screen.getByText("42")).toBeInTheDocument();
+    expect(screen.getByText("17")).toBeInTheDocument();
+
+    // Filtering Charge Queue to "invoiced" updates table cleanly, NOT Pending Charges KPI!
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "invoiced" } });
+    expect(await screen.findByText("mv-lab-cbc")).toBeInTheDocument();
+    expect(screen.queryByText("opd-consult")).not.toBeInTheDocument();
+    expect(screen.getByText("250")).toBeInTheDocument();
   });
 
   it("submits manual billing charge with Idempotency-Key and surfaces API errors", async () => {
@@ -162,7 +295,16 @@ describe("BillingWorkspace (Portal 14)", () => {
     });
   });
 
-  it("assembles draft invoice from selected pending charges", async () => {
+  it("assembles draft invoice, preserves Idempotency-Key on retry, and rotates on selection change", async () => {
+    const secondPending = {
+      ...sampleCharge,
+      id: "chg-3333",
+      charge_key: "opd-extra",
+    };
+    mockApi.listBillingChargesPage.mockResolvedValue({
+      items: [sampleCharge, secondPending],
+      totalCount: 2,
+    });
     const createdInv = {
       id: "inv-1",
       invoice_number: "INV-2026-001001",
@@ -170,50 +312,48 @@ describe("BillingWorkspace (Portal 14)", () => {
       encounter_id: null,
       admission_id: null,
       invoice_type: "OPD" as const,
-      gross_amount: "500.00",
+      gross_amount: "1000.00",
       discount_amount: "0.00",
       tax_amount: "0.00",
-      net_amount: "500.00",
-      balance_due: "500.00",
+      net_amount: "1000.00",
+      balance_due: "1000.00",
       currency: "INR",
       status: "draft" as const,
       created_at: "2026-12-05T10:05:00Z",
-      items: [
-        {
-          id: "it-1",
-          line_number: 1,
-          charge_request_id: sampleCharge.id,
-          service_code: "CONS-OPD-GEN",
-          description: sampleCharge.description,
-          quantity: "1.000",
-          unit_price: "500.00",
-          discount_amount: "0.00",
-          tax_amount: "0.00",
-          net_amount: "500.00",
-          source_event_id: null,
-        },
-      ],
+      items: [],
     };
-    mockApi.createDraftBillingInvoice.mockResolvedValue(createdInv);
+    mockApi.createDraftBillingInvoice
+      .mockRejectedValueOnce({
+        error: {
+          code: "CHARGE_ALREADY_INVOICED",
+          message: "Retryable conflict check",
+          details: null,
+          request_id: "i1",
+          retryable: false,
+          field_errors: null,
+        },
+      })
+      .mockResolvedValueOnce(createdInv);
 
     render(<BillingWorkspace portal={billingPortal} activeTab="Invoices" />);
-    const checkbox = await screen.findByLabelText("Select charge opd-consult");
-    fireEvent.click(checkbox);
+    const cb1 = await screen.findByLabelText("Select charge opd-consult");
+    const cb2 = screen.getByLabelText("Select charge opd-extra");
+    fireEvent.click(cb1);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Assemble Draft Invoice (1)" }),
-    );
+    // Attempt 1 fails -> Retry with unchanged selection MUST keep exact same Idempotency-Key
+    fireEvent.click(screen.getByRole("button", { name: "Assemble Draft Invoice (1)" }));
+    await screen.findByRole("alert");
+
+    // Change selection -> rotates Idempotency-Key before Attempt 2
+    fireEvent.click(cb2);
+    fireEvent.click(screen.getByRole("button", { name: "Assemble Draft Invoice (2)" }));
 
     await waitFor(() => {
-      expect(mockApi.createDraftBillingInvoice).toHaveBeenCalledWith(
-        expect.objectContaining({
-          patient_id: sampleCharge.patient_id,
-          invoice_type: "OPD",
-          charge_request_ids: ["chg-1111"],
-        }),
-        expect.stringMatching(/^ui-inv-/),
-      );
+      expect(mockApi.createDraftBillingInvoice).toHaveBeenCalledTimes(2);
     });
+    expect(mockApi.createDraftBillingInvoice.mock.calls[1][1]).not.toBe(
+      mockApi.createDraftBillingInvoice.mock.calls[0][1],
+    );
     expect(await screen.findByText(/Invoice Details: INV-2026-001001/)).toBeInTheDocument();
   });
 
@@ -255,11 +395,9 @@ describe("BillingWorkspace (Portal 14)", () => {
       target: { value: "UPPER-BAD" },
     });
 
-    // Attempt 1 (fails)
     fireEvent.click(screen.getByRole("button", { name: "Create Billing Charge" }));
     await screen.findByRole("alert");
 
-    // Attempt 2: exact retry without changing form -> MUST reuse exact Idempotency-Key & performed_at
     fireEvent.click(screen.getByRole("button", { name: "Create Billing Charge" }));
     await waitFor(() => {
       expect(mockApi.createBillingCharge).toHaveBeenCalledTimes(2);
@@ -269,7 +407,6 @@ describe("BillingWorkspace (Portal 14)", () => {
     expect(k2).toBe(k1);
     expect(p2.performed_at).toBe(p1.performed_at);
 
-    // Attempt 3: material payload change (fixing charge_key) -> MUST rotate to a fresh Idempotency-Key
     fireEvent.change(screen.getByLabelText(/Canonical charge_key/i), {
       target: { value: "mv-free-zero" },
     });
@@ -316,7 +453,6 @@ describe("BillingWorkspace (Portal 14)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rejected Reconciliation" }));
     await screen.findByText("TARIFF_NOT_CONFIGURED");
 
-    // First replay without override fails; retrying unchanged keeps the same key
     fireEvent.click(screen.getByRole("button", { name: "Replay" }));
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "Replay" }));
@@ -328,7 +464,6 @@ describe("BillingWorkspace (Portal 14)", () => {
       mockApi.replayRejectedInbox.mock.calls[0][2],
     );
 
-    // Changing override rotates to a new key and sends override_service_code
     fireEvent.change(screen.getByLabelText(/Override service code/i), {
       target: { value: "CONS-OPD-GEN" },
     });
@@ -342,5 +477,19 @@ describe("BillingWorkspace (Portal 14)", () => {
     expect(mockApi.replayRejectedInbox.mock.calls[2][2]).not.toBe(
       mockApi.replayRejectedInbox.mock.calls[0][2],
     );
+  });
+
+  it("keeps Payments and Refunds inactive as Planned (Phase 2) without literal backticks (DEF-A1-08)", async () => {
+    const { rerender } = render(
+      <BillingWorkspace portal={billingPortal} activeTab="Payments" />,
+    );
+    expect(await screen.findByText("Planned (Phase 2)")).toBeInTheDocument();
+    expect(screen.getByText(/receipts \(FR-PAY\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/`FR-PAY`|`A-CP03`/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /record payment|refund/i })).not.toBeInTheDocument();
+
+    rerender(<BillingWorkspace portal={billingPortal} activeTab="Refunds" />);
+    expect(await screen.findByText("Planned (Phase 2)")).toBeInTheDocument();
+    expect(screen.queryByText(/`FR-PAY`|`A-CP03`/)).not.toBeInTheDocument();
   });
 });

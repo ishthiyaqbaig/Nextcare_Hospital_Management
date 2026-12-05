@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -30,9 +31,9 @@ import {
   createDraftBillingInvoice,
   generateIdempotencyKey,
   getBillingInvoiceDetail,
-  listBillingCharges,
-  listBillingInvoices,
-  listRejectedReconciliation,
+  listBillingChargesPage,
+  listBillingInvoicesPage,
+  listRejectedReconciliationPage,
   replayRejectedInbox,
   type BillingChargeRequest,
   type BillingInvoice,
@@ -47,6 +48,13 @@ const OVERVIEW_SUBTABS: { key: OverviewSection; label: string }[] = [
   { key: "create-charge", label: "New Manual Charge" },
   { key: "reconciliation", label: "Rejected Reconciliation" },
 ];
+
+const SEARCH_DEBOUNCE_MS = 180;
+
+const INPUT_CLASS =
+  "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink";
+const SELECT_CLASS =
+  "rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]";
 
 function chargeStatusTone(status: BillingChargeRequest["status"]): "ok" | "warn" | "error" {
   if (status === "invoiced") return "ok";
@@ -68,21 +76,40 @@ export function BillingWorkspace({
   activeTab: string;
 }) {
   const [section, setSection] = useState<OverviewSection>("charges");
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshingCharges, setRefreshingCharges] = useState(false);
+  const [refreshingRejected, setRefreshingRejected] = useState(false);
+  const [refreshingInvoices, setRefreshingInvoices] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [charges, setCharges] = useState<BillingChargeRequest[]>([]);
+  const [pendingAssemblyCharges, setPendingAssemblyCharges] = useState<
+    BillingChargeRequest[]
+  >([]);
   const [rejectedItems, setRejectedItems] = useState<RejectedInboxItem[]>([]);
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
   const [services, setServices] = useState<AdminServiceCatalogItem[]>([]);
   const [selectedInvoice, setSelectedInvoice] = useState<BillingInvoice | null>(null);
 
-  // Filters
+  // Authoritative dashboard-wide KPI counts (unfiltered across pagination pages)
+  const [pendingKpiCount, setPendingKpiCount] = useState(0);
+  const [rejectedKpiCount, setRejectedKpiCount] = useState(0);
+  const [draftInvoiceKpiCount, setDraftInvoiceKpiCount] = useState(0);
+
+  // Filters & debounced server search inputs
   const [chargeSearch, setChargeSearch] = useState("");
+  const [debouncedChargeSearch, setDebouncedChargeSearch] = useState("");
   const [chargeStatusFilter, setChargeStatusFilter] = useState("");
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("");
   const [reconcileFilter, setReconcileFilter] = useState("");
+  const [debouncedReconcileFilter, setDebouncedReconcileFilter] = useState("");
+
+  // Stale-response sequence guards
+  const chargesReqSeqRef = useRef(0);
+  const rejectedReqSeqRef = useRef(0);
+  const invoicesReqSeqRef = useRef(0);
+  const summaryReqSeqRef = useRef(0);
 
   // Manual Charge Creation Form
   const [patientId, setPatientId] = useState("");
@@ -121,49 +148,157 @@ export function BillingWorkspace({
   const [invoiceType, setInvoiceType] = useState<BillingInvoiceType>("OPD");
   const [creatingInvoice, setCreatingInvoice] = useState(false);
 
-  const loadBillingData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedChargeSearch(chargeSearch);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [chargeSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedReconcileFilter(reconcileFilter);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [reconcileFilter]);
+
+  const fetchSummaryAndCatalog = useCallback(async () => {
+    const seq = ++summaryReqSeqRef.current;
     try {
-      const [chargesData, rejectedData, invoicesData, catalogData] = await Promise.all([
-        listBillingCharges({
-          search: chargeSearch || undefined,
-          status: chargeStatusFilter || undefined,
-        }),
-        listRejectedReconciliation({
-          source_module: reconcileFilter || undefined,
-        }),
-        listBillingInvoices({
-          status: invoiceStatusFilter || undefined,
-        }),
-        listServiceCatalog().catch(() => [] as AdminServiceCatalogItem[]),
-      ]);
-      setCharges(chargesData);
-      setRejectedItems(rejectedData);
-      setInvoices(invoicesData);
+      const [pendingSummary, rejectedSummary, draftInvSummary, pendingPool, catalogData] =
+        await Promise.all([
+          listBillingChargesPage({ status: "pending", page_size: "1" }),
+          listRejectedReconciliationPage({ page_size: "1" }),
+          listBillingInvoicesPage({ status: "draft", page_size: "1" }),
+          listBillingChargesPage({ status: "pending", page_size: "100" }),
+          listServiceCatalog().catch(() => [] as AdminServiceCatalogItem[]),
+        ]);
+      if (seq !== summaryReqSeqRef.current) return;
+      setPendingKpiCount(pendingSummary.totalCount);
+      setRejectedKpiCount(rejectedSummary.totalCount);
+      setDraftInvoiceKpiCount(draftInvSummary.totalCount);
+      setPendingAssemblyCharges(pendingPool.items);
       setServices(catalogData);
       if (catalogData.length > 0) {
         setServiceCode((prev) => prev || catalogData[0].service_code);
       }
     } catch (err) {
+      if (seq !== summaryReqSeqRef.current) return;
       setError(extractApiErrorMessage(err));
-    } finally {
-      setLoading(false);
     }
-  }, [chargeSearch, chargeStatusFilter, invoiceStatusFilter, reconcileFilter]);
+  }, []);
 
-  useEffect(() => {
-    void loadBillingData();
-  }, [loadBillingData]);
-
-  const pendingCharges = useMemo(
-    () => charges.filter((c) => c.status === "pending"),
-    [charges],
+  const fetchChargesTable = useCallback(
+    async (searchValue: string, statusValue: string) => {
+      const seq = ++chargesReqSeqRef.current;
+      setRefreshingCharges(true);
+      setError(null);
+      try {
+        const res = await listBillingChargesPage({
+          search: searchValue || undefined,
+          status: statusValue || undefined,
+          page_size: "50",
+        });
+        if (seq !== chargesReqSeqRef.current) return;
+        setCharges(res.items);
+      } catch (err) {
+        if (seq !== chargesReqSeqRef.current) return;
+        setError(extractApiErrorMessage(err));
+      } finally {
+        if (seq === chargesReqSeqRef.current) {
+          setRefreshingCharges(false);
+        }
+      }
+    },
+    [],
   );
 
+  const fetchRejectedTable = useCallback(async (sourceModuleFilter: string) => {
+    const seq = ++rejectedReqSeqRef.current;
+    setRefreshingRejected(true);
+    setError(null);
+    try {
+      const res = await listRejectedReconciliationPage({
+        source_module: sourceModuleFilter || undefined,
+        page_size: "50",
+      });
+      if (seq !== rejectedReqSeqRef.current) return;
+      setRejectedItems(res.items);
+    } catch (err) {
+      if (seq !== rejectedReqSeqRef.current) return;
+      setError(extractApiErrorMessage(err));
+    } finally {
+      if (seq === rejectedReqSeqRef.current) {
+        setRefreshingRejected(false);
+      }
+    }
+  }, []);
+
+  const fetchInvoicesTable = useCallback(async (statusValue: string) => {
+    const seq = ++invoicesReqSeqRef.current;
+    setRefreshingInvoices(true);
+    setError(null);
+    try {
+      const res = await listBillingInvoicesPage({
+        status: statusValue || undefined,
+        page_size: "50",
+      });
+      if (seq !== invoicesReqSeqRef.current) return;
+      setInvoices(res.items);
+    } catch (err) {
+      if (seq !== invoicesReqSeqRef.current) return;
+      setError(extractApiErrorMessage(err));
+    } finally {
+      if (seq === invoicesReqSeqRef.current) {
+        setRefreshingInvoices(false);
+      }
+    }
+  }, []);
+
+  const reloadAllBilling = useCallback(async () => {
+    await Promise.all([
+      fetchSummaryAndCatalog(),
+      fetchChargesTable(debouncedChargeSearch, chargeStatusFilter),
+      fetchRejectedTable(debouncedReconcileFilter),
+      fetchInvoicesTable(invoiceStatusFilter),
+    ]);
+  }, [
+    chargeStatusFilter,
+    debouncedChargeSearch,
+    debouncedReconcileFilter,
+    fetchChargesTable,
+    fetchInvoicesTable,
+    fetchRejectedTable,
+    fetchSummaryAndCatalog,
+    invoiceStatusFilter,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchSummaryAndCatalog().finally(() => {
+      if (active) setInitialLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchSummaryAndCatalog]);
+
+  useEffect(() => {
+    void fetchChargesTable(debouncedChargeSearch, chargeStatusFilter);
+  }, [debouncedChargeSearch, chargeStatusFilter, fetchChargesTable]);
+
+  useEffect(() => {
+    void fetchRejectedTable(debouncedReconcileFilter);
+  }, [debouncedReconcileFilter, fetchRejectedTable]);
+
+  useEffect(() => {
+    void fetchInvoicesTable(invoiceStatusFilter);
+  }, [invoiceStatusFilter, fetchInvoicesTable]);
+
   const selectedCharges = useMemo(
-    () => pendingCharges.filter((c) => selectedChargeIds.includes(c.id)),
-    [pendingCharges, selectedChargeIds],
+    () =>
+      pendingAssemblyCharges.filter((c) => selectedChargeIds.includes(c.id)),
+    [pendingAssemblyCharges, selectedChargeIds],
   );
 
   const selectedPatientId = useMemo(() => {
@@ -257,7 +392,7 @@ export function BillingWorkspace({
       setLastChargeAttempt(null);
       setChargeIdemKey(generateIdempotencyKey("ui-chg"));
       setSection("charges");
-      await loadBillingData();
+      await reloadAllBilling();
     } catch (err) {
       setError(extractApiErrorMessage(err));
     } finally {
@@ -297,7 +432,7 @@ export function BillingWorkspace({
       setNotice(
         `Inbox event replayed (${res.new_event_id.slice(0, 8)}…) -> Charge posted.`,
       );
-      await loadBillingData();
+      await reloadAllBilling();
     } catch (err) {
       setError(extractApiErrorMessage(err));
     } finally {
@@ -353,7 +488,7 @@ export function BillingWorkspace({
       setNotice(
         `Draft invoice ${created.invoice_number} created (Net INR ${created.net_amount}).`,
       );
-      await loadBillingData();
+      await reloadAllBilling();
     } catch (err) {
       setError(extractApiErrorMessage(err));
     } finally {
@@ -393,7 +528,7 @@ export function BillingWorkspace({
         <ErrorState
           title="Billing operation error"
           message={error}
-          onRetry={() => void loadBillingData()}
+          onRetry={() => void reloadAllBilling()}
         />
       )}
 
@@ -408,17 +543,15 @@ export function BillingWorkspace({
           <div className="grid gap-3 sm:grid-cols-3">
             <Card className="p-4">
               <div className="text-xs text-muted uppercase">Pending Charges</div>
-              <div className="mt-1 text-2xl font-bold">{pendingCharges.length}</div>
+              <div className="mt-1 text-2xl font-bold">{pendingKpiCount}</div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-muted uppercase">Rejected Reconciliation</div>
-              <div className="mt-1 text-2xl font-bold">{rejectedItems.length}</div>
+              <div className="mt-1 text-2xl font-bold">{rejectedKpiCount}</div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-muted uppercase">Draft Invoices</div>
-              <div className="mt-1 text-2xl font-bold">
-                {invoices.filter((i) => i.status === "draft").length}
-              </div>
+              <div className="mt-1 text-2xl font-bold">{draftInvoiceKpiCount}</div>
             </Card>
           </div>
 
@@ -435,31 +568,55 @@ export function BillingWorkspace({
             ))}
           </div>
 
-          {loading ? (
+          {initialLoading ? (
             <LoadingState message="Loading live billing data..." />
           ) : section === "charges" ? (
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <SearchInput
-                  value={chargeSearch}
-                  onChange={setChargeSearch}
-                  placeholder="Search service, charge key, or module..."
-                />
+                <div className="flex-1 min-w-[220px]">
+                  <label htmlFor="bill-charge-search" className="sr-only">
+                    Search billing charges
+                  </label>
+                  <SearchInput
+                    id="bill-charge-search"
+                    name="chargeSearch"
+                    value={chargeSearch}
+                    onChange={setChargeSearch}
+                    placeholder="Search service, charge key, or module..."
+                    ariaLabel="Search billing charges"
+                  />
+                </div>
                 <div className="flex items-center gap-2">
+                  {refreshingCharges && (
+                    <span role="status" className="text-xs text-muted">
+                      Refreshing...
+                    </span>
+                  )}
                   <label htmlFor="charge-status-filter" className="text-xs text-muted">
                     Status
                   </label>
                   <select
                     id="charge-status-filter"
+                    name="chargeStatusFilter"
                     value={chargeStatusFilter}
                     onChange={(e) => setChargeStatusFilter(e.target.value)}
-                    className="rounded-md border px-2 py-1.5 text-sm bg-background"
+                    className={SELECT_CLASS}
                   >
-                    <option value="">All statuses</option>
-                    <option value="pending">pending</option>
-                    <option value="invoiced">invoiced</option>
-                    <option value="reversed">reversed</option>
-                    <option value="on_hold_tariff">on_hold_tariff</option>
+                    <option value="" className="bg-canvas text-ink">
+                      All statuses
+                    </option>
+                    <option value="pending" className="bg-canvas text-ink">
+                      pending
+                    </option>
+                    <option value="invoiced" className="bg-canvas text-ink">
+                      invoiced
+                    </option>
+                    <option value="reversed" className="bg-canvas text-ink">
+                      reversed
+                    </option>
+                    <option value="on_hold_tariff" className="bg-canvas text-ink">
+                      on_hold_tariff
+                    </option>
                   </select>
                 </div>
               </div>
@@ -540,10 +697,11 @@ export function BillingWorkspace({
                 <FormField label="Patient UUID" id="bill-patient-id" required>
                   <input
                     id="bill-patient-id"
+                    name="patient_id"
                     value={patientId}
                     onChange={(e) => setPatientId(e.target.value)}
                     placeholder="e.g. 7f6b19a1-3f93-4a91-b36c-7f10a913b202"
-                    className="w-full rounded-md border px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                     required
                   />
                 </FormField>
@@ -551,9 +709,10 @@ export function BillingWorkspace({
                 <FormField label="Source Module" id="bill-source-module" required>
                   <input
                     id="bill-source-module"
+                    name="source_module"
                     value={sourceModule}
                     onChange={(e) => setSourceModule(e.target.value)}
-                    className="w-full rounded-md border px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                     required
                   />
                 </FormField>
@@ -561,10 +720,11 @@ export function BillingWorkspace({
                 <FormField label="Source Record UUID" id="bill-source-record-id" required>
                   <input
                     id="bill-source-record-id"
+                    name="source_record_id"
                     value={sourceRecordId}
                     onChange={(e) => setSourceRecordId(e.target.value)}
                     placeholder="Encounter, dispense, or order UUID"
-                    className="w-full rounded-md border px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                     required
                   />
                 </FormField>
@@ -577,10 +737,11 @@ export function BillingWorkspace({
                 >
                   <input
                     id="bill-charge-key"
+                    name="charge_key"
                     value={chargeKey}
                     onChange={(e) => setChargeKey(e.target.value)}
                     placeholder="e.g. opd-consult or reg-card"
-                    className="w-full rounded-md border px-3 py-2 text-sm font-mono"
+                    className={`${INPUT_CLASS} font-mono`}
                     required
                   />
                 </FormField>
@@ -589,13 +750,18 @@ export function BillingWorkspace({
                   {services.length > 0 ? (
                     <select
                       id="bill-service-code"
+                      name="service_code"
                       value={serviceCode}
                       onChange={(e) => setServiceCode(e.target.value)}
-                      className="w-full rounded-md border px-3 py-2 text-sm bg-background"
+                      className={`w-full ${SELECT_CLASS}`}
                       required
                     >
                       {services.map((s) => (
-                        <option key={s.id} value={s.service_code}>
+                        <option
+                          key={s.id}
+                          value={s.service_code}
+                          className="bg-canvas text-ink"
+                        >
                           {s.service_code} — {s.name}
                         </option>
                       ))}
@@ -603,10 +769,11 @@ export function BillingWorkspace({
                   ) : (
                     <input
                       id="bill-service-code"
+                      name="service_code"
                       value={serviceCode}
                       onChange={(e) => setServiceCode(e.target.value)}
                       placeholder="CONS-OPD-GEN"
-                      className="w-full rounded-md border px-3 py-2 text-sm"
+                      className={INPUT_CLASS}
                       required
                     />
                   )}
@@ -615,9 +782,10 @@ export function BillingWorkspace({
                 <FormField label="Quantity" id="bill-quantity" required>
                   <input
                     id="bill-quantity"
+                    name="quantity"
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
-                    className="w-full rounded-md border px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                     required
                   />
                 </FormField>
@@ -625,18 +793,20 @@ export function BillingWorkspace({
                 <FormField label="Discount (INR)" id="bill-discount">
                   <input
                     id="bill-discount"
+                    name="discount_amount"
                     value={discountAmount}
                     onChange={(e) => setDiscountAmount(e.target.value)}
-                    className="w-full rounded-md border px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                   />
                 </FormField>
 
                 <FormField label="Idempotency-Key" id="bill-idem-key" required>
                   <input
                     id="bill-idem-key"
+                    name="idempotency_key"
                     value={chargeIdemKey}
                     onChange={(e) => setChargeIdemKey(e.target.value)}
-                    className="w-full rounded-md border px-3 py-2 text-sm font-mono"
+                    className={`${INPUT_CLASS} font-mono`}
                     required
                   />
                 </FormField>
@@ -645,10 +815,11 @@ export function BillingWorkspace({
                   <FormField label="Description" id="bill-description">
                     <input
                       id="bill-description"
+                      name="description"
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder="Optional line description"
-                      className="w-full rounded-md border px-3 py-2 text-sm"
+                      className={INPUT_CLASS}
                     />
                   </FormField>
                 </div>
@@ -672,11 +843,24 @@ export function BillingWorkspace({
                     tariffs or specify an override service code, then replay.
                   </p>
                 </div>
-                <SearchInput
-                  value={reconcileFilter}
-                  onChange={setReconcileFilter}
-                  placeholder="Filter source_module (e.g. FR-PAT)..."
-                />
+                <div className="flex items-center gap-2 min-w-[220px]">
+                  {refreshingRejected && (
+                    <span role="status" className="text-xs text-muted">
+                      Refreshing...
+                    </span>
+                  )}
+                  <label htmlFor="bill-recon-search" className="sr-only">
+                    Filter reconciliation by source module
+                  </label>
+                  <SearchInput
+                    id="bill-recon-search"
+                    name="reconcileFilter"
+                    value={reconcileFilter}
+                    onChange={setReconcileFilter}
+                    placeholder="Filter source_module (e.g. FR-PAT)..."
+                    ariaLabel="Filter reconciliation by source module"
+                  />
+                </div>
               </div>
 
               {rejectedItems.length === 0 ? (
@@ -729,6 +913,8 @@ export function BillingWorkspace({
                       render: (r) => (
                         <div className="space-y-1">
                           <input
+                            id={`bill-override-${r.inbox_id}`}
+                            name={`override_service_code_${r.inbox_id}`}
                             list={`override-services-${r.inbox_id}`}
                             aria-label={`Override service code for ${r.inbox_id}`}
                             value={overrideServiceMap[r.inbox_id] ?? ""}
@@ -739,7 +925,7 @@ export function BillingWorkspace({
                               }))
                             }
                             placeholder="Optional e.g. CONS-OPD-GEN"
-                            className="w-52 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-mono text-ink"
+                            className="w-52 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs font-mono text-ink"
                           />
                           {services.length > 0 && (
                             <datalist id={`override-services-${r.inbox_id}`}>
@@ -778,7 +964,7 @@ export function BillingWorkspace({
 
       {activeTab === "Invoices" && (
         <div className="space-y-5">
-          {loading ? (
+          {initialLoading ? (
             <LoadingState message="Loading draft invoices and pending charges..." />
           ) : (
             <>
@@ -791,32 +977,37 @@ export function BillingWorkspace({
                       INV sequence draft invoice.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label htmlFor="draft-inv-type" className="text-xs text-muted">
                       Invoice Type
                     </label>
                     <select
                       id="draft-inv-type"
+                      name="invoice_type"
                       value={invoiceType}
                       onChange={(e) => setInvoiceType(e.target.value as BillingInvoiceType)}
-                      className="rounded-md border px-2 py-1.5 text-sm bg-background"
+                      className={SELECT_CLASS}
                     >
-                      <option value="OPD">OPD</option>
-                      <option value="OTHER">OTHER</option>
+                      <option value="OPD" className="bg-canvas text-ink">
+                        OPD
+                      </option>
+                      <option value="OTHER" className="bg-canvas text-ink">
+                        OTHER
+                      </option>
                     </select>
                     <Button
                       type="button"
-                      disabled={selectedChargeIds.length === 0 || creatingInvoice}
+                      disabled={selectedCharges.length === 0 || creatingInvoice}
                       onClick={() => void handleAssembleDraftInvoice()}
                     >
                       {creatingInvoice
                         ? "Assembling..."
-                        : `Assemble Draft Invoice (${selectedChargeIds.length})`}
+                        : `Assemble Draft Invoice (${selectedCharges.length})`}
                     </Button>
                   </div>
                 </div>
 
-                {pendingCharges.length === 0 ? (
+                {pendingAssemblyCharges.length === 0 ? (
                   <EmptyState
                     title="No pending charges available"
                     description="All posted charges are already invoiced or reversed."
@@ -829,6 +1020,8 @@ export function BillingWorkspace({
                         header: "Select",
                         render: (c) => (
                           <input
+                            id={`bill-select-charge-${c.id}`}
+                            name="selected_charge_ids"
                             type="checkbox"
                             aria-label={`Select charge ${c.charge_key}`}
                             checked={selectedChargeIds.includes(c.id)}
@@ -859,7 +1052,7 @@ export function BillingWorkspace({
                         render: (c) => <CurrencyDisplay amount={c.net_amount} />,
                       },
                     ]}
-                    rows={pendingCharges}
+                    rows={pendingAssemblyCharges}
                     rowKey={(c) => c.id}
                   />
                 )}
@@ -868,19 +1061,43 @@ export function BillingWorkspace({
               <Card className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="text-base font-semibold">Invoices</h3>
-                  <select
-                    aria-label="Filter invoices by status"
-                    value={invoiceStatusFilter}
-                    onChange={(e) => setInvoiceStatusFilter(e.target.value)}
-                    className="rounded-md border px-2 py-1.5 text-sm bg-background"
-                  >
-                    <option value="">All statuses</option>
-                    <option value="draft">draft</option>
-                    <option value="final">final</option>
-                    <option value="part_paid">part_paid</option>
-                    <option value="paid">paid</option>
-                    <option value="cancelled">cancelled</option>
-                  </select>
+                  <div className="flex items-center gap-2">
+                    {refreshingInvoices && (
+                      <span role="status" className="text-xs text-muted">
+                        Refreshing...
+                      </span>
+                    )}
+                    <label htmlFor="invoice-status-filter" className="text-xs text-muted">
+                      Status
+                    </label>
+                    <select
+                      id="invoice-status-filter"
+                      name="invoiceStatusFilter"
+                      aria-label="Filter invoices by status"
+                      value={invoiceStatusFilter}
+                      onChange={(e) => setInvoiceStatusFilter(e.target.value)}
+                      className={SELECT_CLASS}
+                    >
+                      <option value="" className="bg-canvas text-ink">
+                        All statuses
+                      </option>
+                      <option value="draft" className="bg-canvas text-ink">
+                        draft
+                      </option>
+                      <option value="final" className="bg-canvas text-ink">
+                        final
+                      </option>
+                      <option value="part_paid" className="bg-canvas text-ink">
+                        part_paid
+                      </option>
+                      <option value="paid" className="bg-canvas text-ink">
+                        paid
+                      </option>
+                      <option value="cancelled" className="bg-canvas text-ink">
+                        cancelled
+                      </option>
+                    </select>
+                  </div>
                 </div>
 
                 {invoices.length === 0 ? (
@@ -1008,8 +1225,8 @@ export function BillingWorkspace({
             <StatusBadge label="Planned (Phase 2)" tone="warn" />
           </div>
           <p className="text-sm text-muted">
-            Invoice finalization, receipts (`FR-PAY`), and credit-note adjustments are planned for
-            Phase 2 of the Option B roadmap and are intentionally inactive in Phase 1 (`A-CP03`).
+            Invoice finalization, receipts (FR-PAY), and credit-note adjustments are planned for
+            Phase 2 of the Option B roadmap and are intentionally inactive in Phase 1 (A-CP03).
           </p>
         </Card>
       )}

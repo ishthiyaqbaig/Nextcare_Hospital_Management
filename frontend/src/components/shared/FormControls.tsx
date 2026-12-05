@@ -47,11 +47,15 @@ export function FormField({
 }
 
 export function SearchInput({
+  id,
+  name,
   value,
   onChange,
   placeholder = "Search records",
   ariaLabel = "Search records",
 }: {
+  id?: string;
+  name?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -59,6 +63,8 @@ export function SearchInput({
 }) {
   return (
     <input
+      id={id}
+      name={name}
       type="search"
       value={value}
       onChange={(e) => onChange(e.target.value)}
