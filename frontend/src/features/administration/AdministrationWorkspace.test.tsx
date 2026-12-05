@@ -240,4 +240,19 @@ describe("AdministrationWorkspace (Portal 0)", () => {
     });
     expect(screen.getByText("master_data")).toBeInTheDocument();
   });
+
+  it("shows empty state when department search yields no matches", async () => {
+    mockBaselineFetch();
+    render(<AdministrationWorkspace portal={adminPortal} activeTab="Configuration" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("General Medicine")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Search departments"), {
+      target: { value: "UNMATCHED-ZZZ" },
+    });
+
+    expect(screen.getByText("No matching departments")).toBeInTheDocument();
+  });
 });

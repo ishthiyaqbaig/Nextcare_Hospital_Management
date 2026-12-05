@@ -612,7 +612,13 @@ export function AdministrationWorkspace({
                     />
                   </div>
                 </div>
-                <DataTable
+                {filteredDepartments.length === 0 ? (
+                  <EmptyState
+                    title="No matching departments"
+                    description="Adjust your search filter or add a new department."
+                  />
+                ) : (
+                  <DataTable
                   columns={[
                     { key: "code", header: "Code", render: (d) => <code>{d.code}</code> },
                     {
@@ -689,6 +695,7 @@ export function AdministrationWorkspace({
                   rows={filteredDepartments}
                   rowKey={(d) => d.id}
                 />
+                )}
               </Card>
             </div>
           ) : configSection === "specializations" ? (
@@ -731,24 +738,31 @@ export function AdministrationWorkspace({
                     ariaLabel="Search specializations"
                   />
                 </div>
-                <DataTable
-                  columns={[
-                    { key: "code", header: "Code", render: (s) => <code>{s.code}</code> },
-                    { key: "name", header: "Name", render: (s) => s.name },
-                    {
-                      key: "active",
-                      header: "Status",
-                      render: (s) => (
-                        <StatusBadge
-                          label={s.is_active ? "Active" : "Inactive"}
-                          tone={s.is_active ? "ok" : "warn"}
-                        />
-                      ),
-                    },
-                  ]}
-                  rows={filteredSpecializations}
-                  rowKey={(s) => s.id}
-                />
+                {filteredSpecializations.length === 0 ? (
+                  <EmptyState
+                    title="No matching specializations"
+                    description="Adjust your search filter or add a specialization."
+                  />
+                ) : (
+                  <DataTable
+                    columns={[
+                      { key: "code", header: "Code", render: (s) => <code>{s.code}</code> },
+                      { key: "name", header: "Name", render: (s) => s.name },
+                      {
+                        key: "active",
+                        header: "Status",
+                        render: (s) => (
+                          <StatusBadge
+                            label={s.is_active ? "Active" : "Inactive"}
+                            tone={s.is_active ? "ok" : "warn"}
+                          />
+                        ),
+                      },
+                    ]}
+                    rows={filteredSpecializations}
+                    rowKey={(s) => s.id}
+                  />
+                )}
               </Card>
             </div>
           ) : configSection === "service-catalog" ? (
@@ -817,7 +831,13 @@ export function AdministrationWorkspace({
                     ariaLabel="Search service catalog"
                   />
                 </div>
-                <DataTable
+                {filteredServices.length === 0 ? (
+                  <EmptyState
+                    title="No matching services"
+                    description="Adjust your search filter or add a service item."
+                  />
+                ) : (
+                  <DataTable
                   columns={[
                     { key: "code", header: "Code", render: (s) => <code>{s.service_code}</code> },
                     {
@@ -865,6 +885,7 @@ export function AdministrationWorkspace({
                   rows={filteredServices}
                   rowKey={(s) => s.id}
                 />
+                )}
               </Card>
             </div>
           ) : configSection === "tariffs" ? (
@@ -962,7 +983,13 @@ export function AdministrationWorkspace({
                     ariaLabel="Search tariffs"
                   />
                 </div>
-                <DataTable
+                {filteredTariffs.length === 0 ? (
+                  <EmptyState
+                    title="No matching tariffs"
+                    description="Adjust your search filter or add an INR tariff."
+                  />
+                ) : (
+                  <DataTable
                   columns={[
                     { key: "code", header: "Service", render: (t) => <code>{t.service_code}</code> },
                     { key: "payer", header: "Payer", render: (t) => t.payer_category },
@@ -1008,6 +1035,7 @@ export function AdministrationWorkspace({
                   rows={filteredTariffs}
                   rowKey={(t) => t.id}
                 />
+                )}
               </Card>
             </div>
           ) : (
@@ -1066,7 +1094,13 @@ export function AdministrationWorkspace({
                   Counters allocate atomically via PostgreSQL <code>SELECT FOR UPDATE</code>;{" "}
                   <code>current_value</code> decrement or rollback is strictly blocked.
                 </p>
-                <DataTable
+                {sequences.length === 0 ? (
+                  <EmptyState
+                    title="No document sequences configured"
+                    description="Create a sequence to enable atomic numbering."
+                  />
+                ) : (
+                  <DataTable
                   columns={[
                     { key: "type", header: "Document Type", render: (s) => <code>{s.document_type}</code> },
                     {
@@ -1128,6 +1162,7 @@ export function AdministrationWorkspace({
                   rows={sequences}
                   rowKey={(s) => s.id}
                 />
+                )}
               </Card>
             </div>
           )}

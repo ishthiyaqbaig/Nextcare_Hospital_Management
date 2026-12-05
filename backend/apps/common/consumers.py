@@ -1,4 +1,5 @@
 import json
+import logging
 import uuid
 from urllib.parse import parse_qs
 
@@ -7,22 +8,15 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 from django.utils import timezone
 
 from apps.iam.authentication import hash_session_token
-from apps.iam.models import AccountState, RolePermission, ScopeType, UserSession
-from apps.iam.services import active_grants_for_user
-
-ALLOWED_WS_EVENT_KEYS = frozenset(
-    {
-        "event_type",
-        "schema_version",
-        "workspace_slug",
-        "department_id",
-        "entity_type",
-        "entity_id",
-        "action",
-        "occurred_at",
-        "correlation_id",
-    }
+from apps.iam.models import AccountState, UserSession
+from apps.iam.services import (
+    active_grants_for_user,
+    is_workspace_department_authorized,
 )
+
+from .realtime import RealtimePayloadError, validate_realtime_envelope_async
+
+logger = logging.getLogger("nextcare.realtime")
 
 
 class HealthConsumer(AsyncWebsocketConsumer):
@@ -82,14 +76,12 @@ def _is_authorized_for_workspace(
         except (TypeError, ValueError):
             return False, None, None
         for grant in grants:
-            assigned_dept = grant.user_role.department_id
-            if assigned_dept is not None and str(assigned_dept) == normalized_dept:
-                return True, session_hash, normalized_dept
-            has_hospital_scope = RolePermission.objects.filter(
-                role=grant.user_role.role,
-                scope_type=ScopeType.HOSPITAL,
-            ).exists()
-            if has_hospital_scope:
+            if is_workspace_department_authorized(
+                user,
+                grant,
+                workspace_slug=workspace_slug,
+                department_id=normalized_dept,
+            ):
                 return True, session_hash, normalized_dept
         return False, None, None
 
@@ -181,7 +173,7 @@ class WorkspaceNotificationConsumer(AsyncWebsocketConsumer):
         )
 
     async def workspace_event(self, event):
-        """Re-verify live DB session/grant before emitting zero-PHI notification."""
+        """Re-verify live DB authorization and strict envelope contract before sending."""
         user = self.scope.get("user")
         session = self.scope.get("session")
         allowed, _, _ = await _is_authorized_for_workspace(
@@ -194,13 +186,31 @@ class WorkspaceNotificationConsumer(AsyncWebsocketConsumer):
             await self.close(code=4403)
             return
 
-        source = event.get("payload") if isinstance(event.get("payload"), dict) else event
-        sanitized = {
-            key: source[key]
-            for key in ALLOWED_WS_EVENT_KEYS
-            if key in source
-        }
-        await self.send(text_data=json.dumps(sanitized))
+        raw_payload = (
+            event.get("payload")
+            if "payload" in event
+            else {k: v for k, v in event.items() if k != "type"}
+        )
+        try:
+            validated = await validate_realtime_envelope_async(raw_payload)
+        except RealtimePayloadError as exc:
+            logger.warning("ws_event_rejected reason=%s", exc.reason_code)
+            return
+
+        event_dept_id = validated.get("department_id")
+        if event_dept_id is not None:
+            dept_allowed, _, _ = await _is_authorized_for_workspace(
+                user, session, self.workspace_slug, event_dept_id
+            )
+            if not dept_allowed:
+                logger.warning(
+                    "ws_event_department_denied workspace=%s correlation_id=%s",
+                    self.workspace_slug,
+                    validated.get("correlation_id"),
+                )
+                return
+
+        await self.send(text_data=json.dumps(validated))
 
     async def force_disconnect(self, event):
         """Terminate socket immediately when the underlying user session is revoked."""

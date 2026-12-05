@@ -1,7 +1,9 @@
 import asyncio
 import json
+import logging
 import re
 import threading
+import uuid
 from datetime import timedelta
 
 import pytest
@@ -17,9 +19,14 @@ from rest_framework.test import APIClient
 from apps.administration.models import (
     Department,
     DocumentNumberSequence,
+    SystemConfiguration,
 )
 from apps.administration.services import allocate_uhid
 from apps.audit.models import AuditEvent, AuditOutcome
+from apps.common.realtime import (
+    RealtimePayloadError,
+    validate_realtime_envelope,
+)
 from apps.iam.management.commands.seed_demo import _resolve_dev_password
 from apps.iam.models import (
     AccountState,
@@ -540,90 +547,359 @@ async def _drive_ws_session(
 
 @pytest.mark.django_db(transaction=True)
 @override_settings(DEBUG=True)
-def test_websocket_department_scope_zero_phi_and_mid_session_revocation():
+def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
     call_command("seed_demo")
     dept_opd = Department.objects.get(code="OPD-GEN")
     dept_emer = Department.objects.get(code="EMER")
+    dept_bil = Department.objects.get(code="BIL")
     doc_user = User.objects.get(username="demo.doctor")
+    bil_user = User.objects.get(username="demo.billing")
+
+    now = timezone.now()
+    SystemConfiguration.objects.update_or_create(
+        config_key="queue.approved_counters",
+        defaults={
+            "config_value": {"OPD-GEN": ["Counter 1", "OPD Room 1"]},
+            "effective_from": now - timedelta(hours=1),
+            "is_active": True,
+        },
+    )
 
     demo_pw = _resolve_dev_password(settings.REPO_ROOT)
-    client = _login_client("demo.doctor", "doctor", password=demo_pw)
-    session_cookie = client.cookies[settings.SESSION_COOKIE_NAME].value
-    cookie_header = f"{settings.SESSION_COOKIE_NAME}={session_cookie}".encode("ascii")
-    headers = [
+    doc_client = _login_client("demo.doctor", "doctor", password=demo_pw)
+    doc_cookie = f"{settings.SESSION_COOKIE_NAME}={doc_client.cookies[settings.SESSION_COOKIE_NAME].value}".encode("ascii")
+    doc_headers = [
         (b"host", b"127.0.0.1:8000"),
         (b"origin", b"http://127.0.0.1:8000"),
-        (b"cookie", cookie_header),
+        (b"cookie", doc_cookie),
+    ]
+
+    rec_client = _login_client("demo.reception", "reception", password=demo_pw)
+    rec_cookie = f"{settings.SESSION_COOKIE_NAME}={rec_client.cookies[settings.SESSION_COOKIE_NAME].value}".encode("ascii")
+    rec_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (b"cookie", rec_cookie),
+    ]
+
+    bil_client = _login_client("demo.billing", "billing", password=demo_pw)
+    bil_cookie = f"{settings.SESSION_COOKIE_NAME}={bil_client.cookies[settings.SESSION_COOKIE_NAME].value}".encode("ascii")
+    bil_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (b"cookie", bil_cookie),
+    ]
+
+    logout_client = _login_client("demo.reception", "reception", password=demo_pw)
+    logout_cookie = f"{settings.SESSION_COOKIE_NAME}={logout_client.cookies[settings.SESSION_COOKIE_NAME].value}".encode("ascii")
+    logout_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (b"cookie", logout_cookie),
+    ]
+
+    exp_client = _login_client("demo.reception", "reception", password=demo_pw)
+    exp_user = User.objects.get(username="demo.reception")
+    exp_cookie = f"{settings.SESSION_COOKIE_NAME}={exp_client.cookies[settings.SESSION_COOKIE_NAME].value}".encode("ascii")
+    exp_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (b"cookie", exp_cookie),
     ]
     connections.close_all()
 
+    valid_envelope = {
+        "event_id": str(uuid.uuid4()),
+        "event_type": "queue.token.called",
+        "schema_version": 1,
+        "resource_type": "QueueToken",
+        "resource_id": str(uuid.uuid4()),
+        "version": 1,
+        "occurred_at": now.isoformat(),
+        "correlation_id": str(uuid.uuid4()),
+        "department_id": str(dept_opd.id),
+        "display_token": "Q-001",
+        "status": "called",
+        "counter_label": "OPD Room 1",
+    }
+
     async def _run():
-        # 1. Invalid or cross-department ?department_id= rejected with 4403
+        # RV-A08.1: Invalid UUID or R-03 cross-department ?department_id= rejected with 4403
         acc_bad, code_bad, _ = await _drive_ws_session(
             "/ws/v1/workspace/doctor/",
-            headers=headers,
+            headers=doc_headers,
             query_string=b"department_id=not-a-uuid",
         )
         assert not acc_bad and code_bad == 4403
 
         acc_wrong_dept, code_wrong_dept, _ = await _drive_ws_session(
             "/ws/v1/workspace/doctor/",
-            headers=headers,
+            headers=doc_headers,
             query_string=f"department_id={dept_emer.id}".encode("ascii"),
         )
         assert not acc_wrong_dept and code_wrong_dept == 4403
 
-        # 2. Authorized department connects + zero-PHI sanitization strips PHI keys
+        # RV-A08.2: R-10 Billing Executive has FR-ADM HOSPITAL reads + FR-BIL/FR-PAY DEPARTMENT scope.
+        # Unrelated FR-ADM HOSPITAL permission MUST NOT elevate access to another department.
+        acc_bil_cross, code_bil_cross, _ = await _drive_ws_session(
+            "/ws/v1/workspace/billing/",
+            headers=bil_headers,
+            query_string=f"department_id={dept_opd.id}".encode("ascii"),
+        )
+        assert not acc_bil_cross and code_bil_cross == 4403
+
+        acc_bil_own, _, bil_msgs = await _drive_ws_session(
+            "/ws/v1/workspace/billing/",
+            headers=bil_headers,
+            query_string=f"department_id={dept_bil.id}".encode("ascii"),
+        )
+        assert acc_bil_own is True
+        assert bil_msgs[0]["event_type"] == "workspace.ws.connected"
+
+        # RV-A08.3: R-05 Receptionist preserves HOSPITAL scope for reception clinical queues
+        acc_rec_opd, _, _ = await _drive_ws_session(
+            "/ws/v1/workspace/reception/",
+            headers=rec_headers,
+            query_string=f"department_id={dept_opd.id}".encode("ascii"),
+        )
+        assert acc_rec_opd is True
+
+        # RV-A08.4: Event tagged with another department_id is dropped even without ?department_id=
         layer = get_channel_layer()
 
-        async def _send_events():
+        async def _send_billing_events():
+            await layer.group_send(
+                "workspace_billing",
+                {
+                    "type": "workspace_event",
+                    "payload": {
+                        "event_id": str(uuid.uuid4()),
+                        "event_type": "billing.invoice.created",
+                        "schema_version": 1,
+                        "resource_type": "Invoice",
+                        "resource_id": str(uuid.uuid4()),
+                        "version": 1,
+                        "occurred_at": now.isoformat(),
+                        "correlation_id": str(uuid.uuid4()),
+                        "department_id": str(dept_opd.id),
+                        "status": "draft",
+                    },
+                },
+            )
+            await asyncio.sleep(0.1)
+            await layer.group_send(
+                "workspace_billing",
+                {
+                    "type": "workspace_event",
+                    "payload": {
+                        "event_id": str(uuid.uuid4()),
+                        "event_type": "billing.invoice.created",
+                        "schema_version": 1,
+                        "resource_type": "Invoice",
+                        "resource_id": str(uuid.uuid4()),
+                        "version": 1,
+                        "occurred_at": now.isoformat(),
+                        "correlation_id": str(uuid.uuid4()),
+                        "department_id": str(dept_bil.id),
+                        "status": "draft",
+                    },
+                },
+            )
+
+        acc_bil_stream, _, bil_stream_msgs = await _drive_ws_session(
+            "/ws/v1/workspace/billing/",
+            headers=bil_headers,
+            on_connected=_send_billing_events,
+        )
+        assert acc_bil_stream is True
+        assert len(bil_stream_msgs) == 2
+        assert bil_stream_msgs[1]["department_id"] == str(dept_bil.id)
+
+        # RV-A04 + RV-A08.5: Strict envelope accepted, malformed/PHI rejected silently in logs,
+        # and mid-session UserSession revocation closes socket 4403 on next event
+        async def _send_doctor_events():
+            await layer.group_send(
+                "workspace_doctor",
+                {"type": "workspace_event", "payload": valid_envelope},
+            )
+            # Malformed / disallowed payload MUST be dropped without reaching WS client or logs
             await layer.group_send(
                 "workspace_doctor",
                 {
                     "type": "workspace_event",
-                    "event_type": "queue.token.called",
-                    "schema_version": 1,
-                    "workspace_slug": "doctor",
-                    "department_id": str(dept_opd.id),
-                    "entity_type": "QueueToken",
-                    "entity_id": "tok-123",
-                    "patient_name": "MUST NEVER LEAK",
-                    "phone": "9999999999",
-                    "clinical_notes": "PRIVATE",
+                    "payload": {
+                        **valid_envelope,
+                        "event_id": str(uuid.uuid4()),
+                        "patient_name": "SYNTHETIC_PHI_NAME",
+                        "counter_label": "Secret Counter John",
+                    },
                 },
             )
             await asyncio.sleep(0.15)
-            # Revoke session mid-connection; next workspace_event must close with 4403
             await asyncio.to_thread(
                 lambda: UserSession.objects.filter(
                     user=doc_user, revoked_at__isnull=True
-                ).update(
-                    revoked_at=timezone.now(), revoked_reason="security_revoke"
-                )
+                ).update(revoked_at=timezone.now(), revoked_reason="security_revoke")
             )
             await layer.group_send(
                 "workspace_doctor",
                 {
                     "type": "workspace_event",
-                    "event_type": "queue.token.recalled",
-                    "schema_version": 1,
-                    "workspace_slug": "doctor",
+                    "payload": {
+                        **valid_envelope,
+                        "event_id": str(uuid.uuid4()),
+                        "event_type": "queue.token.recalled",
+                    },
                 },
             )
 
-        acc_ok, code_after_revoke, msgs = await _drive_ws_session(
-            "/ws/v1/workspace/doctor/",
-            headers=headers,
-            query_string=f"department_id={dept_opd.id}".encode("ascii"),
-            on_connected=_send_events,
-        )
+        with caplog.at_level(logging.WARNING, logger="nextcare.realtime"):
+            acc_ok, code_after_revoke, msgs = await _drive_ws_session(
+                "/ws/v1/workspace/doctor/",
+                headers=doc_headers,
+                query_string=f"department_id={dept_opd.id}".encode("ascii"),
+                on_connected=_send_doctor_events,
+            )
         assert acc_ok is True
         assert code_after_revoke == 4403
         assert len(msgs) == 2
         assert msgs[0]["event_type"] == "workspace.ws.connected"
         assert msgs[1]["event_type"] == "queue.token.called"
-        for phi_key in ("patient_name", "phone", "clinical_notes"):
-            assert phi_key not in msgs[1]
+        assert msgs[1]["counter_label"] == "OPD Room 1"
+        assert "SYNTHETIC_PHI_NAME" not in caplog.text
+        assert "Secret Counter John" not in caplog.text
+
+        # RV-A08.6: Logout triggers immediate force_disconnect 4401
+        async def _trigger_logout():
+            await asyncio.to_thread(
+                lambda: logout_client.post(
+                    "/api/v1/auth/logout/",
+                    {},
+                    format="json",
+                    HTTP_X_CSRFTOKEN=logout_client.cookies["csrftoken"].value,
+                )
+            )
+
+        acc_logout, code_logout, _ = await _drive_ws_session(
+            "/ws/v1/workspace/reception/",
+            headers=logout_headers,
+            on_connected=_trigger_logout,
+        )
+        assert acc_logout is True
+        assert code_logout == 4401
+
+        # RV-A08.7: Mid-session WorkspaceGrant revocation & session expiry close with 4403
+        async def _revoke_grant_and_send():
+            await asyncio.to_thread(
+                lambda: WorkspaceGrant.objects.filter(
+                    user_role__user=bil_user,
+                    workspace__slug="billing",
+                    revoked_at__isnull=True,
+                ).update(revoked_at=timezone.now())
+            )
+            await layer.group_send(
+                "workspace_billing",
+                {
+                    "type": "workspace_event",
+                    "payload": {
+                        "event_id": str(uuid.uuid4()),
+                        "event_type": "billing.invoice.created",
+                        "schema_version": 1,
+                        "resource_type": "Invoice",
+                        "resource_id": str(uuid.uuid4()),
+                        "version": 1,
+                        "occurred_at": timezone.now().isoformat(),
+                        "correlation_id": str(uuid.uuid4()),
+                    },
+                },
+            )
+
+        acc_grant_rev, code_grant_rev, _ = await _drive_ws_session(
+            "/ws/v1/workspace/billing/",
+            headers=bil_headers,
+            on_connected=_revoke_grant_and_send,
+        )
+        assert acc_grant_rev is True
+        assert code_grant_rev == 4403
+
+        async def _expire_session_and_send():
+            await asyncio.to_thread(
+                lambda: UserSession.objects.filter(
+                    user=exp_user,
+                    revoked_at__isnull=True,
+                ).update(
+                    expires_at=timezone.now() - timedelta(seconds=5)
+                )
+            )
+            await layer.group_send(
+                "workspace_reception",
+                {
+                    "type": "workspace_event",
+                    "payload": {
+                        **valid_envelope,
+                        "event_id": str(uuid.uuid4()),
+                    },
+                },
+            )
+
+        acc_exp, code_exp, _ = await _drive_ws_session(
+            "/ws/v1/workspace/reception/",
+            headers=exp_headers,
+            on_connected=_expire_session_and_send,
+        )
+        assert acc_exp is True
+        assert code_exp == 4403
 
     async_to_sync(_run)()
     connections.close_all()
+
+
+@pytest.mark.db
+@override_settings(DEBUG=True)
+def test_rv_a04_strict_realtime_envelope_validation(db):
+    call_command("seed_demo")
+    dept_opd = Department.objects.get(code="OPD-GEN")
+    now = timezone.now()
+    SystemConfiguration.objects.update_or_create(
+        config_key="queue.approved_counters",
+        defaults={
+            "config_value": {"OPD-GEN": ["Counter 1"]},
+            "effective_from": now - timedelta(hours=1),
+            "is_active": True,
+        },
+    )
+
+    valid = {
+        "event_id": str(uuid.uuid4()),
+        "event_type": "queue.token.called",
+        "schema_version": 1,
+        "resource_type": "QueueToken",
+        "resource_id": str(uuid.uuid4()),
+        "version": 1,
+        "occurred_at": now.isoformat(),
+        "correlation_id": str(uuid.uuid4()),
+        "department_id": str(dept_opd.id),
+        "display_token": "Q-101",
+        "status": "called",
+        "counter_label": "Counter 1",
+    }
+    assert validate_realtime_envelope(valid)["counter_label"] == "Counter 1"
+
+    invalid_cases = [
+        ("non_dict", ["not", "an", "object"]),
+        ("extra_phi_key", {**valid, "patient_name": "Synthetic Patient"}),
+        ("missing_required", {k: v for k, v in valid.items() if k != "correlation_id"}),
+        ("nested_object", {**valid, "display_token": {"uhid": "NC-2026-001001"}}),
+        ("nested_list", {**valid, "department_id": [str(dept_opd.id)]}),
+        ("bool_schema_version", {**valid, "schema_version": True}),
+        ("unapproved_event_type", {**valid, "event_type": "custom.unapproved.event"}),
+        ("unapproved_resource", {**valid, "resource_type": "ClinicalNote"}),
+        ("naive_timestamp", {**valid, "occurred_at": "2026-12-05T10:00:00"}),
+        ("unknown_department", {**valid, "department_id": str(uuid.uuid4())}),
+        ("pii_display_token", {**valid, "display_token": "JOHNPATIENT"}),
+        ("unapproved_status", {**valid, "status": "Patient Name Leak"}),
+        ("unapproved_counter", {**valid, "counter_label": "Arbitrary Room 99"}),
+    ]
+    for label, payload in invalid_cases:
+        with pytest.raises(RealtimePayloadError, match=r".+"):
+            validate_realtime_envelope(payload), f"Expected failure for {label}"
