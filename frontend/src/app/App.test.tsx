@@ -176,6 +176,9 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
           links: null,
         });
       }
+      if (url.includes("/billing/") || url.includes("/admin/service-catalog/")) {
+        return mockJsonResponse({ data: [], meta: { request_id: "4b" }, links: null });
+      }
       return mockJsonResponse({ data: {}, meta: { request_id: "5" }, links: null });
     });
 
@@ -196,7 +199,7 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
       "page",
     );
     expect(
-      screen.getByText(/Synthetic development foundation sample \(not live billing data\)/i),
+      await screen.findByText(/REVENUE CYCLE • FR-BIL LIVE WORKSPACE/i),
     ).toBeInTheDocument();
   });
 
