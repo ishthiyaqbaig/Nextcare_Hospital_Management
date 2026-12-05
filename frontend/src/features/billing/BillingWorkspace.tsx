@@ -429,6 +429,11 @@ export function BillingWorkspace({
         delete next[item.inbox_id];
         return next;
       });
+      setOverrideServiceMap((prev) => {
+        const next = { ...prev };
+        delete next[item.inbox_id];
+        return next;
+      });
       setNotice(
         `Inbox event replayed (${res.new_event_id.slice(0, 8)}…) -> Charge posted.`,
       );
@@ -546,7 +551,7 @@ export function BillingWorkspace({
               <div className="mt-1 text-2xl font-bold">{pendingKpiCount}</div>
             </Card>
             <Card className="p-4">
-              <div className="text-xs text-muted uppercase">Rejected Reconciliation</div>
+              <div className="text-xs text-muted uppercase">Unresolved Reconciliation</div>
               <div className="mt-1 text-2xl font-bold">{rejectedKpiCount}</div>
             </Card>
             <Card className="p-4">
@@ -942,15 +947,18 @@ export function BillingWorkspace({
                     {
                       key: "action",
                       header: "Replay",
-                      render: (r) => (
-                        <Button
-                          type="button"
-                          disabled={replayingId === r.inbox_id}
-                          onClick={() => void handleReplayInbox(r)}
-                        >
-                          {replayingId === r.inbox_id ? "Replaying..." : "Replay"}
-                        </Button>
-                      ),
+                      render: (r) =>
+                        r.status && r.status !== "rejected" ? (
+                          <StatusBadge label="Resolved" tone="ok" />
+                        ) : (
+                          <Button
+                            type="button"
+                            disabled={replayingId === r.inbox_id}
+                            onClick={() => void handleReplayInbox(r)}
+                          >
+                            {replayingId === r.inbox_id ? "Replaying..." : "Replay"}
+                          </Button>
+                        ),
                     },
                   ]}
                   rows={rejectedItems}

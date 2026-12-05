@@ -45,6 +45,7 @@ export interface RejectedInboxItem {
   event_id: string;
   event_type: string;
   consumer_name: string;
+  status?: string;
   attempt_count: number;
   reason_code: string;
   failure_reason: string;

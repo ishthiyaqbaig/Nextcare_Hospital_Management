@@ -9,7 +9,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from django.db import IntegrityError, OperationalError, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from redis.exceptions import RedisError
@@ -43,6 +44,13 @@ MONEY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,2})?\Z")
 BILLING_CONSUMER_NAME = "FR-BIL"
 TRANSIENT_PG_SQLSTATES = frozenset({"40001", "40P01"})
 MAX_SERIALIZATION_RETRIES = 3
+MAX_INBOX_ACQUIRE_ATTEMPTS = 3
+INBOX_RACE_CONSTRAINT_NAMES = frozenset(
+    {
+        "uq_inbox_consumer_event",
+        "uq_inbox_consumer_active_idempotency",
+    }
+)
 
 # Explicitly inactive legacy charge_key fallback policy:
 # Zero legacy billing producers exist before Sprint 1; missing charge_key NEVER
@@ -545,6 +553,25 @@ def _compute_amounts(
     return gross, net
 
 
+def _pg_constraint_name_from_exc(exc: BaseException) -> str | None:
+    cause = getattr(exc, "__cause__", None) or exc
+    diag = getattr(cause, "diag", None)
+    return getattr(diag, "constraint_name", None) if diag is not None else None
+
+
+def _is_expected_inbox_unique_race(exc: IntegrityError) -> bool:
+    """Return True only for expected inbox uniqueness races (or mocks without pgcode)."""
+    pgcode = _pgcode_from_exc(exc)
+    if pgcode is not None:
+        if pgcode != "23505":
+            return False
+        constraint_name = _pg_constraint_name_from_exc(exc)
+        if constraint_name is not None:
+            return constraint_name in INBOX_RACE_CONSTRAINT_NAMES
+        return True
+    return True
+
+
 def _acquire_inbox_row(
     *,
     consumer_name: str,
@@ -556,115 +583,118 @@ def _acquire_inbox_row(
     correlation_id: uuid.UUID | None,
     replayed_from_inbox: IntegrationInbox | None,
 ) -> tuple[IntegrationInbox, str | None]:
-    """Acquire or deduplicate an IntegrationInbox row under PostgreSQL locks."""
+    """Acquire or deduplicate an IntegrationInbox row under bounded retry and PG locks."""
     now = timezone.now()
 
-    existing_by_event = (
-        IntegrationInbox.objects.select_for_update()
-        .filter(consumer_name=consumer_name, event_id=event_id)
-        .first()
-    )
-    if existing_by_event is not None:
-        if (
-            existing_by_event.payload_sha256
-            and existing_by_event.payload_sha256 != payload_sha256
-        ):
-            existing_by_event.attempt_count += 1
-            existing_by_event.last_attempt_at = now
-            existing_by_event.status = InboxStatus.REJECTED
-            existing_by_event.reason_code = "IDEMPOTENCY_PAYLOAD_CONFLICT"
-            existing_by_event.failure_reason = (
-                "Event replay has conflicting payload for existing event_id."
-            )
-            existing_by_event.processed_at = None
-            existing_by_event.save(
-                update_fields=[
-                    "attempt_count",
-                    "last_attempt_at",
-                    "status",
-                    "reason_code",
-                    "failure_reason",
-                    "processed_at",
-                ]
-            )
-            return existing_by_event, "payload_conflict"
-
-        existing_by_event.attempt_count += 1
-        existing_by_event.last_attempt_at = now
-        existing_by_event.save(update_fields=["attempt_count", "last_attempt_at"])
-        if existing_by_event.status == InboxStatus.PROCESSED:
-            return existing_by_event, "event_id"
-        if existing_by_event.status == InboxStatus.REJECTED:
-            return existing_by_event, "already_rejected"
-        return existing_by_event, None
-
-    if idempotency_key is not None:
-        active_by_key = (
+    for attempt in range(1, MAX_INBOX_ACQUIRE_ATTEMPTS + 1):
+        existing_by_event = (
             IntegrationInbox.objects.select_for_update()
-            .filter(consumer_name=consumer_name, idempotency_key=idempotency_key)
-            .exclude(status=InboxStatus.REJECTED)
+            .filter(consumer_name=consumer_name, event_id=event_id)
             .first()
         )
-        if active_by_key is not None:
+        if existing_by_event is not None:
             if (
-                active_by_key.payload_sha256
-                and active_by_key.payload_sha256 != payload_sha256
+                existing_by_event.payload_sha256
+                and existing_by_event.payload_sha256 != payload_sha256
             ):
-                # Partial unique index allows rejected rows sharing idempotency_key.
-                conflict_inbox = IntegrationInbox.objects.create(
+                existing_by_event.attempt_count += 1
+                existing_by_event.last_attempt_at = now
+                existing_by_event.status = InboxStatus.REJECTED
+                existing_by_event.reason_code = "IDEMPOTENCY_PAYLOAD_CONFLICT"
+                existing_by_event.failure_reason = (
+                    "Event replay has conflicting payload for existing event_id."
+                )
+                existing_by_event.processed_at = None
+                existing_by_event.save(
+                    update_fields=[
+                        "attempt_count",
+                        "last_attempt_at",
+                        "status",
+                        "reason_code",
+                        "failure_reason",
+                        "processed_at",
+                    ]
+                )
+                return existing_by_event, "payload_conflict"
+
+            existing_by_event.attempt_count += 1
+            existing_by_event.last_attempt_at = now
+            existing_by_event.save(update_fields=["attempt_count", "last_attempt_at"])
+            if existing_by_event.status == InboxStatus.PROCESSED:
+                return existing_by_event, "event_id"
+            if existing_by_event.status == InboxStatus.REJECTED:
+                return existing_by_event, "already_rejected"
+            return existing_by_event, None
+
+        if idempotency_key is not None:
+            active_by_key = (
+                IntegrationInbox.objects.select_for_update()
+                .filter(consumer_name=consumer_name, idempotency_key=idempotency_key)
+                .exclude(status=InboxStatus.REJECTED)
+                .first()
+            )
+            if active_by_key is not None:
+                if (
+                    active_by_key.payload_sha256
+                    and active_by_key.payload_sha256 != payload_sha256
+                ):
+                    # Partial unique index allows rejected rows sharing idempotency_key.
+                    conflict_inbox = IntegrationInbox.objects.create(
+                        consumer_name=consumer_name,
+                        event_id=event_id,
+                        event_type=event_type,
+                        idempotency_key=idempotency_key,
+                        payload_sha256=payload_sha256,
+                        payload=(
+                            raw_payload
+                            if isinstance(raw_payload, dict)
+                            else {"raw": raw_payload}
+                        ),
+                        replayed_from_inbox=replayed_from_inbox,
+                        attempt_count=1,
+                        last_attempt_at=now,
+                        status=InboxStatus.REJECTED,
+                        reason_code="IDEMPOTENCY_PAYLOAD_CONFLICT",
+                        failure_reason=(
+                            "Active idempotency_key already exists with conflicting payload."
+                        ),
+                        correlation_id=correlation_id,
+                    )
+                    return conflict_inbox, "payload_conflict"
+
+                active_by_key.attempt_count += 1
+                active_by_key.last_attempt_at = now
+                active_by_key.save(update_fields=["attempt_count", "last_attempt_at"])
+                if active_by_key.status == InboxStatus.PROCESSED:
+                    return active_by_key, "idempotency_key"
+                return active_by_key, None
+
+        try:
+            with transaction.atomic():
+                created = IntegrationInbox.objects.create(
                     consumer_name=consumer_name,
                     event_id=event_id,
                     event_type=event_type,
                     idempotency_key=idempotency_key,
                     payload_sha256=payload_sha256,
-                    payload=raw_payload if isinstance(raw_payload, dict) else {"raw": raw_payload},
+                    payload=(
+                        raw_payload
+                        if isinstance(raw_payload, dict)
+                        else {"raw": raw_payload}
+                    ),
                     replayed_from_inbox=replayed_from_inbox,
                     attempt_count=1,
                     last_attempt_at=now,
-                    status=InboxStatus.REJECTED,
-                    reason_code="IDEMPOTENCY_PAYLOAD_CONFLICT",
-                    failure_reason=(
-                        "Active idempotency_key already exists with conflicting payload."
-                    ),
+                    status=InboxStatus.RECEIVED,
                     correlation_id=correlation_id,
                 )
-                return conflict_inbox, "payload_conflict"
+                return created, None
+        except IntegrityError as exc:
+            if not _is_expected_inbox_unique_race(exc) or attempt >= MAX_INBOX_ACQUIRE_ATTEMPTS:
+                raise
+            # Expected concurrent insert race won; loop up to bound to lock committed row.
 
-            active_by_key.attempt_count += 1
-            active_by_key.last_attempt_at = now
-            active_by_key.save(update_fields=["attempt_count", "last_attempt_at"])
-            if active_by_key.status == InboxStatus.PROCESSED:
-                return active_by_key, "idempotency_key"
-            return active_by_key, None
-
-    try:
-        with transaction.atomic():
-            created = IntegrationInbox.objects.create(
-                consumer_name=consumer_name,
-                event_id=event_id,
-                event_type=event_type,
-                idempotency_key=idempotency_key,
-                payload_sha256=payload_sha256,
-                payload=raw_payload if isinstance(raw_payload, dict) else {"raw": raw_payload},
-                replayed_from_inbox=replayed_from_inbox,
-                attempt_count=1,
-                last_attempt_at=now,
-                status=InboxStatus.RECEIVED,
-                correlation_id=correlation_id,
-            )
-            return created, None
-    except IntegrityError:
-        # Concurrent racer inserted first; re-acquire under FOR UPDATE lock.
-        return _acquire_inbox_row(
-            consumer_name=consumer_name,
-            event_id=event_id,
-            event_type=event_type,
-            idempotency_key=idempotency_key,
-            payload_sha256=payload_sha256,
-            raw_payload=raw_payload,
-            correlation_id=correlation_id,
-            replayed_from_inbox=replayed_from_inbox,
-        )
+    raise RuntimeError("Exceeded bounded attempts acquiring IntegrationInbox row.")
 
 
 def consume_billing_charge_requested_event(
@@ -975,6 +1005,80 @@ def create_manual_charge(
         ) from exc
 
 
+def _resolved_lineage_inbox_ids() -> set[uuid.UUID]:
+    """Return all inbox IDs in any replay lineage tree that contains a PROCESSED node."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            WITH RECURSIVE ancestors AS (
+                SELECT id, replayed_from_inbox_id
+                FROM integration_inbox
+                WHERE status = %s AND replayed_from_inbox_id IS NOT NULL
+                UNION
+                SELECT parent.id, parent.replayed_from_inbox_id
+                FROM integration_inbox parent
+                JOIN ancestors child ON child.replayed_from_inbox_id = parent.id
+            ),
+            roots AS (
+                SELECT id
+                FROM ancestors
+                WHERE replayed_from_inbox_id IS NULL
+            ),
+            lineage AS (
+                SELECT id FROM roots
+                UNION
+                SELECT child.id
+                FROM integration_inbox child
+                JOIN lineage parent ON child.replayed_from_inbox_id = parent.id
+            )
+            SELECT id FROM lineage
+            """,
+            [InboxStatus.PROCESSED],
+        )
+        return {
+            row[0] if isinstance(row[0], uuid.UUID) else uuid.UUID(str(row[0]))
+            for row in cursor.fetchall()
+        }
+
+
+def get_unresolved_rejected_inbox_queryset():
+    """Return historical REJECTED inbox rows not yet resolved by replay or idempotency."""
+    resolved_lineage_ids = _resolved_lineage_inbox_ids()
+    resolved_same_key = IntegrationInbox.objects.filter(
+        consumer_name=OuterRef("consumer_name"),
+        idempotency_key=OuterRef("idempotency_key"),
+        payload_sha256=OuterRef("payload_sha256"),
+        status=InboxStatus.PROCESSED,
+    )
+    qs = IntegrationInbox.objects.filter(status=InboxStatus.REJECTED)
+    if resolved_lineage_ids:
+        qs = qs.exclude(id__in=resolved_lineage_ids)
+    return qs.exclude(
+        ~Q(reason_code="IDEMPOTENCY_PAYLOAD_CONFLICT")
+        & Q(idempotency_key__isnull=False)
+        & Q(payload_sha256__isnull=False)
+        & Exists(resolved_same_key)
+    )
+
+
+def _is_inbox_row_resolved(inbox_row: IntegrationInbox) -> bool:
+    """Return True if an inbox row is resolved via replay lineage or same-payload delivery."""
+    if inbox_row.id in _resolved_lineage_inbox_ids():
+        return True
+    if (
+        inbox_row.reason_code != "IDEMPOTENCY_PAYLOAD_CONFLICT"
+        and inbox_row.idempotency_key is not None
+        and inbox_row.payload_sha256 is not None
+    ):
+        return IntegrationInbox.objects.filter(
+            consumer_name=inbox_row.consumer_name,
+            idempotency_key=inbox_row.idempotency_key,
+            payload_sha256=inbox_row.payload_sha256,
+            status=InboxStatus.PROCESSED,
+        ).exists()
+    return False
+
+
 def replay_rejected_inbox_item(
     *,
     inbox_id: uuid.UUID,
@@ -1006,11 +1110,7 @@ def replay_rejected_inbox_item(
                         ),
                         status_code=409,
                     )
-                already_replayed = IntegrationInbox.objects.filter(
-                    replayed_from_inbox=original,
-                    status=InboxStatus.PROCESSED,
-                ).exists()
-                if already_replayed:
+                if _is_inbox_row_resolved(original):
                     raise NextCareApiError(
                         code="INVALID_REPLAY_STATE",
                         message=(

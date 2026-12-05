@@ -492,4 +492,52 @@ describe("BillingWorkspace (Portal 14)", () => {
     expect(await screen.findByText("Planned (Phase 2)")).toBeInTheDocument();
     expect(screen.queryByText(/`FR-PAY`|`A-CP03`/)).not.toBeInTheDocument();
   });
+
+  it("removes resolved items from Unresolved Reconciliation KPI/worklist after replay and hides Replay for resolved items (FIX-RV01)", async () => {
+    let unresolvedQueue = [{ ...sampleRejected, status: "rejected" }];
+    mockApi.listRejectedReconciliationPage.mockImplementation(() =>
+      Promise.resolve({
+        items: unresolvedQueue,
+        totalCount: unresolvedQueue.length,
+      }),
+    );
+    mockApi.replayRejectedInbox.mockImplementation(async () => {
+      unresolvedQueue = [];
+      return {
+        replayed_inbox_id: "inb-rep-999",
+        new_event_id: "12345678-1111-4111-8111-111111111111",
+        replayed_from_inbox_id: "inb-9999",
+        charge_request: sampleCharge,
+      };
+    });
+
+    const { rerender } = render(
+      <BillingWorkspace portal={billingPortal} activeTab="Overview" />,
+    );
+    expect(await screen.findByText("Unresolved Reconciliation")).toBeInTheDocument();
+    const reconCard = screen.getByText("Unresolved Reconciliation").parentElement;
+    expect(reconCard).toHaveTextContent("1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Rejected Reconciliation" }));
+    expect(await screen.findByText("TARIFF_NOT_CONFIGURED")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+    expect(await screen.findByText(/No rejected inbox events/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Replay" })).not.toBeInTheDocument();
+
+    // Unresolved Reconciliation KPI updated to 0
+    expect(reconCard).toHaveTextContent("0");
+
+    // Defense-in-depth: even if a resolved status item is ever returned, no active Replay button is shown
+    unresolvedQueue = [{ ...sampleRejected, status: "processed" }];
+    fireEvent.click(screen.getByRole("button", { name: "Charge Queue" }));
+    await mockApi.listRejectedReconciliationPage();
+    rerender(<BillingWorkspace portal={billingPortal} activeTab="Overview" />);
+    fireEvent.click(screen.getByRole("button", { name: "Rejected Reconciliation" }));
+    await waitFor(() => {
+      expect(mockApi.listRejectedReconciliationPage).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole("button", { name: "Replay" })).not.toBeInTheDocument();
+  });
 });

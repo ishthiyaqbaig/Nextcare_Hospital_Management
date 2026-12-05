@@ -12,7 +12,6 @@ from apps.common.queries import paginate_queryset, parse_ordering_param
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 from apps.iam.permissions import PortalPermission, check_portal_permission
-from apps.integration.models import InboxStatus, IntegrationInbox
 
 from .models import (
     BillingChargeRequest,
@@ -34,6 +33,7 @@ from .serializers import (
 from .services import (
     create_draft_invoice,
     create_manual_charge,
+    get_unresolved_rejected_inbox_queryset,
     replay_rejected_inbox_item,
 )
 
@@ -172,12 +172,12 @@ class BillingReconciliationRejectedListView(APIView):
     audit_resource_type = "IntegrationInbox"
 
     @extend_schema(
-        summary="List rejected integration inbox charges awaiting reconciliation",
+        summary="List unresolved rejected integration inbox charges awaiting reconciliation",
         responses={200: RejectedInboxSerializer(many=True), 401: dict, 403: dict},
         tags=["Billing"],
     )
     def get(self, request):
-        queryset = IntegrationInbox.objects.filter(status=InboxStatus.REJECTED)
+        queryset = get_unresolved_rejected_inbox_queryset()
 
         consumer_name = (request.query_params.get("consumer_name") or "").strip()
         if consumer_name:
@@ -197,7 +197,7 @@ class BillingReconciliationRejectedListView(APIView):
             default="-received_at",
         )
         return paginate_queryset(
-            queryset.order_by(ordering),
+            queryset.order_by(ordering, "id"),
             request,
             RejectedInboxSerializer,
         )

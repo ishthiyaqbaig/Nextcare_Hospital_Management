@@ -936,3 +936,145 @@ def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog)
             resource_id=str(uuid.uuid4()),
             status="pending",
         )
+
+
+@override_settings(DEBUG=True)
+@pytest.mark.django_db
+def test_reconciliation_excludes_resolved_items_and_preserves_audit_lineage(settings):
+    """FIX-RV01: resolved items drop from actionable worklist & KPI while preserving audit/history."""
+    password = _seed_dev_users(settings.REPO_ROOT)
+    billing_client = _login_client("demo.billing", password, "billing")
+
+    src_1 = uuid.uuid4()
+    src_2 = uuid.uuid4()
+    pat_1 = uuid.uuid4()
+
+    ev_missing_1 = {
+        "event_id": str(uuid.uuid4()),
+        "source_module": "FR-PAT",
+        "source_record_id": str(src_1),
+        "charge_key": "reg-card",
+        "patient_id": str(pat_1),
+        "encounter_id": None,
+        "admission_id": None,
+        "service_code": "MISSING-RV01-A",
+        "description": "Missing Tariff Event A",
+        "quantity": "1.000",
+        "unit_price": None,
+        "discount_amount": "0.00",
+        "tax_code": None,
+        "performed_at": timezone.now().isoformat(),
+        "ordered_by_user_id": str(uuid.uuid4()),
+        "approved_by_user_id": None,
+        "idempotency_key": f"rv01-a-{src_1}",
+        "correlation_id": str(uuid.uuid4()),
+    }
+    ev_missing_2 = dict(ev_missing_1)
+    ev_missing_2["event_id"] = str(uuid.uuid4())
+    ev_missing_2["source_module"] = "FR-OPD"
+    ev_missing_2["source_record_id"] = str(src_2)
+    ev_missing_2["service_code"] = "MISSING-RV01-B"
+    ev_missing_2["description"] = "Missing Tariff Event B"
+    ev_missing_2["idempotency_key"] = f"rv01-b-{src_2}"
+
+    rej_a = consume_billing_charge_requested_event(ev_missing_1)
+    rej_b = consume_billing_charge_requested_event(ev_missing_2)
+    assert rej_a.status == "rejected"
+    assert rej_b.status == "rejected"
+
+    # Also seed an IDEMPOTENCY_PAYLOAD_CONFLICT alongside a processed event sharing the same key
+    ok_seed = dict(ev_missing_1)
+    ok_seed["event_id"] = str(uuid.uuid4())
+    ok_seed["source_record_id"] = str(uuid.uuid4())
+    ok_seed["service_code"] = "CONS-OPD-GEN"
+    ok_seed["idempotency_key"] = f"rv01-conflict-{ok_seed['source_record_id']}"
+    assert consume_billing_charge_requested_event(ok_seed).status == "processed"
+    conflict_ev = dict(ok_seed)
+    conflict_ev["event_id"] = str(uuid.uuid4())
+    conflict_ev["quantity"] = "2.000"
+    rej_conflict = consume_billing_charge_requested_event(conflict_ev)
+    assert rej_conflict.reason_code == "IDEMPOTENCY_PAYLOAD_CONFLICT"
+
+    # Initial unresolved KPI = 3 (rej_a, rej_b, rej_conflict), even under page_size=1 or filter
+    kpi_res = billing_client.get("/api/v1/billing/reconciliation/rejected/?page_size=1")
+    assert kpi_res.status_code == 200
+    assert kpi_res.json()["meta"]["pagination"]["count"] == 3
+
+    # Unsuccessful replay of rej_a (both HTTP 422 rollback AND persisted failed child) leaves rej_a actionable
+    fail_http = _json_post(
+        billing_client,
+        f"/api/v1/billing/reconciliation/inbox/{rej_a.inbox.id}/replay/",
+        {},
+        idempotency_key=f"rv01-fail-{uuid.uuid4()}",
+    )
+    assert fail_http.status_code == 422
+
+    failed_child = IntegrationInbox.objects.create(
+        consumer_name="FR-BIL",
+        event_id=uuid.uuid4(),
+        event_type="billing.charge_requested.v1",
+        idempotency_key=ev_missing_1["idempotency_key"],
+        payload_sha256=rej_a.inbox.payload_sha256,
+        payload=ev_missing_1,
+        replayed_from_inbox=rej_a.inbox,
+        attempt_count=2,
+        last_attempt_at=timezone.now(),
+        status=InboxStatus.REJECTED,
+        reason_code="TARIFF_NOT_CONFIGURED",
+        failure_reason="Second failed replay attempt.",
+        correlation_id=rej_a.inbox.correlation_id,
+    )
+    still_open = billing_client.get("/api/v1/billing/reconciliation/rejected/?source_module=FR-PAT")
+    still_ids = {r["inbox_id"] for r in still_open.json()["data"]}
+    assert str(rej_a.inbox.id) in still_ids
+    assert str(failed_child.id) in still_ids
+
+    # Resolve failed_child (multi-hop lineage: rej_a -> failed_child -> processed_child)
+    ok_res = _json_post(
+        billing_client,
+        f"/api/v1/billing/reconciliation/inbox/{failed_child.id}/replay/",
+        {"override_service_code": "CONS-OPD-GEN"},
+        idempotency_key=f"rv01-ok-{uuid.uuid4()}",
+    )
+    assert ok_res.status_code == 200, ok_res.content
+    processed_child_id = ok_res.json()["data"]["replayed_inbox_id"]
+
+    # Both rej_a AND intermediate failed_child vanish from default worklist; rej_b + conflict stay (KPI=2)
+    after_list = billing_client.get("/api/v1/billing/reconciliation/rejected/")
+    assert after_list.status_code == 200
+    after_ids = {r["inbox_id"] for r in after_list.json()["data"]}
+    assert str(rej_a.inbox.id) not in after_ids
+    assert str(failed_child.id) not in after_ids
+    assert str(rej_b.inbox.id) in after_ids
+    assert str(rej_conflict.inbox.id) in after_ids
+    assert after_list.json()["meta"]["pagination"]["count"] == 2
+
+    # Unfiltered KPI remains 2 even when filtering by source_module=FR-PAT (count=1 due to rej_conflict)
+    filtered = billing_client.get("/api/v1/billing/reconciliation/rejected/?source_module=FR-PAT")
+    assert [r["inbox_id"] for r in filtered.json()["data"]] == [str(rej_conflict.inbox.id)]
+    assert billing_client.get("/api/v1/billing/reconciliation/rejected/?page_size=1").json()["meta"]["pagination"]["count"] == 2
+
+    # Original rejected inbox records & replay lineage remain intact in DB; repeated replay returns 409
+    rej_a.inbox.refresh_from_db()
+    failed_child.refresh_from_db()
+    processed_child = IntegrationInbox.objects.get(id=processed_child_id)
+    assert rej_a.inbox.status == InboxStatus.REJECTED
+    assert failed_child.status == InboxStatus.REJECTED
+    assert processed_child.status == InboxStatus.PROCESSED
+    assert processed_child.replayed_from_inbox_id == failed_child.id
+    assert failed_child.replayed_from_inbox_id == rej_a.inbox.id
+    assert AuditEvent.objects.filter(
+        action="billing.reconciliation.replayed", resource_id=processed_child.id
+    ).exists()
+
+    for target_id in (rej_a.inbox.id, failed_child.id):
+        repeat = _json_post(
+            billing_client,
+            f"/api/v1/billing/reconciliation/inbox/{target_id}/replay/",
+            {"override_service_code": "CONS-OPD-GEN"},
+            idempotency_key=f"rv01-repeat-{uuid.uuid4()}",
+        )
+        assert repeat.status_code == 409
+        assert repeat.json()["error"]["code"] == "INVALID_REPLAY_STATE"
+
+    assert BillingChargeRequest.objects.filter(source_record_id=src_1).count() == 1

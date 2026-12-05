@@ -100,6 +100,7 @@ class RejectedInboxSerializer(serializers.ModelSerializer):
             "event_id",
             "event_type",
             "consumer_name",
+            "status",
             "attempt_count",
             "reason_code",
             "failure_reason",

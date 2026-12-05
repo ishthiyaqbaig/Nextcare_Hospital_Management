@@ -3,6 +3,7 @@ import threading
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
@@ -20,6 +21,7 @@ from apps.administration.models import (
 from apps.billing.models import BillingChargeRequest
 from apps.billing.services import (
     LEGACY_CHARGE_KEY_COMPATIBILITY,
+    MAX_INBOX_ACQUIRE_ATTEMPTS,
     consume_billing_charge_requested_event,
     replay_rejected_inbox_item,
 )
@@ -570,3 +572,115 @@ class ConcurrentBillingIdempotencyPGTests(TransactionTestCase):
             ).count()
             == 1
         )
+
+    def test_concurrent_same_event_id_acquires_single_inbox_and_charge(self):
+        _seed_service_and_tariff(service_code="CONS-OPD-GEN", unit_price=Decimal("500.00"))
+        payload = _build_payload(
+            source_record_id=uuid.uuid4(),
+            charge_key="concurrent-same-ev",
+        )
+
+        barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def worker():
+            try:
+                barrier.wait(timeout=5)
+                results.append(consume_billing_charge_requested_event(dict(payload)))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connection.close()
+
+        t1 = threading.Thread(target=worker)
+        t2 = threading.Thread(target=worker)
+        t1.start()
+        t2.start()
+        t1.join(timeout=15)
+        t2.join(timeout=15)
+
+        assert not errors, f"Unexpected thread errors: {errors}"
+        assert sorted(r.status for r in results) == ["idempotent", "processed"]
+        assert (
+            IntegrationInbox.objects.filter(
+                consumer_name="FR-BIL", event_id=uuid.UUID(payload["event_id"])
+            ).count()
+            == 1
+        )
+        assert (
+            BillingChargeRequest.objects.filter(
+                source_record_id=uuid.UUID(payload["source_record_id"])
+            ).count()
+            == 1
+        )
+
+
+@pytest.mark.django_db
+def test_inbox_acquisition_bounded_retry_and_unrelated_integrity_failure():
+    """FIX-RV02: bounded retries on race IntegrityError; immediate fail on unrelated PG IntegrityError."""
+    payload = _build_payload(charge_key="rv02-bound-test")
+
+    # 1. Persistent unexpected IntegrityError (no pgcode) terminates cleanly at MAX_INBOX_ACQUIRE_ATTEMPTS
+    call_count = 0
+
+    def always_fail(*_args, **_kwargs):
+        nonlocal call_count
+        call_count += 1
+        raise IntegrityError("persistent unexpected integrity error")
+
+    with (
+        patch.object(IntegrationInbox.objects, "create", side_effect=always_fail),
+        pytest.raises(IntegrityError, match="persistent unexpected integrity error"),
+    ):
+        consume_billing_charge_requested_event(payload)
+    assert call_count == MAX_INBOX_ACQUIRE_ATTEMPTS
+    assert IntegrationInbox.objects.count() == 0
+
+    # 2. Unrelated PostgreSQL IntegrityError (pgcode 23514 check_violation) fails immediately (1 attempt)
+    class FakeCheckCause(Exception):
+        pgcode = "23514"
+
+    unrelated_count = 0
+
+    def fail_check(*_args, **_kwargs):
+        nonlocal unrelated_count
+        unrelated_count += 1
+        err = IntegrityError("check constraint violated")
+        err.__cause__ = FakeCheckCause("ck_inbox_attempt_count_gte_1")
+        raise err
+
+    with (
+        patch.object(IntegrationInbox.objects, "create", side_effect=fail_check),
+        pytest.raises(IntegrityError, match="check constraint violated"),
+    ):
+        consume_billing_charge_requested_event(_build_payload(charge_key="rv02-check-fail"))
+    assert unrelated_count == 1
+    assert IntegrationInbox.objects.count() == 0
+
+    # 3. Genuine concurrent race (1st insert raises 23505, concurrent row now committed) recovers safely
+    _seed_service_and_tariff(service_code="CONS-OPD-GEN", unit_price=Decimal("500.00"))
+    race_payload = _build_payload(charge_key="rv02-race-recover")
+    orig_create = IntegrationInbox.objects.create
+    race_calls = 0
+
+    class FakeUniqueCause(Exception):
+        pgcode = "23505"
+
+        class diag:
+            constraint_name = "uq_inbox_consumer_event"
+
+    def fail_once_then_win(*args, **kwargs):
+        nonlocal race_calls
+        race_calls += 1
+        if race_calls == 1:
+            err = IntegrityError("duplicate key value violates unique constraint")
+            err.__cause__ = FakeUniqueCause()
+            raise err
+        return orig_create(*args, **kwargs)
+
+    with patch.object(IntegrationInbox.objects, "create", side_effect=fail_once_then_win):
+        res = consume_billing_charge_requested_event(race_payload)
+    assert race_calls == 2
+    assert res.status == "processed"
+    assert BillingChargeRequest.objects.filter(charge_key="rv02-race-recover").count() == 1
