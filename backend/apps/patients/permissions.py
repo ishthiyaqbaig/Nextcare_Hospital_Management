@@ -1,74 +1,58 @@
-from rest_framework.permissions import BasePermission
-
-from apps.audit.models import AuditOutcome
-from apps.iam.models import PermissionAction, UserSession
-from apps.iam.services import active_grants_for_user, has_scoped_permission
-
-from .dependencies import record_patient_audit
+from apps.iam.models import PermissionAction
+from apps.iam.permissions import PortalPermission, check_portal_permission
 
 
-class PatientRegistrationPermission(BasePermission):
-    """Enforce centralized IAM authentication, Reception grant, and FR-PAT create scope."""
+class ScopedPortalPermission(PortalPermission):
+    """PortalPermission subclass that reads policy attrs from view or permission instance."""
 
-    message = "You do not have permission to register patients in this workspace."
+    required_permissions = None
+    allowed_workspaces = None
+    allowed_role_codes = None
+    audit_module_code = "FR-PAT"
+    audit_resource_type = "Patient"
 
     def has_permission(self, request, view) -> bool:
-        user = getattr(request, "user", None)
-        auth_session = getattr(request, "auth", None)
-        if not user or not user.is_authenticated:
-            return False
-
-        if not isinstance(auth_session, UserSession):
-            record_patient_audit(
-                request,
-                actor_user=user,
-                action="patient.registration_denied",
-                resource_type="Patient",
-                outcome=AuditOutcome.DENIED,
-                reason="missing_user_session",
-            )
-            return False
-
-        grant = auth_session.active_grant
-        if grant is None or grant.workspace.slug != "reception":
-            record_patient_audit(
-                request,
-                actor_user=user,
-                actor_role_code=grant.user_role.role.code if grant else "",
-                action="patient.registration_denied",
-                resource_type="Patient",
-                outcome=AuditOutcome.DENIED,
-                reason="workspace_not_reception",
-            )
-            return False
-
-        if not active_grants_for_user(user).filter(id=grant.id).exists():
-            record_patient_audit(
-                request,
-                actor_user=user,
-                actor_role_code=grant.user_role.role.code,
-                action="patient.registration_denied",
-                resource_type="Patient",
-                outcome=AuditOutcome.DENIED,
-                reason="grant_or_role_inactive",
-            )
-            return False
-
-        allowed = has_scoped_permission(
-            user,
-            grant,
-            module_code="FR-PAT",
-            resource_code="patient",
-            action=PermissionAction.CREATE,
+        method = request.method.upper()
+        perm_map = getattr(view, "permission_map", None) or getattr(self, "permission_map", None) or {}
+        required_permissions = perm_map.get(
+            method,
+            getattr(view, "required_permissions", None) or getattr(self, "required_permissions", None),
         )
-        if not allowed:
-            record_patient_audit(
-                request,
-                actor_user=user,
-                actor_role_code=grant.user_role.role.code,
-                action="patient.registration_denied",
-                resource_type="Patient",
-                outcome=AuditOutcome.DENIED,
-                reason="missing_fr_pat_create_permission",
-            )
-        return allowed
+
+        ws_map = getattr(view, "allowed_workspaces_map", None) or getattr(self, "allowed_workspaces_map", None) or {}
+        allowed_workspaces = ws_map.get(
+            method,
+            getattr(view, "allowed_workspaces", None) or getattr(self, "allowed_workspaces", None),
+        )
+
+        role_map = getattr(view, "allowed_role_codes_map", None) or getattr(self, "allowed_role_codes_map", None) or {}
+        allowed_role_codes = role_map.get(
+            method,
+            getattr(view, "allowed_role_codes", None) or getattr(self, "allowed_role_codes", None),
+        )
+
+        dept_id = None
+        dept_getter = getattr(view, "get_permission_department_id", None)
+        if callable(dept_getter):
+            dept_id = dept_getter(request)
+
+        check_portal_permission(
+            request,
+            required_permissions=required_permissions,
+            allowed_workspaces=allowed_workspaces,
+            allowed_role_codes=allowed_role_codes,
+            department_id=dept_id,
+            audit_module_code=getattr(view, "audit_module_code", self.audit_module_code),
+            audit_resource_type=getattr(view, "audit_resource_type", self.audit_resource_type),
+        )
+        return True
+
+
+class PatientRegistrationPermission(ScopedPortalPermission):
+    """Consume centralized IAM `PortalPermission` for FR-PAT Reception registration."""
+
+    allowed_workspaces = ("reception",)
+    allowed_role_codes = ("R-05",)
+    required_permissions = [("FR-PAT", "patient", PermissionAction.CREATE)]
+    audit_module_code = "FR-PAT"
+    audit_resource_type = "Patient"

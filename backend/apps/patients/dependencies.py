@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import import_module
 from typing import Any, Protocol
@@ -8,36 +9,31 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.administration.models import HospitalProfile, SystemConfiguration
+from apps.administration.services import allocate_uhid
 from apps.audit.models import AuditEvent, AuditOutcome
+from apps.common.audit import client_ip_from_request
+from apps.common.exceptions import NextCareApiError
+from apps.common.idempotency import (
+    acquire_idempotency_lease,
+    complete_idempotency_lease,
+    release_failed_idempotency_lease,
+    validate_idempotency_key,
+)
+from apps.iam.models import User
 from apps.integration.models import IntegrationOutbox
 
 
-class SharedDependencyPendingError(Exception):
-    """Raised when an A-CP01 shared platform service is not yet merged/available."""
-
-    def __init__(self, dependency: str, detail: str):
-        self.dependency = dependency
-        self.detail = detail
-        super().__init__(f"{dependency}: {detail}")
-
-
-class IdempotencyHeaderError(Exception):
-    """Raised on missing or malformed mandatory Idempotency-Key header (`G2-F03`)."""
-
-    def __init__(self, code: str, message: str):
-        self.code = code
-        self.message = message
-        super().__init__(message)
-
-
-class IdempotencyConflictError(Exception):
-    """Raised on 409 idempotency payload conflict or active in-progress lease."""
+class IdempotencyConflictError(NextCareApiError):
+    """Raised on 409 idempotency payload conflict, lease loss, or active in-progress lease."""
 
     def __init__(self, code: str, message: str, *, retryable: bool = False):
-        self.code = code
-        self.message = message
-        self.retryable = retryable
-        super().__init__(message)
+        super().__init__(
+            code=code,
+            message=message,
+            status_code=409,
+            retryable=retryable,
+            headers={"Retry-After": "1"} if retryable else None,
+        )
 
 
 @dataclass(frozen=True)
@@ -75,23 +71,8 @@ class IdempotencyCoordinator(Protocol):
 
 
 def validate_idempotency_key_header(raw_header: str | None) -> str:
-    """Validate mandatory Idempotency-Key header (`1..120` printable ASCII, no whitespace)."""
-    if raw_header is None:
-        raise IdempotencyHeaderError(
-            "IDEMPOTENCY_KEY_REQUIRED",
-            "The Idempotency-Key header is required for patient registration.",
-        )
-    key = raw_header.strip()
-    if (
-        not key
-        or len(key) > 120
-        or any(ord(ch) <= 0x20 or ord(ch) >= 0x7F for ch in key)
-    ):
-        raise IdempotencyHeaderError(
-            "IDEMPOTENCY_KEY_INVALID",
-            "Idempotency-Key must be 1 to 120 printable ASCII characters without spaces or control chars.",
-        )
-    return key
+    """Validate mandatory Idempotency-Key header via shared `apps.common.idempotency`."""
+    return validate_idempotency_key(raw_header)
 
 
 def _resolve_optional_attr(module_path: str, attr_name: str):
@@ -105,15 +86,15 @@ def _resolve_optional_attr(module_path: str, attr_name: str):
 def shared_dependency_status() -> dict[str, bool]:
     """Report availability of Developer A P01-A-CP01 shared runtime interfaces."""
     return {
-        "administration_next_sequence": _resolve_optional_attr(
-            "apps.administration.services", "next_sequence"
+        "administration_allocate_uhid": callable(
+            _resolve_optional_attr("apps.administration.services", "allocate_uhid")
+        ),
+        "common_request_idempotency": callable(
+            _resolve_optional_attr("apps.common.idempotency", "acquire_idempotency_lease")
         )
-        is not None,
-        "common_request_idempotency": _resolve_optional_attr(
-            "apps.common.idempotency", "acquire_idempotency_lease"
-        )
-        is not None
-        or _resolve_optional_attr("apps.common.models", "RequestIdempotency") is not None,
+        and callable(
+            _resolve_optional_attr("apps.common.idempotency", "complete_idempotency_lease")
+        ),
         "iam_portal_permission": _resolve_optional_attr(
             "apps.iam.permissions", "PortalPermission"
         )
@@ -122,25 +103,16 @@ def shared_dependency_status() -> dict[str, bool]:
 
 
 class SharedAdminUhidAllocator:
-    """Consumes Developer A's shared FR-ADM `next_sequence("UHID")` service."""
+    """Consumes Developer A's shared FR-ADM `allocate_uhid()` sequence service."""
 
     def allocate_uhid(self, *, hospital: HospitalProfile) -> str:
-        next_sequence = _resolve_optional_attr(
-            "apps.administration.services", "next_sequence"
-        )
-        if next_sequence is None:
-            raise SharedDependencyPendingError(
-                "FR-ADM.next_sequence",
-                "Shared UHID sequence service (P01-A-CP01) is not yet available on this branch.",
-            )
-        return next_sequence("UHID")
+        return allocate_uhid()
 
 
 class SharedRequestIdempotencyCoordinator:
-    """Consumes Developer A's shared `common.RequestIdempotency` lease service."""
+    """Consumes Developer A's shared `common.RequestIdempotency` two-phase lease service."""
 
-    def _service(self):
-        return _resolve_optional_attr("apps.common.idempotency", "RequestIdempotencyService")
+    uses_shared_idempotency = True
 
     def acquire_or_replay(
         self,
@@ -149,18 +121,23 @@ class SharedRequestIdempotencyCoordinator:
         actor_user_id,
         idempotency_key: str,
         request_sha256: str,
+        actor_user=None,
+        pre_replay_check: Callable[[], None] | None = None,
     ) -> IdempotencyClaim:
-        service = self._service()
-        if service is None:
-            raise SharedDependencyPendingError(
-                "common.RequestIdempotency",
-                "Shared RequestIdempotency service (P01-A-CP01) is not yet available on this branch.",
-            )
-        return service.acquire_or_replay(
+        resolved_actor = actor_user or User.objects.get(id=actor_user_id)
+        lease = acquire_idempotency_lease(
             scope=scope,
-            actor_user_id=actor_user_id,
+            actor_user=resolved_actor,
             idempotency_key=idempotency_key,
             request_sha256=request_sha256,
+            pre_replay_check=pre_replay_check,
+        )
+        return IdempotencyClaim(
+            record_id=str(lease.lease_id),
+            lease_token=str(lease.lease_token),
+            replayed=(lease.outcome == "replay"),
+            response_status=lease.cached_status,
+            response_body=lease.cached_body,
         )
 
     def complete_in_tx(
@@ -170,31 +147,28 @@ class SharedRequestIdempotencyCoordinator:
         response_status: int,
         response_body: dict[str, Any],
     ) -> None:
-        service = self._service()
-        if service is None:
-            raise SharedDependencyPendingError(
-                "common.RequestIdempotency",
-                "Shared RequestIdempotency service (P01-A-CP01) is not yet available on this branch.",
-            )
-        service.complete_in_tx(
-            claim=claim,
+        if not claim.record_id or not claim.lease_token:
+            raise ValueError("Cannot complete idempotency lease without record_id and lease_token.")
+        complete_idempotency_lease(
+            lease_id=uuid.UUID(str(claim.record_id)),
+            lease_token=uuid.UUID(str(claim.lease_token)),
             response_status=response_status,
             response_body=response_body,
         )
 
-    def release_on_failure(self, *, claim: IdempotencyClaim) -> None:
-        service = self._service()
-        if service is not None:
-            service.release_on_failure(claim=claim)
-
-
-def _client_ip(request) -> str | None:
-    if request is None:
-        return None
-    xff = request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        return xff.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    def release_on_failure(
+        self,
+        *,
+        claim: IdempotencyClaim,
+        error_code: str = "EXECUTION_FAILED",
+    ) -> None:
+        if claim.replayed or not claim.record_id or not claim.lease_token:
+            return
+        release_failed_idempotency_lease(
+            lease_id=uuid.UUID(str(claim.record_id)),
+            lease_token=uuid.UUID(str(claim.lease_token)),
+            error_code=error_code,
+        )
 
 
 def record_patient_audit(
@@ -224,7 +198,7 @@ def record_patient_audit(
         patient_id=patient_id,
         outcome=outcome,
         reason=reason,
-        ip_address=_client_ip(request),
+        ip_address=client_ip_from_request(request),
         user_agent=(request.META.get("HTTP_USER_AGENT", "")[:500] if request else ""),
         request_id=request_id,
         correlation_id=correlation_id or request_id,

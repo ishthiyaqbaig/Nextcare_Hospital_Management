@@ -1,17 +1,11 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import status
 from rest_framework.views import APIView
 
-from apps.common.exceptions import api_error
 from apps.common.responses import api_success
+from apps.iam.models import PermissionAction
+from apps.iam.permissions import PortalPermission
 
-from .dependencies import (
-    IdempotencyConflictError,
-    IdempotencyHeaderError,
-    SharedDependencyPendingError,
-    validate_idempotency_key_header,
-)
-from .permissions import PatientRegistrationPermission
+from .dependencies import validate_idempotency_key_header
 from .serializers import (
     PatientDetailSerializer,
     PatientRegistrationRequestSerializer,
@@ -22,7 +16,18 @@ from .services import register_patient
 class PatientCollectionView(APIView):
     """Patient registration endpoint (`FR-PAT` / `P01-B-CP01`)."""
 
-    permission_classes = [PatientRegistrationPermission]
+    permission_classes = [PortalPermission]
+    permission_map = {
+        "POST": [("FR-PAT", "patient", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "POST": ("reception",),
+    }
+    allowed_role_codes_map = {
+        "POST": ("R-05",),
+    }
+    audit_module_code = "FR-PAT"
+    audit_resource_type = "Patient"
 
     @extend_schema(
         summary="Register patient with permanent UHID",
@@ -43,49 +48,22 @@ class PatientCollectionView(APIView):
             401: dict,
             403: dict,
             409: dict,
-            503: dict,
         },
         tags=["Patients"],
     )
     def post(self, request):
-        try:
-            idempotency_key = validate_idempotency_key_header(
-                request.headers.get("Idempotency-Key")
-            )
-        except IdempotencyHeaderError as exc:
-            return api_error(
-                code=exc.code,
-                message=exc.message,
-                status_code=status.HTTP_400_BAD_REQUEST,
-                request=request,
-            )
+        idempotency_key = validate_idempotency_key_header(
+            request.headers.get("Idempotency-Key")
+        )
 
         serializer = PatientRegistrationRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        try:
-            result = register_patient(
-                request,
-                serializer.validated_data,
-                idempotency_key=idempotency_key,
-            )
-        except SharedDependencyPendingError as exc:
-            return api_error(
-                code="SHARED_DEPENDENCY_PENDING",
-                message=exc.detail,
-                details={"dependency": exc.dependency},
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                request=request,
-                retryable=True,
-            )
-        except IdempotencyConflictError as exc:
-            return api_error(
-                code=exc.code,
-                message=exc.message,
-                status_code=status.HTTP_409_CONFLICT,
-                request=request,
-                retryable=exc.retryable,
-            )
+        result = register_patient(
+            request,
+            serializer.validated_data,
+            idempotency_key=idempotency_key,
+        )
 
         return api_success(
             result.payload,

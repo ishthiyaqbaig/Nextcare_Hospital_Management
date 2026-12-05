@@ -1,14 +1,16 @@
-import hashlib
-import json
 from dataclasses import dataclass
 from typing import Any
 
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from rest_framework.exceptions import AuthenticationFailed
 
 from apps.administration.models import HospitalProfile
 from apps.audit.models import AuditOutcome
+from apps.common.idempotency import compute_request_sha256
+from apps.iam.models import AccountState, PermissionAction, User, UserSession
+from apps.iam.permissions import check_portal_permission
 
 from .dependencies import (
     IdempotencyClaim,
@@ -47,14 +49,7 @@ def mask_phone(phone: str | None) -> str | None:
 
 def canonical_registration_fingerprint(validated_data: dict[str, Any]) -> str:
     """Compute canonical SHA-256 fingerprint over normalized patient registration payload."""
-
-    def _default(value):
-        if hasattr(value, "isoformat"):
-            return value.isoformat()
-        return str(value)
-
-    serialized = json.dumps(validated_data, sort_keys=True, separators=(",", ":"), default=_default)
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    return compute_request_sha256(validated_data)
 
 
 def find_advisory_duplicates(
@@ -136,6 +131,45 @@ def _resolve_active_hospital() -> HospitalProfile:
     return hospital
 
 
+def _build_pre_replay_auth_check(request, *, actor_user_id):
+    def _verify():
+        if actor_user_id is None:
+            raise AuthenticationFailed("Authentication credentials were invalid or missing.")
+        fresh_user = User.objects.filter(id=actor_user_id).first()
+        if (
+            fresh_user is None
+            or not fresh_user.is_active
+            or fresh_user.account_state != AccountState.ACTIVE
+        ):
+            raise AuthenticationFailed("User account is inactive.")
+
+        auth_session = getattr(request, "auth", None)
+        if auth_session is None:
+            raise AuthenticationFailed("Session tracking record is missing.")
+
+        if getattr(auth_session, "pk", None) is not None:
+            fresh_session = UserSession.objects.filter(
+                id=auth_session.pk,
+                user=fresh_user,
+                revoked_at__isnull=True,
+                expires_at__gt=timezone.now(),
+            ).first()
+            if fresh_session is None:
+                raise AuthenticationFailed("Session has expired or been revoked.")
+            request.user = fresh_user
+            request.auth = fresh_session
+            check_portal_permission(
+                request,
+                required_permissions=[("FR-PAT", "patient", PermissionAction.CREATE)],
+                allowed_workspaces=("reception",),
+                allowed_role_codes=("R-05",),
+                audit_module_code="FR-PAT",
+                audit_resource_type="Patient",
+            )
+
+    return _verify
+
+
 def register_patient(
     request,
     validated_data: dict[str, Any],
@@ -158,12 +192,24 @@ def register_patient(
     )
 
     fingerprint = canonical_registration_fingerprint(validated_data)
-    claim: IdempotencyClaim = coordinator.acquire_or_replay(
-        scope="FR-PAT:register",
-        actor_user_id=actor_user_id,
-        idempotency_key=idempotency_key,
-        request_sha256=fingerprint,
-    )
+    if getattr(coordinator, "uses_shared_idempotency", False):
+        claim: IdempotencyClaim = coordinator.acquire_or_replay(
+            scope="FR-PAT:register",
+            actor_user_id=actor_user_id,
+            actor_user=actor_user,
+            idempotency_key=idempotency_key,
+            request_sha256=fingerprint,
+            pre_replay_check=_build_pre_replay_auth_check(
+                request, actor_user_id=actor_user_id
+            ),
+        )
+    else:
+        claim = coordinator.acquire_or_replay(
+            scope="FR-PAT:register",
+            actor_user_id=actor_user_id,
+            idempotency_key=idempotency_key,
+            request_sha256=fingerprint,
+        )
     if claim.replayed:
         return PatientRegistrationResult(
             status_code=200,
@@ -291,8 +337,12 @@ def register_patient(
                 response_status=201,
                 response_body=detail,
             )
-    except Exception:
-        coordinator.release_on_failure(claim=claim)
+    except Exception as exc:
+        if getattr(coordinator, "uses_shared_idempotency", False):
+            err_code = getattr(exc, "code", None) or exc.__class__.__name__
+            coordinator.release_on_failure(claim=claim, error_code=str(err_code))
+        else:
+            coordinator.release_on_failure(claim=claim)
         raise
 
     return PatientRegistrationResult(status_code=201, payload=detail)

@@ -530,7 +530,10 @@ def test_api_auth_permissions_header_validation_and_shared_dep_gate():
         )
         assert r.status_code == 403
         assert AuditEvent.objects.filter(
-            actor_user=bad_user, action="patient.registration_denied", outcome=AuditOutcome.DENIED
+            actor_user=bad_user,
+            action="auth.permission_denied",
+            module_code="FR-PAT",
+            outcome=AuditOutcome.DENIED,
         ).exists()
 
     # 3. Revoked grant -> 403
@@ -572,16 +575,16 @@ def test_api_auth_permissions_header_validation_and_shared_dep_gate():
     assert r_bad_body.status_code == 400
     assert r_bad_body.json()["error"]["code"] == "VALIDATION_ERROR"
 
-    # 6. Pending A-CP01 shared services returns 503 cleanly (no bypass, no partial patient)
-    r_pending = client.post(
+    # 6. Live shared A-CP01 UHID + RequestIdempotency registration -> 201 and 200 replay
+    r_live = client.post(
         "/api/v1/patients/",
-        data={"first_name": "PendingDep", "approximate_age": 25},
+        data={"first_name": "LiveShared", "approximate_age": 25},
         format="json",
         HTTP_IDEMPOTENCY_KEY="idem-valid-key-2",
     )
-    assert r_pending.status_code == 503
-    assert r_pending.json()["error"]["code"] == "SHARED_DEPENDENCY_PENDING"
-    assert Patient.objects.count() == 0
+    assert r_live.status_code == 201
+    assert r_live.json()["data"]["uhid"].startswith("NC-")
+    assert Patient.objects.count() == 1
 
 
 def test_idempotency_key_header_helper_rules():
