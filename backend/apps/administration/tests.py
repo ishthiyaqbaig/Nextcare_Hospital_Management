@@ -25,6 +25,7 @@ from apps.administration.services import allocate_uhid
 from apps.audit.models import AuditEvent, AuditOutcome
 from apps.common.realtime import (
     RealtimePayloadError,
+    emit_workspace_event,
     validate_realtime_envelope,
 )
 from apps.iam.management.commands.seed_demo import _resolve_dev_password
@@ -559,7 +560,10 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
     SystemConfiguration.objects.update_or_create(
         config_key="queue.approved_counters",
         defaults={
-            "config_value": {"OPD-GEN": ["Counter 1", "OPD Room 1"]},
+            "config_value": {
+                "*": ["Global Counter"],
+                "OPD-GEN": ["Counter 1", "OPD Room 1"],
+            },
             "effective_from": now - timedelta(hours=1),
             "is_active": True,
         },
@@ -674,15 +678,15 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
                     "type": "workspace_event",
                     "payload": {
                         "event_id": str(uuid.uuid4()),
-                        "event_type": "billing.invoice.created",
+                        "event_type": "billing.invoice.finalized",
                         "schema_version": 1,
-                        "resource_type": "Invoice",
+                        "resource_type": "invoice",
                         "resource_id": str(uuid.uuid4()),
                         "version": 1,
                         "occurred_at": now.isoformat(),
                         "correlation_id": str(uuid.uuid4()),
                         "department_id": str(dept_opd.id),
-                        "status": "draft",
+                        "status": "final",
                     },
                 },
             )
@@ -693,15 +697,15 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
                     "type": "workspace_event",
                     "payload": {
                         "event_id": str(uuid.uuid4()),
-                        "event_type": "billing.invoice.created",
+                        "event_type": "billing.invoice.finalized",
                         "schema_version": 1,
-                        "resource_type": "Invoice",
+                        "resource_type": "invoice",
                         "resource_id": str(uuid.uuid4()),
                         "version": 1,
                         "occurred_at": now.isoformat(),
                         "correlation_id": str(uuid.uuid4()),
                         "department_id": str(dept_bil.id),
-                        "status": "draft",
+                        "status": "final",
                     },
                 },
             )
@@ -723,6 +727,17 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
                 {"type": "workspace_event", "payload": valid_envelope},
             )
             # Malformed / disallowed payload MUST be dropped without reaching WS client or logs
+            await layer.group_send(
+                "workspace_doctor",
+                {
+                    "type": "workspace_event",
+                    "payload": {
+                        **valid_envelope,
+                        "event_id": str(uuid.uuid4()),
+                        "counter_label": "Global Counter",
+                    },
+                },
+            )
             await layer.group_send(
                 "workspace_doctor",
                 {
@@ -803,9 +818,9 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
                     "type": "workspace_event",
                     "payload": {
                         "event_id": str(uuid.uuid4()),
-                        "event_type": "billing.invoice.created",
+                        "event_type": "billing.invoice.finalized",
                         "schema_version": 1,
-                        "resource_type": "Invoice",
+                        "resource_type": "invoice",
                         "resource_id": str(uuid.uuid4()),
                         "version": 1,
                         "occurred_at": timezone.now().isoformat(),
@@ -894,6 +909,8 @@ def test_rv_a04_strict_realtime_envelope_validation(db):
         ("bool_schema_version", {**valid, "schema_version": True}),
         ("unapproved_event_type", {**valid, "event_type": "custom.unapproved.event"}),
         ("unapproved_resource", {**valid, "resource_type": "ClinicalNote"}),
+        ("event_resource_mismatch", {**valid, "event_type": "appointment.status_changed"}),
+        ("legacy_queue_status_rejected", {**valid, "status": "in_consultation"}),
         ("naive_timestamp", {**valid, "occurred_at": "2026-12-05T10:00:00"}),
         ("unknown_department", {**valid, "department_id": str(uuid.uuid4())}),
         ("pii_display_token", {**valid, "display_token": "JOHNPATIENT"}),
@@ -903,3 +920,251 @@ def test_rv_a04_strict_realtime_envelope_validation(db):
     for label, payload in invalid_cases:
         with pytest.raises(RealtimePayloadError, match=r".+"):
             validate_realtime_envelope(payload), f"Expected failure for {label}"
+
+
+@pytest.mark.db
+@override_settings(DEBUG=True)
+def test_f3_counter_metadata_contract_and_regression_matrix(db, caplog):
+    """Comprehensive F3-T01..F3-T14 regression covering DEF-05A-04 & DEF-05A-05."""
+    import apps.common.realtime as realtime_module
+
+    call_command("seed_demo")
+    dept_opd = Department.objects.get(code="OPD-GEN")
+    dept_emer = Department.objects.get(code="EMER")
+    dept_rec = Department.objects.get(code="REC")
+    now = timezone.now()
+
+    # F3-T14: Removed resolver interface symbols must not exist on realtime module
+    for removed_attr in (
+        "_EXTRA_COUNTER_RESOLVERS",
+        "register_counter_allowlist_resolver",
+        "clear_counter_allowlist_resolvers",
+        "CounterAllowlistResolver",
+    ):
+        assert not hasattr(realtime_module, removed_attr)
+
+    # F3-T13: Seeded queue.approved_counters preserves existing administrator config
+    SystemConfiguration.objects.filter(config_key="queue.approved_counters").update(
+        config_value={
+            "OPD-GEN": [
+                "OPD Room 1",
+                "ఓపీడీ గది 1",
+                "Bad\tControl",
+                " Trailing ",
+            ],
+            "EMER": "STR-NOT-A-LIST",
+            "*" : ["Global Counter"],
+            str(dept_rec.id): ["Reception Desk 1"],
+        }
+    )
+    call_command("seed_demo")  # Must preserve admin-configured config_value unchanged
+    cfg = SystemConfiguration.objects.get(config_key="queue.approved_counters")
+    assert "*" in cfg.config_value  # Preserved untouched (never silently rewritten)
+
+    base = {
+        "event_id": str(uuid.uuid4()),
+        "schema_version": 1,
+        "resource_id": str(uuid.uuid4()),
+        "version": 1,
+        "occurred_at": now.isoformat(),
+        "correlation_id": str(uuid.uuid4()),
+    }
+
+    # F3-T01 & F3-T09: Valid configured ASCII and printable Unicode counter in authorized active dept
+    for valid_label in ("OPD Room 1", "ఓపీడీ గది 1"):
+        res = validate_realtime_envelope(
+            {
+                **base,
+                "department_id": str(dept_opd.id),
+                "event_type": "queue.token.called",
+                "resource_type": "queue_token",
+                "display_token": "Q-OPD-001",
+                "status": "called",
+                "counter_label": valid_label,
+            }
+        )
+        assert res["counter_label"] == valid_label
+
+    # UUID key lookup preserved cleanly (F3-T01)
+    res_rec = validate_realtime_envelope(
+        {
+            **base,
+            "department_id": str(dept_rec.id),
+            "event_type": "queue.token.called",
+            "resource_type": "queue_token",
+            "status": "called",
+            "counter_label": "Reception Desk 1",
+        }
+    )
+    assert res_rec["counter_label"] == "Reception Desk 1"
+
+    # F3-T02: OPD-GEN label rejected for EMER
+    with pytest.raises(RealtimePayloadError) as exc_t02:
+        validate_realtime_envelope(
+            {
+                **base,
+                "department_id": str(dept_emer.id),
+                "event_type": "queue.token.called",
+                "resource_type": "queue_token",
+                "status": "called",
+                "counter_label": "OPD Room 1",
+            }
+        )
+    assert exc_t02.value.reason_code == "UNAPPROVED_COUNTER_LABEL"
+
+    # F3-T03: "*" wildcard configuration never authorizes any label
+    for target_dept in (dept_opd, dept_emer, dept_rec):
+        with pytest.raises(RealtimePayloadError):
+            validate_realtime_envelope(
+                {
+                    **base,
+                    "department_id": str(target_dept.id),
+                    "event_type": "queue.token.called",
+                    "resource_type": "queue_token",
+                    "status": "called",
+                    "counter_label": "Global Counter",
+                }
+            )
+
+    # F3-T04: Non-null counter_label with missing or null department_id rejected
+    for missing_dept_payload in (
+        {**base, "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": "OPD Room 1"},
+        {**base, "department_id": None, "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": "OPD Room 1"},
+    ):
+        with pytest.raises(RealtimePayloadError):
+            validate_realtime_envelope(missing_dept_payload)
+
+    # F3-T05: Malformed, unknown, or inactive department rejected
+    with pytest.raises(RealtimePayloadError):
+        validate_realtime_envelope(
+            {**base, "department_id": "not-a-uuid", "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": "OPD Room 1"}
+        )
+    with pytest.raises(RealtimePayloadError):
+        validate_realtime_envelope(
+            {**base, "department_id": str(uuid.uuid4()), "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": "OPD Room 1"}
+        )
+    dept_rec.is_active = False
+    dept_rec.save(update_fields=["is_active"])
+    with pytest.raises(RealtimePayloadError):
+        validate_realtime_envelope(
+            {**base, "department_id": str(dept_rec.id), "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": "Reception Desk 1"}
+        )
+    dept_rec.is_active = True
+    dept_rec.save(update_fields=["is_active"])
+
+    # F3-T07: Bare string configuration cannot authorize single characters ("S", "T", ...)
+    with pytest.raises(RealtimePayloadError):
+        validate_realtime_envelope(
+            {**base, "department_id": str(dept_emer.id), "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": "S"}
+        )
+
+    # F3-T06: Missing / non-dict SystemConfiguration fails closed
+    SystemConfiguration.objects.filter(config_key="queue.approved_counters").update(
+        is_active=False
+    )
+    with pytest.raises(RealtimePayloadError):
+        validate_realtime_envelope(
+            {**base, "department_id": str(dept_opd.id), "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": "OPD Room 1"}
+        )
+    SystemConfiguration.objects.filter(config_key="queue.approved_counters").update(
+        is_active=True
+    )
+
+    # F3-T08: Control chars, tabs, newlines, null bytes, leading/trailing spaces, >40 chars rejected (and never normalized!)
+    for bad_counter in (
+        "Bad\tControl",
+        "Bad\nNewline",
+        "Bad\x00Null",
+        " Trailing ",
+        " OPD Room 1 ",
+        "OPD Room 1 ",
+        "X" * 41,
+        b"OPD Room 1",
+    ):
+        with pytest.raises(RealtimePayloadError):
+            validate_realtime_envelope(
+                {**base, "department_id": str(dept_opd.id), "event_type": "queue.token.called", "resource_type": "queue_token", "counter_label": bad_counter}
+            )
+
+    # F3-T10: Approved events without optional counter_label continue working cleanly
+    assert (
+        validate_realtime_envelope(
+            {
+                **base,
+                "event_type": "queue.token.created",
+                "resource_type": "queue_token",
+                "status": "waiting",
+                "counter_label": None,
+            }
+        )["counter_label"]
+        is None
+    )
+    assert "counter_label" not in validate_realtime_envelope(
+        {
+            **base,
+            "department_id": str(dept_opd.id),
+            "event_type": "queue.token.started",
+            "resource_type": "queue_token",
+            "status": "in_service",
+        }
+    )
+
+    # F3-T11: All 6 Sprint 1 queue events + all 8 appointment states remain valid
+    queue_matrix = [
+        ("queue.token.created", "waiting"),
+        ("queue.token.called", "called"),
+        ("queue.token.recalled", "recalled"),
+        ("queue.token.started", "in_service"),
+        ("queue.token.completed", "completed"),
+        ("queue.token.skipped", "skipped"),
+    ]
+    for event_type, status_val in queue_matrix:
+        for res_type in ("queue_token", "QueueToken"):
+            validated = validate_realtime_envelope(
+                {
+                    **base,
+                    "department_id": str(dept_opd.id),
+                    "event_type": event_type,
+                    "resource_type": res_type,
+                    "display_token": "Q-OPD-001",
+                    "status": status_val,
+                }
+            )
+            assert validated["status"] == status_val
+
+    for apt_status in (
+        "requested",
+        "confirmed",
+        "checked_in",
+        "waiting",
+        "in_consultation",
+        "completed",
+        "cancelled",
+        "no_show",
+    ):
+        assert (
+            validate_realtime_envelope(
+                {
+                    **base,
+                    "department_id": str(dept_opd.id),
+                    "event_type": "appointment.status_changed",
+                    "resource_type": "appointment",
+                    "status": apt_status,
+                }
+            )["status"]
+            == apt_status
+        )
+
+    # F3-T12: Producer-side emit_workspace_event rejects bad payloads before channel dispatch
+    with pytest.raises(RealtimePayloadError):
+        emit_workspace_event(
+            "workspace_reception",
+            {
+                **base,
+                "department_id": str(dept_opd.id),
+                "event_type": "queue.token.called",
+                "resource_type": "queue_token",
+                "counter_label": "Arbitrary Secret Counter Patient",
+            },
+        )
+    assert "Arbitrary Secret Counter Patient" not in caplog.text

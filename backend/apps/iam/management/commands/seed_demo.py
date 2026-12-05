@@ -330,6 +330,19 @@ class Command(BaseCommand):
                 "is_active": True,
             },
         )
+        SystemConfiguration.objects.get_or_create(
+            config_key="queue.approved_counters",
+            defaults={
+                "config_value": {
+                    "OPD-GEN": ["OPD Room 1", "Counter 1"],
+                    "REC": ["Reception Desk 1"],
+                    "synthetic_demo": True,
+                },
+                "description": "Development-only approved counter/room allow-list (POL-08; not production policy)",
+                "effective_from": now,
+                "is_active": True,
+            },
+        )
 
         # 9. Synthetic Users (never overwrite existing passwords or manually edited users)
         def _ensure_user(
