@@ -1,0 +1,593 @@
+import re
+from datetime import datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
+
+from .models import (
+    Department,
+    DepartmentSpecialization,
+    DocumentNumberSequence,
+    HospitalProfile,
+    ServiceCatalog,
+    Specialization,
+    Tariff,
+)
+
+IST_ZONE = ZoneInfo("Asia/Kolkata")
+YEAR_PREFIX_RE = re.compile(r"^(\d{4})\b")
+
+DEFAULT_SEQUENCE_PREFIXES = {
+    "UHID": "NC",
+    "APPOINTMENT": "APT",
+    "QUEUE_TOKEN": "Q",
+    "LAB_ORDER": "LAB",
+    "PRESCRIPTION": "RX",
+    "INVOICE": "INV",
+    "PAYMENT": "PAY",
+}
+
+
+def current_indian_financial_year(at: datetime | None = None) -> str:
+    """Compute Indian financial year label (Apr-Mar) in Asia/Kolkata, e.g. '2026-27'."""
+    reference = (at or timezone.now()).astimezone(IST_ZONE)
+    start_year = reference.year if reference.month >= 4 else reference.year - 1
+    end_year_short = (start_year + 1) % 100
+    return f"{start_year}-{end_year_short:02d}"
+
+
+def year_segment_from_fy(financial_year: str, *, at: datetime | None = None) -> str:
+    """Return 4-digit year segment from FY string (e.g. '2026-27' -> '2026')."""
+    match = YEAR_PREFIX_RE.match((financial_year or "").strip())
+    if match:
+        return match.group(1)
+    return str((at or timezone.now()).astimezone(IST_ZONE).year)
+
+
+def format_sequence_number(
+    *, prefix: str, financial_year: str, value: int, padding_length: int
+) -> str:
+    year_seg = year_segment_from_fy(financial_year)
+    return f"{prefix}-{year_seg}-{value:0{padding_length}d}"
+
+
+def allocate_sequence_number(
+    document_type: str,
+    *,
+    financial_year: str | None = None,
+    default_prefix: str | None = None,
+    default_padding: int = 6,
+) -> tuple[str, DocumentNumberSequence, int]:
+    """Atomically increment and return (formatted_number, sequence_row, value).
+
+    Uses PostgreSQL SELECT FOR UPDATE inside transaction.atomic() so concurrent
+    allocators serialize safely without duplicate or out-of-order numbers, and
+    rolls back cleanly if the enclosing transaction aborts before commit.
+    """
+    normalized_type = (document_type or "").strip().upper()
+    if not normalized_type:
+        raise ValueError("document_type must be non-empty.")
+
+    fy = (
+        financial_year
+        if financial_year is not None
+        else current_indian_financial_year()
+    )
+    prefix = default_prefix or DEFAULT_SEQUENCE_PREFIXES.get(
+        normalized_type, normalized_type[:8]
+    )
+
+    with transaction.atomic():
+        seq = (
+            DocumentNumberSequence.objects.select_for_update()
+            .filter(document_type=normalized_type, financial_year=fy)
+            .first()
+        )
+        if seq is None:
+            try:
+                with transaction.atomic():
+                    seq = DocumentNumberSequence.objects.create(
+                        document_type=normalized_type,
+                        prefix=prefix,
+                        financial_year=fy,
+                        current_value=0,
+                        padding_length=default_padding,
+                    )
+            except IntegrityError:
+                pass
+            seq = DocumentNumberSequence.objects.select_for_update().get(
+                document_type=normalized_type, financial_year=fy
+            )
+
+        next_val = seq.current_value + 1
+        seq.current_value = next_val
+        seq.save(update_fields=["current_value", "updated_at"])
+        formatted = format_sequence_number(
+            prefix=seq.prefix,
+            financial_year=seq.financial_year,
+            value=next_val,
+            padding_length=seq.padding_length,
+        )
+        return formatted, seq, next_val
+
+
+def allocate_uhid(*, at: datetime | None = None) -> str:
+    """Allocate a permanent unique synthetic UHID (`NC-YYYY-NNNNNN`) via PG lock.
+
+    Authoritative allocator contract for FR-PAT registration (`P01-B-CP01`):
+    - Returns strings formatted as `NC-2026-001001` (POL-01 dev default).
+    - Never derived from patient PII (name, DOB, mobile).
+    - Must be invoked inside the registration `transaction.atomic()` block.
+    """
+    fy = current_indian_financial_year(at)
+    formatted, _, _ = allocate_sequence_number(
+        "UHID",
+        financial_year=fy,
+        default_prefix="NC",
+        default_padding=6,
+    )
+    return formatted
+
+
+def resolve_active_tariff(
+    *,
+    service_code: str,
+    payer_category: str = "SELF_PAY",
+    at: datetime | None = None,
+) -> Tariff:
+    """Resolve active authoritative INR Tariff for a service_code and payer_category.
+
+    Explicit unit_price == 0.00 is valid (free service); missing/inactive/expired
+    configuration fails closed with 422 TARIFF_NOT_CONFIGURED / INVALID_TARIFF_CONFIG.
+    """
+    normalized_code = (service_code or "").strip()
+    if not normalized_code:
+        raise ValidationError({"service_code": "service_code is required."})
+
+    normalized_payer = (payer_category or "SELF_PAY").strip() or "SELF_PAY"
+    lookup_time = at or timezone.now()
+
+    service = ServiceCatalog.objects.filter(service_code=normalized_code).first()
+    if service is None:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND",
+            message=f"Service '{normalized_code}' was not found.",
+            status_code=404,
+            details={"service_code": normalized_code},
+        )
+    if not service.is_active:
+        raise NextCareApiError(
+            code="INVALID_TARIFF_CONFIG",
+            message=f"Service '{normalized_code}' is inactive.",
+            status_code=422,
+            details={
+                "service_code": normalized_code,
+                "payer_category": normalized_payer,
+            },
+        )
+
+    tariff = (
+        Tariff.objects.select_related("service")
+        .filter(
+            service=service,
+            payer_category=normalized_payer,
+            is_active=True,
+            effective_from__lte=lookup_time,
+        )
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=lookup_time))
+        .order_by("-effective_from", "-updated_at")
+        .first()
+    )
+    if tariff is None:
+        raise NextCareApiError(
+            code="TARIFF_NOT_CONFIGURED",
+            message=(
+                f"No active tariff exists for service_code '{normalized_code}' "
+                f"under payer_category '{normalized_payer}'."
+            ),
+            status_code=422,
+            details={
+                "service_code": normalized_code,
+                "payer_category": normalized_payer,
+            },
+        )
+    if tariff.unit_price < Decimal("0.00"):
+        raise NextCareApiError(
+            code="INVALID_TARIFF_CONFIG",
+            message=f"Tariff for service_code '{normalized_code}' is invalid.",
+            status_code=422,
+            details={
+                "service_code": normalized_code,
+                "payer_category": normalized_payer,
+            },
+        )
+    return tariff
+
+
+def department_snapshot(dept: Department) -> dict:
+    spec_ids = sorted(
+        str(sid)
+        for sid in DepartmentSpecialization.objects.filter(department=dept).values_list(
+            "specialization_id", flat=True
+        )
+    )
+    return {
+        "id": str(dept.id),
+        "code": dept.code,
+        "name": dept.name,
+        "is_clinical": dept.is_clinical,
+        "allows_appointments": dept.allows_appointments,
+        "specialization_ids": spec_ids,
+        "is_active": dept.is_active,
+    }
+
+
+def specialization_snapshot(spec: Specialization) -> dict:
+    return {
+        "id": str(spec.id),
+        "code": spec.code,
+        "name": spec.name,
+        "is_active": spec.is_active,
+    }
+
+
+def service_snapshot(svc: ServiceCatalog) -> dict:
+    return {
+        "id": str(svc.id),
+        "service_code": svc.service_code,
+        "name": svc.name,
+        "service_category": svc.service_category,
+        "department_id": str(svc.department_id) if svc.department_id else None,
+        "tax_code": svc.tax_code,
+        "is_active": svc.is_active,
+    }
+
+
+def tariff_snapshot(tariff: Tariff) -> dict:
+    return {
+        "id": str(tariff.id),
+        "service_id": str(tariff.service_id),
+        "service_code": tariff.service.service_code,
+        "payer_category": tariff.payer_category,
+        "unit_price": format(tariff.unit_price, ".2f"),
+        "currency": "INR",
+        "effective_from": tariff.effective_from.isoformat(),
+        "effective_to": tariff.effective_to.isoformat() if tariff.effective_to else None,
+        "is_active": tariff.is_active,
+    }
+
+
+def sequence_snapshot(seq: DocumentNumberSequence) -> dict:
+    return {
+        "id": str(seq.id),
+        "document_type": seq.document_type,
+        "prefix": seq.prefix,
+        "financial_year": seq.financial_year,
+        "current_value": seq.current_value,
+        "padding_length": seq.padding_length,
+    }
+
+
+def _active_hospital() -> HospitalProfile:
+    hospital = (
+        HospitalProfile.objects.filter(is_active=True)
+        .order_by("created_at")
+        .first()
+    )
+    if hospital is None:
+        raise ValidationError(
+            {"hospital": "Active HospitalProfile record must exist before creating departments."}
+        )
+    return hospital
+
+
+def _sync_department_specializations(
+    dept: Department, specialization_ids: list | None
+) -> None:
+    if specialization_ids is None:
+        return
+    unique_ids = list(dict.fromkeys(specialization_ids))
+    specs = {
+        spec.id: spec
+        for spec in Specialization.objects.filter(id__in=unique_ids, is_active=True)
+    }
+    missing = [str(sid) for sid in unique_ids if sid not in specs]
+    if missing:
+        raise ValidationError(
+            {"specialization_ids": f"Unknown or inactive specializations: {', '.join(missing)}"}
+        )
+    DepartmentSpecialization.objects.filter(department=dept).exclude(
+        specialization_id__in=unique_ids
+    ).delete()
+    existing = set(
+        DepartmentSpecialization.objects.filter(department=dept).values_list(
+            "specialization_id", flat=True
+        )
+    )
+    for sid in unique_ids:
+        if sid not in existing:
+            DepartmentSpecialization.objects.create(
+                department=dept, specialization=specs[sid]
+            )
+
+
+def create_department(*, request, validated_data: dict) -> Department:
+    actor = request.user
+    specialization_ids = validated_data.pop("specialization_ids", None)
+    with transaction.atomic():
+        if Department.objects.filter(code=validated_data["code"]).exists():
+            raise ValidationError({"code": "Department with this code already exists."})
+        dept = Department(
+            hospital=_active_hospital(),
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+            **validated_data,
+        )
+        dept.full_clean()
+        dept.save()
+        _sync_department_specializations(dept, specialization_ids)
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.department.created",
+            module_code="FR-ADM",
+            resource_type="Department",
+            resource_id=dept.id,
+            after_snapshot=department_snapshot(dept),
+        )
+    return dept
+
+
+def update_department(*, request, dept: Department, validated_data: dict) -> Department:
+    actor = request.user
+    specialization_ids = validated_data.pop("specialization_ids", None)
+    with transaction.atomic():
+        locked = Department.objects.select_for_update().get(id=dept.id)
+        before = department_snapshot(locked)
+        for field_name in ("name", "is_clinical", "allows_appointments", "is_active"):
+            if field_name in validated_data:
+                setattr(locked, field_name, validated_data[field_name])
+        locked.updated_by_id = actor.id
+        locked.full_clean()
+        locked.save()
+        _sync_department_specializations(locked, specialization_ids)
+        after = department_snapshot(locked)
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.department.updated",
+            module_code="FR-ADM",
+            resource_type="Department",
+            resource_id=locked.id,
+            before_snapshot=before,
+            after_snapshot=after,
+        )
+    return locked
+
+
+def create_specialization(*, request, validated_data: dict) -> Specialization:
+    actor = request.user
+    with transaction.atomic():
+        if Specialization.objects.filter(code=validated_data["code"]).exists():
+            raise ValidationError({"code": "Specialization with this code already exists."})
+        spec = Specialization(
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+            **validated_data,
+        )
+        spec.full_clean()
+        spec.save()
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.specialization.created",
+            module_code="FR-ADM",
+            resource_type="Specialization",
+            resource_id=spec.id,
+            after_snapshot=specialization_snapshot(spec),
+        )
+    return spec
+
+
+def create_service(*, request, validated_data: dict) -> ServiceCatalog:
+    actor = request.user
+    department_id = validated_data.pop("department_id", None)
+    department = None
+    if department_id is not None:
+        department = Department.objects.filter(id=department_id).first()
+        if department is None:
+            raise ValidationError({"department_id": "Referenced department does not exist."})
+    with transaction.atomic():
+        if ServiceCatalog.objects.filter(
+            service_code=validated_data["service_code"]
+        ).exists():
+            raise ValidationError(
+                {"service_code": "Service with this service_code already exists."}
+            )
+        svc = ServiceCatalog(
+            department=department,
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+            **validated_data,
+        )
+        svc.full_clean()
+        svc.save()
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.service_catalog.created",
+            module_code="FR-ADM",
+            resource_type="ServiceCatalog",
+            resource_id=svc.id,
+            after_snapshot=service_snapshot(svc),
+        )
+    return svc
+
+
+def update_service(*, request, svc: ServiceCatalog, validated_data: dict) -> ServiceCatalog:
+    actor = request.user
+    with transaction.atomic():
+        locked = ServiceCatalog.objects.select_for_update().get(id=svc.id)
+        before = service_snapshot(locked)
+        if "department_id" in validated_data:
+            dept_id = validated_data.pop("department_id")
+            if dept_id is None:
+                locked.department = None
+            else:
+                dept = Department.objects.filter(id=dept_id).first()
+                if dept is None:
+                    raise ValidationError(
+                        {"department_id": "Referenced department does not exist."}
+                    )
+                locked.department = dept
+        for field_name in ("name", "service_category", "tax_code", "is_active"):
+            if field_name in validated_data:
+                setattr(locked, field_name, validated_data[field_name])
+        locked.updated_by_id = actor.id
+        locked.full_clean()
+        locked.save()
+        after = service_snapshot(locked)
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.service_catalog.updated",
+            module_code="FR-ADM",
+            resource_type="ServiceCatalog",
+            resource_id=locked.id,
+            before_snapshot=before,
+            after_snapshot=after,
+        )
+    return locked
+
+
+def create_tariff(*, request, validated_data: dict) -> Tariff:
+    actor = request.user
+    service_id = validated_data.pop("service_id")
+    service = ServiceCatalog.objects.filter(id=service_id).first()
+    if service is None:
+        raise ValidationError({"service_id": "Referenced service does not exist."})
+
+    effective_from = validated_data["effective_from"]
+    effective_to = validated_data.get("effective_to")
+    if effective_to is not None and effective_to <= effective_from:
+        raise ValidationError(
+            {"effective_to": "effective_to must be later than effective_from."}
+        )
+
+    with transaction.atomic():
+        tariff = Tariff(
+            service=service,
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+            **validated_data,
+        )
+        tariff.full_clean()
+        tariff.save()
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.tariff.created",
+            module_code="FR-ADM",
+            resource_type="Tariff",
+            resource_id=tariff.id,
+            after_snapshot=tariff_snapshot(tariff),
+        )
+    return tariff
+
+
+def update_tariff(*, request, tariff: Tariff, validated_data: dict) -> Tariff:
+    actor = request.user
+    with transaction.atomic():
+        locked = (
+            Tariff.objects.select_for_update()
+            .select_related("service")
+            .get(id=tariff.id)
+        )
+        before = tariff_snapshot(locked)
+        for field_name in ("unit_price", "effective_from", "effective_to", "is_active"):
+            if field_name in validated_data:
+                setattr(locked, field_name, validated_data[field_name])
+        if locked.effective_to is not None and locked.effective_to <= locked.effective_from:
+            raise ValidationError(
+                {"effective_to": "effective_to must be later than effective_from."}
+            )
+        locked.updated_by_id = actor.id
+        locked.full_clean()
+        locked.save()
+        after = tariff_snapshot(locked)
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.tariff.updated",
+            module_code="FR-ADM",
+            resource_type="Tariff",
+            resource_id=locked.id,
+            before_snapshot=before,
+            after_snapshot=after,
+        )
+    return locked
+
+
+def create_document_sequence(*, request, validated_data: dict) -> DocumentNumberSequence:
+    actor = request.user
+    doc_type = validated_data["document_type"].strip().upper()
+    fy = validated_data.get("financial_year", "").strip()
+    validated_data["document_type"] = doc_type
+    validated_data["financial_year"] = fy
+    with transaction.atomic():
+        if DocumentNumberSequence.objects.filter(
+            document_type=doc_type, financial_year=fy
+        ).exists():
+            raise ValidationError(
+                {
+                    "document_type": (
+                        f"Sequence for '{doc_type}' and financial_year '{fy}' already exists."
+                    )
+                }
+            )
+        seq = DocumentNumberSequence(**validated_data)
+        seq.full_clean()
+        seq.save()
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.document_sequence.created",
+            module_code="FR-ADM",
+            resource_type="DocumentNumberSequence",
+            resource_id=seq.id,
+            after_snapshot=sequence_snapshot(seq),
+        )
+    return seq
+
+
+def update_document_sequence(
+    *, request, seq: DocumentNumberSequence, validated_data: dict
+) -> DocumentNumberSequence:
+    actor = request.user
+    with transaction.atomic():
+        locked = DocumentNumberSequence.objects.select_for_update().get(id=seq.id)
+        before = sequence_snapshot(locked)
+        for field_name in ("prefix", "padding_length"):
+            if field_name in validated_data:
+                setattr(locked, field_name, validated_data[field_name])
+        locked.full_clean()
+        locked.save()
+        after = sequence_snapshot(locked)
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.document_sequence.updated",
+            module_code="FR-ADM",
+            resource_type="DocumentNumberSequence",
+            resource_id=locked.id,
+            before_snapshot=before,
+            after_snapshot=after,
+        )
+    return locked

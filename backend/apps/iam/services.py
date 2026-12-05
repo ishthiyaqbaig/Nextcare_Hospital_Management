@@ -1,6 +1,9 @@
 import secrets
+import uuid
 from datetime import timedelta
 
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.core.exceptions import PermissionDenied
@@ -14,6 +17,7 @@ from .authentication import hash_session_token
 from .models import (
     AccountState,
     IdentityType,
+    PermissionAction,
     PortalAudience,
     RolePermission,
     ScopeType,
@@ -22,6 +26,43 @@ from .models import (
     Workspace,
     WorkspaceGrant,
 )
+
+# Explicit mapping from V4 workspace slugs to the operational permission tuples
+# evaluated for department-scoped WebSocket authorization. Unrelated hospital-wide
+# permissions (e.g., R-10's FR-ADM catalog reads) NEVER elevate another domain's
+# department-restricted streams (RV-A08).
+WORKSPACE_REALTIME_PERMISSIONS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "administration": (
+        ("FR-ADM", "master_data", PermissionAction.CONFIGURE),
+        ("FR-IAM", "roles", PermissionAction.VIEW),
+    ),
+    "management": (("FR-SYS", "audit", PermissionAction.VIEW),),
+    "reception": (
+        ("FR-PAT", "patient", PermissionAction.VIEW),
+        ("FR-APT", "appointment", PermissionAction.VIEW),
+        ("FR-QUE", "queue_token", PermissionAction.VIEW),
+    ),
+    "doctor": (
+        ("FR-OPD", "encounter", PermissionAction.CREATE),
+        ("FR-PAT", "patient", PermissionAction.VIEW),
+    ),
+    "emergency": (
+        ("FR-OPD", "encounter", PermissionAction.CREATE),
+        ("FR-PAT", "patient", PermissionAction.VIEW),
+    ),
+    "laboratory": (
+        ("FR-LAB", "lab_result", PermissionAction.CREATE),
+        ("FR-LAB", "lab_result", PermissionAction.RELEASE),
+    ),
+    "pharmacy": (("FR-PHM", "dispensation", PermissionAction.DISPENSE),),
+    "billing": (
+        ("FR-BIL", "invoice", PermissionAction.CREATE),
+        ("FR-PAY", "payment", PermissionAction.CREATE),
+    ),
+    "finance": (("FR-ADM", "tariff_resolve", PermissionAction.VIEW),),
+    "hrms": (("FR-HR", "staff", PermissionAction.VIEW),),
+    "patient": (("FR-POR", "own_records", PermissionAction.VIEW),),
+}
 
 MAX_FAILED_LOGINS = 5
 LOCKOUT_MINUTES = 15
@@ -116,6 +157,56 @@ def has_scoped_permission(
         if binding.scope_type == ScopeType.SELF and user.identity_type == IdentityType.PATIENT:
             return True
     return False
+
+
+def is_workspace_department_authorized(
+    user: User,
+    grant: WorkspaceGrant | None,
+    *,
+    workspace_slug: str,
+    department_id: str | None = None,
+) -> bool:
+    """Enforce centralized least-privilege workspace & department scope for WebSockets.
+
+    - Rejects unauthenticated/inactive users or grants outside `workspace_slug`.
+    - When `department_id` is omitted, an active grant on `workspace_slug` suffices.
+    - When `department_id` is supplied, grants assigned directly to that department
+      are permitted; otherwise ONLY roles holding `ScopeType.HOSPITAL` on a
+      mapped operational permission belonging to `workspace_slug` are elevated.
+    """
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    if user.account_state != AccountState.ACTIVE or grant is None:
+        return False
+    if grant.workspace.slug != workspace_slug:
+        return False
+
+    if department_id is None:
+        return True
+
+    try:
+        normalized_dept = str(uuid.UUID(str(department_id)))
+    except (TypeError, ValueError):
+        return False
+
+    assigned_dept = grant.user_role.department_id
+    if assigned_dept is not None and str(assigned_dept) == normalized_dept:
+        return True
+
+    domain_perms = WORKSPACE_REALTIME_PERMISSIONS.get(workspace_slug)
+    if not domain_perms:
+        return False
+
+    return any(
+        RolePermission.objects.filter(
+            role=grant.user_role.role,
+            permission__module_code=mod,
+            permission__resource_code=res,
+            permission__action=act,
+            scope_type=ScopeType.HOSPITAL,
+        ).exists()
+        for mod, res, act in domain_perms
+    )
 
 
 class LoginError(Exception):
@@ -288,11 +379,18 @@ def logout_session(request) -> None:
     raw_token = request.session.get("nc_session_token")
     now = timezone.now()
     if raw_token:
+        session_hash = hash_session_token(raw_token)
         UserSession.objects.filter(
             user=request.user,
-            session_hash=hash_session_token(raw_token),
+            session_hash=session_hash,
             revoked_at__isnull=True,
         ).update(revoked_at=now, revoked_reason="user_logout")
+        channel_layer = get_channel_layer()
+        if channel_layer is not None:
+            async_to_sync(channel_layer.group_send)(
+                f"session_{session_hash[:24]}",
+                {"type": "force_disconnect", "code": 4401},
+            )
 
     _record_audit(
         request,

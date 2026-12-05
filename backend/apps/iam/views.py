@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -6,13 +7,21 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.common.exceptions import api_error
+from apps.common.queries import (
+    paginate_queryset,
+    parse_bool_param,
+    parse_ordering_param,
+)
 from apps.common.responses import api_success
 
 from .constants import V4_PORTALS
-from .models import Workspace
+from .models import Permission, PermissionAction, Role, Workspace
+from .permissions import PortalPermission
 from .serializers import (
     LoginRequestSerializer,
+    PermissionCatalogSerializer,
     PortalSummarySerializer,
+    RoleCatalogSerializer,
     WorkspaceGrantSummarySerializer,
     WorkspaceSelectSerializer,
 )
@@ -238,3 +247,68 @@ class WorkspaceSelectView(APIView):
             },
             request=request,
         )
+
+
+class RoleListView(APIView):
+    """List authoritative NextCare roles for IAM oversight (R-01, R-15, R-16)."""
+
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-IAM", "roles", PermissionAction.VIEW)]
+    allowed_role_codes = ("R-01", "R-15", "R-16")
+    audit_module_code = "FR-IAM"
+    audit_resource_type = "Role"
+
+    @extend_schema(
+        summary="List IAM roles",
+        responses={200: RoleCatalogSerializer(many=True), 401: dict, 403: dict},
+        tags=["IAM"],
+    )
+    def get(self, request):
+        queryset = Role.objects.all()
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(Q(code__icontains=search) | Q(name__icontains=search))
+        is_active = parse_bool_param(request, "is_active")
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active)
+        ordering = parse_ordering_param(
+            request,
+            allowed=("code", "-code", "name", "-name"),
+            default="code",
+        )
+        queryset = queryset.order_by(ordering)
+        return paginate_queryset(queryset, request, RoleCatalogSerializer)
+
+
+class PermissionListView(APIView):
+    """List granular module/resource/action permissions for IAM oversight (R-01, R-15, R-16)."""
+
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-IAM", "permissions", PermissionAction.VIEW)]
+    allowed_role_codes = ("R-01", "R-15", "R-16")
+    audit_module_code = "FR-IAM"
+    audit_resource_type = "Permission"
+
+    @extend_schema(
+        summary="List IAM permissions",
+        responses={200: PermissionCatalogSerializer(many=True), 401: dict, 403: dict},
+        tags=["IAM"],
+    )
+    def get(self, request):
+        queryset = Permission.objects.all()
+        module_code = (request.query_params.get("module_code") or "").strip()
+        if module_code:
+            queryset = queryset.filter(module_code=module_code)
+        resource_code = (request.query_params.get("resource_code") or "").strip()
+        if resource_code:
+            queryset = queryset.filter(resource_code=resource_code)
+        action = (request.query_params.get("action") or "").strip()
+        if action:
+            queryset = queryset.filter(action=action)
+        ordering = parse_ordering_param(
+            request,
+            allowed=("module_code", "-module_code", "resource_code", "action"),
+            default="module_code",
+        )
+        queryset = queryset.order_by(ordering, "resource_code", "action")
+        return paginate_queryset(queryset, request, PermissionCatalogSerializer)

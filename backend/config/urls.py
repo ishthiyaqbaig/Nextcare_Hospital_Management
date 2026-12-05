@@ -13,4 +13,6 @@ urlpatterns = [
         name="api-docs",
     ),
     path("api/v1/auth/", include("apps.iam.urls")),
+    path("api/v1/iam/", include("apps.iam.urls_catalog")),
+    path("api/v1/admin/", include("apps.administration.urls")),
 ]

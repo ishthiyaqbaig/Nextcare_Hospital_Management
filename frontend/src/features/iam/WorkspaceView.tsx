@@ -8,6 +8,8 @@ import { LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
+import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+
 import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
@@ -66,7 +68,9 @@ export function WorkspaceView() {
       activeGrantId={authorizedGrant.grant_id}
       onSwitchGrant={handleSwitchGrant}
     >
-      {safeActiveTab === "Overview" ? (
+      {portal.slug === "administration" ? (
+        <AdministrationWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
             className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
