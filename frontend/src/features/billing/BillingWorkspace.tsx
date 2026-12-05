@@ -876,12 +876,11 @@ export function BillingWorkspace({
         <Card className="space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">{activeTab}</h2>
-            <StatusBadge label="Scheduled (A-CP04)" tone="warn" />
+            <StatusBadge label="Planned (Phase 2)" tone="warn" />
           </div>
           <p className="text-sm text-muted">
-            Invoice finalization, receipts (`FR-PAY`), and credit-note adjustments are scheduled
-            for the subsequent Sprint 1 checkpoint (`P01-A-CP04`) and are intentionally inactive
-            in `A-CP03`.
+            Invoice finalization, receipts (`FR-PAY`), and credit-note adjustments are planned for
+            Phase 2 of the Option B roadmap and are intentionally inactive in Phase 1 (`A-CP03`).
           </p>
         </Card>
       )}

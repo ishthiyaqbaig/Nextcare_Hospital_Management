@@ -5,13 +5,14 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from django.db import IntegrityError, OperationalError, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from redis.exceptions import RedisError
 
 from apps.administration.models import Department
 from apps.administration.services import (
@@ -416,7 +417,11 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
 
 
 def _resolve_billing_department_id() -> str | None:
-    dept = Department.objects.filter(code="BIL").values_list("id", flat=True).first()
+    dept = (
+        Department.objects.filter(code="BIL", is_active=True)
+        .values_list("id", flat=True)
+        .first()
+    )
     return str(dept) if dept else None
 
 
@@ -425,23 +430,35 @@ def _safe_emit_billing_realtime(
     event_type: str,
     resource_id: str,
     status: str,
+    version: int = 1,
     correlation_id: str | None = None,
 ) -> None:
-    """Emit zero-PHI billing notification after commit; log without failing TX on Redis downtime."""
+    """Emit zero-PHI billing notification after commit via approved Channels group.
+
+    Catches genuine Redis/transport failures cleanly so committed REST/DB work
+    never fails due to broker downtime, while leaving programming or contract
+    validation defects unmasked.
+    """
+    dept_id = _resolve_billing_department_id()
+    payload: dict[str, Any] = {
+        "event_id": str(uuid.uuid4()),
+        "event_type": event_type,
+        "schema_version": 1,
+        "resource_type": "billing_charge_request",
+        "resource_id": str(resource_id),
+        "version": max(int(version), 1),
+        "occurred_at": timezone.now().astimezone(UTC).isoformat(),
+        "correlation_id": str(correlation_id or uuid.uuid4()),
+        "status": status,
+    }
+    if dept_id is not None:
+        payload["department_id"] = dept_id
+
     try:
-        emit_workspace_event(
-            workspace_slug="billing",
-            event_type=event_type,
-            resource_type="billing_charge_request",
-            resource_id=resource_id,
-            version=1,
-            correlation_id=correlation_id or str(uuid.uuid4()),
-            department_id=_resolve_billing_department_id(),
-            status=status,
-        )
-    except Exception:
+        emit_workspace_event("workspace_billing", payload)
+    except (OSError, ConnectionError, TimeoutError, RedisError):
         logger.warning(
-            "Unable to dispatch realtime billing notification",
+            "Unable to dispatch realtime billing notification due to transport failure",
             extra={"event_type": event_type, "resource_id": resource_id},
             exc_info=True,
         )
@@ -801,12 +818,13 @@ def consume_billing_charge_requested_event(
                         ]
                     )
                     transaction.on_commit(
-                        lambda iid=str(inbox.id), cid=(
+                        lambda iid=str(inbox.id), ver=inbox.attempt_count, cid=(
                             str(inbox.correlation_id) if inbox.correlation_id else None
                         ): _safe_emit_billing_realtime(
                             event_type="billing.charge.reconciliation_required",
                             resource_id=iid,
                             status=BillingChargeStatus.ON_HOLD_TARIFF,
+                            version=ver,
                             correlation_id=cid,
                         )
                     )
@@ -920,6 +938,32 @@ def create_manual_charge(
                 correlation_id=correlation_id,
                 is_reversed=False,
             )
+            record_audit_event(
+                request=request,
+                actor_user=actor_user,
+                action="billing.charge.created",
+                module_code="FR-BIL",
+                resource_type="BillingChargeRequest",
+                resource_id=charge.id,
+                outcome=AuditOutcome.SUCCESS,
+                after_snapshot={
+                    "source_module": charge.source_module,
+                    "source_record_id": str(charge.source_record_id),
+                    "charge_key": charge.charge_key,
+                    "service_code": charge.service_code,
+                    "unit_price": str(charge.unit_price),
+                    "net_amount": str(charge.net_amount),
+                },
+            )
+            transaction.on_commit(
+                lambda ch=charge, cid=str(correlation_id): _safe_emit_billing_realtime(
+                    event_type="billing.charge.accepted",
+                    resource_id=str(ch.id),
+                    status=ch.status,
+                    correlation_id=cid,
+                )
+            )
+            return charge
     except IntegrityError as exc:
         raise NextCareApiError(
             code="DUPLICATE_SOURCE_CHARGE",
@@ -929,33 +973,6 @@ def create_manual_charge(
             ),
             status_code=409,
         ) from exc
-
-    record_audit_event(
-        request=request,
-        actor_user=actor_user,
-        action="billing.charge.created",
-        module_code="FR-BIL",
-        resource_type="BillingChargeRequest",
-        resource_id=charge.id,
-        outcome=AuditOutcome.SUCCESS,
-        after_snapshot={
-            "source_module": charge.source_module,
-            "source_record_id": str(charge.source_record_id),
-            "charge_key": charge.charge_key,
-            "service_code": charge.service_code,
-            "unit_price": str(charge.unit_price),
-            "net_amount": str(charge.net_amount),
-        },
-    )
-    transaction.on_commit(
-        lambda ch=charge, cid=str(correlation_id): _safe_emit_billing_realtime(
-            event_type="billing.charge.accepted",
-            resource_id=str(ch.id),
-            status=ch.status,
-            correlation_id=cid,
-        )
-    )
-    return charge
 
 
 def replay_rejected_inbox_item(

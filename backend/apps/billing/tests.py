@@ -1,10 +1,16 @@
+import asyncio
+import contextlib
 import json
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 import pytest
+from asgiref.sync import sync_to_async
+from django.conf import settings as django_settings
 from django.core.management import call_command
+from django.db import connections
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -12,7 +18,11 @@ from rest_framework.test import APIClient
 from apps.administration.models import Department, ServiceCatalog, Tariff
 from apps.audit.models import AuditEvent, AuditOutcome
 from apps.billing.models import BillingChargeRequest, BillingChargeStatus, Invoice
-from apps.billing.services import consume_billing_charge_requested_event
+from apps.billing.services import (
+    _safe_emit_billing_realtime,
+    consume_billing_charge_requested_event,
+)
+from apps.common.realtime import RealtimePayloadError
 from apps.iam.management.commands.seed_demo import _resolve_dev_password
 from apps.iam.models import (
     AccountState,
@@ -25,6 +35,7 @@ from apps.iam.models import (
     WorkspaceGrant,
 )
 from apps.integration.models import InboxStatus, IntegrationInbox
+from config.asgi import application
 
 
 def _seed_dev_users(settings_root):
@@ -624,3 +635,277 @@ def test_draft_invoice_assembly_filters_and_already_invoiced_guard(settings):
     not_found = billing_client.get(f"/api/v1/billing/invoices/{uuid.uuid4()}/")
     assert not_found.status_code == 404
     assert Invoice.objects.count() == 1
+
+
+async def _drive_billing_ws(
+    path: str,
+    *,
+    headers: list[tuple[bytes, bytes]],
+    query_string: bytes = b"",
+    on_connected=None,
+) -> tuple[bool, int | None, list[dict]]:
+    incoming: asyncio.Queue = asyncio.Queue()
+    await incoming.put({"type": "websocket.connect"})
+    sent: list[dict] = []
+    accepted = False
+    close_code: int | None = None
+
+    async def receive():
+        return await incoming.get()
+
+    async def send(message: dict):
+        nonlocal accepted, close_code
+        msg_type = message["type"]
+        if msg_type == "websocket.accept":
+            accepted = True
+        elif msg_type == "websocket.close":
+            close_code = message.get("code")
+        elif msg_type == "websocket.send":
+            sent.append(json.loads(message["text"]))
+
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "scheme": "ws",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": query_string,
+        "headers": headers,
+        "client": ("127.0.0.1", 12345),
+        "server": ("127.0.0.1", 8000),
+        "subprotocols": [],
+    }
+    task = asyncio.create_task(application(scope, receive, send))
+    await asyncio.sleep(0.15)
+    if on_connected is not None and accepted:
+        await on_connected()
+        await asyncio.sleep(0.25)
+    await incoming.put({"type": "websocket.disconnect", "code": 1000})
+    try:
+        await asyncio.wait_for(task, timeout=2.5)
+    except TimeoutError:
+        task.cancel()
+    return accepted, close_code, sent
+
+
+@override_settings(DEBUG=True)
+@pytest.mark.django_db(transaction=True)
+def test_billing_realtime_events_on_commit_scope_zero_phi_and_no_duplicates(settings):
+    password = _seed_dev_users(settings.REPO_ROOT)
+    dept_bil = Department.objects.get(code="BIL")
+    dept_opd = Department.objects.get(code="OPD-GEN")
+    ServiceCatalog.objects.get_or_create(
+        service_code="NO-TARIFF-WS",
+        defaults={
+            "name": "Missing Tariff WS Test",
+            "service_category": "PROCEDURE",
+            "department": dept_bil,
+            "is_active": True,
+        },
+    )
+
+    bil_client = _login_client("demo.billing", password, "billing")
+    rec_client = _login_client("demo.reception", password, "reception")
+    doc_client = _login_client("demo.doctor", password, "doctor")
+
+    cookie_name = django_settings.SESSION_COOKIE_NAME
+    bil_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (
+            b"cookie",
+            f"{cookie_name}={bil_client.cookies[cookie_name].value}".encode("ascii"),
+        ),
+    ]
+    rec_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (
+            b"cookie",
+            f"{cookie_name}={rec_client.cookies[cookie_name].value}".encode("ascii"),
+        ),
+    ]
+    doc_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (
+            b"cookie",
+            f"{cookie_name}={doc_client.cookies[cookie_name].value}".encode("ascii"),
+        ),
+    ]
+    connections.close_all()
+
+    charge_payload = {
+        "patient_id": str(uuid.uuid4()),
+        "source_module": "FR-BIL",
+        "source_record_id": str(uuid.uuid4()),
+        "charge_key": "ws-live-check",
+        "service_code": "CONS-OPD-GEN",
+        "quantity": "1.000",
+        "performed_at": timezone.now().isoformat(),
+    }
+    manual_idem_key = f"ws-manual-{uuid.uuid4()}"
+
+    async def _run():
+        # Unauthorized clients (anonymous, wrong workspace/role, cross-department) rejected
+        acc_anon, code_anon, _ = await _drive_billing_ws(
+            "/ws/v1/workspace/billing/",
+            headers=[(b"host", b"127.0.0.1:8000"), (b"origin", b"http://127.0.0.1:8000")],
+        )
+        assert not acc_anon and code_anon == 4401
+
+        acc_rec, code_rec, _ = await _drive_billing_ws(
+            "/ws/v1/workspace/billing/",
+            headers=rec_headers,
+        )
+        assert not acc_rec and code_rec == 4403
+
+        acc_cross, code_cross, _ = await _drive_billing_ws(
+            "/ws/v1/workspace/billing/",
+            headers=bil_headers,
+            query_string=f"department_id={dept_opd.id}".encode("ascii"),
+        )
+        assert not acc_cross and code_cross == 4403
+
+        created_charge_id: str | None = None
+        rejected_inbox_id: str | None = None
+
+        async def _trigger_billing_actions():
+            nonlocal created_charge_id, rejected_inbox_id
+
+            # 1) Create manual charge -> commits and emits billing.charge.accepted
+            r1 = await sync_to_async(_json_post, thread_sensitive=True)(
+                bil_client,
+                "/api/v1/billing/charges/",
+                charge_payload,
+                idempotency_key=manual_idem_key,
+            )
+            assert r1.status_code == 201
+            created_charge_id = r1.json()["data"]["id"]
+
+            # 2) Duplicate idempotent replay -> returns 200 and MUST emit 0 extra WS events
+            r_dup = await sync_to_async(_json_post, thread_sensitive=True)(
+                bil_client,
+                "/api/v1/billing/charges/",
+                charge_payload,
+                idempotency_key=manual_idem_key,
+            )
+            assert r_dup.status_code == 200
+
+            # 3) Missing-tariff consumer event -> emits billing.charge.reconciliation_required
+            ev_missing = {
+                "event_id": str(uuid.uuid4()),
+                "source_module": "FR-PAT",
+                "source_record_id": str(uuid.uuid4()),
+                "charge_key": "ws-recon-check",
+                "patient_id": str(uuid.uuid4()),
+                "encounter_id": None,
+                "admission_id": None,
+                "service_code": "NO-TARIFF-WS",
+                "description": "WS Reconciliation Event",
+                "quantity": "1.000",
+                "unit_price": None,
+                "discount_amount": "0.00",
+                "tax_code": None,
+                "performed_at": timezone.now().isoformat(),
+                "ordered_by_user_id": str(uuid.uuid4()),
+                "approved_by_user_id": None,
+                "idempotency_key": f"ws-missing-{uuid.uuid4()}",
+                "correlation_id": str(uuid.uuid4()),
+            }
+            rej_res = await sync_to_async(
+                consume_billing_charge_requested_event, thread_sensitive=True
+            )(ev_missing)
+            assert rej_res.status == "rejected"
+            rejected_inbox_id = str(rej_res.inbox.id)
+
+            # 4) Rolled-back consumer crash -> MUST emit 0 WS events
+            ev_crash = dict(
+                ev_missing,
+                event_id=str(uuid.uuid4()),
+                service_code="CONS-OPD-GEN",
+                charge_key="ws-crash-rollback",
+                idempotency_key=f"ws-crash-{uuid.uuid4()}",
+            )
+
+            def _crash(_inbox, _charge):
+                raise RuntimeError("simulated rollback crash")
+
+            with contextlib.suppress(RuntimeError):
+                await sync_to_async(
+                    consume_billing_charge_requested_event, thread_sensitive=True
+                )(ev_crash, simulated_transient_hook=_crash)
+
+        # Connect unauthorized doctor socket concurrently? Connect authorized billing socket:
+        acc_bil, _, bil_msgs = await _drive_billing_ws(
+            "/ws/v1/workspace/billing/",
+            headers=bil_headers,
+            query_string=f"department_id={dept_bil.id}".encode("ascii"),
+            on_connected=_trigger_billing_actions,
+        )
+        assert acc_bil is True
+        # Expected messages: handshake + 1 accepted + 1 reconciliation_required (NO duplicates, NO rollback)
+        domain_msgs = [
+            m for m in bil_msgs if m.get("event_type") != "workspace.ws.connected"
+        ]
+        assert [m["event_type"] for m in domain_msgs] == [
+            "billing.charge.accepted",
+            "billing.charge.reconciliation_required",
+        ]
+
+        accepted_msg, recon_msg = domain_msgs
+        assert accepted_msg["resource_type"] == "billing_charge_request"
+        assert accepted_msg["resource_id"] == created_charge_id
+        assert accepted_msg["status"] == "pending"
+        assert accepted_msg["department_id"] == str(dept_bil.id)
+        assert recon_msg["resource_type"] == "billing_charge_request"
+        assert recon_msg["resource_id"] == rejected_inbox_id
+        assert recon_msg["status"] == "on_hold_tariff"
+
+        # Strict zero-PHI and zero-unauthorized-financial-data check
+        forbidden = {
+            "patient_id",
+            "uhid",
+            "unit_price",
+            "net_amount",
+            "gross_amount",
+            "description",
+            "service_code",
+        }
+        for msg in domain_msgs:
+            assert forbidden.isdisjoint(msg.keys())
+
+        # Doctor workspace MUST NOT receive billing messages
+        acc_doc, _, doc_msgs = await _drive_billing_ws(
+            "/ws/v1/workspace/doctor/",
+            headers=doc_headers,
+        )
+        assert acc_doc is True
+        assert all(
+            not str(m.get("event_type", "")).startswith("billing.") for m in doc_msgs
+        )
+
+    asyncio.run(_run())
+
+
+@pytest.mark.django_db
+def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog):
+    # Genuine Redis/network error is handled safely and logged as transport warning
+    with patch("apps.billing.services.emit_workspace_event", side_effect=ConnectionError("redis down")):
+        _safe_emit_billing_realtime(
+            event_type="billing.charge.accepted",
+            resource_id=str(uuid.uuid4()),
+            status="pending",
+        )
+    assert any(
+        "transport failure" in rec.message for rec in caplog.records
+    )
+
+    # Contract/programming defect MUST NOT be suppressed
+    with pytest.raises(RealtimePayloadError):
+        _safe_emit_billing_realtime(
+            event_type="billing.charge.invalid_event",
+            resource_id=str(uuid.uuid4()),
+            status="pending",
+        )
