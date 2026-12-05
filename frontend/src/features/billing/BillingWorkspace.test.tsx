@@ -216,4 +216,131 @@ describe("BillingWorkspace (Portal 14)", () => {
     });
     expect(await screen.findByText(/Invoice Details: INV-2026-001001/)).toBeInTheDocument();
   });
+
+  it("retains Idempotency-Key and performed_at on unchanged retry, rotates on payload change (DEF-A1-03)", async () => {
+    mockApi.createBillingCharge
+      .mockRejectedValueOnce({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "charge_key invalid",
+          details: null,
+          request_id: "r1",
+          retryable: false,
+          field_errors: null,
+        },
+      })
+      .mockRejectedValueOnce({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "charge_key invalid",
+          details: null,
+          request_id: "r2",
+          retryable: false,
+          field_errors: null,
+        },
+      })
+      .mockResolvedValueOnce(sampleCharge);
+
+    render(<BillingWorkspace portal={billingPortal} activeTab="Overview" />);
+    await screen.findByText("opd-consult");
+
+    fireEvent.click(screen.getByRole("button", { name: "New Manual Charge" }));
+    fireEvent.change(screen.getByLabelText(/Patient UUID/i), {
+      target: { value: "7f6b19a1-3f93-4a91-b36c-7f10a913b202" },
+    });
+    fireEvent.change(screen.getByLabelText(/Source Record UUID/i), {
+      target: { value: "11111111-1111-4111-8111-111111111111" },
+    });
+    fireEvent.change(screen.getByLabelText(/Canonical charge_key/i), {
+      target: { value: "UPPER-BAD" },
+    });
+
+    // Attempt 1 (fails)
+    fireEvent.click(screen.getByRole("button", { name: "Create Billing Charge" }));
+    await screen.findByRole("alert");
+
+    // Attempt 2: exact retry without changing form -> MUST reuse exact Idempotency-Key & performed_at
+    fireEvent.click(screen.getByRole("button", { name: "Create Billing Charge" }));
+    await waitFor(() => {
+      expect(mockApi.createBillingCharge).toHaveBeenCalledTimes(2);
+    });
+    const [p1, k1] = mockApi.createBillingCharge.mock.calls[0];
+    const [p2, k2] = mockApi.createBillingCharge.mock.calls[1];
+    expect(k2).toBe(k1);
+    expect(p2.performed_at).toBe(p1.performed_at);
+
+    // Attempt 3: material payload change (fixing charge_key) -> MUST rotate to a fresh Idempotency-Key
+    fireEvent.change(screen.getByLabelText(/Canonical charge_key/i), {
+      target: { value: "mv-free-zero" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create Billing Charge" }));
+    await waitFor(() => {
+      expect(mockApi.createBillingCharge).toHaveBeenCalledTimes(3);
+    });
+    const [p3, k3] = mockApi.createBillingCharge.mock.calls[2];
+    expect(p3.charge_key).toBe("mv-free-zero");
+    expect(k3).not.toBe(k1);
+  });
+
+  it("retains replay Idempotency-Key on unchanged failure and rotates when override_service_code changes (DEF-A1-04)", async () => {
+    mockApi.replayRejectedInbox
+      .mockRejectedValueOnce({
+        error: {
+          code: "TARIFF_NOT_CONFIGURED",
+          message: "No active tariff for MV-RECON-PROC",
+          details: null,
+          request_id: "r1",
+          retryable: false,
+          field_errors: null,
+        },
+      })
+      .mockRejectedValueOnce({
+        error: {
+          code: "TARIFF_NOT_CONFIGURED",
+          message: "No active tariff for MV-RECON-PROC",
+          details: null,
+          request_id: "r2",
+          retryable: false,
+          field_errors: null,
+        },
+      })
+      .mockResolvedValueOnce({
+        replayed_inbox_id: "inb-rep-3",
+        new_event_id: "12345678-1111-4111-8111-111111111111",
+        replayed_from_inbox_id: "inb-9999",
+        charge_request: sampleCharge,
+      });
+
+    render(<BillingWorkspace portal={billingPortal} activeTab="Overview" />);
+    await screen.findByText("opd-consult");
+    fireEvent.click(screen.getByRole("button", { name: "Rejected Reconciliation" }));
+    await screen.findByText("TARIFF_NOT_CONFIGURED");
+
+    // First replay without override fails; retrying unchanged keeps the same key
+    fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await waitFor(() => {
+      expect(mockApi.replayRejectedInbox).toHaveBeenCalledTimes(2);
+    });
+    expect(mockApi.replayRejectedInbox.mock.calls[0][1]).toEqual({});
+    expect(mockApi.replayRejectedInbox.mock.calls[1][2]).toBe(
+      mockApi.replayRejectedInbox.mock.calls[0][2],
+    );
+
+    // Changing override rotates to a new key and sends override_service_code
+    fireEvent.change(screen.getByLabelText(/Override service code/i), {
+      target: { value: "CONS-OPD-GEN" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await waitFor(() => {
+      expect(mockApi.replayRejectedInbox).toHaveBeenCalledTimes(3);
+    });
+    expect(mockApi.replayRejectedInbox.mock.calls[2][1]).toEqual({
+      override_service_code: "CONS-OPD-GEN",
+    });
+    expect(mockApi.replayRejectedInbox.mock.calls[2][2]).not.toBe(
+      mockApi.replayRejectedInbox.mock.calls[0][2],
+    );
+  });
 });

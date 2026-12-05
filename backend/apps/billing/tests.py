@@ -475,6 +475,16 @@ def test_reconciliation_queue_and_api_replay_workflow(settings):
     override_payload["idempotency_key"] = f"pat-reg-ov-{override_payload['source_record_id']}"
     rej_ov = consume_billing_charge_requested_event(override_payload)
     assert rej_ov.status == "rejected"
+    # Replay override failure without override first (Case A -> 422), then with CONS-OPD-GEN (Case B -> 200)
+    ov_fail_res = _json_post(
+        billing_client,
+        f"/api/v1/billing/reconciliation/inbox/{rej_ov.inbox.id}/replay/",
+        {},
+        idempotency_key=f"ov-none-{uuid.uuid4()}",
+    )
+    assert ov_fail_res.status_code == 422
+    assert ov_fail_res.json()["error"]["code"] == "TARIFF_NOT_CONFIGURED"
+
     ov_res = _json_post(
         billing_client,
         f"/api/v1/billing/reconciliation/inbox/{rej_ov.inbox.id}/replay/",
@@ -482,8 +492,25 @@ def test_reconciliation_queue_and_api_replay_workflow(settings):
         idempotency_key=f"ov-key-{uuid.uuid4()}",
     )
     assert ov_res.status_code == 200
-    assert ov_res.json()["data"]["charge_request"]["service_code"] == "CONS-OPD-GEN"
-    assert IntegrationInbox.objects.get(id=ov_res.json()["data"]["replayed_inbox_id"]).status == InboxStatus.PROCESSED
+    ov_data = ov_res.json()["data"]
+    assert ov_data["replayed_from_inbox_id"] == str(rej_ov.inbox.id)
+    assert ov_data["charge_request"]["service_code"] == "CONS-OPD-GEN"
+    assert ov_data["charge_request"]["unit_price"] == "500.00"
+    assert ov_data["charge_request"]["net_amount"] == "500.00"
+    assert ov_data["charge_request"]["status"] == "pending"
+    rej_ov.inbox.refresh_from_db()
+    assert rej_ov.inbox.status == InboxStatus.REJECTED
+    assert IntegrationInbox.objects.get(id=ov_data["replayed_inbox_id"]).status == InboxStatus.PROCESSED
+
+    # Repeated replay cannot create duplicate financial effects (409 INVALID_REPLAY_STATE)
+    ov_repeat_res = _json_post(
+        billing_client,
+        f"/api/v1/billing/reconciliation/inbox/{rej_ov.inbox.id}/replay/",
+        {"override_service_code": "CONS-OPD-GEN"},
+        idempotency_key=f"ov-repeat-{uuid.uuid4()}",
+    )
+    assert ov_repeat_res.status_code == 409
+    assert ov_repeat_res.json()["error"]["code"] == "INVALID_REPLAY_STATE"
 
 
 @override_settings(DEBUG=True)

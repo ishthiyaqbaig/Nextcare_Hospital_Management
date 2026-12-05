@@ -98,11 +98,23 @@ export function BillingWorkspace({
   );
   const [submittingCharge, setSubmittingCharge] = useState(false);
 
-  // Reconciliation replay overrides per inbox row
+  // Reconciliation replay overrides per inbox row & operation-scoped idempotency tracking
   const [overrideServiceMap, setOverrideServiceMap] = useState<Record<string, string>>(
     {},
   );
   const [replayingId, setReplayingId] = useState<string | null>(null);
+  const [lastChargeAttempt, setLastChargeAttempt] = useState<{
+    key: string;
+    fingerprint: string;
+    performedAt: string;
+  } | null>(null);
+  const [replayAttemptMap, setReplayAttemptMap] = useState<
+    Record<string, { key: string; override: string }>
+  >({});
+  const [invoiceAttempt, setInvoiceAttempt] = useState<{
+    key: string;
+    fingerprint: string;
+  } | null>(null);
 
   // Draft Invoice assembly selection
   const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>([]);
@@ -159,11 +171,69 @@ export function BillingWorkspace({
     return selectedCharges[0].patient_id;
   }, [selectedCharges]);
 
+  const draftChargeFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        patient_id: patientId.trim(),
+        source_module: sourceModule.trim(),
+        source_record_id: sourceRecordId.trim(),
+        charge_key: chargeKey,
+        service_code: serviceCode.trim(),
+        quantity: quantity.trim(),
+        discount_amount: discountAmount.trim() || "0.00",
+        description: description.trim(),
+      }),
+    [
+      patientId,
+      sourceModule,
+      sourceRecordId,
+      chargeKey,
+      serviceCode,
+      quantity,
+      discountAmount,
+      description,
+    ],
+  );
+
+  // Rotate manual charge Idempotency-Key automatically when payload changes after an attempt
+  useEffect(() => {
+    if (
+      lastChargeAttempt !== null &&
+      lastChargeAttempt.fingerprint !== draftChargeFingerprint
+    ) {
+      setLastChargeAttempt(null);
+      setChargeIdemKey(generateIdempotencyKey("ui-chg"));
+    }
+  }, [draftChargeFingerprint, lastChargeAttempt]);
+
   async function handleCreateCharge(e: FormEvent) {
     e.preventDefault();
+    if (submittingCharge) return;
     setError(null);
     setNotice(null);
     setSubmittingCharge(true);
+
+    const samePayloadRetry =
+      lastChargeAttempt !== null &&
+      lastChargeAttempt.fingerprint === draftChargeFingerprint;
+    const effectiveKey = samePayloadRetry
+      ? lastChargeAttempt.key
+      : lastChargeAttempt !== null
+        ? generateIdempotencyKey("ui-chg")
+        : chargeIdemKey.trim() || generateIdempotencyKey("ui-chg");
+    const effectivePerformedAt = samePayloadRetry
+      ? lastChargeAttempt.performedAt
+      : new Date().toISOString();
+
+    if (!samePayloadRetry) {
+      setChargeIdemKey(effectiveKey);
+      setLastChargeAttempt({
+        key: effectiveKey,
+        fingerprint: draftChargeFingerprint,
+        performedAt: effectivePerformedAt,
+      });
+    }
+
     try {
       const created = await createBillingCharge(
         {
@@ -175,15 +245,16 @@ export function BillingWorkspace({
           quantity: quantity.trim(),
           discount_amount: discountAmount.trim() || "0.00",
           description: description.trim() || undefined,
-          performed_at: new Date().toISOString(),
+          performed_at: effectivePerformedAt,
         },
-        chargeIdemKey,
+        effectiveKey,
       );
       setNotice(
         `Charge '${created.charge_key}' posted (${created.service_code}, INR ${created.net_amount}).`,
       );
       setChargeKey("");
       setDescription("");
+      setLastChargeAttempt(null);
       setChargeIdemKey(generateIdempotencyKey("ui-chg"));
       setSection("charges");
       await loadBillingData();
@@ -195,16 +266,34 @@ export function BillingWorkspace({
   }
 
   async function handleReplayInbox(item: RejectedInboxItem) {
+    if (replayingId) return;
     setError(null);
     setNotice(null);
     setReplayingId(item.inbox_id);
+
+    const override = (overrideServiceMap[item.inbox_id] || "").trim();
+    const prior = replayAttemptMap[item.inbox_id];
+    const effectiveKey =
+      prior && prior.override === override
+        ? prior.key
+        : generateIdempotencyKey("ui-replay");
+
+    setReplayAttemptMap((prev) => ({
+      ...prev,
+      [item.inbox_id]: { key: effectiveKey, override },
+    }));
+
     try {
-      const override = (overrideServiceMap[item.inbox_id] || "").trim();
       const res = await replayRejectedInbox(
         item.inbox_id,
         override ? { override_service_code: override } : {},
-        generateIdempotencyKey("ui-replay"),
+        effectiveKey,
       );
+      setReplayAttemptMap((prev) => {
+        const next = { ...prev };
+        delete next[item.inbox_id];
+        return next;
+      });
       setNotice(
         `Inbox event replayed (${res.new_event_id.slice(0, 8)}…) -> Charge posted.`,
       );
@@ -231,10 +320,23 @@ export function BillingWorkspace({
   }
 
   async function handleAssembleDraftInvoice() {
-    if (selectedCharges.length === 0 || !selectedPatientId) return;
+    if (selectedCharges.length === 0 || !selectedPatientId || creatingInvoice) return;
     setError(null);
     setNotice(null);
     setCreatingInvoice(true);
+
+    const fingerprint = JSON.stringify({
+      patient_id: selectedPatientId,
+      invoice_type: invoiceType,
+      charge_request_ids: selectedCharges.map((c) => c.id),
+      encounter_id: selectedCharges[0].encounter_id,
+    });
+    const effectiveKey =
+      invoiceAttempt && invoiceAttempt.fingerprint === fingerprint
+        ? invoiceAttempt.key
+        : generateIdempotencyKey("ui-inv");
+    setInvoiceAttempt({ key: effectiveKey, fingerprint });
+
     try {
       const created = await createDraftBillingInvoice(
         {
@@ -243,8 +345,9 @@ export function BillingWorkspace({
           charge_request_ids: selectedCharges.map((c) => c.id),
           encounter_id: selectedCharges[0].encounter_id,
         },
-        generateIdempotencyKey("ui-inv"),
+        effectiveKey,
       );
+      setInvoiceAttempt(null);
       setSelectedChargeIds([]);
       setSelectedInvoice(created);
       setNotice(
@@ -596,32 +699,58 @@ export function BillingWorkspace({
                     },
                     {
                       key: "event",
-                      header: "Event / Consumer",
-                      render: (r) => (
-                        <div>
-                          <div className="font-mono text-xs">{r.event_id.slice(0, 8)}…</div>
-                          <div className="text-xs text-muted">
-                            {r.consumer_name} • attempts: {r.attempt_count}
+                      header: "Event / Failed Service",
+                      render: (r) => {
+                        const failedSvc =
+                          typeof r.payload?.service_code === "string"
+                            ? r.payload.service_code
+                            : "unknown";
+                        const failedKey =
+                          typeof r.payload?.charge_key === "string"
+                            ? r.payload.charge_key
+                            : "";
+                        return (
+                          <div>
+                            <div className="font-mono text-xs font-medium">
+                              {failedSvc}
+                              {failedKey ? ` • ${failedKey}` : ""}
+                            </div>
+                            <div className="text-xs text-muted">
+                              {r.event_id.slice(0, 8)}… • {r.consumer_name} • attempts:{" "}
+                              {r.attempt_count}
+                            </div>
                           </div>
-                        </div>
-                      ),
+                        );
+                      },
                     },
                     {
                       key: "override",
                       header: "Override Service Code",
                       render: (r) => (
-                        <input
-                          aria-label={`Override service code for ${r.inbox_id}`}
-                          value={overrideServiceMap[r.inbox_id] ?? ""}
-                          onChange={(e) =>
-                            setOverrideServiceMap((prev) => ({
-                              ...prev,
-                              [r.inbox_id]: e.target.value,
-                            }))
-                          }
-                          placeholder="Optional override code"
-                          className="rounded-md border px-2 py-1 text-xs"
-                        />
+                        <div className="space-y-1">
+                          <input
+                            list={`override-services-${r.inbox_id}`}
+                            aria-label={`Override service code for ${r.inbox_id}`}
+                            value={overrideServiceMap[r.inbox_id] ?? ""}
+                            onChange={(e) =>
+                              setOverrideServiceMap((prev) => ({
+                                ...prev,
+                                [r.inbox_id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Optional e.g. CONS-OPD-GEN"
+                            className="w-52 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-mono text-ink"
+                          />
+                          {services.length > 0 && (
+                            <datalist id={`override-services-${r.inbox_id}`}>
+                              {services.map((s) => (
+                                <option key={s.id} value={s.service_code}>
+                                  {s.name}
+                                </option>
+                              ))}
+                            </datalist>
+                          )}
+                        </div>
                       ),
                     },
                     {
