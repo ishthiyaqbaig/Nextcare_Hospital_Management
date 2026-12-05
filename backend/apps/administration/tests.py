@@ -25,6 +25,8 @@ from apps.administration.services import allocate_uhid
 from apps.audit.models import AuditEvent, AuditOutcome
 from apps.common.realtime import (
     RealtimePayloadError,
+    clear_counter_allowlist_resolvers,
+    register_counter_allowlist_resolver,
     validate_realtime_envelope,
 )
 from apps.iam.management.commands.seed_demo import _resolve_dev_password
@@ -674,15 +676,15 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
                     "type": "workspace_event",
                     "payload": {
                         "event_id": str(uuid.uuid4()),
-                        "event_type": "billing.invoice.created",
+                        "event_type": "billing.invoice.finalized",
                         "schema_version": 1,
-                        "resource_type": "Invoice",
+                        "resource_type": "invoice",
                         "resource_id": str(uuid.uuid4()),
                         "version": 1,
                         "occurred_at": now.isoformat(),
                         "correlation_id": str(uuid.uuid4()),
                         "department_id": str(dept_opd.id),
-                        "status": "draft",
+                        "status": "final",
                     },
                 },
             )
@@ -693,15 +695,15 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
                     "type": "workspace_event",
                     "payload": {
                         "event_id": str(uuid.uuid4()),
-                        "event_type": "billing.invoice.created",
+                        "event_type": "billing.invoice.finalized",
                         "schema_version": 1,
-                        "resource_type": "Invoice",
+                        "resource_type": "invoice",
                         "resource_id": str(uuid.uuid4()),
                         "version": 1,
                         "occurred_at": now.isoformat(),
                         "correlation_id": str(uuid.uuid4()),
                         "department_id": str(dept_bil.id),
-                        "status": "draft",
+                        "status": "final",
                     },
                 },
             )
@@ -803,9 +805,9 @@ def test_websocket_department_scope_zero_phi_and_mid_session_revocation(caplog):
                     "type": "workspace_event",
                     "payload": {
                         "event_id": str(uuid.uuid4()),
-                        "event_type": "billing.invoice.created",
+                        "event_type": "billing.invoice.finalized",
                         "schema_version": 1,
-                        "resource_type": "Invoice",
+                        "resource_type": "invoice",
                         "resource_id": str(uuid.uuid4()),
                         "version": 1,
                         "occurred_at": timezone.now().isoformat(),
@@ -894,6 +896,8 @@ def test_rv_a04_strict_realtime_envelope_validation(db):
         ("bool_schema_version", {**valid, "schema_version": True}),
         ("unapproved_event_type", {**valid, "event_type": "custom.unapproved.event"}),
         ("unapproved_resource", {**valid, "resource_type": "ClinicalNote"}),
+        ("event_resource_mismatch", {**valid, "event_type": "appointment.status_changed"}),
+        ("legacy_queue_status_rejected", {**valid, "status": "in_consultation"}),
         ("naive_timestamp", {**valid, "occurred_at": "2026-12-05T10:00:00"}),
         ("unknown_department", {**valid, "department_id": str(uuid.uuid4())}),
         ("pii_display_token", {**valid, "display_token": "JOHNPATIENT"}),
@@ -903,3 +907,104 @@ def test_rv_a04_strict_realtime_envelope_validation(db):
     for label, payload in invalid_cases:
         with pytest.raises(RealtimePayloadError, match=r".+"):
             validate_realtime_envelope(payload), f"Expected failure for {label}"
+
+
+@pytest.mark.db
+@override_settings(DEBUG=True)
+def test_def_05a_03_contract_lifecycle_and_counter_provider(db):
+    """DEF-05A-03 regression: Sprint 1 queue/appointment events, states, and counter hook."""
+    call_command("seed_demo")
+    dept_opd = Department.objects.get(code="OPD-GEN")
+    dept_emer = Department.objects.get(code="EMER")
+    now = timezone.now()
+
+    base = {
+        "event_id": str(uuid.uuid4()),
+        "schema_version": 1,
+        "resource_id": str(uuid.uuid4()),
+        "version": 1,
+        "occurred_at": now.isoformat(),
+        "correlation_id": str(uuid.uuid4()),
+        "department_id": str(dept_opd.id),
+    }
+
+    # Verify exact Sprint 1 queue events & persistent states (including recalled & in_service)
+    queue_matrix = [
+        ("queue.token.created", "waiting"),
+        ("queue.token.called", "called"),
+        ("queue.token.recalled", "recalled"),
+        ("queue.token.started", "in_service"),
+        ("queue.token.completed", "completed"),
+        ("queue.token.skipped", "skipped"),
+    ]
+    for event_type, status_val in queue_matrix:
+        for res_type in ("queue_token", "QueueToken"):
+            validated = validate_realtime_envelope(
+                {
+                    **base,
+                    "event_type": event_type,
+                    "resource_type": res_type,
+                    "display_token": "Q-OPD-001",
+                    "status": status_val,
+                    "counter_label": "OPD Room 1",
+                }
+            )
+            assert validated["event_type"] == event_type
+            assert validated["status"] == status_val
+            assert validated["counter_label"] == "OPD Room 1"
+
+    # Cross-department counter label is rejected fail-closed
+    with pytest.raises(RealtimePayloadError) as cross_exc:
+        validate_realtime_envelope(
+            {
+                **base,
+                "department_id": str(dept_emer.id),
+                "event_type": "queue.token.called",
+                "resource_type": "queue_token",
+                "status": "called",
+                "counter_label": "OPD Room 1",
+            }
+        )
+    assert cross_exc.value.reason_code == "UNAPPROVED_COUNTER_LABEL"
+
+    # Verify appointment.status_changed across all 8 canonical Sprint 1 appointment states
+    for apt_status in (
+        "requested",
+        "confirmed",
+        "checked_in",
+        "waiting",
+        "in_consultation",
+        "completed",
+        "cancelled",
+        "no_show",
+    ):
+        validated_apt = validate_realtime_envelope(
+            {
+                **base,
+                "event_type": "appointment.status_changed",
+                "resource_type": "appointment",
+                "status": apt_status,
+            }
+        )
+        assert validated_apt["status"] == apt_status
+
+    # Verify pluggable clinical counter resolver interface (e.g., future DoctorProfile)
+    def _mock_doctor_profile_resolver(dept_id: str | None):
+        if dept_id == str(dept_opd.id):
+            return ["OPD Consult Rm 3"]
+        return []
+
+    try:
+        register_counter_allowlist_resolver(_mock_doctor_profile_resolver)
+        resolved = validate_realtime_envelope(
+            {
+                **base,
+                "event_type": "queue.token.called",
+                "resource_type": "queue_token",
+                "status": "called",
+                "counter_label": "OPD Consult Rm 3",
+            }
+        )
+        assert resolved["counter_label"] == "OPD Consult Rm 3"
+    finally:
+        clear_counter_allowlist_resolvers()
