@@ -32,6 +32,8 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.integration",
     "apps.billing",
+    # NextCare clinical HMS apps (Developer B)
+    "apps.patients",
 ]
 
 MIDDLEWARE = [

@@ -39,7 +39,10 @@ function ShellRoutes() {
       <Routes>
         <Route path="/" element={<PortalGateway language={language} />} />
         <Route path="/login/:slug" element={<PortalLogin />} />
-        <Route path="/portal/:slug" element={<WorkspaceView />} />
+        <Route
+          path="/portal/:slug"
+          element={<WorkspaceView language={language} />}
+        />
         <Route path="/public" element={<PublicWebsitePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

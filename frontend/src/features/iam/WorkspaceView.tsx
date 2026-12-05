@@ -8,17 +8,25 @@ import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
-
+import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
+import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
+import type { PreferredLanguage } from "@/features/patients/types";
 import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
 
-export function WorkspaceView() {
+export function WorkspaceView({
+  language = "en",
+}: {
+  language?: PreferredLanguage;
+} = {}) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
   const portal = findPortalBySlug(slug);
   const [activeTab, setActiveTab] = useState("Overview");
+  const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
   if (!portal) {
     return <Navigate to="/" replace />;
@@ -111,6 +119,20 @@ export function WorkspaceView() {
                 : "Centralized Django IAM, RBAC, and session tracking are active. Domain module workflows start in Phase 1+ of the Option B roadmap."}
             </p>
           </Card>
+        </div>
+      ) : portal.slug === "reception" && safeActiveTab === "Patients" ? (
+        <div className="space-y-6">
+          <PatientRegistrationForm
+            language={language}
+            onRegistered={() => setDirectoryRefreshKey((k) => k + 1)}
+            onOpenPatient={(patientId) => setSelectedPatientId(patientId)}
+          />
+          <PatientDirectoryPanel
+            language={language}
+            refreshTrigger={directoryRefreshKey}
+            externalPatientId={selectedPatientId}
+            onClearExternalPatient={() => setSelectedPatientId(null)}
+          />
         </div>
       ) : (
         <Card className="space-y-2">
