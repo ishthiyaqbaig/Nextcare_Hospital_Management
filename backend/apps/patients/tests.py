@@ -152,8 +152,23 @@ def _seed_iam_patient_fixtures():
     perm_create, _ = Permission.objects.get_or_create(
         module_code="FR-PAT", resource_code="patient", action=PermissionAction.CREATE
     )
+    perm_view, _ = Permission.objects.get_or_create(
+        module_code="FR-PAT", resource_code="patient", action=PermissionAction.VIEW
+    )
+    perm_update, _ = Permission.objects.get_or_create(
+        module_code="FR-PAT", resource_code="patient", action=PermissionAction.UPDATE
+    )
     RolePermission.objects.get_or_create(
         role=roles["R-05"], permission=perm_create, scope_type=ScopeType.HOSPITAL
+    )
+    RolePermission.objects.get_or_create(
+        role=roles["R-05"], permission=perm_view, scope_type=ScopeType.HOSPITAL
+    )
+    RolePermission.objects.get_or_create(
+        role=roles["R-05"], permission=perm_update, scope_type=ScopeType.HOSPITAL
+    )
+    RolePermission.objects.get_or_create(
+        role=roles["R-03"], permission=perm_view, scope_type=ScopeType.DEPARTMENT
     )
 
     from apps.administration.models import Department

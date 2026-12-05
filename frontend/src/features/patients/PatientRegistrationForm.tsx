@@ -201,8 +201,12 @@ function validateClientValues(v: FormValues): Record<string, string> {
 
 export function PatientRegistrationForm({
   language = "en",
+  onRegistered,
+  onOpenPatient,
 }: {
   language?: PreferredLanguage;
+  onRegistered?: (patient: PatientRegistrationResult) => void;
+  onOpenPatient?: (patientId: string) => void;
 }) {
   const t = LABELS[language];
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES);
@@ -262,6 +266,7 @@ export function PatientRegistrationForm({
     try {
       const response = await registerPatientApi(payload, idempotencyRef.current.key);
       setRegistered(response.data);
+      onRegistered?.(response.data);
     } catch (err) {
       const env = err as ApiErrorEnvelope;
       if (env?.error) {
@@ -315,7 +320,16 @@ export function PatientRegistrationForm({
             <span>•</span>
             <span>Explicit consents recorded: {registered.consents.length}</span>
           </div>
-          <div className="pt-1">
+          <div className="pt-1 flex flex-wrap gap-2">
+            {onOpenPatient && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => onOpenPatient(registered.id)}
+              >
+                Open patient record
+              </Button>
+            )}
             <Button type="button" onClick={handleReset}>
               {t.reset}
             </Button>

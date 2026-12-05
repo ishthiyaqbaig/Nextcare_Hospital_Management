@@ -300,6 +300,191 @@ class DuplicateCandidateSerializer(serializers.Serializer):
     advisory_only = serializers.BooleanField(default=True)
 
 
+class PatientSummarySerializer(serializers.ModelSerializer):
+    """Contract-aligned patient directory summary (`GET /api/v1/patients/` — zero clinical notes)."""
+
+    approximate_age = serializers.IntegerField(source="age_years_estimate", allow_null=True)
+    sex = serializers.CharField(source="sex_at_registration", allow_null=True)
+    phone = serializers.CharField(source="mobile_primary", allow_null=True)
+    village = serializers.CharField(source="village_or_locality", allow_null=True)
+    full_name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Patient
+        fields = [
+            "id",
+            "uhid",
+            "patient_type",
+            "first_name",
+            "last_name",
+            "full_name",
+            "date_of_birth",
+            "approximate_age",
+            "sex",
+            "phone",
+            "email",
+            "village",
+            "district",
+            "identity_status",
+            "registered_at",
+        ]
+
+
+IMMUTABLE_PATIENT_PATCH_FIELDS = frozenset(
+    {
+        "id",
+        "uhid",
+        "patient_type",
+        "hospital",
+        "hospital_id",
+        "identity_status",
+        "merged_into_patient",
+        "merged_into_patient_id",
+        "registered_at",
+        "registration_source",
+        "created_at",
+        "updated_at",
+        "created_by_id",
+        "updated_by_id",
+        "identifiers",
+        "consents",
+    }
+)
+
+
+class PatientPatchRequestSerializer(serializers.Serializer):
+    """Permitted demographics and contacts update allow-list (`PATCH /api/v1/patients/{id}/`)."""
+
+    first_name = serializers.CharField(max_length=100, trim_whitespace=True, required=False)
+    middle_name = serializers.CharField(
+        max_length=100, required=False, allow_null=True, allow_blank=True
+    )
+    last_name = serializers.CharField(
+        max_length=100, required=False, allow_null=True, allow_blank=True
+    )
+    date_of_birth = serializers.DateField(required=False, allow_null=True)
+    approximate_age = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=130
+    )
+    sex = serializers.ChoiceField(
+        choices=SexAtRegistration.choices,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+    )
+    gender_identity = serializers.CharField(
+        max_length=40, required=False, allow_null=True, allow_blank=True
+    )
+    blood_group = serializers.ChoiceField(
+        choices=BloodGroup.choices,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+    )
+    phone = serializers.CharField(
+        max_length=20, required=False, allow_null=True, allow_blank=True
+    )
+    mobile_secondary = serializers.CharField(
+        max_length=20, required=False, allow_null=True, allow_blank=True
+    )
+    email = serializers.EmailField(
+        max_length=254, required=False, allow_null=True, allow_blank=True
+    )
+    preferred_language = serializers.ChoiceField(
+        choices=PreferredLanguage.choices, required=False
+    )
+    address_line = serializers.CharField(
+        max_length=200, required=False, allow_null=True, allow_blank=True
+    )
+    address_line_2 = serializers.CharField(
+        max_length=200, required=False, allow_null=True, allow_blank=True
+    )
+    village = serializers.CharField(
+        max_length=120, required=False, allow_null=True, allow_blank=True
+    )
+    mandal = serializers.CharField(
+        max_length=120, required=False, allow_null=True, allow_blank=True
+    )
+    district = serializers.CharField(
+        max_length=100, required=False, allow_null=True, allow_blank=True
+    )
+    state = serializers.CharField(
+        max_length=100, required=False, allow_null=True, allow_blank=True
+    )
+    pin_code = serializers.CharField(
+        max_length=6, required=False, allow_null=True, allow_blank=True
+    )
+    guardian = GuardianInputSerializer(required=False, allow_null=True)
+    emergency_contact = EmergencyContactInputSerializer(required=False, allow_null=True)
+
+    def validate_first_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("first_name cannot be blank.")
+        return cleaned
+
+    def validate_date_of_birth(self, value):
+        if value is not None and value > timezone.localdate():
+            raise serializers.ValidationError("date_of_birth cannot be in the future.")
+        return value
+
+    def validate_pin_code(self, value: str | None) -> str | None:
+        cleaned = _clean_optional_str(value)
+        if cleaned is not None and not PIN_CODE_RE.match(cleaned):
+            raise serializers.ValidationError("pin_code must be exactly 6 digits.")
+        return cleaned
+
+    def validate(self, attrs):
+        if isinstance(self.initial_data, dict):
+            immutable_hits = {
+                key: ["This field is immutable and cannot be updated."]
+                for key in self.initial_data
+                if key in IMMUTABLE_PATIENT_PATCH_FIELDS
+            }
+            if immutable_hits:
+                raise serializers.ValidationError(immutable_hits)
+            unknown_hits = {
+                key: ["Unsupported field for patient update."]
+                for key in self.initial_data
+                if key not in self.fields
+            }
+            if unknown_hits:
+                raise serializers.ValidationError(unknown_hits)
+
+        optional_str_keys = (
+            "middle_name",
+            "last_name",
+            "sex",
+            "gender_identity",
+            "blood_group",
+            "phone",
+            "mobile_secondary",
+            "email",
+            "address_line",
+            "address_line_2",
+            "village",
+            "mandal",
+            "district",
+            "state",
+        )
+        for key in optional_str_keys:
+            if key in attrs:
+                attrs[key] = _clean_optional_str(attrs.get(key))
+
+        if attrs.get("phone") and not PHONE_RE.match(attrs["phone"]):
+            raise serializers.ValidationError({"phone": "Enter a valid phone number."})
+        if attrs.get("mobile_secondary") and not PHONE_RE.match(attrs["mobile_secondary"]):
+            raise serializers.ValidationError(
+                {"mobile_secondary": "Enter a valid secondary phone number."}
+            )
+        if attrs.get("email"):
+            attrs["email"] = attrs["email"].lower()
+
+        if not attrs:
+            raise serializers.ValidationError("Provide at least one permitted field to update.")
+        return attrs
+
+
 class PatientDetailSerializer(serializers.ModelSerializer):
     approximate_age = serializers.IntegerField(source="age_years_estimate", allow_null=True)
     sex = serializers.CharField(source="sex_at_registration", allow_null=True)
