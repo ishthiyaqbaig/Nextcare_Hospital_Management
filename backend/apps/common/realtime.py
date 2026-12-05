@@ -1,7 +1,7 @@
 import logging
 import re
+import unicodedata
 import uuid
-from collections.abc import Callable, Iterable
 from typing import Any
 
 from asgiref.sync import async_to_sync
@@ -16,7 +16,7 @@ from apps.administration.models import Department, SystemConfiguration
 logger = logging.getLogger("nextcare.realtime")
 
 DISPLAY_TOKEN_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]*$")
-COUNTER_LABEL_RE = re.compile(r"^\S.*\S$|^\S$")
+MAX_COUNTER_LABEL_LENGTH = 40
 
 ALLOWED_ENVELOPE_KEYS = frozenset(
     {
@@ -136,20 +136,6 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     "document_sequence": frozenset({"active", "inactive"}),
 }
 
-CounterAllowlistResolver = Callable[[str | None], Iterable[str]]
-_EXTRA_COUNTER_RESOLVERS: list[CounterAllowlistResolver] = []
-
-
-def register_counter_allowlist_resolver(resolver: CounterAllowlistResolver) -> None:
-    """Register an authoritative clinical room/counter resolver (e.g. DoctorProfile)."""
-    if resolver not in _EXTRA_COUNTER_RESOLVERS:
-        _EXTRA_COUNTER_RESOLVERS.append(resolver)
-
-
-def clear_counter_allowlist_resolvers() -> None:
-    """Clear dynamically registered counter resolvers (intended for isolated tests)."""
-    _EXTRA_COUNTER_RESOLVERS.clear()
-
 
 class RealtimePayloadError(Exception):
     """Raised when an internal WS payload fails contract or privacy validation."""
@@ -174,14 +160,46 @@ def _require_positive_int(value: Any, *, reason_code: str) -> int:
     return value
 
 
-def get_approved_counters_for_department(department_id: str | None) -> set[str]:
-    """Resolve department-scoped approved counter/room labels fail-closed.
+def is_valid_counter_label(value: Any) -> bool:
+    """Validate counter label format cleanly for both configured and incoming labels.
 
-    Reads SystemConfiguration("queue.approved_counters") first and merges any
-    authoritative clinical resolvers registered by domain modules (e.g.,
-    Developer B's DoctorProfile.consultation_room_label in P01-B-CP03/05).
+    Permits printable Unicode letters/digits/symbols and internal ASCII spaces up
+    to 40 chars while rejecting non-strings, empty values, leading/trailing spaces,
+    tabs/newlines/null bytes, and non-printable/control characters without coercing.
     """
-    allowed: set[str] = set()
+    if not isinstance(value, str):
+        return False
+    if not (1 <= len(value) <= MAX_COUNTER_LABEL_LENGTH):
+        return False
+    if value != value.strip():
+        return False
+    for ch in value:
+        if ch.isspace() and ch != " ":
+            return False
+        category = unicodedata.category(ch)
+        if category.startswith("C") or category in {"Zl", "Zp"} or not ch.isprintable():
+            return False
+    return True
+
+
+def get_approved_counters_for_department(department_id: str | None) -> set[str]:
+    """Resolve approved counter/room labels strictly for one active department.
+
+    Note: Wildcard '*' and fallback global defaults are prohibited (DEF-05A-04).
+    Future clinical DoctorProfile.consultation_room_label integration will be
+    added directly when clinical models land in P01-B-CP03/P01-B-CP05.
+    """
+    if not isinstance(department_id, str) or not department_id:
+        return set()
+    try:
+        dept_uuid = uuid.UUID(department_id)
+    except (TypeError, ValueError):
+        return set()
+
+    dept = Department.objects.filter(id=dept_uuid, is_active=True).first()
+    if dept is None:
+        return set()
+
     now = timezone.now()
     cfg = (
         SystemConfiguration.objects.filter(
@@ -193,27 +211,19 @@ def get_approved_counters_for_department(department_id: str | None) -> set[str]:
         .order_by("-effective_from")
         .first()
     )
-    if cfg is not None and isinstance(cfg.config_value, dict):
-        hospital_list = cfg.config_value.get("*")
-        if isinstance(hospital_list, list):
-            allowed.update(
-                item for item in hospital_list if isinstance(item, str) and item.strip()
-            )
-        if department_id:
-            dept = Department.objects.filter(id=department_id, is_active=True).first()
-            for key in (department_id, getattr(dept, "code", None)):
-                if key and isinstance(cfg.config_value.get(key), list):
-                    allowed.update(
-                        item
-                        for item in cfg.config_value[key]
-                        if isinstance(item, str) and item.strip()
-                    )
+    if cfg is None or not isinstance(cfg.config_value, dict):
+        return set()
 
-    for resolver in _EXTRA_COUNTER_RESOLVERS:
-        for label in resolver(department_id) or ():
-            if isinstance(label, str) and label.strip():
-                allowed.add(label)
-
+    allowed: set[str] = set()
+    for lookup_key in (str(dept.id), dept.code):
+        if not lookup_key:
+            continue
+        container = cfg.config_value.get(lookup_key)
+        # Reject bare str, bytes, dict, scalars; accept explicit collections only.
+        if isinstance(container, (list, tuple, set)):
+            for item in container:
+                if is_valid_counter_label(item):
+                    allowed.add(item)
     return allowed
 
 
@@ -313,11 +323,9 @@ def validate_realtime_envelope(raw_payload: Any) -> dict[str, Any]:
     if "counter_label" in raw_payload:
         counter = raw_payload["counter_label"]
         if counter is not None:
-            if (
-                not isinstance(counter, str)
-                or not (1 <= len(counter) <= 40)
-                or not COUNTER_LABEL_RE.fullmatch(counter)
-            ):
+            if dept_id is None:
+                raise RealtimePayloadError("UNAPPROVED_COUNTER_LABEL")
+            if not is_valid_counter_label(counter):
                 raise RealtimePayloadError("UNAPPROVED_COUNTER_LABEL")
             approved_counters = get_approved_counters_for_department(dept_id)
             if counter not in approved_counters:
