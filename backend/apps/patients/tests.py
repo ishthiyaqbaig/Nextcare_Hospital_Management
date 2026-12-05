@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 
 from apps.administration.models import HospitalProfile, SystemConfiguration
 from apps.audit.models import AuditEvent, AuditOutcome
+from apps.common.exceptions import NextCareApiError
 from apps.iam.constants import BASELINE_ROLES, V4_PORTALS
 from apps.iam.models import (
     AccountState,
@@ -486,9 +487,10 @@ def test_registration_rollback_on_lease_loss_and_retry_recovery():
 def test_optional_int01_registration_fee_outbox_matches_contract_schema():
     fx = _seed_iam_patient_fixtures()
     now = timezone.now()
-    SystemConfiguration.objects.create(
+    # Explicit disabled flag emits zero INT-01 billing outbox events (POL-02 default)
+    cfg = SystemConfiguration.objects.create(
         config_key="billing.registration_fee_enabled",
-        config_value={"enabled": True, "service_code": "REG-OPD-CARD"},
+        config_value={"enabled": False, "service_code": "REG-OPD-CARD"},
         effective_from=now - timedelta(hours=1),
         is_active=True,
     )
@@ -498,18 +500,60 @@ def test_optional_int01_registration_fee_outbox_matches_contract_schema():
     req.auth = UserSession(user=fx["rec_user"], session_hash="h4", active_grant=fx["rec_grant"], expires_at=timezone.now() + timedelta(hours=1))
     req.request_id = uuid.uuid4()
 
-    res = register_patient(
+    disabled_res = register_patient(
         req,
-        {"first_name": "FeeCheck", "approximate_age": 29, "consents": []},
-        idempotency_key="idem-fee-1",
-        uhid_allocator=FakeUhidAllocator(90),
+        {"first_name": "FeeDisabled", "approximate_age": 24, "consents": []},
+        idempotency_key="idem-fee-disabled-1",
+        uhid_allocator=FakeUhidAllocator(89),
         idempotency_coordinator=FakeIdempotencyCoordinator(),
     )
+    assert disabled_res.status_code == 201
+    assert IntegrationOutbox.objects.count() == 0
+
+    cfg.config_value = {"enabled": True, "service_code": "REG-OPD-CARD"}
+    cfg.save(update_fields=["config_value"])
+
+    # Rollback on lease failure rolls back BOTH Patient AND IntegrationOutbox atomically
+    rb_coord = FakeIdempotencyCoordinator()
+    rb_coord.fail_on_complete = True
+    with pytest.raises(IdempotencyConflictError):
+        register_patient(
+            req,
+            {"first_name": "FeeRollback", "approximate_age": 30, "consents": []},
+            idempotency_key="idem-fee-rb-1",
+            uhid_allocator=FakeUhidAllocator(92),
+            idempotency_coordinator=rb_coord,
+        )
+    assert IntegrationOutbox.objects.count() == 0
+    assert Patient.objects.filter(first_name="FeeRollback").count() == 0
+
+    coord = FakeIdempotencyCoordinator()
+    fee_payload = {"first_name": "FeeCheck", "approximate_age": 29, "consents": []}
+    res = register_patient(
+        req,
+        fee_payload,
+        idempotency_key="idem-fee-1",
+        uhid_allocator=FakeUhidAllocator(90),
+        idempotency_coordinator=coord,
+    )
     assert res.status_code == 201
+    assert IntegrationOutbox.objects.count() == 1
     outbox = IntegrationOutbox.objects.get(aggregate_id=res.payload["id"])
     assert outbox.event_type == "billing.charge_requested.v1"
     assert outbox.payload["charge_key"] == "reg-card"
+    assert outbox.payload["idempotency_key"] == f"pat-reg-{res.payload['id']}"
     assert outbox.payload["unit_price"] is None
+
+    # Idempotent replay (200) does NOT emit a second IntegrationOutbox event
+    replay = register_patient(
+        req,
+        fee_payload,
+        idempotency_key="idem-fee-1",
+        uhid_allocator=FakeUhidAllocator(91),
+        idempotency_coordinator=coord,
+    )
+    assert replay.status_code == 200
+    assert IntegrationOutbox.objects.count() == 1
 
     from django.conf import settings
 
@@ -570,7 +614,16 @@ def test_api_auth_permissions_header_validation_and_shared_dep_gate():
     assert r_missing.status_code == 400
     assert r_missing.json()["error"]["code"] == "IDEMPOTENCY_KEY_REQUIRED"
 
-    for bad_key in ["   ", "has space", "a" * 121]:
+    for bad_key in [
+        "",
+        "   ",
+        "\t  ",
+        "has space",
+        "tab\tkey",
+        "key-\u200b",
+        "a" * 121,
+        " " + ("a" * 121) + " ",
+    ]:
         r_bad_key = client.post(
             "/api/v1/patients/",
             data={"first_name": "A", "approximate_age": 20},
@@ -579,6 +632,7 @@ def test_api_auth_permissions_header_validation_and_shared_dep_gate():
         )
         assert r_bad_key.status_code == 400
         assert r_bad_key.json()["error"]["code"] == "IDEMPOTENCY_KEY_INVALID"
+    assert Patient.objects.count() == 0
 
     # 5. Missing DOB & approximate_age -> 400 VALIDATION_ERROR
     r_bad_body = client.post(
@@ -604,6 +658,36 @@ def test_api_auth_permissions_header_validation_and_shared_dep_gate():
 
 def test_idempotency_key_header_helper_rules():
     assert validate_idempotency_key_header("  abc-123  ") == "abc-123"
+    # Case sensitivity is preserved without normalizing
+    assert validate_idempotency_key_header("Key-ABC") == "Key-ABC"
+
+    with pytest.raises(NextCareApiError) as missing_exc:
+        validate_idempotency_key_header(None)
+    assert missing_exc.value.code == "IDEMPOTENCY_KEY_REQUIRED"
+    assert missing_exc.value.status_code == 400
+
+    # Invalid whitespace, control, Unicode, or overlong keys are rejected rather than repaired/normalized
+    for invalid_key in [
+        "",
+        "   ",
+        "\t\n",
+        "has space",
+        "tab\tkey",
+        "line\nbreak",
+        "nul\x00key",
+        "\x00lead",
+        "trail\x7f",
+        "key-\u200b",
+        "key-రమేష్",
+        "a\u00a0b",
+        "a" * 121,
+        "  " + ("a" * 121) + "  ",
+    ]:
+        with pytest.raises(NextCareApiError) as invalid_exc:
+            validate_idempotency_key_header(invalid_key)
+        assert invalid_exc.value.code == "IDEMPOTENCY_KEY_INVALID"
+        assert invalid_exc.value.status_code == 400
+
     assert canonical_registration_fingerprint({"a": 1, "b": "x"}) == canonical_registration_fingerprint({"b": "x", "a": 1})
 
 

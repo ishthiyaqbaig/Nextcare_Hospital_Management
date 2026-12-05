@@ -347,3 +347,47 @@ def test_b_cp02_rbac_and_department_scope_enforcement():
         module_code="FR-PAT",
         outcome=AuditOutcome.DENIED,
     ).exists()
+
+
+@pytest.mark.django_db
+def test_r05_hospital_wide_patient_scope_and_cross_module_boundaries():
+    """Verify R-05 retains approved HOSPITAL scope on FR-PAT across clinical departments while denied on admin/IAM writes."""
+    fx = _seed_iam_patient_fixtures()
+    rec_client = APIClient()
+    _attach_session(rec_client, fx["rec_user"], fx["rec_grant"])
+
+    created = _register_via_api(
+        rec_client,
+        {"first_name": "HospitalScope", "approximate_age": 41, "district": "Guntur"},
+        "cp02-r05-hosp-1",
+    )
+    pid = created["id"]
+
+    other_dept, _ = Department.objects.get_or_create(
+        code="OPD-GEN",
+        defaults={"hospital": fx["hospital"], "name": "General Medicine", "is_clinical": True},
+    )
+    # R-05 (assigned to REC, RolePermission HOSPITAL scope) reads across clinical departments cleanly
+    assert rec_client.get(f"/api/v1/patients/?department_id={other_dept.id}").status_code == 200
+    assert rec_client.get(f"/api/v1/patients/{pid}/?department_id={other_dept.id}").status_code == 200
+    assert (
+        rec_client.patch(
+            f"/api/v1/patients/{pid}/",
+            data={"district": "Prakasam"},
+            format="json",
+        ).status_code
+        == 200
+    )
+    assert rec_client.get("/api/v1/patients/duplicate-candidates/?name=HospitalScope").status_code == 200
+
+    # R-05 remains strictly denied on FR-ADM writes and FR-IAM role catalog
+    assert (
+        rec_client.post(
+            "/api/v1/admin/departments/",
+            data={"code": "TEMP", "name": "Temp"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert rec_client.get("/api/v1/admin/document-sequences/").status_code == 403
+    assert rec_client.get("/api/v1/iam/roles/").status_code == 403
