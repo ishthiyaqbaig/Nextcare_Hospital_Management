@@ -5,12 +5,11 @@ from channels.auth import AuthMiddlewareStack
 from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.security.websocket import AllowedHostsOriginValidator
 from django.core.asgi import get_asgi_application
-from dotenv import load_dotenv
+
+from config.env import load_nextcare_env
 
 root_dir = Path(__file__).resolve().parent.parent.parent
-env_file = root_dir / ".env"
-if env_file.exists():
-    load_dotenv(env_file)
+load_nextcare_env(root_dir)
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.local")
 

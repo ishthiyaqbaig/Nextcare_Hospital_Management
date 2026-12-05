@@ -1,0 +1,1173 @@
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
+
+import { DataTable } from "@/components/shared/DataTable";
+import { CurrencyDisplay, FormField, SearchInput } from "@/components/shared/FormControls";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { PortalArt } from "@/features/iam/PortalArt";
+import type { V4PortalMeta } from "@/features/iam/portals";
+
+import {
+  createDepartment,
+  createDocumentSequence,
+  createServiceCatalogItem,
+  createSpecialization,
+  createTariff,
+  extractApiErrorMessage,
+  listDepartments,
+  listDocumentSequences,
+  listIamPermissions,
+  listIamRoles,
+  listServiceCatalog,
+  listSpecializations,
+  listTariffs,
+  patchDepartment,
+  patchDocumentSequence,
+  patchServiceCatalogItem,
+  patchTariff,
+  resolveTariff,
+  type AdminDepartment,
+  type AdminDocumentSequence,
+  type AdminServiceCatalogItem,
+  type AdminSpecialization,
+  type AdminTariff,
+  type IamPermissionCatalogItem,
+  type IamRoleCatalogItem,
+  type ResolvedTariff,
+} from "./api";
+
+type ConfigSection =
+  | "departments"
+  | "specializations"
+  | "service-catalog"
+  | "tariffs"
+  | "sequences";
+
+const CONFIG_SUBTABS: { key: ConfigSection; label: string }[] = [
+  { key: "departments", label: "Departments" },
+  { key: "specializations", label: "Specializations" },
+  { key: "service-catalog", label: "Service Catalog" },
+  { key: "tariffs", label: "Tariffs & Resolve" },
+  { key: "sequences", label: "Document Sequences" },
+];
+
+export function AdministrationWorkspace({
+  portal,
+  activeTab,
+}: {
+  portal: V4PortalMeta;
+  activeTab: string;
+}) {
+  const [configSection, setConfigSection] = useState<ConfigSection>("departments");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  const [departments, setDepartments] = useState<AdminDepartment[]>([]);
+  const [specializations, setSpecializations] = useState<AdminSpecialization[]>([]);
+  const [services, setServices] = useState<AdminServiceCatalogItem[]>([]);
+  const [tariffs, setTariffs] = useState<AdminTariff[]>([]);
+  const [sequences, setSequences] = useState<AdminDocumentSequence[]>([]);
+  const [roles, setRoles] = useState<IamRoleCatalogItem[]>([]);
+  const [permissions, setPermissions] = useState<IamPermissionCatalogItem[]>([]);
+
+  // Search filters
+  const [deptSearch, setDeptSearch] = useState("");
+  const [specSearch, setSpecSearch] = useState("");
+  const [svcSearch, setSvcSearch] = useState("");
+  const [tariffSearch, setTariffSearch] = useState("");
+  const [roleSearch, setRoleSearch] = useState("");
+  const [permModuleFilter, setPermModuleFilter] = useState("");
+
+  // Create form states
+  const [newDeptCode, setNewDeptCode] = useState("");
+  const [newDeptName, setNewDeptName] = useState("");
+  const [newDeptClinical, setNewDeptClinical] = useState(true);
+  const [newDeptAppts, setNewDeptAppts] = useState(true);
+
+  const [newSpecCode, setNewSpecCode] = useState("");
+  const [newSpecName, setNewSpecName] = useState("");
+
+  const [newSvcCode, setNewSvcCode] = useState("");
+  const [newSvcName, setNewSvcName] = useState("");
+  const [newSvcCategory, setNewSvcCategory] = useState("CONSULTATION");
+  const [newSvcDeptId, setNewSvcDeptId] = useState("");
+
+  const [newTariffSvcId, setNewTariffSvcId] = useState("");
+  const [newTariffPayer, setNewTariffPayer] = useState("SELF_PAY");
+  const [newTariffPrice, setNewTariffPrice] = useState("500.00");
+
+  const [resolveCode, setResolveCode] = useState("CONS-OPD-GEN");
+  const [resolvePayer, setResolvePayer] = useState("SELF_PAY");
+  const [resolvedResult, setResolvedResult] = useState<ResolvedTariff | null>(null);
+  const [resolveError, setResolveError] = useState<string | null>(null);
+
+  const [newSeqType, setNewSeqType] = useState("");
+  const [newSeqPrefix, setNewSeqPrefix] = useState("");
+  const [newSeqFy, setNewSeqFy] = useState("2026-27");
+  const [newSeqPad, setNewSeqPad] = useState("6");
+
+  // Inline edit targets
+  const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
+  const [editDeptName, setEditDeptName] = useState("");
+  const [editingSvcId, setEditingSvcId] = useState<string | null>(null);
+  const [editSvcName, setEditSvcName] = useState("");
+  const [editingTariffId, setEditingTariffId] = useState<string | null>(null);
+  const [editTariffPrice, setEditTariffPrice] = useState("");
+  const [editingSeqId, setEditingSeqId] = useState<string | null>(null);
+  const [editSeqPrefix, setEditSeqPrefix] = useState("");
+  const [editSeqPad, setEditSeqPad] = useState("6");
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [depts, specs, svcs, tfs, seqs, roleList, permList] = await Promise.all([
+        listDepartments(),
+        listSpecializations(),
+        listServiceCatalog(),
+        listTariffs(),
+        listDocumentSequences(),
+        listIamRoles(),
+        listIamPermissions(),
+      ]);
+      setDepartments(depts);
+      setSpecializations(specs);
+      setServices(svcs);
+      setTariffs(tfs);
+      setSequences(seqs);
+      setRoles(roleList);
+      setPermissions(permList);
+      if (!newTariffSvcId && svcs.length > 0) {
+        setNewTariffSvcId(svcs[0].id);
+      }
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [newTariffSvcId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  async function handleCreateDepartment(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const created = await createDepartment({
+        code: newDeptCode,
+        name: newDeptName,
+        is_clinical: newDeptClinical,
+        allows_appointments: newDeptAppts,
+      });
+      setDepartments((prev) => [...prev, created]);
+      setNewDeptCode("");
+      setNewDeptName("");
+      setStatusNotice(`Created department ${created.code} (${created.name}).`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleSaveDepartmentEdit(dept: AdminDepartment) {
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const updated = await patchDepartment(dept.id, { name: editDeptName });
+      setDepartments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setEditingDeptId(null);
+      setStatusNotice(`Updated department ${updated.code}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleToggleDepartmentActive(dept: AdminDepartment) {
+    setError(null);
+    try {
+      const updated = await patchDepartment(dept.id, { is_active: !dept.is_active });
+      setDepartments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleCreateSpecialization(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const created = await createSpecialization({
+        code: newSpecCode,
+        name: newSpecName,
+      });
+      setSpecializations((prev) => [...prev, created]);
+      setNewSpecCode("");
+      setNewSpecName("");
+      setStatusNotice(`Created specialization ${created.code}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleCreateService(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const created = await createServiceCatalogItem({
+        service_code: newSvcCode,
+        name: newSvcName,
+        service_category: newSvcCategory,
+        department_id: newSvcDeptId || null,
+      });
+      setServices((prev) => [...prev, created]);
+      setNewSvcCode("");
+      setNewSvcName("");
+      setStatusNotice(`Created service ${created.service_code}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleSaveServiceEdit(svc: AdminServiceCatalogItem) {
+    setError(null);
+    try {
+      const updated = await patchServiceCatalogItem(svc.id, { name: editSvcName });
+      setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      setEditingSvcId(null);
+      setStatusNotice(`Updated service ${updated.service_code}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleCreateTariff(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const created = await createTariff({
+        service_id: newTariffSvcId,
+        payer_category: newTariffPayer,
+        unit_price: newTariffPrice,
+        effective_from: new Date().toISOString(),
+      });
+      setTariffs((prev) => [created, ...prev]);
+      setStatusNotice(`Created INR tariff for ${created.service_code}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleSaveTariffEdit(tariff: AdminTariff) {
+    setError(null);
+    try {
+      const updated = await patchTariff(tariff.id, { unit_price: editTariffPrice });
+      setTariffs((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setEditingTariffId(null);
+      setStatusNotice(`Updated tariff for ${updated.service_code}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleResolveTariff(event: FormEvent) {
+    event.preventDefault();
+    setResolveError(null);
+    setResolvedResult(null);
+    try {
+      const result = await resolveTariff(resolveCode, resolvePayer);
+      setResolvedResult(result);
+    } catch (err) {
+      setResolveError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleCreateSequence(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const created = await createDocumentSequence({
+        document_type: newSeqType,
+        prefix: newSeqPrefix,
+        financial_year: newSeqFy,
+        current_value: 0,
+        padding_length: Number(newSeqPad) || 6,
+      });
+      setSequences((prev) => [...prev, created]);
+      setNewSeqType("");
+      setNewSeqPrefix("");
+      setStatusNotice(`Created document sequence ${created.document_type}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  async function handleSaveSequenceEdit(seq: AdminDocumentSequence) {
+    setError(null);
+    try {
+      const updated = await patchDocumentSequence(seq.id, {
+        prefix: editSeqPrefix,
+        padding_length: Number(editSeqPad) || seq.padding_length,
+      });
+      setSequences((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      setEditingSeqId(null);
+      setStatusNotice(`Updated document sequence ${updated.document_type}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    }
+  }
+
+  const filteredDepartments = departments.filter(
+    (d) =>
+      !deptSearch.trim() ||
+      d.code.toLowerCase().includes(deptSearch.trim().toLowerCase()) ||
+      d.name.toLowerCase().includes(deptSearch.trim().toLowerCase()),
+  );
+  const filteredSpecializations = specializations.filter(
+    (s) =>
+      !specSearch.trim() ||
+      s.code.toLowerCase().includes(specSearch.trim().toLowerCase()) ||
+      s.name.toLowerCase().includes(specSearch.trim().toLowerCase()),
+  );
+  const filteredServices = services.filter(
+    (s) =>
+      !svcSearch.trim() ||
+      s.service_code.toLowerCase().includes(svcSearch.trim().toLowerCase()) ||
+      s.name.toLowerCase().includes(svcSearch.trim().toLowerCase()),
+  );
+  const filteredTariffs = tariffs.filter(
+    (t) =>
+      !tariffSearch.trim() ||
+      t.service_code.toLowerCase().includes(tariffSearch.trim().toLowerCase()) ||
+      t.payer_category.toLowerCase().includes(tariffSearch.trim().toLowerCase()),
+  );
+  const filteredRoles = roles.filter(
+    (r) =>
+      !roleSearch.trim() ||
+      r.code.toLowerCase().includes(roleSearch.trim().toLowerCase()) ||
+      r.name.toLowerCase().includes(roleSearch.trim().toLowerCase()),
+  );
+  const filteredPermissions = permissions.filter(
+    (p) =>
+      !permModuleFilter.trim() ||
+      p.module_code.toLowerCase().includes(permModuleFilter.trim().toLowerCase()),
+  );
+
+  const uhidSeq = sequences.find((s) => s.document_type === "UHID");
+
+  return (
+    <div className="space-y-5">
+      {error && <ErrorState message={error} onRetry={() => void loadAll()} />}
+      {statusNotice && (
+        <Card role="status" className="border-emerald-300 bg-emerald-50 text-emerald-950 text-sm">
+          {statusNotice}
+        </Card>
+      )}
+
+      {activeTab === "Overview" && (
+        <>
+          <section
+            className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
+            style={{ "--nc-accent": portal.accent } as CSSProperties}
+          >
+            <div>
+              <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
+                CONNECTED CARE • ONE HOSPITAL
+              </small>
+              <h2 className="mt-2 text-2xl md:text-3xl font-bold">
+                {portal.name} workspace
+              </h2>
+              <p className="mt-2 text-sm text-[#e1f6f6]">{portal.tagline}</p>
+            </div>
+            <PortalArt portal={portal} />
+          </section>
+
+          {loading ? (
+            <LoadingState message="Loading administration master registers..." />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Card className="space-y-1">
+                <p className="text-xs uppercase tracking-wide text-muted">Departments</p>
+                <p className="text-2xl font-bold">{departments.length}</p>
+              </Card>
+              <Card className="space-y-1">
+                <p className="text-xs uppercase tracking-wide text-muted">Service Catalog</p>
+                <p className="text-2xl font-bold">{services.length}</p>
+              </Card>
+              <Card className="space-y-1">
+                <p className="text-xs uppercase tracking-wide text-muted">Active Tariffs</p>
+                <p className="text-2xl font-bold">
+                  {tariffs.filter((t) => t.is_active).length}
+                </p>
+              </Card>
+              <Card className="space-y-1">
+                <p className="text-xs uppercase tracking-wide text-muted">IAM Baseline Roles</p>
+                <p className="text-2xl font-bold">{roles.length}</p>
+              </Card>
+            </div>
+          )}
+
+          <Card className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold">
+                Shared UHID &amp; Request Idempotency Foundation
+              </h3>
+              <StatusBadge label="Live (P01-A-CP01)" tone="ok" />
+            </div>
+            <p className="text-sm text-muted">
+              Atomic PostgreSQL <code>SELECT FOR UPDATE</code> sequence allocator and two-phase
+              fenced request idempotency are active.
+              {uhidSeq
+                ? ` UHID sequence (${uhidSeq.prefix}, FY ${uhidSeq.financial_year || "default"}) current value: ${uhidSeq.current_value}.`
+                : ""}
+            </p>
+          </Card>
+        </>
+      )}
+
+      {activeTab === "Accounts" && (
+        <div className="space-y-5">
+          {loading ? (
+            <LoadingState message="Loading IAM role and permission catalog..." />
+          ) : (
+            <>
+              <Card className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold">Authoritative IAM Roles</h2>
+                    <p className="text-xs text-muted">
+                      16 baseline NextCare roles enforced by centralized PortalPermission.
+                    </p>
+                  </div>
+                  <div className="w-64">
+                    <SearchInput
+                      value={roleSearch}
+                      onChange={setRoleSearch}
+                      placeholder="Filter role code or name"
+                      ariaLabel="Filter roles"
+                    />
+                  </div>
+                </div>
+                {filteredRoles.length === 0 ? (
+                  <EmptyState title="No matching roles" description="Adjust your search filter." />
+                ) : (
+                  <DataTable
+                    columns={[
+                      { key: "code", header: "Code", render: (r) => <code>{r.code}</code> },
+                      { key: "name", header: "Role Name", render: (r) => r.name },
+                      { key: "desc", header: "Description", render: (r) => r.description },
+                      {
+                        key: "status",
+                        header: "Status",
+                        render: (r) => (
+                          <StatusBadge
+                            label={r.is_active ? "Active" : "Inactive"}
+                            tone={r.is_active ? "ok" : "warn"}
+                          />
+                        ),
+                      },
+                    ]}
+                    rows={filteredRoles}
+                    rowKey={(r) => r.id}
+                  />
+                )}
+              </Card>
+
+              <Card className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-base font-semibold">Module Permission Catalog</h3>
+                  <div className="w-64">
+                    <SearchInput
+                      value={permModuleFilter}
+                      onChange={setPermModuleFilter}
+                      placeholder="Filter module code (e.g. FR-ADM)"
+                      ariaLabel="Filter permissions by module"
+                    />
+                  </div>
+                </div>
+                {filteredPermissions.length === 0 ? (
+                  <EmptyState
+                    title="No matching permissions"
+                    description="No permissions match the supplied module filter."
+                  />
+                ) : (
+                  <DataTable
+                    columns={[
+                      { key: "mod", header: "Module", render: (p) => <code>{p.module_code}</code> },
+                      { key: "res", header: "Resource", render: (p) => p.resource_code },
+                      { key: "act", header: "Action", render: (p) => p.action },
+                    ]}
+                    rows={filteredPermissions}
+                    rowKey={(p) => p.id}
+                  />
+                )}
+              </Card>
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === "Audit" && (
+        <Card className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Audit Trail Explorer</h2>
+            <StatusBadge label="Planned (Phase 2 FR-SYS)" tone="warn" />
+          </div>
+          <p className="text-sm text-muted">
+            Every FR-ADM mutation and IAM permission denial writes an immutable PostgreSQL{" "}
+            <code>AuditEvent</code> record with before/after JSON snapshots. Dedicated search UI
+            is scheduled for Phase 2.
+          </p>
+        </Card>
+      )}
+
+      {activeTab === "Configuration" && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Configuration master tables">
+            {CONFIG_SUBTABS.map((sub) => (
+              <Button
+                key={sub.key}
+                type="button"
+                role="tab"
+                aria-selected={configSection === sub.key}
+                variant={configSection === sub.key ? "default" : "secondary"}
+                onClick={() => setConfigSection(sub.key)}
+              >
+                {sub.label}
+              </Button>
+            ))}
+          </div>
+
+          {loading ? (
+            <LoadingState message="Loading master configuration..." />
+          ) : configSection === "departments" ? (
+            <div className="space-y-5">
+              <Card>
+                <h2 className="text-base font-semibold mb-3">Create Department</h2>
+                <form
+                  onSubmit={(e) => void handleCreateDepartment(e)}
+                  className="grid grid-cols-1 gap-3 md:grid-cols-4 items-end"
+                >
+                  <FormField id="dept-code" label="Code" required>
+                    <input
+                      id="dept-code"
+                      value={newDeptCode}
+                      onChange={(e) => setNewDeptCode(e.target.value)}
+                      required
+                      maxLength={30}
+                      placeholder="CARD"
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="dept-name" label="Department Name" required>
+                    <input
+                      id="dept-name"
+                      value={newDeptName}
+                      onChange={(e) => setNewDeptName(e.target.value)}
+                      required
+                      maxLength={120}
+                      placeholder="Cardiology"
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <div className="flex flex-col gap-1 text-sm">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={newDeptClinical}
+                        onChange={(e) => setNewDeptClinical(e.target.checked)}
+                      />
+                      Clinical
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={newDeptAppts}
+                        onChange={(e) => setNewDeptAppts(e.target.checked)}
+                      />
+                      Allows Appointments
+                    </label>
+                  </div>
+                  <Button type="submit">Add Department</Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-base font-semibold">Departments</h3>
+                  <div className="w-64">
+                    <SearchInput
+                      value={deptSearch}
+                      onChange={setDeptSearch}
+                      placeholder="Search department code or name"
+                      ariaLabel="Search departments"
+                    />
+                  </div>
+                </div>
+                {filteredDepartments.length === 0 ? (
+                  <EmptyState
+                    title="No matching departments"
+                    description="Adjust your search filter or add a new department."
+                  />
+                ) : (
+                  <DataTable
+                  columns={[
+                    { key: "code", header: "Code", render: (d) => <code>{d.code}</code> },
+                    {
+                      key: "name",
+                      header: "Name",
+                      render: (d) =>
+                        editingDeptId === d.id ? (
+                          <input
+                            aria-label={`Edit name for ${d.code}`}
+                            value={editDeptName}
+                            onChange={(e) => setEditDeptName(e.target.value)}
+                            className="rounded border border-line px-2 py-1 text-sm"
+                          />
+                        ) : (
+                          d.name
+                        ),
+                    },
+                    {
+                      key: "status",
+                      header: "Status",
+                      render: (d) => (
+                        <StatusBadge
+                          label={d.is_active ? "Active" : "Inactive"}
+                          tone={d.is_active ? "ok" : "warn"}
+                        />
+                      ),
+                    },
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      render: (d) => (
+                        <div className="flex gap-2">
+                          {editingDeptId === d.id ? (
+                            <>
+                              <Button
+                                type="button"
+                                onClick={() => void handleSaveDepartmentEdit(d)}
+                              >
+                                Save
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setEditingDeptId(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => {
+                                  setEditingDeptId(d.id);
+                                  setEditDeptName(d.name);
+                                }}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => void handleToggleDepartmentActive(d)}
+                              >
+                                {d.is_active ? "Deactivate" : "Activate"}
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      ),
+                    },
+                  ]}
+                  rows={filteredDepartments}
+                  rowKey={(d) => d.id}
+                />
+                )}
+              </Card>
+            </div>
+          ) : configSection === "specializations" ? (
+            <div className="space-y-5">
+              <Card>
+                <h2 className="text-base font-semibold mb-3">Create Specialization</h2>
+                <form
+                  onSubmit={(e) => void handleCreateSpecialization(e)}
+                  className="grid grid-cols-1 gap-3 md:grid-cols-3 items-end"
+                >
+                  <FormField id="spec-code" label="Code" required>
+                    <input
+                      id="spec-code"
+                      value={newSpecCode}
+                      onChange={(e) => setNewSpecCode(e.target.value)}
+                      required
+                      maxLength={30}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="spec-name" label="Specialization Name" required>
+                    <input
+                      id="spec-name"
+                      value={newSpecName}
+                      onChange={(e) => setNewSpecName(e.target.value)}
+                      required
+                      maxLength={120}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <Button type="submit">Add Specialization</Button>
+                </form>
+              </Card>
+              <Card className="space-y-3">
+                <div className="w-64">
+                  <SearchInput
+                    value={specSearch}
+                    onChange={setSpecSearch}
+                    placeholder="Search specializations"
+                    ariaLabel="Search specializations"
+                  />
+                </div>
+                {filteredSpecializations.length === 0 ? (
+                  <EmptyState
+                    title="No matching specializations"
+                    description="Adjust your search filter or add a specialization."
+                  />
+                ) : (
+                  <DataTable
+                    columns={[
+                      { key: "code", header: "Code", render: (s) => <code>{s.code}</code> },
+                      { key: "name", header: "Name", render: (s) => s.name },
+                      {
+                        key: "active",
+                        header: "Status",
+                        render: (s) => (
+                          <StatusBadge
+                            label={s.is_active ? "Active" : "Inactive"}
+                            tone={s.is_active ? "ok" : "warn"}
+                          />
+                        ),
+                      },
+                    ]}
+                    rows={filteredSpecializations}
+                    rowKey={(s) => s.id}
+                  />
+                )}
+              </Card>
+            </div>
+          ) : configSection === "service-catalog" ? (
+            <div className="space-y-5">
+              <Card>
+                <h2 className="text-base font-semibold mb-3">Create Service Catalog Item</h2>
+                <form
+                  onSubmit={(e) => void handleCreateService(e)}
+                  className="grid grid-cols-1 gap-3 md:grid-cols-5 items-end"
+                >
+                  <FormField id="svc-code" label="Service Code" required>
+                    <input
+                      id="svc-code"
+                      value={newSvcCode}
+                      onChange={(e) => setNewSvcCode(e.target.value)}
+                      required
+                      maxLength={60}
+                      placeholder="REG-OPD-CARD"
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="svc-name" label="Service Name" required>
+                    <input
+                      id="svc-name"
+                      value={newSvcName}
+                      onChange={(e) => setNewSvcName(e.target.value)}
+                      required
+                      maxLength={200}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="svc-cat" label="Category" required>
+                    <input
+                      id="svc-cat"
+                      value={newSvcCategory}
+                      onChange={(e) => setNewSvcCategory(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="svc-dept" label="Department">
+                    <select
+                      id="svc-dept"
+                      value={newSvcDeptId}
+                      onChange={(e) => setNewSvcDeptId(e.target.value)}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    >
+                      <option value="">Hospital-wide</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.code} — {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <Button type="submit">Add Service</Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-3">
+                <div className="w-64">
+                  <SearchInput
+                    value={svcSearch}
+                    onChange={setSvcSearch}
+                    placeholder="Search service catalog"
+                    ariaLabel="Search service catalog"
+                  />
+                </div>
+                {filteredServices.length === 0 ? (
+                  <EmptyState
+                    title="No matching services"
+                    description="Adjust your search filter or add a service item."
+                  />
+                ) : (
+                  <DataTable
+                  columns={[
+                    { key: "code", header: "Code", render: (s) => <code>{s.service_code}</code> },
+                    {
+                      key: "name",
+                      header: "Name",
+                      render: (s) =>
+                        editingSvcId === s.id ? (
+                          <input
+                            value={editSvcName}
+                            onChange={(e) => setEditSvcName(e.target.value)}
+                            className="rounded border border-line px-2 py-1 text-sm"
+                          />
+                        ) : (
+                          s.name
+                        ),
+                    },
+                    { key: "cat", header: "Category", render: (s) => s.service_category },
+                    {
+                      key: "dept",
+                      header: "Department",
+                      render: (s) => s.department_name || "Hospital-wide",
+                    },
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      render: (s) =>
+                        editingSvcId === s.id ? (
+                          <Button type="button" onClick={() => void handleSaveServiceEdit(s)}>
+                            Save
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => {
+                              setEditingSvcId(s.id);
+                              setEditSvcName(s.name);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                        ),
+                    },
+                  ]}
+                  rows={filteredServices}
+                  rowKey={(s) => s.id}
+                />
+                )}
+              </Card>
+            </div>
+          ) : configSection === "tariffs" ? (
+            <div className="space-y-5">
+              <Card>
+                <h2 className="text-base font-semibold mb-3">Resolve Active INR Tariff</h2>
+                <form
+                  onSubmit={(e) => void handleResolveTariff(e)}
+                  className="grid grid-cols-1 gap-3 md:grid-cols-3 items-end"
+                >
+                  <FormField id="resolve-code" label="Service Code" required>
+                    <input
+                      id="resolve-code"
+                      value={resolveCode}
+                      onChange={(e) => setResolveCode(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="resolve-payer" label="Payer Category">
+                    <input
+                      id="resolve-payer"
+                      value={resolvePayer}
+                      onChange={(e) => setResolvePayer(e.target.value)}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <Button type="submit">Resolve Tariff</Button>
+                </form>
+                {resolveError && (
+                  <p role="alert" className="mt-3 text-sm font-medium text-danger">
+                    {resolveError}
+                  </p>
+                )}
+                {resolvedResult && (
+                  <div className="mt-3 rounded-lg border border-line bg-canvas p-3 text-sm">
+                    Resolved <strong>{resolvedResult.service_code}</strong> ({resolvedResult.payer_category}):{" "}
+                    <CurrencyDisplay amount={resolvedResult.unit_price} />
+                  </div>
+                )}
+              </Card>
+
+              <Card>
+                <h3 className="text-base font-semibold mb-3">Create INR Tariff (R-01)</h3>
+                <form
+                  onSubmit={(e) => void handleCreateTariff(e)}
+                  className="grid grid-cols-1 gap-3 md:grid-cols-4 items-end"
+                >
+                  <FormField id="tariff-svc" label="Service" required>
+                    <select
+                      id="tariff-svc"
+                      value={newTariffSvcId}
+                      onChange={(e) => setNewTariffSvcId(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    >
+                      {services.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.service_code} — {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField id="tariff-payer" label="Payer Category" required>
+                    <input
+                      id="tariff-payer"
+                      value={newTariffPayer}
+                      onChange={(e) => setNewTariffPayer(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="tariff-price" label="Unit Price (INR)" required>
+                    <input
+                      id="tariff-price"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={newTariffPrice}
+                      onChange={(e) => setNewTariffPrice(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <Button type="submit">Add Tariff</Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-3">
+                <div className="w-64">
+                  <SearchInput
+                    value={tariffSearch}
+                    onChange={setTariffSearch}
+                    placeholder="Search tariff service code"
+                    ariaLabel="Search tariffs"
+                  />
+                </div>
+                {filteredTariffs.length === 0 ? (
+                  <EmptyState
+                    title="No matching tariffs"
+                    description="Adjust your search filter or add an INR tariff."
+                  />
+                ) : (
+                  <DataTable
+                  columns={[
+                    { key: "code", header: "Service", render: (t) => <code>{t.service_code}</code> },
+                    { key: "payer", header: "Payer", render: (t) => t.payer_category },
+                    {
+                      key: "price",
+                      header: "Price (INR)",
+                      render: (t) =>
+                        editingTariffId === t.id ? (
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={editTariffPrice}
+                            onChange={(e) => setEditTariffPrice(e.target.value)}
+                            className="w-28 rounded border border-line px-2 py-1 text-sm"
+                          />
+                        ) : (
+                          <CurrencyDisplay amount={t.unit_price} />
+                        ),
+                    },
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      render: (t) =>
+                        editingTariffId === t.id ? (
+                          <Button type="button" onClick={() => void handleSaveTariffEdit(t)}>
+                            Save
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => {
+                              setEditingTariffId(t.id);
+                              setEditTariffPrice(t.unit_price);
+                            }}
+                          >
+                            Edit Price
+                          </Button>
+                        ),
+                    },
+                  ]}
+                  rows={filteredTariffs}
+                  rowKey={(t) => t.id}
+                />
+                )}
+              </Card>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <Card>
+                <h2 className="text-base font-semibold mb-3">Create Document Sequence</h2>
+                <form
+                  onSubmit={(e) => void handleCreateSequence(e)}
+                  className="grid grid-cols-1 gap-3 md:grid-cols-5 items-end"
+                >
+                  <FormField id="seq-type" label="Document Type" required>
+                    <input
+                      id="seq-type"
+                      value={newSeqType}
+                      onChange={(e) => setNewSeqType(e.target.value)}
+                      required
+                      placeholder="RAD_ORDER"
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="seq-prefix" label="Prefix" required>
+                    <input
+                      id="seq-prefix"
+                      value={newSeqPrefix}
+                      onChange={(e) => setNewSeqPrefix(e.target.value)}
+                      required
+                      placeholder="RAD"
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="seq-fy" label="Financial Year">
+                    <input
+                      id="seq-fy"
+                      value={newSeqFy}
+                      onChange={(e) => setNewSeqFy(e.target.value)}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <FormField id="seq-pad" label="Padding (4..10)">
+                    <input
+                      id="seq-pad"
+                      type="number"
+                      min={4}
+                      max={10}
+                      value={newSeqPad}
+                      onChange={(e) => setNewSeqPad(e.target.value)}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                    />
+                  </FormField>
+                  <Button type="submit">Add Sequence</Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-2">
+                <p className="text-xs text-muted">
+                  Counters allocate atomically via PostgreSQL <code>SELECT FOR UPDATE</code>;{" "}
+                  <code>current_value</code> decrement or rollback is strictly blocked.
+                </p>
+                {sequences.length === 0 ? (
+                  <EmptyState
+                    title="No document sequences configured"
+                    description="Create a sequence to enable atomic numbering."
+                  />
+                ) : (
+                  <DataTable
+                  columns={[
+                    { key: "type", header: "Document Type", render: (s) => <code>{s.document_type}</code> },
+                    {
+                      key: "prefix",
+                      header: "Prefix",
+                      render: (s) =>
+                        editingSeqId === s.id ? (
+                          <input
+                            value={editSeqPrefix}
+                            onChange={(e) => setEditSeqPrefix(e.target.value)}
+                            className="w-24 rounded border border-line px-2 py-1 text-sm"
+                          />
+                        ) : (
+                          s.prefix
+                        ),
+                    },
+                    { key: "fy", header: "Financial Year", render: (s) => s.financial_year || "—" },
+                    { key: "val", header: "Current Value", render: (s) => s.current_value },
+                    {
+                      key: "pad",
+                      header: "Padding",
+                      render: (s) =>
+                        editingSeqId === s.id ? (
+                          <input
+                            type="number"
+                            min={4}
+                            max={10}
+                            value={editSeqPad}
+                            onChange={(e) => setEditSeqPad(e.target.value)}
+                            className="w-20 rounded border border-line px-2 py-1 text-sm"
+                          />
+                        ) : (
+                          s.padding_length
+                        ),
+                    },
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      render: (s) =>
+                        editingSeqId === s.id ? (
+                          <Button type="button" onClick={() => void handleSaveSequenceEdit(s)}>
+                            Save
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => {
+                              setEditingSeqId(s.id);
+                              setEditSeqPrefix(s.prefix);
+                              setEditSeqPad(String(s.padding_length));
+                            }}
+                          >
+                            Edit Prefix/Pad
+                          </Button>
+                        ),
+                    },
+                  ]}
+                  rows={sequences}
+                  rowKey={(s) => s.id}
+                />
+                )}
+              </Card>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

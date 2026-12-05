@@ -8,6 +8,7 @@ import { LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
+import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import type { PreferredLanguage } from "@/features/patients/types";
 import { useAuth } from "./authContextHelpers";
@@ -72,7 +73,9 @@ export function WorkspaceView({
       activeGrantId={authorizedGrant.grant_id}
       onSwitchGrant={handleSwitchGrant}
     >
-      {safeActiveTab === "Overview" ? (
+      {portal.slug === "administration" ? (
+        <AdministrationWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
             className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"

@@ -19,10 +19,11 @@ def api_error(
     details=None,
     field_errors=None,
     retryable: bool = False,
+    headers: dict[str, str] | None = None,
 ):
     """Build standard NextCare JSON error response envelope (File 02 §3.3)."""
     request_id = getattr(request, "request_id", None) if request is not None else None
-    return Response(
+    response = Response(
         {
             "error": {
                 "code": code,
@@ -35,12 +36,52 @@ def api_error(
         },
         status=status_code,
     )
+    if headers:
+        for header_name, header_value in headers.items():
+            response[header_name] = header_value
+    return response
+
+
+class NextCareApiError(Exception):
+    """Explicit domain or protocol API error carrying standardized NextCare fields."""
+
+    def __init__(
+        self,
+        *,
+        code: str,
+        message: str,
+        status_code: int,
+        details=None,
+        field_errors=None,
+        retryable: bool = False,
+        headers: dict[str, str] | None = None,
+    ):
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        self.details = details
+        self.field_errors = field_errors
+        self.retryable = retryable
+        self.headers = headers or {}
+        super().__init__(message)
 
 
 def nextcare_exception_handler(exc, context):
     """Return standardized NextCare error envelope without leaking internals."""
-    response = exception_handler(exc, context)
     request = context.get("request")
+    if isinstance(exc, NextCareApiError):
+        return api_error(
+            code=exc.code,
+            message=exc.message,
+            status_code=exc.status_code,
+            request=request,
+            details=exc.details,
+            field_errors=exc.field_errors,
+            retryable=exc.retryable,
+            headers=exc.headers,
+        )
+
+    response = exception_handler(exc, context)
 
     if response is None:
         return api_error(
@@ -60,7 +101,7 @@ def nextcare_exception_handler(exc, context):
         code = "AUTHENTICATION_REQUIRED"
         message = "Authentication credentials were invalid or missing."
     elif isinstance(exc, PermissionDenied):
-        code = "PERMISSION_DENIED"
+        code = "AUTH_PERMISSION_DENIED"
         message = str(exc.detail) if getattr(exc, "detail", None) else "Access denied."
     elif isinstance(exc, NotFound):
         code = "NOT_FOUND"
