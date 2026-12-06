@@ -438,6 +438,7 @@ def _safe_emit_billing_realtime(
     event_type: str,
     resource_id: str,
     status: str,
+    resource_type: str = "billing_charge_request",
     version: int = 1,
     correlation_id: str | None = None,
 ) -> None:
@@ -452,7 +453,7 @@ def _safe_emit_billing_realtime(
         "event_id": str(uuid.uuid4()),
         "event_type": event_type,
         "schema_version": 1,
-        "resource_type": "billing_charge_request",
+        "resource_type": resource_type,
         "resource_id": str(resource_id),
         "version": max(int(version), 1),
         "occurred_at": timezone.now().astimezone(UTC).isoformat(),
@@ -1252,7 +1253,7 @@ def create_draft_invoice(
                     },
                 )
             if charge.status == BillingChargeStatus.INVOICED or InvoiceItem.objects.filter(
-                charge_request=charge
+                charge_request=charge, is_active=True
             ).exists():
                 raise NextCareApiError(
                     code="CHARGE_ALREADY_INVOICED",
@@ -1355,3 +1356,306 @@ def create_draft_invoice(
             },
         )
         return Invoice.objects.prefetch_related("items").get(id=invoice.id)
+
+
+def finalize_invoice(
+    *,
+    invoice_id: uuid.UUID,
+    actor_user,
+    request=None,
+) -> Invoice:
+    """Lock and finalize a draft Invoice using server-authoritative decimal totals."""
+    corr_uuid = getattr(request, "request_id", None) if request is not None else None
+    corr_str = str(corr_uuid) if corr_uuid else None
+
+    with transaction.atomic():
+        invoice = (
+            Invoice.objects.select_for_update(of=("self",))
+            .filter(id=invoice_id)
+            .first()
+        )
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+        if invoice.status != InvoiceStatus.DRAFT:
+            raise NextCareApiError(
+                code="INVOICE_INVALID_TRANSITION",
+                message=f"Only draft invoices can be finalized (current status: '{invoice.status}').",
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+
+        items = list(
+            InvoiceItem.objects.select_for_update(of=("self",))
+            .filter(invoice=invoice, is_active=True)
+            .order_by("line_number", "id")
+        )
+        if not items:
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message="Cannot finalize an invoice with zero active line items.",
+                status_code=422,
+            )
+
+        charge_ids = sorted(
+            {item.charge_request_id for item in items if item.charge_request_id is not None},
+            key=str,
+        )
+        locked_charges = {
+            c.id: c
+            for c in BillingChargeRequest.objects.select_for_update(of=("self",))
+            .filter(id__in=charge_ids)
+            .order_by("id")
+        }
+
+        gross_total = Decimal("0.00")
+        discount_total = Decimal("0.00")
+        tax_total = Decimal("0.00")
+        net_total = Decimal("0.00")
+
+        for item in items:
+            if item.charge_request_id is not None:
+                charge = locked_charges.get(item.charge_request_id)
+                if charge is None or charge.patient_id != invoice.patient_id:
+                    raise NextCareApiError(
+                        code="VALIDATION_ERROR",
+                        message="Invoice line items must reference valid same-patient charges.",
+                        status_code=422,
+                    )
+                if charge.status != BillingChargeStatus.INVOICED or charge.is_reversed:
+                    raise NextCareApiError(
+                        code="INVOICE_INVALID_TRANSITION",
+                        message=f"Charge '{charge.id}' is not active on this invoice.",
+                        status_code=409,
+                    )
+
+            line_gross = (item.quantity * item.unit_price).quantize(Decimal("0.01"))
+            expected_net = (line_gross - item.discount_amount + item.tax_amount).quantize(
+                Decimal("0.01")
+            )
+            if item.net_amount != expected_net:
+                raise NextCareApiError(
+                    code="VALIDATION_ERROR",
+                    message=f"Invoice line {item.line_number} monetary values are inconsistent.",
+                    status_code=422,
+                )
+            gross_total += line_gross
+            discount_total += item.discount_amount
+            tax_total += item.tax_amount
+            net_total += item.net_amount
+
+        gross_total = gross_total.quantize(Decimal("0.01"))
+        discount_total = discount_total.quantize(Decimal("0.01"))
+        tax_total = tax_total.quantize(Decimal("0.01"))
+        net_total = net_total.quantize(Decimal("0.01"))
+
+        before_snapshot = {
+            "status": invoice.status,
+            "net_amount": str(invoice.net_amount),
+            "balance_due": str(invoice.balance_due),
+        }
+        now = timezone.now()
+        invoice.gross_amount = gross_total
+        invoice.discount_amount = discount_total
+        invoice.tax_amount = tax_total
+        invoice.net_amount = net_total
+        invoice.balance_due = net_total
+        invoice.status = InvoiceStatus.FINAL
+        invoice.finalized_by = actor_user
+        invoice.finalized_at = now
+        invoice.save(
+            update_fields=[
+                "gross_amount",
+                "discount_amount",
+                "tax_amount",
+                "net_amount",
+                "balance_due",
+                "status",
+                "finalized_by",
+                "finalized_at",
+                "updated_at",
+            ]
+        )
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            action="billing.invoice.finalized",
+            module_code="FR-BIL",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            outcome=AuditOutcome.SUCCESS,
+            before_snapshot=before_snapshot,
+            after_snapshot={
+                "invoice_number": invoice.invoice_number,
+                "status": invoice.status,
+                "net_amount": str(invoice.net_amount),
+                "balance_due": str(invoice.balance_due),
+                "finalized_by_id": str(actor_user.id),
+                "finalized_at": now.isoformat(),
+            },
+        )
+        transaction.on_commit(
+            lambda inv_id=str(invoice.id), corr=corr_str: _safe_emit_billing_realtime(
+                event_type="billing.invoice.finalized",
+                resource_type="invoice",
+                resource_id=inv_id,
+                status=InvoiceStatus.FINAL,
+                correlation_id=corr,
+            )
+        )
+        return (
+            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            .prefetch_related("items")
+            .get(id=invoice.id)
+        )
+
+
+def cancel_invoice(
+    *,
+    invoice_id: uuid.UUID,
+    cancel_reason: str,
+    actor_user,
+    request=None,
+) -> Invoice:
+    """Controlled cancellation for unfinalized draft invoices without hard deletion."""
+    normalized_reason = (cancel_reason or "").strip()
+    if not normalized_reason:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message="A cancellation reason is required.",
+            status_code=400,
+            field_errors={"cancel_reason": ["Cancellation reason cannot be blank."]},
+        )
+
+    corr_uuid = getattr(request, "request_id", None) if request is not None else None
+    corr_str = str(corr_uuid) if corr_uuid else None
+
+    with transaction.atomic():
+        invoice = (
+            Invoice.objects.select_for_update(of=("self",))
+            .filter(id=invoice_id)
+            .first()
+        )
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+
+        if invoice.status in (InvoiceStatus.PART_PAID, InvoiceStatus.PAID):
+            raise NextCareApiError(
+                code="INVOICE_CANCELLATION_NOT_ALLOWED",
+                message=(
+                    "Paid or partially paid invoices cannot be cancelled without the "
+                    "approved payment/refund and credit-note workflow."
+                ),
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+        if invoice.status in (InvoiceStatus.FINAL, InvoiceStatus.ADJUSTED):
+            raise NextCareApiError(
+                code="INVOICE_CANCELLATION_REQUIRES_CREDIT_NOTE",
+                message=(
+                    "Finalized invoices are financially immutable; cancellation requires "
+                    "an approved credit-note adjustment workflow outside A2 scope."
+                ),
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+        if invoice.status != InvoiceStatus.DRAFT:
+            raise NextCareApiError(
+                code="INVOICE_INVALID_TRANSITION",
+                message=f"Invoice cannot be cancelled from status '{invoice.status}'.",
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+
+        items = list(
+            InvoiceItem.objects.select_for_update(of=("self",))
+            .filter(invoice=invoice, is_active=True)
+            .order_by("line_number", "id")
+        )
+        charge_ids = sorted(
+            {item.charge_request_id for item in items if item.charge_request_id is not None},
+            key=str,
+        )
+        locked_charges = list(
+            BillingChargeRequest.objects.select_for_update(of=("self",))
+            .filter(id__in=charge_ids)
+            .order_by("id")
+        )
+
+        released_charge_ids: list[str] = []
+        for item in items:
+            item.is_active = False
+            item.save(update_fields=["is_active", "updated_at"])
+
+        for charge in locked_charges:
+            if (
+                charge.status == BillingChargeStatus.INVOICED
+                and not charge.is_reversed
+            ):
+                charge.status = BillingChargeStatus.PENDING
+                charge.save(update_fields=["status", "updated_at"])
+                released_charge_ids.append(str(charge.id))
+
+        before_snapshot = {
+            "status": invoice.status,
+            "balance_due": str(invoice.balance_due),
+        }
+        now = timezone.now()
+        invoice.status = InvoiceStatus.CANCELLED
+        invoice.balance_due = Decimal("0.00")
+        invoice.cancelled_by = actor_user
+        invoice.cancelled_at = now
+        invoice.cancel_reason = normalized_reason[:300]
+        invoice.save(
+            update_fields=[
+                "status",
+                "balance_due",
+                "cancelled_by",
+                "cancelled_at",
+                "cancel_reason",
+                "updated_at",
+            ]
+        )
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            action="billing.invoice.cancelled",
+            module_code="FR-BIL",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            outcome=AuditOutcome.SUCCESS,
+            before_snapshot=before_snapshot,
+            after_snapshot={
+                "invoice_number": invoice.invoice_number,
+                "status": invoice.status,
+                "net_amount": str(invoice.net_amount),
+                "balance_due": str(invoice.balance_due),
+                "released_charge_count": len(released_charge_ids),
+                "cancelled_by_id": str(actor_user.id),
+                "cancelled_at": now.isoformat(),
+                "cancel_reason": invoice.cancel_reason,
+            },
+        )
+        transaction.on_commit(
+            lambda inv_id=str(invoice.id), corr=corr_str: _safe_emit_billing_realtime(
+                event_type="billing.invoice.cancelled",
+                resource_type="invoice",
+                resource_id=inv_id,
+                status=InvoiceStatus.CANCELLED,
+                correlation_id=corr,
+            )
+        )
+        return (
+            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            .prefetch_related("items")
+            .get(id=invoice.id)
+        )

@@ -85,6 +85,7 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "billing.charge.accepted": frozenset({"billing_charge_request"}),
     "billing.charge.reconciliation_required": frozenset({"billing_charge_request"}),
     "billing.invoice.finalized": frozenset({"invoice"}),
+    "billing.invoice.cancelled": frozenset({"invoice"}),
     "payment.recorded": frozenset({"payment"}),
     "administration.master.updated": frozenset(
         {"department", "service_catalog", "tariff", "document_sequence"}

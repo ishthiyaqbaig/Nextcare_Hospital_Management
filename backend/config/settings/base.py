@@ -34,6 +34,8 @@ INSTALLED_APPS = [
     "apps.billing",
     # NextCare clinical HMS apps (Developer B)
     "apps.patients",
+    "apps.appointments",
+    "apps.opd",
 ]
 
 MIDDLEWARE = [
@@ -160,6 +162,11 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "BillingChargeStatusEnum": "apps.billing.models.BillingChargeStatus",
         "BillingInvoiceStatusEnum": "apps.billing.models.InvoiceStatus",
+        "AppointmentStatusEnum": "apps.appointments.models.AppointmentStatus",
+        "AppointmentVisitTypeEnum": "apps.appointments.models.VisitType",
+        "AppointmentBookingSourceEnum": "apps.appointments.models.BookingSource",
+        "EncounterStatusEnum": "apps.opd.models.EncounterStatus",
+        "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
     },
 }
 
@@ -194,3 +201,46 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TASK_TRACK_STARTED = True
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1,
+    "socket_timeout": 2,
+}
+CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1,
+    "socket_timeout": 2,
+}
+
+
+def _positive_int_env(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        parsed = int(raw)
+        return parsed if parsed >= 1 else default
+    except ValueError:
+        return default
+
+
+OUTBOX_RECOVERY_INTERVAL_SECONDS = _positive_int_env(
+    "NEXTCARE_OUTBOX_RECOVERY_INTERVAL_SECONDS", 30
+)
+OUTBOX_RECOVERY_BATCH_SIZE = _positive_int_env(
+    "NEXTCARE_OUTBOX_RECOVERY_BATCH_SIZE", 50
+)
+CELERY_BEAT_SCHEDULE_FILENAME = (
+    os.environ.get("CELERY_BEAT_SCHEDULE_FILENAME", "").strip()
+    or str(BASE_DIR / "celerybeat-schedule")
+)
+CELERY_TASK_ROUTES = {
+    "apps.billing.tasks.*": {"queue": CELERY_TASK_DEFAULT_QUEUE},
+}
+CELERY_BEAT_SCHEDULE = {
+    "recover-pending-billing-charge-outbox": {
+        "task": "apps.billing.tasks.consume_pending_charge_outbox",
+        "schedule": float(OUTBOX_RECOVERY_INTERVAL_SECONDS),
+        "kwargs": {"limit": OUTBOX_RECOVERY_BATCH_SIZE},
+        "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
+    },
+}

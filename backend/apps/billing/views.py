@@ -1,13 +1,19 @@
 import uuid
 
 from django.db.models import Q
+from django.http import HttpResponse
 from django.utils.dateparse import parse_date, parse_datetime
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import ValidationError
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
+from apps.audit.models import AuditOutcome
+from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
 from apps.common.idempotency import execute_idempotent_operation
+from apps.common.pdf import PdfBinaryRenderer
 from apps.common.queries import paginate_queryset, parse_ordering_param
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
@@ -20,19 +26,24 @@ from .models import (
     InvoiceStatus,
     InvoiceType,
 )
+from .pdf import render_invoice_pdf
 from .serializers import (
     BillingChargeCreateSerializer,
     BillingChargeSerializer,
     InboxReplayRequestSerializer,
     InboxReplayResponseSerializer,
+    InvoiceCancelSerializer,
     InvoiceCreateSerializer,
     InvoiceDetailSerializer,
+    InvoiceFinalizeSerializer,
     InvoiceListSerializer,
     RejectedInboxSerializer,
 )
 from .services import (
+    cancel_invoice,
     create_draft_invoice,
     create_manual_charge,
+    finalize_invoice,
     get_unresolved_rejected_inbox_queryset,
     replay_rejected_inbox_item,
 )
@@ -413,7 +424,12 @@ class BillingInvoiceDetailView(APIView):
         tags=["Billing"],
     )
     def get(self, request, invoice_id):
-        invoice = Invoice.objects.prefetch_related("items").filter(id=invoice_id).first()
+        invoice = (
+            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            .prefetch_related("items")
+            .filter(id=invoice_id)
+            .first()
+        )
         if invoice is None:
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND",
@@ -421,3 +437,192 @@ class BillingInvoiceDetailView(APIView):
                 status_code=404,
             )
         return api_success(InvoiceDetailSerializer(invoice).data, request=request)
+
+
+class BillingInvoiceFinalizeView(APIView):
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-BIL", "invoice", PermissionAction.UPDATE)]
+    allowed_workspaces = ("billing",)
+    allowed_role_codes = ("R-10",)
+    audit_module_code = "FR-BIL"
+    audit_resource_type = "Invoice"
+
+    @extend_schema(
+        summary="Finalize a draft billing invoice",
+        request=InvoiceFinalizeSerializer,
+        responses={
+            200: InvoiceDetailSerializer,
+            400: dict,
+            401: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+        },
+        tags=["Billing"],
+    )
+    def post(self, request, invoice_id):
+        raw_payload = (
+            dict(request.data)
+            if isinstance(request.data, dict)
+            else (request.data or {})
+        )
+
+        def _pre_replay_auth():
+            check_portal_permission(
+                request,
+                required_permissions=[("FR-BIL", "invoice", PermissionAction.UPDATE)],
+                allowed_workspaces=("billing",),
+                allowed_role_codes=("R-10",),
+                audit_module_code="FR-BIL",
+                audit_resource_type="Invoice",
+            )
+
+        def _work():
+            serializer = InvoiceFinalizeSerializer(data=raw_payload)
+            serializer.is_valid(raise_exception=True)
+            invoice = finalize_invoice(
+                invoice_id=invoice_id,
+                actor_user=request.user,
+                request=request,
+            )
+            return 200, InvoiceDetailSerializer(invoice).data
+
+        resp_status, body, _ = execute_idempotent_operation(
+            scope=f"billing.invoices.finalize:{invoice_id}",
+            actor_user=request.user,
+            raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
+            payload=raw_payload,
+            work_fn=_work,
+            pre_replay_check=_pre_replay_auth,
+        )
+        return api_success(body, request=request, status=resp_status)
+
+
+class BillingInvoiceCancelView(APIView):
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-BIL", "invoice", PermissionAction.UPDATE)]
+    allowed_workspaces = ("billing",)
+    allowed_role_codes = ("R-10",)
+    audit_module_code = "FR-BIL"
+    audit_resource_type = "Invoice"
+
+    @extend_schema(
+        summary="Cancel a draft billing invoice with mandatory reason",
+        request=InvoiceCancelSerializer,
+        responses={
+            200: InvoiceDetailSerializer,
+            400: dict,
+            401: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+        },
+        tags=["Billing"],
+    )
+    def post(self, request, invoice_id):
+        raw_payload = (
+            dict(request.data)
+            if isinstance(request.data, dict)
+            else (request.data or {})
+        )
+
+        def _pre_replay_auth():
+            check_portal_permission(
+                request,
+                required_permissions=[("FR-BIL", "invoice", PermissionAction.UPDATE)],
+                allowed_workspaces=("billing",),
+                allowed_role_codes=("R-10",),
+                audit_module_code="FR-BIL",
+                audit_resource_type="Invoice",
+            )
+
+        def _work():
+            serializer = InvoiceCancelSerializer(data=raw_payload)
+            serializer.is_valid(raise_exception=True)
+            invoice = cancel_invoice(
+                invoice_id=invoice_id,
+                cancel_reason=serializer.validated_data["cancel_reason"],
+                actor_user=request.user,
+                request=request,
+            )
+            return 200, InvoiceDetailSerializer(invoice).data
+
+        resp_status, body, _ = execute_idempotent_operation(
+            scope=f"billing.invoices.cancel:{invoice_id}",
+            actor_user=request.user,
+            raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
+            payload=raw_payload,
+            work_fn=_work,
+            pre_replay_check=_pre_replay_auth,
+        )
+        return api_success(body, request=request, status=resp_status)
+
+
+class BillingInvoicePdfView(APIView):
+    permission_classes = [PortalPermission]
+    renderer_classes = [PdfBinaryRenderer, JSONRenderer]
+    required_permissions = [("FR-BIL", "invoice", PermissionAction.VIEW)]
+    allowed_workspaces = ("billing", "finance", "management")
+    allowed_role_codes = ("R-10", "R-11", "R-15")
+    audit_module_code = "FR-BIL"
+    audit_resource_type = "Invoice"
+
+    @extend_schema(
+        summary="Download or view an invoice PDF generated from stored invoice data",
+        parameters=[
+            OpenApiParameter(
+                name="download",
+                type=bool,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Set true/1 to request attachment Content-Disposition.",
+            )
+        ],
+        responses={
+            (200, "application/pdf"): OpenApiTypes.BINARY,
+            401: dict,
+            403: dict,
+            404: dict,
+        },
+        tags=["Billing"],
+    )
+    def get(self, request, invoice_id):
+        invoice = (
+            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            .prefetch_related("items")
+            .filter(id=invoice_id)
+            .first()
+        )
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+
+        pdf_bytes = render_invoice_pdf(invoice)
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            action="billing.invoice.pdf_viewed",
+            module_code="FR-BIL",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "invoice_number": invoice.invoice_number,
+                "status": invoice.status,
+                "byte_length": len(pdf_bytes),
+            },
+        )
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disposition = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'{disposition}; filename="{invoice.invoice_number}.pdf"'
+        response["Cache-Control"] = "no-store"
+        return response
