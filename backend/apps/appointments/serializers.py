@@ -113,8 +113,14 @@ class AppointmentRescheduleRequestSerializer(serializers.Serializer):
     reason = serializers.CharField(
         max_length=300, required=False, allow_blank=True, default=""
     )
+    service_code = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
 
     def validate_reason(self, value: str) -> str:
+        return (value or "").strip()
+
+    def validate_service_code(self, value: str) -> str:
         return (value or "").strip()
 
 

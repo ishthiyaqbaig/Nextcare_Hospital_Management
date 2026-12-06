@@ -29,12 +29,14 @@ from apps.common.realtime import (
     get_approved_counters_for_department,
     is_valid_counter_label,
 )
-from apps.iam.models import PermissionAction
+from apps.iam.models import AccountState, PermissionAction
 from apps.integration.models import IntegrationOutbox
+from apps.opd.models import Encounter
 from apps.opd.services import (
     QUEUE_CLINICAL_PERMISSIONS,
     authorize_doctor_encounter_access,
     complete_encounter_from_queue,
+    create_walkin_encounter_for_token,
     ensure_encounter,
     resolve_active_r03_doctor_context,
     start_encounter_from_queue,
@@ -49,6 +51,7 @@ from .models import (
     QueueSequence,
     QueueToken,
     QueueTokenStatus,
+    VisitType,
 )
 from .queue_serializers import EncounterSummarySerializer, QueueTokenSerializer
 from .serializers import AppointmentDetailSerializer
@@ -823,6 +826,357 @@ def get_queue_token_or_404(request, token_id_raw: str) -> QueueToken:
     return token
 
 
+def ensure_walkin_encounter_for_queue_token(
+    request,
+    token_id_raw: str,
+    validated_data: dict[str, Any],
+    *,
+    raw_idempotency_key: str | None,
+) -> QueueActionResult:
+    """Reception-only (`R-05`) atomic creation/linkage of canonical Encounter for walk-in QueueToken."""
+    idempotency_key = validate_idempotency_key(raw_idempotency_key)
+    token_uuid = _parse_uuid_or_404(token_id_raw, "QueueToken")
+    actor_user = request.user
+    role_code, _ = _caller_role_and_dept(request)
+    grant = getattr(request, "active_grant", None)
+    ws_slug = grant.workspace.slug if grant is not None and grant.workspace_id else ""
+
+    if role_code != "R-05" or ws_slug != "reception":
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            actor_role_code=role_code,
+            action="auth.permission_denied",
+            module_code="FR-QUE",
+            resource_type="QueueToken",
+            resource_id=token_uuid,
+            outcome=AuditOutcome.DENIED,
+            reason=f"role_or_workspace_forbidden_walkin_encounter:{role_code}:{ws_slug}",
+        )
+        raise PermissionDenied(
+            "Only authorized Reception staff (R-05) may link or create walk-in encounters."
+        )
+
+    raw_doc_id = validated_data.get("doctor_id")
+    visit_type = validated_data.get("visit_type", VisitType.NEW)
+    reason_clean = (validated_data.get("reason") or "").strip()[:300]
+    expected_version = validated_data.get("expected_version")
+
+    request_sha256 = compute_request_sha256(
+        {
+            "token_id": str(token_uuid),
+            "doctor_id": str(raw_doc_id) if raw_doc_id is not None else None,
+            "visit_type": visit_type,
+            "reason": reason_clean,
+            "expected_version": expected_version,
+        }
+    )
+    lease = acquire_idempotency_lease(
+        scope=f"FR-QUE:ensure_encounter:{token_uuid}",
+        actor_user=actor_user,
+        idempotency_key=idempotency_key,
+        request_sha256=request_sha256,
+    )
+    if lease.outcome == "replay":
+        return QueueActionResult(status_code=200, payload=lease.cached_body or {})
+
+    now = timezone.now()
+    corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+
+    def _attempt_ensure() -> tuple[int, dict[str, Any]]:
+        with transaction.atomic():
+            # Pre-read identifiers to preserve global lock ordering:
+            # Appointment -> Encounter -> QueueToken
+            pre = (
+                QueueToken.objects.filter(id=token_uuid)
+                .values("id", "appointment_id", "encounter_id")
+                .first()
+            )
+            if pre is None:
+                raise NextCareApiError(
+                    code="RESOURCE_NOT_FOUND",
+                    message="Queue token was not found.",
+                    status_code=404,
+                )
+
+            if pre["appointment_id"] is not None:
+                Appointment.objects.select_for_update(of=("self",)).filter(
+                    id=pre["appointment_id"]
+                ).first()
+            if pre["encounter_id"] is not None:
+                Encounter.objects.select_for_update(of=("self",)).filter(
+                    id=pre["encounter_id"]
+                ).first()
+
+            token = (
+                QueueToken.objects.select_for_update(of=("self",))
+                .select_related(
+                    "department",
+                    "doctor",
+                    "doctor__user",
+                    "patient",
+                    "appointment",
+                    "appointment__doctor",
+                    "encounter",
+                )
+                .filter(id=token_uuid)
+                .first()
+            )
+            if token is None:
+                raise NextCareApiError(
+                    code="RESOURCE_NOT_FOUND",
+                    message="Queue token was not found.",
+                    status_code=404,
+                )
+
+            if token.status in (QueueTokenStatus.COMPLETED, QueueTokenStatus.CANCELLED):
+                raise NextCareApiError(
+                    code="QUEUE_INVALID_TRANSITION",
+                    message=f"Cannot link an encounter to a '{token.status}' queue token.",
+                    status_code=409,
+                )
+
+            if token.encounter_id is not None:
+                if expected_version is not None and token.version != expected_version:
+                    raise NextCareApiError(
+                        code="VERSION_CONFLICT",
+                        message="Queue token has been modified concurrently.",
+                        status_code=409,
+                    )
+                linked_enc = token.encounter
+                if (
+                    linked_enc.patient_id != token.patient_id
+                    or linked_enc.department_id != token.department_id
+                    or (token.doctor_id is not None and linked_enc.doctor_id != token.doctor_id)
+                    or (raw_doc_id is not None and linked_enc.doctor_id != raw_doc_id)
+                ):
+                    raise NextCareApiError(
+                        code="QUEUE_ENCOUNTER_CONFLICT",
+                        message="Queue token is already linked to a different encounter or doctor.",
+                        status_code=409,
+                    )
+                token_refetched = _queue_token_queryset().get(id=token.id)
+                payload = {
+                    "queue_token": QueueTokenSerializer(token_refetched).data,
+                    "encounter_id": str(linked_enc.id),
+                    "encounter_number": linked_enc.encounter_number,
+                    "encounter_created": False,
+                    "doctor_id": str(linked_enc.doctor_id),
+                    "department_id": str(linked_enc.department_id),
+                    "visit_type": linked_enc.visit_type,
+                }
+                complete_idempotency_lease(
+                    lease_id=lease.lease_id,
+                    lease_token=lease.lease_token,
+                    response_status=200,
+                    response_body=payload,
+                )
+                return 200, payload
+
+            # New linkage mutation: expected_version is required.
+            if expected_version is None:
+                raise ValidationError(
+                    {"expected_version": ["expected_version is required for new encounter linkage."]}
+                )
+            if token.version != expected_version:
+                raise NextCareApiError(
+                    code="VERSION_CONFLICT",
+                    message="Queue token has been modified concurrently.",
+                    status_code=409,
+                )
+
+            if token.patient.identity_status == IdentityStatus.MERGED:
+                raise NextCareApiError(
+                    code="PATIENT_IDENTITY_MERGED",
+                    message="Cannot create an encounter for a merged patient identity.",
+                    status_code=409,
+                )
+            if not token.department.is_active or not token.department.is_clinical:
+                raise NextCareApiError(
+                    code="ENCOUNTER_INVALID_CONTEXT",
+                    message="Queue token department must be active and clinical.",
+                    status_code=409,
+                )
+
+            if token.appointment_id is not None:
+                appt = token.appointment
+                if raw_doc_id is not None and raw_doc_id != appt.doctor_id:
+                    raise NextCareApiError(
+                        code="QUEUE_ENCOUNTER_CONFLICT",
+                        message="Requested doctor does not match the linked appointment.",
+                        status_code=409,
+                    )
+                existed_before = Encounter.objects.filter(appointment_id=appt.id).exists()
+                encounter = ensure_encounter(appt.id, actor_user=actor_user)
+                encounter_created = not existed_before
+                target_doctor = appt.doctor
+            else:
+                if token.doctor_id is not None and raw_doc_id is not None and raw_doc_id != token.doctor_id:
+                    raise NextCareApiError(
+                        code="QUEUE_ENCOUNTER_CONFLICT",
+                        message="Queue token is already assigned to another doctor.",
+                        status_code=409,
+                    )
+                target_doctor_id = raw_doc_id or token.doctor_id
+                if target_doctor_id is None:
+                    raise ValidationError(
+                        {
+                            "doctor_id": [
+                                "doctor_id is required when the queue token has no assigned doctor."
+                            ]
+                        }
+                    )
+                target_doctor = (
+                    DoctorProfile.objects.select_related("user", "department", "default_service")
+                    .filter(id=target_doctor_id)
+                    .first()
+                )
+                if target_doctor is None:
+                    raise NextCareApiError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Doctor profile was not found.",
+                        status_code=404,
+                    )
+                if target_doctor.department_id != token.department_id:
+                    raise ValidationError(
+                        {
+                            "doctor_id": [
+                                "Selected doctor does not belong to the queue token's department."
+                            ]
+                        }
+                    )
+                if (
+                    not target_doctor.user.is_active
+                    or target_doctor.user.account_state != AccountState.ACTIVE
+                ):
+                    raise NextCareApiError(
+                        code="DOCTOR_UNAVAILABLE",
+                        message="Selected doctor account is inactive.",
+                        status_code=409,
+                    )
+                existed_before = Encounter.objects.filter(origin_queue_token=token).exists()
+                encounter = create_walkin_encounter_for_token(
+                    token=token,
+                    doctor=target_doctor,
+                    visit_type=visit_type,
+                    reason=reason_clean,
+                    actor_user=actor_user,
+                )
+                encounter_created = not existed_before
+
+            before_tok_version = token.version
+            token.encounter = encounter
+            token.doctor = target_doctor
+            token.version += 1
+            try:
+                with transaction.atomic():
+                    token.save(update_fields=["encounter", "doctor", "version", "updated_at"])
+            except IntegrityError as exc:
+                if "uq_queue_token_active_encounter" in str(exc):
+                    raise NextCareApiError(
+                        code="QUEUE_ENCOUNTER_CONFLICT",
+                        message="Encounter already has an active linked queue token.",
+                        status_code=409,
+                    ) from exc
+                raise
+
+            if encounter_created:
+                record_audit_event(
+                    request=request,
+                    actor_user=actor_user,
+                    actor_role_code=role_code,
+                    action="opd.encounter.created",
+                    module_code="FR-OPD",
+                    resource_type="Encounter",
+                    resource_id=encounter.id,
+                    outcome=AuditOutcome.SUCCESS,
+                    after_snapshot={
+                        "encounter_number": encounter.encounter_number,
+                        "patient_id": str(encounter.patient_id),
+                        "doctor_id": str(encounter.doctor_id),
+                        "department_id": str(encounter.department_id),
+                        "origin_queue_token_id": (
+                            str(encounter.origin_queue_token_id)
+                            if encounter.origin_queue_token_id
+                            else None
+                        ),
+                        "consultation_service_code": encounter.consultation_service_code,
+                        "consultation_service_snapshot_status": (
+                            encounter.consultation_service_snapshot_status
+                        ),
+                    },
+                )
+
+            record_audit_event(
+                request=request,
+                actor_user=actor_user,
+                actor_role_code=role_code,
+                action="queue.token.encounter_linked",
+                module_code="FR-QUE",
+                resource_type="QueueToken",
+                resource_id=token.id,
+                outcome=AuditOutcome.SUCCESS,
+                before_snapshot={"encounter_id": None, "version": before_tok_version},
+                after_snapshot={
+                    "encounter_id": str(encounter.id),
+                    "doctor_id": str(token.doctor_id),
+                    "version": token.version,
+                },
+            )
+
+            token_ws = _build_ws_envelope(
+                event_type="queue.token.created",
+                resource_type="queue_token",
+                resource_id=token.id,
+                version=token.version,
+                occurred_at=now,
+                correlation_id=corr_id,
+                department_id=token.department_id,
+                status_value=token.status,
+                display_token=token.display_token,
+                counter_label=token.counter_label or None,
+            )
+            _record_outbox_event(
+                payload=token_ws,
+                aggregate_type="QueueToken",
+                aggregate_id=token.id,
+                occurred_at=now,
+            )
+            transaction.on_commit(lambda ev=[token_ws]: _safe_emit_realtime_events(ev))
+
+            token_refetched = _queue_token_queryset().get(id=token.id)
+            response_status = 201 if encounter_created else 200
+            payload = {
+                "queue_token": QueueTokenSerializer(token_refetched).data,
+                "encounter_id": str(encounter.id),
+                "encounter_number": encounter.encounter_number,
+                "encounter_created": encounter_created,
+                "doctor_id": str(encounter.doctor_id),
+                "department_id": str(encounter.department_id),
+                "visit_type": encounter.visit_type,
+            }
+            complete_idempotency_lease(
+                lease_id=lease.lease_id,
+                lease_token=lease.lease_token,
+                response_status=response_status,
+                response_body=payload,
+            )
+            return response_status, payload
+
+    try:
+        http_status, payload = _run_with_pg_retry(_attempt_ensure)
+    except Exception as exc:
+        err_code = getattr(exc, "code", None) or exc.__class__.__name__
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code=str(err_code),
+        )
+        raise
+
+    return QueueActionResult(status_code=http_status, payload=payload)
+
+
 def transition_queue_token(
     request,
     token_id_raw: str,
@@ -945,6 +1299,15 @@ def transition_queue_token(
                     record_denial_audit=False,
                     denial_sink=denial_sink,
                 )
+                if token.encounter_id is None:
+                    raise NextCareApiError(
+                        code="ENCOUNTER_REQUIRED",
+                        message=(
+                            "Queue token must be linked to an assigned Encounter before "
+                            "starting or completing consultation."
+                        ),
+                        status_code=409,
+                    )
             else:
                 _enforce_r03_operational_queue_department_scope(
                     request,

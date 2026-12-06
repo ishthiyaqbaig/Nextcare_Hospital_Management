@@ -43,6 +43,7 @@ from .serializers import AppointmentDetailSerializer
 
 IST_ZONE = ZoneInfo("Asia/Kolkata")
 TRANSIENT_PG_SQLSTATES = frozenset({"40001", "40P01"})
+CONSULTATION_SERVICE_CATEGORY = "CONSULTATION"
 EXCLUSION_PG_SQLSTATE = "23P01"
 MAX_PG_SERIALIZATION_RETRIES = 3
 
@@ -132,17 +133,72 @@ def _enforce_r03_department_scope(
         raise PermissionDenied("Cross-department appointment access is not permitted.")
 
 
+def _validate_consultation_service_candidate(
+    *,
+    service: ServiceCatalog | None,
+    code_label: str,
+    department: Department,
+    allow_inactive: bool = False,
+) -> tuple[ServiceCatalog, str]:
+    """Validate that a ServiceCatalog row is a consultation service compatible with department."""
+    if service is None:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=f"Service code '{code_label}' is not configured for department '{department.code}'.",
+            status_code=400,
+            field_errors={"service_code": [f"Unknown consultation service_code '{code_label}'."]},
+        )
+    if (service.service_category or "").strip().upper() != CONSULTATION_SERVICE_CATEGORY:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=(
+                f"Service code '{service.service_code}' is not a consultation service "
+                f"(service_category='{service.service_category}')."
+            ),
+            status_code=400,
+            field_errors={"service_code": ["Selected service must have service_category='CONSULTATION'."]},
+        )
+    if service.department_id is not None and service.department_id != department.id:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=(
+                f"Service code '{service.service_code}' is incompatible with "
+                f"department '{department.code}'."
+            ),
+            status_code=400,
+            field_errors={
+                "service_code": [
+                    f"Service '{service.service_code}' is not valid for department '{department.code}'."
+                ]
+            },
+        )
+    if not allow_inactive and not service.is_active:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=f"Service code '{service.service_code}' is inactive.",
+            status_code=400,
+            field_errors={"service_code": [f"Inactive service_code '{service.service_code}'."]},
+        )
+    return service, service.service_code
+
+
 def _validate_configured_service(
     *,
     raw_service_code: str,
     department: Department,
     doctor: DoctorProfile,
 ) -> tuple[ServiceCatalog, str]:
-    code = (raw_service_code or "").strip()
-    if not code and doctor.default_service_id:
-        code = doctor.default_service.service_code
+    explicit_code = (raw_service_code or "").strip()
+    if explicit_code:
+        service = ServiceCatalog.objects.filter(service_code=explicit_code).first()
+        return _validate_consultation_service_candidate(
+            service=service,
+            code_label=explicit_code,
+            department=department,
+            allow_inactive=False,
+        )
 
-    if not code:
+    if not doctor.default_service_id:
         raise NextCareApiError(
             code="VALIDATION_ERROR",
             message="A configured consultation service_code is required.",
@@ -150,19 +206,52 @@ def _validate_configured_service(
             field_errors={"service_code": ["Configured service_code is required."]},
         )
 
-    service = (
-        ServiceCatalog.objects.filter(service_code=code, is_active=True)
-        .filter(Q(department=department) | Q(department__isnull=True))
-        .first()
+    return _validate_consultation_service_candidate(
+        service=doctor.default_service,
+        code_label=doctor.default_service.service_code,
+        department=department,
+        allow_inactive=False,
     )
-    if service is None:
+
+
+def _validate_reschedule_service(
+    *,
+    appt: Appointment,
+    explicit_service_code: str,
+    target_department: Department,
+) -> tuple[ServiceCatalog, str]:
+    explicit_code = (explicit_service_code or "").strip()
+    if explicit_code:
+        svc = ServiceCatalog.objects.filter(service_code=explicit_code).first()
+        return _validate_consultation_service_candidate(
+            service=svc,
+            code_label=explicit_code,
+            department=target_department,
+            allow_inactive=False,
+        )
+
+    existing_svc = appt.service
+    if existing_svc is None and (appt.service_code or "").strip():
+        existing_svc = ServiceCatalog.objects.filter(
+            service_code=appt.service_code.strip()
+        ).first()
+    if existing_svc is None:
         raise NextCareApiError(
             code="VALIDATION_ERROR",
-            message=f"Service code '{code}' is not configured or active for department '{department.code}'.",
+            message="Appointment has no valid consultation service; specify an explicit service_code.",
             status_code=400,
-            field_errors={"service_code": [f"Invalid or inactive service_code '{code}'."]},
+            field_errors={
+                "service_code": [
+                    "Specify a valid consultation service_code for the rescheduled appointment."
+                ]
+            },
         )
-    return service, service.service_code
+    return _validate_consultation_service_candidate(
+        service=existing_svc,
+        code_label=existing_svc.service_code,
+        department=target_department,
+        allow_inactive=False,
+    )
 
 
 def _active_schedules_for_doctor_on_date(
@@ -824,6 +913,7 @@ def reschedule_appointment(
                 else None
             ),
             "reason": validated_data.get("reason", ""),
+            "service_code": validated_data.get("service_code", ""),
         }
     )
 
@@ -842,7 +932,7 @@ def reschedule_appointment(
         with transaction.atomic():
             appt = (
                 Appointment.objects.select_for_update(of=("self",))
-                .select_related("patient", "doctor", "department")
+                .select_related("patient", "doctor", "department", "service")
                 .filter(id=appt_uuid)
                 .first()
             )
@@ -889,6 +979,11 @@ def reschedule_appointment(
                 doctor=new_doctor,
                 department_id=target_department_id,
             )
+            resched_service, resched_service_code = _validate_reschedule_service(
+                appt=appt,
+                explicit_service_code=validated_data.get("service_code", ""),
+                target_department=target_department,
+            )
 
             new_end_input = validated_data.get("new_end_at")
             if new_end_input is None:
@@ -929,6 +1024,7 @@ def reschedule_appointment(
                 "department_id": str(appt.department_id),
                 "start_at": appt.start_at.isoformat(),
                 "end_at": appt.end_at.isoformat(),
+                "service_code": appt.service_code,
                 "status": appt.status,
                 "version": appt.version,
             }
@@ -936,6 +1032,8 @@ def reschedule_appointment(
             appt.doctor = new_doctor
             appt.department = target_department
             appt.schedule = schedule
+            appt.service = resched_service
+            appt.service_code = resched_service_code
             appt.appointment_date = ist_date
             appt.start_at = start_at
             appt.end_at = end_at
@@ -980,6 +1078,7 @@ def reschedule_appointment(
                     "department_id": str(appt.department_id),
                     "start_at": appt.start_at.isoformat(),
                     "end_at": appt.end_at.isoformat(),
+                    "service_code": appt.service_code,
                     "status": appt.status,
                     "version": appt.version,
                 },

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Bell, CheckCircle2, Monitor, RefreshCw, SkipForward, Volume2 } from "lucide-react";
+import {
+  Bell,
+  CheckCircle2,
+  Link2,
+  Monitor,
+  RefreshCw,
+  SkipForward,
+  Volume2,
+} from "lucide-react";
 
 import { DataTable } from "@/components/shared/DataTable";
 import { FormField } from "@/components/shared/FormControls";
@@ -19,6 +27,7 @@ import {
   callQueueTokenApi,
   createQueueIdempotencyKey,
   createQueueTokenApi,
+  ensureWalkInEncounterApi,
   getQueueDisplayApi,
   listQueueTokensApi,
   recallQueueTokenApi,
@@ -45,6 +54,9 @@ const LABELS = {
     callAction: "Call",
     recallAction: "Recall",
     skipAction: "Skip",
+    linkEncounterAction: "Link Encounter",
+    linkEncounterSubmit: "Confirm link encounter",
+    linkingButton: "Linking...",
   },
   te: {
     heading: "క్యూ మరియు టోకెన్ నిర్వహణ (Queue Management)",
@@ -64,6 +76,9 @@ const LABELS = {
     callAction: "పిలువు (Call)",
     recallAction: "మళ్లీ పిలువు (Recall)",
     skipAction: "దాటు (Skip)",
+    linkEncounterAction: "ఎన్కౌంటర్ లింక్",
+    linkEncounterSubmit: "ఎన్కౌంటర్ లింక్ నిర్ధారించండి",
+    linkingButton: "లింక్ అవుతోంది...",
   },
 };
 
@@ -117,6 +132,11 @@ export function QueueWorkspace({
   const [issuing, setIssuing] = useState(false);
   const [skipTarget, setSkipTarget] = useState<QueueTokenItem | null>(null);
   const [skipReason, setSkipReason] = useState("");
+  const [linkTarget, setLinkTarget] = useState<QueueTokenItem | null>(null);
+  const [linkDoctorId, setLinkDoctorId] = useState("");
+  const [linkVisitType, setLinkVisitType] = useState<"new" | "follow_up" | "urgent">("new");
+  const [linkReason, setLinkReason] = useState("");
+  const [linkingEncounter, setLinkingEncounter] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -300,6 +320,48 @@ export function QueueWorkspace({
     }
   };
 
+  const handleOpenLinkEncounter = (token: QueueTokenItem) => {
+    setLinkTarget(token);
+    setLinkDoctorId(token.doctor_id || selectedDoctor?.id || "");
+    setLinkVisitType("new");
+    setLinkReason("");
+    setError(null);
+  };
+
+  const handleConfirmLinkEncounter = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!linkTarget) return;
+    setError(null);
+    setNotice(null);
+    const chosenDoctor = linkDoctorId || linkTarget.doctor_id || undefined;
+    if (!linkTarget.doctor_id && !chosenDoctor) {
+      setError("Select a doctor before linking an encounter to this walk-in token.");
+      return;
+    }
+    setLinkingEncounter(true);
+    try {
+      const res = await ensureWalkInEncounterApi(
+        linkTarget.id,
+        {
+          doctor_id: chosenDoctor,
+          visit_type: linkVisitType,
+          reason: linkReason.trim(),
+          expected_version: linkTarget.version,
+        },
+        createQueueIdempotencyKey("walkin-enc"),
+      );
+      setLinkTarget(null);
+      setNotice(
+        `Encounter ${res.data.encounter_number} linked to ${res.data.queue_token.display_token}.`,
+      );
+      await loadQueueAndBoard();
+    } catch (err) {
+      setError(extractErr(err));
+    } finally {
+      setLinkingEncounter(false);
+    }
+  };
+
   if (loadingInit) {
     return <LoadingState message="Loading department queue masters..." />;
   }
@@ -400,6 +462,80 @@ export function QueueWorkspace({
         </form>
       </Card>
 
+      {linkTarget && (
+        <Card className="space-y-3 border-primary">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-semibold text-ink">
+              Link Walk-In Encounter — {linkTarget.display_token}
+            </h3>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setLinkTarget(null)}
+            >
+              Close
+            </Button>
+          </div>
+          <form
+            onSubmit={(e) => void handleConfirmLinkEncounter(e)}
+            className="grid grid-cols-1 gap-3 md:grid-cols-3"
+          >
+            <FormField id="que-link-doctor" label="Assigned doctor" required>
+              <select
+                id="que-link-doctor"
+                value={linkDoctorId}
+                disabled={Boolean(linkTarget.doctor_id)}
+                onChange={(e) => setLinkDoctorId(e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink disabled:opacity-60"
+              >
+                {doctors
+                  .filter((d) => d.department_id === linkTarget.department_id)
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.display_name} ({d.department_code})
+                    </option>
+                  ))}
+              </select>
+            </FormField>
+
+            <FormField id="que-link-visit-type" label="Visit type">
+              <select
+                id="que-link-visit-type"
+                value={linkVisitType}
+                onChange={(e) =>
+                  setLinkVisitType(
+                    e.target.value as "new" | "follow_up" | "urgent",
+                  )
+                }
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              >
+                <option value="new">New consultation</option>
+                <option value="follow_up">Follow-up</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </FormField>
+
+            <FormField id="que-link-reason" label="Operational reason (optional)">
+              <input
+                id="que-link-reason"
+                type="text"
+                maxLength={300}
+                value={linkReason}
+                onChange={(e) => setLinkReason(e.target.value)}
+                placeholder="Walk-in chief complaint summary"
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+
+            <div className="md:col-span-3 flex justify-end">
+              <Button type="submit" disabled={linkingEncounter}>
+                {linkingEncounter ? t.linkingButton : t.linkEncounterSubmit}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       {skipTarget && (
         <Card className="space-y-3 border-amber-300">
           <div className="flex items-center justify-between">
@@ -490,13 +626,34 @@ export function QueueWorkspace({
               {
                 key: "status",
                 header: "Status",
-                render: (r) => <StatusBadge label={r.status} tone={tokenTone(r.status)} />,
+                render: (r) => (
+                  <div className="flex flex-col gap-1">
+                    <StatusBadge label={r.status} tone={tokenTone(r.status)} />
+                    {r.encounter_id && (
+                      <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                        Encounter linked
+                      </span>
+                    )}
+                  </div>
+                ),
               },
               {
                 key: "actions",
                 header: "Actions",
                 render: (r) => (
                   <div className="flex flex-wrap gap-2">
+                    {!r.encounter_id &&
+                      r.status !== "completed" &&
+                      r.status !== "cancelled" && (
+                        <Button
+                          type="button"
+                          variant="default"
+                          onClick={() => handleOpenLinkEncounter(r)}
+                        >
+                          <Link2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                          {t.linkEncounterAction}
+                        </Button>
+                      )}
                     {r.status === "waiting" && (
                       <Button type="button" variant="secondary" onClick={() => void handleCall(r)}>
                         <Volume2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />

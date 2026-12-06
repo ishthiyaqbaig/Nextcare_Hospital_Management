@@ -1,6 +1,10 @@
 import { apiRequest, type ApiSuccessEnvelope } from "@/lib/api/client";
 
-import type { QueueDisplayBoard, QueueTokenItem } from "./types";
+import type {
+  EnsureWalkInEncounterResponse,
+  QueueDisplayBoard,
+  QueueTokenItem,
+} from "./types";
 
 function extractCount(res: ApiSuccessEnvelope<unknown[]>): number {
   const pag = res.meta?.pagination;
@@ -84,6 +88,26 @@ export async function skipQueueTokenApi(
     `/queue/tokens/${encodeURIComponent(tokenId)}/skip/`,
     {
       method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function ensureWalkInEncounterApi(
+  tokenId: string,
+  payload: {
+    doctor_id?: string | null;
+    visit_type?: "new" | "follow_up" | "urgent";
+    reason?: string;
+    expected_version?: number | null;
+  },
+  idempotencyKey: string,
+): Promise<ApiSuccessEnvelope<EnsureWalkInEncounterResponse>> {
+  return apiRequest<EnsureWalkInEncounterResponse>(
+    `/queue/tokens/${encodeURIComponent(tokenId)}/ensure-encounter/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(payload),
     },
   );

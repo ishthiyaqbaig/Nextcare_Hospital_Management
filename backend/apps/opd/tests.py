@@ -2,6 +2,7 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from django.db import connections
@@ -12,7 +13,7 @@ from kombu.exceptions import KombuError
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
 
-from apps.administration.models import ServiceCatalog
+from apps.administration.models import ServiceCatalog, Tariff
 from apps.administration.services import allocate_sequence_number
 from apps.appointments.models import (
     Appointment,
@@ -28,6 +29,11 @@ from apps.appointments.test_queue_checkin import (
 )
 from apps.appointments.tests import _attach_session, seed_appointment_fixtures
 from apps.audit.models import AuditEvent, AuditOutcome
+from apps.billing.models import BillingChargeRequest
+from apps.billing.services import (
+    consume_billing_charge_requested_event,
+    replay_rejected_inbox_item,
+)
 from apps.common.exceptions import NextCareApiError
 from apps.iam.models import (
     AccountState,
@@ -42,9 +48,19 @@ from apps.iam.models import (
     Workspace,
     WorkspaceGrant,
 )
-from apps.integration.models import IntegrationOutbox, OutboxStatus
-from apps.opd.models import Encounter, EncounterStatus
+from apps.integration.models import (
+    InboxStatus,
+    IntegrationInbox,
+    IntegrationOutbox,
+    OutboxStatus,
+)
+from apps.opd.models import (
+    ConsultationServiceSnapshotStatus,
+    Encounter,
+    EncounterStatus,
+)
 from apps.opd.services import (
+    LEGACY_UNKNOWN_CONSULT_DESCRIPTION,
     QUEUE_CLINICAL_PERMISSIONS,
     UNCONFIGURED_CONSULT_DESCRIPTION,
     authorize_doctor_encounter_access,
@@ -1187,6 +1203,9 @@ def test_b4_cd02_canonical_start_complete_sync_and_int02_service_variants():
     fx["doc_profile_1"].save(update_fields=["default_service"])
 
     appt_b = _seed_confirmed_appointment(fx, hour=11, minute=30)
+    appt_b.service = None
+    appt_b.service_code = ""
+    appt_b.save(update_fields=["service", "service_code"])
     ci_b = rec.post(
         f"/api/v1/appointments/{appt_b.id}/check-in/",
         data={"counter_label": "OPD Room 1"},
@@ -1209,6 +1228,9 @@ def test_b4_cd02_canonical_start_complete_sync_and_int02_service_variants():
     fx["doc_profile_1"].save(update_fields=["default_service"])
 
     appt_c = _seed_confirmed_appointment(fx, hour=12, minute=0)
+    appt_c.service = None
+    appt_c.service_code = ""
+    appt_c.save(update_fields=["service", "service_code"])
     ci_c = rec.post(
         f"/api/v1/appointments/{appt_c.id}/check-in/",
         data={"counter_label": "OPD Room 1"},
@@ -1453,10 +1475,564 @@ def test_b4_cd02_openapi_schema_and_walkin_queue_regression():
     tok_id = tok_res.json()["data"]["id"]
     assert tok_res.json()["data"]["encounter_id"] is None
 
+    # Unlinked bare walk-in QueueToken blocks clinical start/complete with 409 ENCOUNTER_REQUIRED until linked
     assert rec.post(f"/api/v1/queue/tokens/{tok_id}/call/", data={}, format="json").status_code == 200
+    no_enc_start = doc1.post(f"/api/v1/queue/tokens/{tok_id}/start/", data={}, format="json")
+    assert no_enc_start.status_code == 409
+    assert no_enc_start.json()["error"]["code"] == "ENCOUNTER_REQUIRED"
+    assert not Encounter.objects.filter(patient=fx["patient_2"]).exists()
+
+    # After Reception links Encounter via ensure-encounter/, doctor can start & complete cleanly
+    link_res = rec.post(
+        f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+        data={"visit_type": "new", "reason": "Walk-in checkup", "expected_version": 2},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd02-bare-walkin-link",
+    )
+    assert link_res.status_code == 201
     assert doc1.post(f"/api/v1/queue/tokens/{tok_id}/start/", data={}, format="json").status_code == 200
     comp = doc1.post(f"/api/v1/queue/tokens/{tok_id}/complete/", data={}, format="json")
     assert comp.status_code == 200
     assert comp.json()["data"]["status"] == QueueTokenStatus.COMPLETED
-    assert comp.json()["data"]["encounter_id"] is None
-    assert not Encounter.objects.filter(patient=fx["patient_2"]).exists()
+    assert comp.json()["data"]["encounter_id"] == link_res.json()["data"]["encounter_id"]
+
+
+@override_settings(ROOT_URLCONF="apps.opd.testing_urls")
+@pytest.mark.django_db
+def test_b4_cd03_service_selection_precedence_reschedule_and_immutable_snapshots():
+    """Verify NC-DEC8-V3-B4-CD03-001 service category/dept rules, reschedule revalidation, and immutable snapshots."""
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _grant_opd_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+    peer_user, _, peer_grant, peer_profile = _create_same_department_peer_doctor(fx)
+
+    rec = APIClient()
+    _attach_session(rec, fx["rec_user"], fx["rec_grant"])
+    doc1 = APIClient()
+    _attach_session(doc1, fx["doc_user_1"], fx["doc1_grant"])
+
+    # Alternate consultation service for Reception explicit selection, plus non-consult & lab services
+    svc_followup = ServiceCatalog.objects.create(
+        service_code="CONS-OPD-FU",
+        name="General Medicine Follow-Up Consult",
+        service_category="CONSULTATION",
+        department=fx["opd_dept"],
+        is_active=True,
+    )
+    ServiceCatalog.objects.create(
+        service_code="LAB-OPD-CBC",
+        name="OPD Lab CBC",
+        service_category="LABORATORY",
+        department=fx["opd_dept"],
+        is_active=True,
+    )
+
+    day_str = "2026-12-07"
+    slots = rec.get(
+        f"/api/v1/appointments/availability/?doctor_id={fx['doc_profile_1'].id}&date={day_str}"
+    ).json()["data"]["slots"]
+    avail = [s for s in slots if s["status"] == "available"]
+
+    # 1. Invalid service_category (LABORATORY) rejected 400 — never silently replaced with doctor default
+    bad_cat = rec.post(
+        "/api/v1/appointments/",
+        data={
+            "patient_id": str(fx["patient_1"].id),
+            "doctor_id": str(fx["doc_profile_1"].id),
+            "department_id": str(fx["opd_dept"].id),
+            "start_at": avail[0]["start_at"],
+            "service_code": "LAB-OPD-CBC",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-bad-cat",
+    )
+    assert bad_cat.status_code == 400
+    assert "service_code" in bad_cat.json()["error"]["field_errors"]
+
+    # 2. Department-incompatible service (CONS-OPD-CARD on OPD-GEN) rejected 400
+    bad_dept = rec.post(
+        "/api/v1/appointments/",
+        data={
+            "patient_id": str(fx["patient_1"].id),
+            "doctor_id": str(fx["doc_profile_1"].id),
+            "department_id": str(fx["opd_dept"].id),
+            "start_at": avail[0]["start_at"],
+            "service_code": "CONS-OPD-CARD",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-bad-dept",
+    )
+    assert bad_dept.status_code == 400
+
+    # 3. Explicit Appointment consultation service takes precedence over doctor.default_service
+    explicit_book = rec.post(
+        "/api/v1/appointments/",
+        data={
+            "patient_id": str(fx["patient_1"].id),
+            "doctor_id": str(fx["doc_profile_1"].id),
+            "department_id": str(fx["opd_dept"].id),
+            "start_at": avail[0]["start_at"],
+            "visit_type": "follow_up",
+            "service_code": "CONS-OPD-FU",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-explicit-fu",
+    )
+    assert explicit_book.status_code == 201
+    appt_id = explicit_book.json()["data"]["id"]
+    assert explicit_book.json()["data"]["service_code"] == "CONS-OPD-FU"
+
+    # 4. Compatible reschedule (new slot / same dept) preserves existing service; cross-dept without correction rejects 400
+    compat_rs = rec.post(
+        f"/api/v1/appointments/{appt_id}/reschedule/",
+        data={"new_start_at": avail[1]["start_at"], "reason": "Move slot 15m"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-rs-compat",
+    )
+    assert compat_rs.status_code == 200
+    assert compat_rs.json()["data"]["service_code"] == "CONS-OPD-FU"
+
+    incompat_rs = rec.post(
+        f"/api/v1/appointments/{appt_id}/reschedule/",
+        data={
+            "new_doctor_id": str(fx["doc_profile_2"].id),
+            "new_department_id": str(fx["cardio_dept"].id),
+            "new_start_at": avail[2]["start_at"],
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-rs-incompat",
+    )
+    assert incompat_rs.status_code == 400
+    assert "service_code" in incompat_rs.json()["error"]["field_errors"]
+
+    # Check in -> Encounter snapshots CONS-OPD-FU ("captured") at creation
+    ci = rec.post(
+        f"/api/v1/appointments/{appt_id}/check-in/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-ci-fu",
+    )
+    assert ci.status_code == 200
+    enc_id = uuid.UUID(ci.json()["data"]["encounter_id"])
+    enc = Encounter.objects.get(id=enc_id)
+    assert enc.consultation_service_id == svc_followup.id
+    assert enc.consultation_service_code == "CONS-OPD-FU"
+    assert enc.consultation_service_name == "General Medicine Follow-Up Consult"
+    assert enc.consultation_service_snapshot_status == ConsultationServiceSnapshotStatus.CAPTURED
+    assert enc.consultation_service_snapshot_at is not None
+    orig_snap_at = enc.consultation_service_snapshot_at
+
+    # Mutate master data (rename service, deactivate it, change doctor default) AFTER check-in!
+    svc_followup.name = "Renamed Later Consultation"
+    svc_followup.is_active = False
+    svc_followup.save(update_fields=["name", "is_active"])
+    fx["doc_profile_1"].default_service = None
+    fx["doc_profile_1"].save(update_fields=["default_service"])
+
+    # PATCH cannot modify snapshot fields (rejected 400)
+    assert (
+        doc1.patch(
+            f"/api/v1/opd/encounters/{enc_id}/",
+            data={"consultation_service_code": "CONS-OPD-GEN", "reason": "Tamper"},
+            format="json",
+        ).status_code
+        == 400
+    )
+
+    # Start & Complete preserve exact original snapshot identity & emit historical code/name!
+    assert doc1.post(f"/api/v1/opd/encounters/{enc_id}/start/", data={}, format="json").status_code == 200
+    assert doc1.post(f"/api/v1/opd/encounters/{enc_id}/complete/", data={}, format="json").status_code == 200
+    enc.refresh_from_db()
+    assert enc.consultation_service_code == "CONS-OPD-FU"
+    assert enc.consultation_service_name == "General Medicine Follow-Up Consult"
+    assert enc.consultation_service_snapshot_at == orig_snap_at
+
+    outbox = IntegrationOutbox.objects.get(event_type="billing.charge_requested.v1", aggregate_id=enc_id)
+    assert outbox.payload["service_code"] == "CONS-OPD-FU"
+    assert outbox.payload["description"] == "General Medicine Follow-Up Consult"
+
+    # Legacy pre-snapshot Encounter (`legacy_unknown`): completes safely, emits service_code=None, preserves status
+    legacy_num, _, _ = allocate_sequence_number("ENCOUNTER", default_prefix="ENC", default_padding=6)
+    legacy_enc = Encounter.objects.create(
+        encounter_number=legacy_num,
+        patient=fx["patient_2"],
+        doctor=fx["doc_profile_1"],
+        department=fx["opd_dept"],
+        status=EncounterStatus.IN_PROGRESS,
+        started_at=timezone.now(),
+        created_by=fx["rec_user"],
+    )
+    assert legacy_enc.consultation_service_snapshot_status == ConsultationServiceSnapshotStatus.LEGACY_UNKNOWN
+    assert legacy_enc.consultation_service_snapshot_at is None
+    assert (
+        doc1.post(f"/api/v1/opd/encounters/{legacy_enc.id}/complete/", data={}, format="json").status_code
+        == 200
+    )
+    legacy_enc.refresh_from_db()
+    assert legacy_enc.consultation_service_snapshot_status == ConsultationServiceSnapshotStatus.LEGACY_UNKNOWN
+    assert legacy_enc.consultation_service_snapshot_at is None
+    leg_outbox = IntegrationOutbox.objects.get(
+        event_type="billing.charge_requested.v1", aggregate_id=legacy_enc.id
+    )
+    assert leg_outbox.payload["service_code"] is None
+    assert leg_outbox.payload["description"] == LEGACY_UNKNOWN_CONSULT_DESCRIPTION
+
+    # Explicit Cardiology reschedule WITH explicit correction CONS-OPD-CARD works cleanly
+    fx["doc_profile_1"].default_service = fx["svc_gen"]
+    fx["doc_profile_1"].save(update_fields=["default_service"])
+    book2 = rec.post(
+        "/api/v1/appointments/",
+        data={
+            "patient_id": str(fx["patient_2"].id),
+            "doctor_id": str(fx["doc_profile_1"].id),
+            "department_id": str(fx["opd_dept"].id),
+            "start_at": avail[3]["start_at"],
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-book2",
+    )
+    assert book2.status_code == 201
+    b2_id = book2.json()["data"]["id"]
+    cardio_slots = rec.get(
+        f"/api/v1/appointments/availability/?doctor_id={fx['doc_profile_2'].id}&date={day_str}"
+    ).json()["data"]["slots"]
+    cardio_avail = [s for s in cardio_slots if s["status"] == "available"]
+    fixed_rs = rec.post(
+        f"/api/v1/appointments/{b2_id}/reschedule/",
+        data={
+            "new_doctor_id": str(fx["doc_profile_2"].id),
+            "new_department_id": str(fx["cardio_dept"].id),
+            "new_start_at": cardio_avail[0]["start_at"],
+            "service_code": "CONS-OPD-CARD",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-rs-fixed",
+    )
+    assert fixed_rs.status_code == 200
+    assert fixed_rs.json()["data"]["service_code"] == "CONS-OPD-CARD"
+
+
+@override_settings(ROOT_URLCONF="apps.opd.testing_urls")
+@pytest.mark.django_db(transaction=True)
+def test_b4_cd03_reception_walkin_ensure_encounter_auth_concurrency_and_rollback(monkeypatch):
+    """Verify Reception-only ensure-encounter/, R-03 denial, no clinical leaks, concurrency 1:1, and rollback."""
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _grant_opd_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+    peer_user, _, peer_grant, peer_profile = _create_same_department_peer_doctor(fx)
+
+    rec = APIClient()
+    _attach_session(rec, fx["rec_user"], fx["rec_grant"])
+    doc1 = APIClient()
+    _attach_session(doc1, fx["doc_user_1"], fx["doc1_grant"])
+    doc_peer = APIClient()
+    _attach_session(doc_peer, peer_user, peer_grant)
+    doc_cardio = APIClient()
+    _attach_session(doc_cardio, fx["doc_user_2"], fx["doc2_grant"])
+
+    # Issue bare walk-in QueueToken with no assigned doctor (appointment_id=None, doctor_id=None)
+    tok_res = rec.post(
+        "/api/v1/queue/tokens/",
+        data={
+            "patient_id": str(fx["patient_1"].id),
+            "department_id": str(fx["opd_dept"].id),
+            "doctor_id": None,
+            "priority": 2,
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-wi-create-1",
+    )
+    assert tok_res.status_code == 201
+    tok_id = uuid.UUID(tok_res.json()["data"]["id"])
+    assert tok_res.json()["data"]["encounter_id"] is None
+
+    # R-03 Doctor (even with FR-OPD:encounter:CREATE) is DENIED 403 on Reception-only ensure-encounter/
+    r03_attempt = doc1.post(
+        f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+        data={"doctor_id": str(fx["doc_profile_1"].id), "expected_version": 1},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-r03-forbidden",
+    )
+    assert r03_attempt.status_code == 403
+    assert AuditEvent.objects.filter(
+        action="auth.permission_denied",
+        module_code="FR-QUE",
+        outcome=AuditOutcome.DENIED,
+    ).exists()
+
+    # Rollback safety: failure inside create_walkin_encounter_for_token leaves zero orphan Encounters
+    monkeypatch.setattr(
+        "apps.appointments.queue_services.create_walkin_encounter_for_token",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("Simulated walk-in DB fail")),
+    )
+    rb_res = rec.post(
+        f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+        data={"doctor_id": str(fx["doc_profile_1"].id), "expected_version": 1},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-wi-rollback",
+    )
+    assert rb_res.status_code == 500
+    assert Encounter.objects.filter(origin_queue_token_id=tok_id).count() == 0
+    assert QueueToken.objects.get(id=tok_id).version == 1
+    monkeypatch.undo()
+
+    # Missing expected_version on new mutation -> 400; stale expected_version -> 409
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+            data={"doctor_id": str(fx["doc_profile_1"].id)},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="b4-cd03-wi-no-ver",
+        ).status_code
+        == 400
+    )
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+            data={"doctor_id": str(fx["doc_profile_1"].id), "expected_version": 99},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="b4-cd03-wi-stale-ver",
+        ).status_code
+        == 409
+    )
+
+    # Concurrent ensure-encounter race (ThreadPoolExecutor + Barrier(2) with different Idempotency-Keys)
+    barrier = threading.Barrier(2)
+
+    def _race_link(key_suffix: str) -> tuple[int, dict]:
+        connections.close_all()
+        try:
+            c = APIClient()
+            _attach_session(c, fx["rec_user"], fx["rec_grant"])
+            barrier.wait(timeout=5)
+            r = c.post(
+                f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+                data={
+                    "doctor_id": str(fx["doc_profile_1"].id),
+                    "visit_type": "urgent",
+                    "reason": "Chest discomfort walk-in",
+                    "expected_version": 1,
+                },
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"b4-cd03-wi-race-{key_suffix}",
+            )
+            return r.status_code, r.json()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(_race_link, "1")
+        f2 = pool.submit(_race_link, "2")
+        res_pair = sorted([f1.result(timeout=15), f2.result(timeout=15)], key=lambda x: x[0])
+
+    assert [res_pair[0][0], res_pair[1][0]] == [201, 409]
+    win_data = res_pair[0][1]["data"]
+    enc_id = win_data["encounter_id"]
+    assert win_data["encounter_created"] is True
+    assert Appointment.objects.count() == 0  # ZERO fake Appointment created!
+    assert Encounter.objects.filter(origin_queue_token_id=tok_id).count() == 1
+    assert Encounter.objects.get(id=enc_id).consultation_service_code == "CONS-OPD-GEN"
+
+    # Zero clinical notes/diagnosis leakage in Reception response
+    assert "follow_up" not in win_data
+    assert "reason" not in win_data
+    assert "diagnoses" not in win_data
+    assert "allergies" not in win_data
+    assert rec.get(f"/api/v1/opd/encounters/{enc_id}/").status_code == 403
+
+    # Compatible duplicate ensure-encounter without expected_version -> 200 encounter_created=False; conflict -> 409
+    compat_dup = rec.post(
+        f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+        data={"doctor_id": str(fx["doc_profile_1"].id)},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-wi-compat-dup",
+    )
+    assert compat_dup.status_code == 200
+    assert compat_dup.json()["data"]["encounter_created"] is False
+    assert compat_dup.json()["data"]["encounter_id"] == enc_id
+
+    conflict_doc = rec.post(
+        f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+        data={"doctor_id": str(peer_profile.id)},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-wi-conflict-doc",
+    )
+    assert conflict_doc.status_code == 409
+
+    # Walk-in Encounter now appears on assigned doctor's worklist, peer & cross-dept still denied, canonical completion works
+    wl = doc1.get("/api/v1/opd/worklist/").json()["data"]
+    assert {row["id"] for row in wl} == {enc_id}
+    assert doc_peer.get(f"/api/v1/opd/encounters/{enc_id}/").status_code == 403
+    assert doc_cardio.get(f"/api/v1/opd/encounters/{enc_id}/").status_code == 403
+    assert doc1.post(f"/api/v1/opd/encounters/{enc_id}/start/", data={}, format="json").status_code == 200
+    assert doc1.post(f"/api/v1/opd/encounters/{enc_id}/complete/", data={}, format="json").status_code == 200
+    assert (
+        IntegrationOutbox.objects.filter(
+            event_type="billing.charge_requested.v1",
+            aggregate_type="Encounter",
+            aggregate_id=enc_id,
+        ).count()
+        == 1
+    )
+
+    # Terminal token (completed / cancelled) rejected 409 on ensure-encounter
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{tok_id}/ensure-encounter/",
+            data={"doctor_id": str(fx["doc_profile_1"].id)},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="b4-cd03-wi-terminal",
+        ).status_code
+        == 409
+    )
+
+
+@override_settings(ROOT_URLCONF="apps.opd.testing_urls")
+@pytest.mark.django_db
+def test_b4_cd03_int02_consumer_tariffs_reconciliation_and_upgrade_migration():
+    """Verify INT-02 producer->consumer across positive/zero/missing tariffs and reconciliation replay."""
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _grant_opd_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+
+    rec = APIClient()
+    _attach_session(rec, fx["rec_user"], fx["rec_grant"])
+    doc1 = APIClient()
+    _attach_session(doc1, fx["doc_user_1"], fx["doc1_grant"])
+
+    # 1. Positive INR tariff (500.00) -> consume creates BillingChargeRequest(500.00)
+    Tariff.objects.create(
+        service=fx["svc_gen"],
+        payer_category="SELF_PAY",
+        unit_price=Decimal("500.00"),
+        effective_from=timezone.now() - timedelta(days=1),
+        is_active=True,
+    )
+    appt1 = _seed_confirmed_appointment(fx, hour=9, minute=0)
+    ci1 = rec.post(
+        f"/api/v1/appointments/{appt1.id}/check-in/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-int02-pos",
+    ).json()["data"]
+    enc1_id = uuid.UUID(ci1["encounter_id"])
+    assert doc1.post(f"/api/v1/opd/encounters/{enc1_id}/start/", data={}, format="json").status_code == 200
+    assert doc1.post(f"/api/v1/opd/encounters/{enc1_id}/complete/", data={}, format="json").status_code == 200
+    outbox1 = IntegrationOutbox.objects.get(event_type="billing.charge_requested.v1", aggregate_id=enc1_id)
+    res1 = consume_billing_charge_requested_event(outbox1.payload)
+    assert res1.status == "processed"
+    assert res1.charge_request.net_amount == Decimal("500.00")
+
+    # 2. Valid zero tariff (0.00) -> processed cleanly as 0.00 charge
+    free_svc = ServiceCatalog.objects.create(
+        service_code="CONS-FREE",
+        name="Free Screening Consult",
+        service_category="CONSULTATION",
+        department=fx["opd_dept"],
+        is_active=True,
+    )
+    Tariff.objects.create(
+        service=free_svc,
+        payer_category="SELF_PAY",
+        unit_price=Decimal("0.00"),
+        effective_from=timezone.now() - timedelta(days=1),
+        is_active=True,
+    )
+    appt2 = _seed_confirmed_appointment(fx, hour=9, minute=15)
+    appt2.service = free_svc
+    appt2.service_code = "CONS-FREE"
+    appt2.save(update_fields=["service", "service_code"])
+    ci2 = rec.post(
+        f"/api/v1/appointments/{appt2.id}/check-in/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-int02-zero",
+    ).json()["data"]
+    enc2_id = uuid.UUID(ci2["encounter_id"])
+    assert doc1.post(f"/api/v1/opd/encounters/{enc2_id}/start/", data={}, format="json").status_code == 200
+    assert doc1.post(f"/api/v1/opd/encounters/{enc2_id}/complete/", data={}, format="json").status_code == 200
+    outbox2 = IntegrationOutbox.objects.get(event_type="billing.charge_requested.v1", aggregate_id=enc2_id)
+    res2 = consume_billing_charge_requested_event(outbox2.payload)
+    assert res2.status == "processed"
+    assert res2.charge_request.net_amount == Decimal("0.00")
+
+    # 3. Missing tariff -> consumer routes to REJECTED (TARIFF_NOT_CONFIGURED), then replay succeeds after tariff added
+    notariff_svc = ServiceCatalog.objects.create(
+        service_code="CONS-NOTARIFF",
+        name="Unpriced Specialty Consult",
+        service_category="CONSULTATION",
+        department=fx["opd_dept"],
+        is_active=True,
+    )
+    appt3 = _seed_confirmed_appointment(fx, hour=9, minute=30)
+    appt3.service = notariff_svc
+    appt3.service_code = "CONS-NOTARIFF"
+    appt3.save(update_fields=["service", "service_code"])
+    ci3 = rec.post(
+        f"/api/v1/appointments/{appt3.id}/check-in/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="b4-cd03-int02-notariff",
+    ).json()["data"]
+    enc3_id = uuid.UUID(ci3["encounter_id"])
+    assert doc1.post(f"/api/v1/opd/encounters/{enc3_id}/start/", data={}, format="json").status_code == 200
+    assert doc1.post(f"/api/v1/opd/encounters/{enc3_id}/complete/", data={}, format="json").status_code == 200
+    outbox3 = IntegrationOutbox.objects.get(event_type="billing.charge_requested.v1", aggregate_id=enc3_id)
+    res3 = consume_billing_charge_requested_event(outbox3.payload)
+    assert res3.status == "rejected"
+    assert res3.reason_code == "TARIFF_NOT_CONFIGURED"
+    assert BillingChargeRequest.objects.filter(source_record_id=enc3_id).count() == 0
+
+    Tariff.objects.create(
+        service=notariff_svc,
+        payer_category="SELF_PAY",
+        unit_price=Decimal("750.00"),
+        effective_from=timezone.now() - timedelta(days=1),
+        is_active=True,
+    )
+    replayed = replay_rejected_inbox_item(
+        inbox_id=res3.inbox.id,
+        override_service_code=None,
+        actor_user=fx["doc1_grant"].approved_by,
+    )
+    assert IntegrationInbox.objects.filter(
+        id=replayed["replayed_inbox_id"], status=InboxStatus.PROCESSED
+    ).exists()
+    assert replayed["charge_request"].net_amount == Decimal("750.00")
+    assert IntegrationInbox.objects.filter(id=res3.inbox.id, status=InboxStatus.REJECTED).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_b4_cd03_upgrade_migration_preserves_legacy_unknown_without_backfill():
+    """Verify real PG schema downgrade/upgrade from opd 0001 -> 0002 keeps legacy rows legacy_unknown."""
+    from django.db.migrations.executor import MigrationExecutor
+
+    fx = seed_appointment_fixtures()
+    # Roll back strictly opd 0002 & appointments 0004 to simulate pre-CD03 DB, seed Encounter, then upgrade
+    executor = MigrationExecutor(connections["default"])
+    executor.migrate([("opd", "0001_initial"), ("appointments", "0003_queuetoken_encounter_queuetoken_patient_and_more")])
+
+    with connections["default"].cursor() as cur:
+        enc_id = uuid.uuid4()
+        cur.execute(
+            """
+            INSERT INTO encounters (
+                id, encounter_number, patient_id, doctor_id, department_id,
+                visit_type, status, reason, follow_up, created_at, updated_at
+            ) VALUES (%s, %s, %s, %s, %s, 'new', 'draft', 'Pre-migration row', '', NOW(), NOW())
+            """,
+            [str(enc_id), f"ENC-LEG-{uuid.uuid4().hex[:8].upper()}", str(fx["patient_1"].id), str(fx["doc_profile_1"].id), str(fx["opd_dept"].id)],
+        )
+
+    executor = MigrationExecutor(connections["default"])
+    executor.migrate([("appointments", "0004_queuetoken_uq_queue_token_active_encounter"), ("opd", "0002_encounter_consultation_service_and_more")])
+
+    upgraded = Encounter.objects.get(id=enc_id)
+    assert upgraded.consultation_service_id is None
+    assert upgraded.consultation_service_code is None
+    assert upgraded.consultation_service_name is None
+    assert upgraded.consultation_service_snapshot_status == ConsultationServiceSnapshotStatus.LEGACY_UNKNOWN
+    assert upgraded.consultation_service_snapshot_at is None

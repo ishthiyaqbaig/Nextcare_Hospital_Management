@@ -6,6 +6,7 @@ from .queue_views import (
     QueueTokenCollectionView,
     QueueTokenCompleteView,
     QueueTokenDetailView,
+    QueueTokenEnsureEncounterView,
     QueueTokenRecallView,
     QueueTokenSkipView,
     QueueTokenStartView,
@@ -18,6 +19,11 @@ urlpatterns = [
     path("tokens/<str:token_id>/skip/", QueueTokenSkipView.as_view(), name="queue-tokens-skip"),
     path("tokens/<str:token_id>/start/", QueueTokenStartView.as_view(), name="queue-tokens-start"),
     path("tokens/<str:token_id>/complete/", QueueTokenCompleteView.as_view(), name="queue-tokens-complete"),
+    path(
+        "tokens/<str:token_id>/ensure-encounter/",
+        QueueTokenEnsureEncounterView.as_view(),
+        name="queue-tokens-ensure-encounter",
+    ),
     path("tokens/<str:token_id>/", QueueTokenDetailView.as_view(), name="queue-tokens-detail"),
     path("display/", QueueDisplayBoardView.as_view(), name="queue-display"),
     path(

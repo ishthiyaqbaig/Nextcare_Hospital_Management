@@ -28,8 +28,14 @@ class EncounterStatus(models.TextChoices):
     COMPLETED = "completed", "Completed"
 
 
+class ConsultationServiceSnapshotStatus(models.TextChoices):
+    CAPTURED = "captured", "Captured"
+    UNCONFIGURED = "unconfigured", "Unconfigured"
+    LEGACY_UNKNOWN = "legacy_unknown", "Legacy Unknown"
+
+
 class Encounter(models.Model):
-    """Canonical OPD Encounter anchor shared across B3 Check-in, B4 OPD, and A NUR/RX."""
+    """Canonical OPD Encounter anchor shared across B3 Check-in, B4 OPD, B5 EMR, and A NUR/RX."""
 
     objects = NonDeletableEncounterManager()
 
@@ -47,6 +53,13 @@ class Encounter(models.Model):
         blank=True,
         related_name="encounter",
     )
+    origin_queue_token = models.OneToOneField(
+        "appointments.QueueToken",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="walkin_origin_encounter",
+    )
     doctor = models.ForeignKey(
         DoctorProfile,
         on_delete=models.PROTECT,
@@ -58,6 +71,35 @@ class Encounter(models.Model):
         Department,
         on_delete=models.PROTECT,
         related_name="encounters",
+    )
+    consultation_service = models.ForeignKey(
+        "administration.ServiceCatalog",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="consultation_encounters",
+    )
+    consultation_service_code = models.CharField(
+        max_length=60,
+        null=True,
+        blank=True,
+        default=None,
+    )
+    consultation_service_name = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        default=None,
+    )
+    consultation_service_snapshot_status = models.CharField(
+        max_length=20,
+        choices=ConsultationServiceSnapshotStatus.choices,
+        default=ConsultationServiceSnapshotStatus.LEGACY_UNKNOWN,
+    )
+    consultation_service_snapshot_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        default=None,
     )
     visit_type = models.CharField(
         max_length=30,
@@ -92,6 +134,42 @@ class Encounter(models.Model):
                 fields=["department", "status", "created_at"],
                 name="idx_enc_dept_status_created",
             ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                name="ck_encounter_consultation_snapshot_invariants",
+                condition=(
+                    (
+                        models.Q(
+                            consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.CAPTURED
+                        )
+                        & models.Q(consultation_service__isnull=False)
+                        & models.Q(consultation_service_code__isnull=False)
+                        & ~models.Q(consultation_service_code="")
+                        & models.Q(consultation_service_name__isnull=False)
+                        & ~models.Q(consultation_service_name="")
+                        & models.Q(consultation_service_snapshot_at__isnull=False)
+                    )
+                    | (
+                        models.Q(
+                            consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.UNCONFIGURED
+                        )
+                        & models.Q(consultation_service__isnull=True)
+                        & models.Q(consultation_service_code__isnull=True)
+                        & models.Q(consultation_service_name__isnull=True)
+                        & models.Q(consultation_service_snapshot_at__isnull=False)
+                    )
+                    | (
+                        models.Q(
+                            consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.LEGACY_UNKNOWN
+                        )
+                        & models.Q(consultation_service__isnull=True)
+                        & models.Q(consultation_service_code__isnull=True)
+                        & models.Q(consultation_service_name__isnull=True)
+                        & models.Q(consultation_service_snapshot_at__isnull=True)
+                    )
+                ),
+            )
         ]
 
     def delete(self, *args, **kwargs):

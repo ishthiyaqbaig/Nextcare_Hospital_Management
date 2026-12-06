@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import type { PreferredLanguage } from "@/features/patients/types";
@@ -81,6 +82,14 @@ export function WorkspaceView({
         <AdministrationWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "billing" ? (
         <BillingWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "doctor" &&
+        (safeActiveTab === "Overview" ||
+          safeActiveTab === "Consultations" ||
+          safeActiveTab === "Patients") ? (
+        <DoctorWorkspace
+          language={language}
+          defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
+        />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section

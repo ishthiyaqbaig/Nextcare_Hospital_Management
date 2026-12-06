@@ -21,6 +21,11 @@ class OpdEncounterDetailSerializer(serializers.ModelSerializer):
     department_id = serializers.UUIDField(read_only=True)
     department_code = serializers.CharField(source="department.code", read_only=True)
     department_name = serializers.CharField(source="department.name", read_only=True)
+    origin_queue_token_id = serializers.UUIDField(read_only=True)
+    consultation_service_code = serializers.CharField(read_only=True, allow_null=True)
+    consultation_service_name = serializers.CharField(read_only=True, allow_null=True)
+    consultation_service_snapshot_status = serializers.CharField(read_only=True)
+    consultation_service_snapshot_at = serializers.DateTimeField(read_only=True, allow_null=True)
     queue_token_id = serializers.SerializerMethodField()
     queue_token_number = serializers.SerializerMethodField()
     queue_token_status = serializers.SerializerMethodField()
@@ -37,11 +42,16 @@ class OpdEncounterDetailSerializer(serializers.ModelSerializer):
             "appointment_id",
             "appointment_status",
             "appointment_start_at",
+            "origin_queue_token_id",
             "doctor_id",
             "doctor_name",
             "department_id",
             "department_code",
             "department_name",
+            "consultation_service_code",
+            "consultation_service_name",
+            "consultation_service_snapshot_status",
+            "consultation_service_snapshot_at",
             "visit_type",
             "status",
             "reason",

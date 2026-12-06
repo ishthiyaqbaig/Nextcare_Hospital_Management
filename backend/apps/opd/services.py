@@ -12,6 +12,7 @@ from django.utils.dateparse import parse_date
 from redis.exceptions import RedisError
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from apps.administration.models import Department, ServiceCatalog
 from apps.administration.services import allocate_sequence_number
 from apps.appointments.models import (
     Appointment,
@@ -37,7 +38,7 @@ from apps.integration.models import IntegrationOutbox
 from apps.integration.services import schedule_outbox_dispatch
 from apps.patients.models import IdentityStatus
 
-from .models import Encounter, EncounterStatus
+from .models import ConsultationServiceSnapshotStatus, Encounter, EncounterStatus
 
 logger = logging.getLogger("nextcare.opd")
 
@@ -64,6 +65,8 @@ QUEUE_CLINICAL_PERMISSIONS: tuple[tuple[str, str, str], ...] = (
 )
 
 UNCONFIGURED_CONSULT_DESCRIPTION = "OPD Consultation (default service unconfigured)"
+LEGACY_UNKNOWN_CONSULT_DESCRIPTION = "OPD Consultation (historical pre-snapshot record)"
+CONSULTATION_SERVICE_CATEGORY = "CONSULTATION"
 
 
 @dataclass(frozen=True)
@@ -647,6 +650,98 @@ def update_opd_encounter(
     return _encounter_detail_queryset().get(id=enc_uuid)
 
 
+def _validate_snapshot_service_row(
+    svc: ServiceCatalog | None,
+    *,
+    code_label: str,
+    department: Department,
+) -> tuple[ServiceCatalog, str, str]:
+    """Validate consultation service category & department compatibility for Encounter snapshot.
+
+    Preserves inactive (`is_active=False`) services when otherwise valid so billing
+    reconciliation receives the canonical service identity without blocking clinical care.
+    """
+    if svc is None:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=f"Selected consultation service '{code_label}' was not found.",
+            status_code=400,
+            field_errors={"service_code": [f"Unknown consultation service '{code_label}'."]},
+        )
+    if (svc.service_category or "").strip().upper() != CONSULTATION_SERVICE_CATEGORY:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=(
+                f"Service '{svc.service_code}' has invalid category "
+                f"'{svc.service_category}' for OPD consultation."
+            ),
+            status_code=400,
+            field_errors={"service_code": ["Service must belong to CONSULTATION category."]},
+        )
+    if svc.department_id is not None and svc.department_id != department.id:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=(
+                f"Service '{svc.service_code}' is incompatible with "
+                f"department '{department.code}'."
+            ),
+            status_code=400,
+            field_errors={
+                "service_code": [
+                    f"Service '{svc.service_code}' is not valid for department '{department.code}'."
+                ]
+            },
+        )
+    clean_code = svc.service_code.strip()
+    clean_name = (svc.name or clean_code).strip()[:200]
+    return svc, clean_code, clean_name
+
+
+def _resolve_encounter_service_snapshot(
+    *,
+    department: Department,
+    doctor: DoctorProfile | None,
+    appointment: Appointment | None = None,
+    captured_at: datetime | None = None,
+) -> tuple[ServiceCatalog | None, str | None, str | None, str, datetime]:
+    """Resolve immutable Encounter consultation service snapshot per NC-DEC8-V3-B4-CD03-001.
+
+    Precedence for appointment-linked Encounters:
+      1. Explicit consultation service stored on Appointment (`appointment.service` / `service_code`).
+      2. Only if no appointment service was selected: `doctor.default_service`.
+    Walk-ins (`appointment is None`) capture `doctor.default_service`.
+    """
+    snap_at = captured_at or timezone.now()
+
+    if appointment is not None:
+        appt_code = (appointment.service_code or "").strip()
+        if appointment.service_id is not None:
+            svc, code, name = _validate_snapshot_service_row(
+                appointment.service,
+                code_label=appt_code or str(appointment.service_id),
+                department=department,
+            )
+            return svc, code, name, ConsultationServiceSnapshotStatus.CAPTURED, snap_at
+        if appt_code:
+            svc_by_code = ServiceCatalog.objects.filter(service_code=appt_code).first()
+            svc, code, name = _validate_snapshot_service_row(
+                svc_by_code,
+                code_label=appt_code,
+                department=department,
+            )
+            return svc, code, name, ConsultationServiceSnapshotStatus.CAPTURED, snap_at
+
+    if doctor is not None and doctor.default_service_id is not None:
+        svc, code, name = _validate_snapshot_service_row(
+            doctor.default_service,
+            code_label=doctor.default_service.service_code,
+            department=department,
+        )
+        return svc, code, name, ConsultationServiceSnapshotStatus.CAPTURED, snap_at
+
+    return None, None, None, ConsultationServiceSnapshotStatus.UNCONFIGURED, snap_at
+
+
 def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Encounter:
     """Direct internal service ensuring exactly one canonical Encounter per Appointment.
 
@@ -669,7 +764,14 @@ def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Enc
     with transaction.atomic():
         appt = (
             Appointment.objects.select_for_update(of=("self",))
-            .select_related("patient", "doctor", "doctor__user", "department")
+            .select_related(
+                "patient",
+                "doctor",
+                "doctor__user",
+                "doctor__default_service",
+                "department",
+                "service",
+            )
             .filter(id=appt_uuid)
             .first()
         )
@@ -730,6 +832,12 @@ def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Enc
                 status_code=409,
             )
 
+        svc, svc_code, svc_name, snap_status, snap_at = _resolve_encounter_service_snapshot(
+            department=appt.department,
+            doctor=appt.doctor,
+            appointment=appt,
+            captured_at=timezone.now(),
+        )
         encounter_number, _, _ = allocate_sequence_number(
             "ENCOUNTER", default_prefix="ENC", default_padding=6
         )
@@ -741,6 +849,11 @@ def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Enc
                     appointment=appt,
                     doctor=appt.doctor,
                     department=appt.department,
+                    consultation_service=svc,
+                    consultation_service_code=svc_code,
+                    consultation_service_name=svc_name,
+                    consultation_service_snapshot_status=snap_status,
+                    consultation_service_snapshot_at=snap_at,
                     visit_type=appt.visit_type,
                     status=EncounterStatus.DRAFT,
                     reason=appt.remarks,
@@ -749,6 +862,82 @@ def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Enc
         except IntegrityError:
             # Concurrent check-in safety: fetch committed row under unique constraint
             return Encounter.objects.select_for_update().get(appointment=appt)
+
+
+def create_walkin_encounter_for_token(
+    *,
+    token: QueueToken,
+    doctor: DoctorProfile,
+    visit_type: str = VisitType.NEW,
+    reason: str = "",
+    actor_user=None,
+) -> Encounter:
+    """Create exactly one canonical Encounter originated from an unscheduled walk-in QueueToken.
+
+    Caller must hold a row lock on `token` (`select_for_update`), confirm `token.appointment_id`
+    is None, and have verified Reception (`R-05`) authorization and patient/department validity.
+    """
+    existing = (
+        Encounter.objects.select_for_update(of=("self",))
+        .filter(origin_queue_token=token)
+        .first()
+    )
+    if existing is not None:
+        if (
+            existing.patient_id != token.patient_id
+            or existing.department_id != token.department_id
+            or existing.doctor_id != doctor.id
+        ):
+            raise NextCareApiError(
+                code="QUEUE_ENCOUNTER_CONFLICT",
+                message="Queue token already originated an Encounter with conflicting context.",
+                status_code=409,
+            )
+        return existing
+
+    svc, svc_code, svc_name, snap_status, snap_at = _resolve_encounter_service_snapshot(
+        department=token.department,
+        doctor=doctor,
+        appointment=None,
+        captured_at=timezone.now(),
+    )
+    encounter_number, _, _ = allocate_sequence_number(
+        "ENCOUNTER", default_prefix="ENC", default_padding=6
+    )
+    try:
+        with transaction.atomic():
+            return Encounter.objects.create(
+                encounter_number=encounter_number,
+                patient=token.patient,
+                appointment=None,
+                origin_queue_token=token,
+                doctor=doctor,
+                department=token.department,
+                consultation_service=svc,
+                consultation_service_code=svc_code,
+                consultation_service_name=svc_name,
+                consultation_service_snapshot_status=snap_status,
+                consultation_service_snapshot_at=snap_at,
+                visit_type=visit_type,
+                status=EncounterStatus.DRAFT,
+                reason=(reason or "").strip()[:300],
+                created_by=actor_user,
+            )
+    except IntegrityError as exc:
+        existing_race = Encounter.objects.select_for_update(of=("self",)).get(
+            origin_queue_token=token
+        )
+        if (
+            existing_race.patient_id != token.patient_id
+            or existing_race.department_id != token.department_id
+            or existing_race.doctor_id != doctor.id
+        ):
+            raise NextCareApiError(
+                code="QUEUE_ENCOUNTER_CONFLICT",
+                message="Queue token already originated an Encounter with conflicting context.",
+                status_code=409,
+            ) from exc
+        return existing_race
 
 
 def _build_realtime_envelope(
@@ -821,13 +1010,19 @@ def _safe_emit_realtime_envelopes(envelopes: list[dict[str, Any]]) -> None:
 
 
 def _resolve_consultation_service_payload(encounter: Encounter) -> tuple[str | None, str]:
-    """Resolve INT-02 consultation service_code and non-PHI description from assigned doctor."""
-    doctor = encounter.doctor
-    if doctor is not None and doctor.default_service_id is not None:
-        svc = doctor.default_service
-        desc = (svc.name or svc.service_code or UNCONFIGURED_CONSULT_DESCRIPTION).strip()[:240]
-        return svc.service_code, desc
-    return None, UNCONFIGURED_CONSULT_DESCRIPTION
+    """Resolve INT-02 consultation service_code and description strictly from Encounter snapshot."""
+    snap_status = encounter.consultation_service_snapshot_status
+    if snap_status == ConsultationServiceSnapshotStatus.CAPTURED:
+        code = (encounter.consultation_service_code or "").strip() or None
+        desc = (
+            encounter.consultation_service_name
+            or code
+            or UNCONFIGURED_CONSULT_DESCRIPTION
+        ).strip()[:240]
+        return code, desc
+    if snap_status == ConsultationServiceSnapshotStatus.UNCONFIGURED:
+        return None, UNCONFIGURED_CONSULT_DESCRIPTION
+    return None, LEGACY_UNKNOWN_CONSULT_DESCRIPTION
 
 
 def _create_int02_consultation_outbox(

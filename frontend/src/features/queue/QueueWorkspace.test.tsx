@@ -197,4 +197,74 @@ describe("QueueWorkspace (FR-QUE)", () => {
     rerender(<QueueWorkspace language="te" />);
     expect(screen.getByText(/క్యూ మరియు టోకెన్ నిర్వహణ/i)).toBeInTheDocument();
   });
+
+  it("links unscheduled walk-in token via Reception ensure-encounter endpoint", async () => {
+    const bareWalkIn: QueueTokenItem = {
+      ...sampleToken,
+      id: "tok-wi",
+      display_token: "Q-OPD-GEN-009",
+      appointment_id: null,
+      encounter_id: null,
+      doctor_id: null,
+      doctor_name: null,
+      version: 1,
+    };
+    vi.spyOn(queueApi, "listQueueTokensApi").mockResolvedValue({
+      items: [bareWalkIn],
+      totalCount: 1,
+    });
+    const linkSpy = vi
+      .spyOn(queueApi, "ensureWalkInEncounterApi")
+      .mockResolvedValue({
+        data: {
+          queue_token: {
+            ...bareWalkIn,
+            doctor_id: "doc-1",
+            doctor_name: "Dr. Arjun Sharma",
+            encounter_id: "enc-wi-1",
+            version: 2,
+          },
+          encounter_id: "enc-wi-1",
+          encounter_number: "ENC-2026-000209",
+          encounter_created: true,
+          doctor_id: "doc-1",
+          department_id: "dept-opd",
+          visit_type: "urgent",
+        },
+        meta: { request_id: "7", timestamp: "", pagination: null },
+        links: null,
+      });
+
+    render(<QueueWorkspace language="en" />);
+    expect(await screen.findByText("Queue & Token Management")).toBeInTheDocument();
+    const linkBtn = await screen.findByRole("button", { name: "Link Encounter" });
+    fireEvent.click(linkBtn);
+
+    fireEvent.change(await screen.findByLabelText(/Visit type/i), {
+      target: { value: "urgent" },
+    });
+    fireEvent.change(await screen.findByLabelText(/Operational reason/i), {
+      target: { value: "Acute fever walk-in" },
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Confirm link encounter" }),
+    );
+
+    await waitFor(() => {
+      expect(linkSpy).toHaveBeenCalledWith(
+        "tok-wi",
+        {
+          doctor_id: "doc-1",
+          visit_type: "urgent",
+          reason: "Acute fever walk-in",
+          expected_version: 1,
+        },
+        expect.stringMatching(/^walkin-enc-/),
+      );
+    });
+    expect(
+      await screen.findByText(/Encounter ENC-2026-000209 linked to Q-OPD-GEN-009/i),
+    ).toBeInTheDocument();
+  });
 });
