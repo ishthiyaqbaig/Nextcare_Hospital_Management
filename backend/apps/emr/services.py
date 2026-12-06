@@ -1,17 +1,119 @@
-"""B5 EMR read-only service layer anchored on canonical `apps.opd.models.Encounter`."""
+"""B5 EMR service layer anchored strictly on canonical `opd.Encounter` & `patients.Patient`."""
 
+import importlib
+import logging
+import time
 import uuid
+from datetime import datetime
+from typing import Any
 
-from apps.iam.models import WorkspaceGrant
-from apps.opd.models import Encounter
+from django.apps import apps as django_apps
+from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import Prefetch
+from django.utils import timezone
+from redis.exceptions import RedisError
+from rest_framework.exceptions import PermissionDenied
+
+from apps.audit.models import AuditOutcome
+from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
+from apps.common.idempotency import (
+    acquire_idempotency_lease,
+    complete_idempotency_lease,
+    compute_request_sha256,
+    release_failed_idempotency_lease,
+    validate_idempotency_key,
+)
+from apps.common.realtime import (
+    APPROVED_WS_EVENT_TYPES,
+    CANONICAL_RESOURCE_TYPES,
+    RealtimePayloadError,
+    emit_workspace_event,
+)
+from apps.iam.models import PermissionAction, WorkspaceGrant
+from apps.opd.models import Encounter, EncounterStatus
 from apps.opd.services import (
     DEFAULT_OPD_READ_PERMISSIONS,
+    AuthorizedDoctorContext,
     authorize_doctor_encounter_access,
     filter_encounters_for_doctor,
     get_authorized_encounter_for_doctor,
+    resolve_active_r03_doctor_context,
 )
+from apps.patients.models import IdentityStatus, Patient
 
 from .contracts import CanonicalEmrEncounterContext
+
+logger = logging.getLogger("nextcare.emr")
+
+TRANSIENT_PG_SQLSTATES = frozenset({"40001", "40P01"})
+MAX_SERIALIZATION_RETRIES = 3
+
+EMR_TIMELINE_VIEW_PERMS = (("FR-EMR", "patient_timeline", PermissionAction.VIEW),)
+EMR_ALLERGY_VIEW_PERMS = (("FR-EMR", "allergy", PermissionAction.VIEW),)
+EMR_ALLERGY_CREATE_PERMS = (("FR-EMR", "allergy", PermissionAction.CREATE),)
+EMR_DIAGNOSIS_VIEW_PERMS = (("FR-EMR", "diagnosis", PermissionAction.VIEW),)
+EMR_DIAGNOSIS_CREATE_PERMS = (("FR-EMR", "diagnosis", PermissionAction.CREATE),)
+EMR_NOTE_VIEW_PERMS = (("FR-EMR", "clinical_note", PermissionAction.VIEW),)
+EMR_NOTE_CREATE_PERMS = (("FR-EMR", "clinical_note", PermissionAction.CREATE),)
+EMR_NOTE_AMEND_PERMS = (("FR-EMR", "clinical_note", PermissionAction.UPDATE),)
+
+
+def _pgcode_from_exc(exc: BaseException) -> str | None:
+    cause = getattr(exc, "__cause__", None) or exc
+    return getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+
+
+def _is_transient_pg_error(exc: BaseException) -> bool:
+    return _pgcode_from_exc(exc) in TRANSIENT_PG_SQLSTATES
+
+
+def _parse_uuid_or_404(raw_id: uuid.UUID | str, label: str = "Resource") -> uuid.UUID:
+    if isinstance(raw_id, uuid.UUID):
+        return raw_id
+    try:
+        return uuid.UUID(str(raw_id))
+    except (ValueError, TypeError) as exc:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND",
+            message=f"{label} was not found.",
+            status_code=404,
+        ) from exc
+
+
+def _record_emr_denial_and_raise(
+    *,
+    request=None,
+    actor_user=None,
+    actor_role_code: str = "R-03",
+    resource_type: str = "Patient",
+    resource_id=None,
+    reason: str,
+    message: str,
+    record_denial_audit: bool = True,
+    denial_sink: dict[str, Any] | None = None,
+) -> None:
+    payload = {
+        "request": request,
+        "actor_user": (
+            actor_user
+            if actor_user is not None and getattr(actor_user, "is_authenticated", False)
+            else None
+        ),
+        "actor_role_code": actor_role_code,
+        "action": "auth.permission_denied",
+        "module_code": "FR-EMR",
+        "resource_type": resource_type,
+        "resource_id": resource_id,
+        "outcome": AuditOutcome.DENIED,
+        "reason": reason,
+    }
+    if denial_sink is not None:
+        denial_sink.clear()
+        denial_sink.update(payload)
+    elif record_denial_audit:
+        record_audit_event(**payload)
+    raise PermissionDenied(message)
 
 
 def get_authorized_encounter_context_for_emr(
@@ -76,3 +178,1268 @@ def assert_encounter_write_boundary(
         actor_user=actor_user,
         actor_grant=actor_grant,
     )
+
+
+def _authorize_doctor_for_patient(
+    *,
+    patient_id_raw: uuid.UUID | str,
+    required_permissions: tuple[tuple[str, str, str], ...],
+    request=None,
+    actor_user=None,
+    actor_grant: WorkspaceGrant | None = None,
+    for_update: bool = False,
+    record_denial_audit: bool = True,
+    denial_sink: dict[str, Any] | None = None,
+) -> tuple[Patient, AuthorizedDoctorContext]:
+    pat_uuid = _parse_uuid_or_404(patient_id_raw, "Patient")
+    doctor_ctx = resolve_active_r03_doctor_context(
+        request=request,
+        actor_user=actor_user,
+        actor_grant=actor_grant,
+        required_permissions=required_permissions,
+        target_resource_id=pat_uuid,
+        audit_module_code="FR-EMR",
+        audit_resource_type="Patient",
+        record_denial_audit=record_denial_audit,
+        denial_sink=denial_sink,
+    )
+    qs = Patient.objects.all()
+    if for_update:
+        qs = qs.select_for_update(of=("self",))
+    patient = qs.filter(id=pat_uuid).first()
+    if patient is None:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND",
+            message="Patient was not found.",
+            status_code=404,
+        )
+
+    has_assigned_care = Encounter.objects.filter(
+        patient_id=patient.id,
+        doctor_id=doctor_ctx.doctor_profile.id,
+        department_id=doctor_ctx.department_id,
+    ).exists()
+    if not has_assigned_care:
+        _record_emr_denial_and_raise(
+            request=request,
+            actor_user=doctor_ctx.user,
+            actor_role_code=doctor_ctx.role_code,
+            resource_type="Patient",
+            resource_id=patient.id,
+            reason=f"no_assigned_encounter_for_patient:{patient.id}",
+            message="Clinical EMR access is restricted to patients with encounters assigned to you.",
+            record_denial_audit=record_denial_audit,
+            denial_sink=denial_sink,
+        )
+    return patient, doctor_ctx
+
+
+def _validate_emr_write_context(
+    *,
+    patient: Patient,
+    encounter: Encounter | None = None,
+    supplied_patient_id: uuid.UUID | None = None,
+    allow_completed_encounter: bool = False,
+) -> None:
+    if patient.identity_status == IdentityStatus.MERGED:
+        raise NextCareApiError(
+            code="PATIENT_IDENTITY_MERGED",
+            message="Clinical EMR records cannot be created or amended for a merged patient identity.",
+            status_code=409,
+        )
+    if encounter is not None:
+        if encounter.patient_id != patient.id or (
+            supplied_patient_id is not None and supplied_patient_id != encounter.patient_id
+        ):
+            raise NextCareApiError(
+                code="PATIENT_ENCOUNTER_MISMATCH",
+                message="Supplied patient_id does not match canonical Encounter patient.",
+                status_code=409,
+            )
+        if not encounter.department.is_active or not encounter.department.is_clinical:
+            raise NextCareApiError(
+                code="ENCOUNTER_INVALID_CONTEXT",
+                message="Encounter department must be active and clinical.",
+                status_code=409,
+            )
+        if not allow_completed_encounter and encounter.status == EncounterStatus.COMPLETED:
+            raise NextCareApiError(
+                code="ENCOUNTER_ALREADY_COMPLETED",
+                message="New diagnoses or notes cannot be added after consultation completion.",
+                status_code=409,
+            )
+
+
+def _build_emr_realtime_envelope(
+    *,
+    event_type: str,
+    resource_type: str,
+    resource_id: uuid.UUID,
+    version: int,
+    department_id: uuid.UUID,
+    status_value: str,
+    occurred_at: datetime,
+    correlation_id: uuid.UUID,
+) -> dict[str, Any]:
+    return {
+        "event_id": str(uuid.uuid4()),
+        "event_type": event_type,
+        "schema_version": 1,
+        "resource_type": resource_type,
+        "resource_id": str(resource_id),
+        "version": int(version),
+        "occurred_at": occurred_at.isoformat(),
+        "correlation_id": str(correlation_id),
+        "department_id": str(department_id),
+        "status": status_value,
+    }
+
+
+def _safe_emit_emr_realtime(envelope: dict[str, Any]) -> None:
+    event_type = envelope.get("event_type")
+    resource_type = envelope.get("resource_type")
+    if (
+        event_type not in APPROVED_WS_EVENT_TYPES
+        or resource_type not in CANONICAL_RESOURCE_TYPES
+    ):
+        logger.info(
+            "emr_realtime_skipped_unregistered event_type=%s resource_type=%s",
+            event_type,
+            resource_type,
+        )
+        return
+    try:
+        emit_workspace_event("workspace_doctor", envelope)
+    except RealtimePayloadError:
+        raise
+    except (OSError, ConnectionError, TimeoutError, RedisError) as exc:
+        logger.warning(
+            "emr_realtime_emit_failed event_type=%s err=%s",
+            event_type,
+            exc.__class__.__name__,
+        )
+
+
+def list_patient_allergies(request, patient_id_raw: str):
+    from .models import AllergyStatus, PatientAllergy
+
+    patient, doctor_ctx = _authorize_doctor_for_patient(
+        patient_id_raw=patient_id_raw,
+        required_permissions=EMR_ALLERGY_VIEW_PERMS,
+        request=request,
+    )
+    qs = PatientAllergy.objects.select_related(
+        "recorded_by", "verified_by"
+    ).filter(patient_id=patient.id)
+
+    status_raw = (request.query_params.get("status") or "").strip()
+    if status_raw:
+        if status_raw not in AllergyStatus.values:
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message=f"Unsupported allergy status '{status_raw}'.",
+                status_code=400,
+                field_errors={"status": [f"Unsupported allergy status '{status_raw}'."]},
+            )
+        qs = qs.filter(status=status_raw)
+
+    record_audit_event(
+        request=request,
+        actor_user=doctor_ctx.user,
+        actor_role_code=doctor_ctx.role_code,
+        action="emr.allergy.viewed",
+        module_code="FR-EMR",
+        resource_type="Patient",
+        resource_id=patient.id,
+        outcome=AuditOutcome.SUCCESS,
+        after_snapshot={"patient_id": str(patient.id)},
+    )
+    return qs.order_by("-created_at", "id")
+
+
+def create_patient_allergy(
+    request,
+    patient_id_raw: str,
+    validated_data: dict[str, Any],
+    *,
+    raw_idempotency_key: str | None,
+) -> tuple[int, dict[str, Any]]:
+    from .models import AllergyStatus, PatientAllergy
+    from .serializers import PatientAllergySerializer
+
+    idempotency_key = validate_idempotency_key(raw_idempotency_key)
+    pat_uuid = _parse_uuid_or_404(patient_id_raw, "Patient")
+    enc_id_opt = validated_data.get("encounter_id")
+
+    def _pre_check():
+        patient_preview, doctor_ctx = _authorize_doctor_for_patient(
+            patient_id_raw=pat_uuid,
+            required_permissions=EMR_ALLERGY_CREATE_PERMS,
+            request=request,
+        )
+        if enc_id_opt is not None:
+            enc_preview = (
+                Encounter.objects.select_related(
+                    "patient", "department", "doctor", "doctor__user"
+                )
+                .filter(id=enc_id_opt)
+                .first()
+            )
+            if enc_preview is not None:
+                authorize_doctor_encounter_access(
+                    enc_preview,
+                    request=request,
+                    doctor_ctx=doctor_ctx,
+                    required_permissions=EMR_ALLERGY_CREATE_PERMS,
+                    audit_module_code="FR-EMR",
+                )
+                _validate_emr_write_context(
+                    patient=patient_preview,
+                    encounter=enc_preview,
+                    allow_completed_encounter=True,
+                )
+
+    _pre_check()
+
+    hash_payload = {
+        "patient_id": str(pat_uuid),
+        "encounter_id": str(enc_id_opt) if enc_id_opt else None,
+        "substance": validated_data["substance"],
+        "reaction": validated_data.get("reaction"),
+        "severity": validated_data.get("severity"),
+        "status": validated_data.get("status", AllergyStatus.ACTIVE),
+        "onset_date": (
+            validated_data["onset_date"].isoformat()
+            if validated_data.get("onset_date")
+            else None
+        ),
+    }
+    lease = acquire_idempotency_lease(
+        scope=f"FR-EMR:create_allergy:{pat_uuid}",
+        actor_user=request.user,
+        idempotency_key=idempotency_key,
+        request_sha256=compute_request_sha256(hash_payload),
+        pre_replay_check=_pre_check,
+    )
+    if lease.outcome == "replay":
+        return 200, lease.cached_body or {}
+
+    corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+    denial_sink: dict[str, Any] = {}
+
+    def _attempt() -> dict[str, Any]:
+        for attempt in range(MAX_SERIALIZATION_RETRIES):
+            try:
+                with transaction.atomic():
+                    patient, doctor_ctx = _authorize_doctor_for_patient(
+                        patient_id_raw=pat_uuid,
+                        required_permissions=EMR_ALLERGY_CREATE_PERMS,
+                        request=request,
+                        for_update=True,
+                        record_denial_audit=False,
+                        denial_sink=denial_sink,
+                    )
+                    locked_enc: Encounter | None = None
+                    if enc_id_opt is not None:
+                        locked_enc = (
+                            Encounter.objects.select_for_update(of=("self",))
+                            .select_related(
+                                "patient", "department", "doctor", "doctor__user"
+                            )
+                            .filter(id=enc_id_opt)
+                            .first()
+                        )
+                        if locked_enc is None:
+                            raise NextCareApiError(
+                                code="RESOURCE_NOT_FOUND",
+                                message="Encounter was not found.",
+                                status_code=404,
+                            )
+                        authorize_doctor_encounter_access(
+                            locked_enc,
+                            request=request,
+                            doctor_ctx=doctor_ctx,
+                            required_permissions=EMR_ALLERGY_CREATE_PERMS,
+                            audit_module_code="FR-EMR",
+                            record_denial_audit=False,
+                            denial_sink=denial_sink,
+                        )
+
+                    _validate_emr_write_context(
+                        patient=patient,
+                        encounter=locked_enc,
+                        allow_completed_encounter=True,
+                    )
+
+                    status_val = validated_data.get("status", AllergyStatus.ACTIVE)
+                    allergy = PatientAllergy.objects.create(
+                        patient=patient,
+                        encounter=locked_enc,
+                        substance=validated_data["substance"],
+                        reaction=validated_data.get("reaction"),
+                        severity=validated_data.get("severity"),
+                        status=status_val,
+                        onset_date=validated_data.get("onset_date"),
+                        recorded_by=doctor_ctx.user,
+                        verified_by=(
+                            doctor_ctx.user
+                            if status_val == AllergyStatus.ACTIVE
+                            else None
+                        ),
+                    )
+                    allergy = PatientAllergy.objects.select_related(
+                        "recorded_by", "verified_by"
+                    ).get(id=allergy.id)
+                    body = PatientAllergySerializer(allergy).data
+
+                    record_audit_event(
+                        request=request,
+                        actor_user=doctor_ctx.user,
+                        actor_role_code=doctor_ctx.role_code,
+                        action="emr.allergy.created",
+                        module_code="FR-EMR",
+                        resource_type="PatientAllergy",
+                        resource_id=allergy.id,
+                        outcome=AuditOutcome.SUCCESS,
+                        after_snapshot={
+                            "patient_id": str(allergy.patient_id),
+                            "encounter_id": (
+                                str(allergy.encounter_id)
+                                if allergy.encounter_id
+                                else None
+                            ),
+                            "status": allergy.status,
+                        },
+                    )
+                    envelope = _build_emr_realtime_envelope(
+                        event_type="emr.allergy.recorded",
+                        resource_type="patient_allergy",
+                        resource_id=allergy.id,
+                        version=1,
+                        department_id=doctor_ctx.department_id,
+                        status_value=allergy.status,
+                        occurred_at=timezone.now(),
+                        correlation_id=corr_id,
+                    )
+                    transaction.on_commit(
+                        lambda ev=envelope: _safe_emit_emr_realtime(ev)
+                    )
+                    complete_idempotency_lease(
+                        lease_id=lease.lease_id,
+                        lease_token=lease.lease_token,
+                        response_status=201,
+                        response_body=body,
+                    )
+                    return body
+            except OperationalError as exc:
+                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                    time.sleep(0.02 * (attempt + 1))
+                    continue
+                raise
+        raise RuntimeError("Exceeded retry limit creating patient allergy.")
+
+    try:
+        payload = _attempt()
+    except PermissionDenied:
+        if denial_sink:
+            record_audit_event(**denial_sink)
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code="PERMISSION_DENIED",
+        )
+        raise
+    except Exception as exc:
+        err_code = getattr(exc, "code", None) or exc.__class__.__name__
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code=str(err_code),
+        )
+        raise
+
+    return 201, payload
+
+
+def list_encounter_diagnoses(request, encounter_id_raw: str):
+    from .models import ClinicalDiagnosis
+
+    encounter, doctor_ctx = get_authorized_encounter_for_doctor(
+        encounter_id_raw,
+        request=request,
+        required_permissions=EMR_DIAGNOSIS_VIEW_PERMS,
+    )
+    record_audit_event(
+        request=request,
+        actor_user=doctor_ctx.user,
+        actor_role_code=doctor_ctx.role_code,
+        action="emr.diagnosis.viewed",
+        module_code="FR-EMR",
+        resource_type="Encounter",
+        resource_id=encounter.id,
+        outcome=AuditOutcome.SUCCESS,
+        after_snapshot={"encounter_id": str(encounter.id)},
+    )
+    return (
+        ClinicalDiagnosis.objects.select_related("recorded_by")
+        .filter(encounter_id=encounter.id)
+        .order_by("-is_primary", "-recorded_at", "id")
+    )
+
+
+def create_encounter_diagnosis(
+    request,
+    encounter_id_raw: str,
+    validated_data: dict[str, Any],
+    *,
+    raw_idempotency_key: str | None,
+) -> tuple[int, dict[str, Any]]:
+    from .models import ClinicalDiagnosis
+    from .serializers import ClinicalDiagnosisSerializer
+
+    idempotency_key = validate_idempotency_key(raw_idempotency_key)
+    enc_uuid = _parse_uuid_or_404(encounter_id_raw, "Encounter")
+    supplied_pat_id = validated_data.get("patient_id")
+
+    def _pre_check():
+        doctor_ctx = resolve_active_r03_doctor_context(
+            request=request,
+            required_permissions=EMR_DIAGNOSIS_CREATE_PERMS,
+            target_resource_id=enc_uuid,
+            audit_module_code="FR-EMR",
+            audit_resource_type="Encounter",
+        )
+        enc_preview = (
+            Encounter.objects.select_related(
+                "patient", "department", "doctor", "doctor__user"
+            )
+            .filter(id=enc_uuid)
+            .first()
+        )
+        if enc_preview is not None:
+            authorize_doctor_encounter_access(
+                enc_preview,
+                request=request,
+                doctor_ctx=doctor_ctx,
+                required_permissions=EMR_DIAGNOSIS_CREATE_PERMS,
+                audit_module_code="FR-EMR",
+            )
+
+    _pre_check()
+
+    hash_payload = {
+        "encounter_id": str(enc_uuid),
+        "patient_id": str(supplied_pat_id) if supplied_pat_id else None,
+        "code_system": validated_data.get("code_system"),
+        "diagnosis_code": validated_data.get("diagnosis_code"),
+        "diagnosis_text": validated_data["diagnosis_text"],
+        "diagnosis_type": validated_data["diagnosis_type"],
+        "is_primary": bool(validated_data.get("is_primary", False)),
+        "status": validated_data["status"],
+    }
+    lease = acquire_idempotency_lease(
+        scope=f"FR-EMR:create_diagnosis:{enc_uuid}",
+        actor_user=request.user,
+        idempotency_key=idempotency_key,
+        request_sha256=compute_request_sha256(hash_payload),
+        pre_replay_check=_pre_check,
+    )
+    if lease.outcome == "replay":
+        return 200, lease.cached_body or {}
+
+    corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+    denial_sink: dict[str, Any] = {}
+
+    def _attempt() -> dict[str, Any]:
+        for attempt in range(MAX_SERIALIZATION_RETRIES):
+            try:
+                with transaction.atomic():
+                    encounter = (
+                        Encounter.objects.select_for_update(of=("self",))
+                        .select_related(
+                            "patient", "department", "doctor", "doctor__user"
+                        )
+                        .filter(id=enc_uuid)
+                        .first()
+                    )
+                    if encounter is None:
+                        raise NextCareApiError(
+                            code="RESOURCE_NOT_FOUND",
+                            message="Encounter was not found.",
+                            status_code=404,
+                        )
+                    doctor_ctx = authorize_doctor_encounter_access(
+                        encounter,
+                        request=request,
+                        required_permissions=EMR_DIAGNOSIS_CREATE_PERMS,
+                        audit_module_code="FR-EMR",
+                        record_denial_audit=False,
+                        denial_sink=denial_sink,
+                    )
+                    _validate_emr_write_context(
+                        patient=encounter.patient,
+                        encounter=encounter,
+                        supplied_patient_id=supplied_pat_id,
+                        allow_completed_encounter=False,
+                    )
+
+                    diag = ClinicalDiagnosis.objects.create(
+                        encounter=encounter,
+                        patient=encounter.patient,
+                        code_system=validated_data.get("code_system"),
+                        diagnosis_code=validated_data.get("diagnosis_code"),
+                        diagnosis_text=validated_data["diagnosis_text"],
+                        diagnosis_type=validated_data["diagnosis_type"],
+                        is_primary=bool(validated_data.get("is_primary", False)),
+                        recorded_by=doctor_ctx.user,
+                        recorded_at=timezone.now(),
+                        status=validated_data["status"],
+                    )
+                    diag = ClinicalDiagnosis.objects.select_related("recorded_by").get(
+                        id=diag.id
+                    )
+                    body = ClinicalDiagnosisSerializer(diag).data
+
+                    record_audit_event(
+                        request=request,
+                        actor_user=doctor_ctx.user,
+                        actor_role_code=doctor_ctx.role_code,
+                        action="emr.diagnosis.created",
+                        module_code="FR-EMR",
+                        resource_type="ClinicalDiagnosis",
+                        resource_id=diag.id,
+                        outcome=AuditOutcome.SUCCESS,
+                        after_snapshot={
+                            "encounter_id": str(diag.encounter_id),
+                            "patient_id": str(diag.patient_id),
+                            "diagnosis_type": diag.diagnosis_type,
+                            "is_primary": diag.is_primary,
+                            "status": diag.status,
+                        },
+                    )
+                    envelope = _build_emr_realtime_envelope(
+                        event_type="emr.diagnosis.recorded",
+                        resource_type="clinical_diagnosis",
+                        resource_id=diag.id,
+                        version=1,
+                        department_id=encounter.department_id,
+                        status_value=diag.status,
+                        occurred_at=timezone.now(),
+                        correlation_id=corr_id,
+                    )
+                    transaction.on_commit(
+                        lambda ev=envelope: _safe_emit_emr_realtime(ev)
+                    )
+                    complete_idempotency_lease(
+                        lease_id=lease.lease_id,
+                        lease_token=lease.lease_token,
+                        response_status=201,
+                        response_body=body,
+                    )
+                    return body
+            except OperationalError as exc:
+                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                    time.sleep(0.02 * (attempt + 1))
+                    continue
+                raise
+        raise RuntimeError("Exceeded retry limit creating diagnosis.")
+
+    try:
+        payload = _attempt()
+    except PermissionDenied:
+        if denial_sink:
+            record_audit_event(**denial_sink)
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code="PERMISSION_DENIED",
+        )
+        raise
+    except Exception as exc:
+        err_code = getattr(exc, "code", None) or exc.__class__.__name__
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code=str(err_code),
+        )
+        raise
+
+    return 201, payload
+
+
+def _note_queryset():
+    from .models import ClinicalNote, ClinicalNoteVersion
+
+    return ClinicalNote.objects.select_related(
+        "created_by", "finalized_by"
+    ).prefetch_related(
+        Prefetch(
+            "versions",
+            queryset=ClinicalNoteVersion.objects.select_related(
+                "author", "supersedes_version"
+            ).order_by("version_number", "recorded_at", "id"),
+        )
+    )
+
+
+def list_encounter_clinical_notes(request, encounter_id_raw: str):
+    encounter, doctor_ctx = get_authorized_encounter_for_doctor(
+        encounter_id_raw,
+        request=request,
+        required_permissions=EMR_NOTE_VIEW_PERMS,
+    )
+    record_audit_event(
+        request=request,
+        actor_user=doctor_ctx.user,
+        actor_role_code=doctor_ctx.role_code,
+        action="emr.clinical_note.viewed",
+        module_code="FR-EMR",
+        resource_type="Encounter",
+        resource_id=encounter.id,
+        outcome=AuditOutcome.SUCCESS,
+        after_snapshot={"encounter_id": str(encounter.id)},
+    )
+    return _note_queryset().filter(encounter_id=encounter.id).order_by("-created_at", "id")
+
+
+def create_encounter_clinical_note(
+    request,
+    encounter_id_raw: str,
+    validated_data: dict[str, Any],
+    *,
+    raw_idempotency_key: str | None,
+) -> tuple[int, dict[str, Any]]:
+    from .models import (
+        ClinicalNote,
+        ClinicalNoteVersion,
+        NoteStatus,
+        NoteVersionApprovalStatus,
+    )
+    from .serializers import ClinicalNoteSerializer
+
+    idempotency_key = validate_idempotency_key(raw_idempotency_key)
+    enc_uuid = _parse_uuid_or_404(encounter_id_raw, "Encounter")
+    supplied_pat_id = validated_data.get("patient_id")
+
+    def _pre_check():
+        doctor_ctx = resolve_active_r03_doctor_context(
+            request=request,
+            required_permissions=EMR_NOTE_CREATE_PERMS,
+            target_resource_id=enc_uuid,
+            audit_module_code="FR-EMR",
+            audit_resource_type="Encounter",
+        )
+        enc_preview = (
+            Encounter.objects.select_related(
+                "patient", "department", "doctor", "doctor__user"
+            )
+            .filter(id=enc_uuid)
+            .first()
+        )
+        if enc_preview is not None:
+            authorize_doctor_encounter_access(
+                enc_preview,
+                request=request,
+                doctor_ctx=doctor_ctx,
+                required_permissions=EMR_NOTE_CREATE_PERMS,
+                audit_module_code="FR-EMR",
+            )
+
+    _pre_check()
+
+    hash_payload = {
+        "encounter_id": str(enc_uuid),
+        "patient_id": str(supplied_pat_id) if supplied_pat_id else None,
+        "note_type": validated_data["note_type"],
+        "note_status": validated_data["note_status"],
+        "content": validated_data["content"],
+    }
+    lease = acquire_idempotency_lease(
+        scope=f"FR-EMR:create_note:{enc_uuid}",
+        actor_user=request.user,
+        idempotency_key=idempotency_key,
+        request_sha256=compute_request_sha256(hash_payload),
+        pre_replay_check=_pre_check,
+    )
+    if lease.outcome == "replay":
+        return 200, lease.cached_body or {}
+
+    corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+    denial_sink: dict[str, Any] = {}
+
+    def _attempt() -> dict[str, Any]:
+        for attempt in range(MAX_SERIALIZATION_RETRIES):
+            try:
+                with transaction.atomic():
+                    encounter = (
+                        Encounter.objects.select_for_update(of=("self",))
+                        .select_related(
+                            "patient", "department", "doctor", "doctor__user"
+                        )
+                        .filter(id=enc_uuid)
+                        .first()
+                    )
+                    if encounter is None:
+                        raise NextCareApiError(
+                            code="RESOURCE_NOT_FOUND",
+                            message="Encounter was not found.",
+                            status_code=404,
+                        )
+                    doctor_ctx = authorize_doctor_encounter_access(
+                        encounter,
+                        request=request,
+                        required_permissions=EMR_NOTE_CREATE_PERMS,
+                        audit_module_code="FR-EMR",
+                        record_denial_audit=False,
+                        denial_sink=denial_sink,
+                    )
+                    _validate_emr_write_context(
+                        patient=encounter.patient,
+                        encounter=encounter,
+                        supplied_patient_id=supplied_pat_id,
+                        allow_completed_encounter=False,
+                    )
+
+                    now = timezone.now()
+                    target_status = validated_data["note_status"]
+                    is_final = target_status == NoteStatus.FINAL
+
+                    note = ClinicalNote.objects.create(
+                        encounter=encounter,
+                        patient=encounter.patient,
+                        note_type=validated_data["note_type"],
+                        note_status=target_status,
+                        current_version=1,
+                        created_by=doctor_ctx.user,
+                        finalized_by=doctor_ctx.user if is_final else None,
+                        finalized_at=now if is_final else None,
+                        version=1,
+                    )
+                    ClinicalNoteVersion.objects.create(
+                        clinical_note=note,
+                        version_number=1,
+                        content=validated_data["content"],
+                        amendment_reason=None,
+                        author=doctor_ctx.user,
+                        recorded_at=now,
+                        supersedes_version=None,
+                        approval_status=(
+                            NoteVersionApprovalStatus.FINAL
+                            if is_final
+                            else NoteVersionApprovalStatus.DRAFT
+                        ),
+                    )
+                    note = _note_queryset().get(id=note.id)
+                    body = ClinicalNoteSerializer(note).data
+
+                    record_audit_event(
+                        request=request,
+                        actor_user=doctor_ctx.user,
+                        actor_role_code=doctor_ctx.role_code,
+                        action=(
+                            "emr.clinical_note.finalized"
+                            if is_final
+                            else "emr.clinical_note.created"
+                        ),
+                        module_code="FR-EMR",
+                        resource_type="ClinicalNote",
+                        resource_id=note.id,
+                        outcome=AuditOutcome.SUCCESS,
+                        after_snapshot={
+                            "encounter_id": str(note.encounter_id),
+                            "patient_id": str(note.patient_id),
+                            "note_type": note.note_type,
+                            "note_status": note.note_status,
+                            "current_version": note.current_version,
+                        },
+                    )
+                    envelope = _build_emr_realtime_envelope(
+                        event_type="emr.clinical_note.recorded",
+                        resource_type="clinical_note",
+                        resource_id=note.id,
+                        version=note.version,
+                        department_id=encounter.department_id,
+                        status_value=note.note_status,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                    )
+                    transaction.on_commit(
+                        lambda ev=envelope: _safe_emit_emr_realtime(ev)
+                    )
+                    complete_idempotency_lease(
+                        lease_id=lease.lease_id,
+                        lease_token=lease.lease_token,
+                        response_status=201,
+                        response_body=body,
+                    )
+                    return body
+            except OperationalError as exc:
+                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                    time.sleep(0.02 * (attempt + 1))
+                    continue
+                raise
+        raise RuntimeError("Exceeded retry limit creating clinical note.")
+
+    try:
+        payload = _attempt()
+    except PermissionDenied:
+        if denial_sink:
+            record_audit_event(**denial_sink)
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code="PERMISSION_DENIED",
+        )
+        raise
+    except Exception as exc:
+        err_code = getattr(exc, "code", None) or exc.__class__.__name__
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code=str(err_code),
+        )
+        raise
+
+    return 201, payload
+
+
+def amend_clinical_note(
+    request,
+    note_id_raw: str,
+    validated_data: dict[str, Any],
+    *,
+    raw_idempotency_key: str | None,
+) -> tuple[int, dict[str, Any]]:
+    """Append an immutable ClinicalNoteVersion preserving all prior finalized versions."""
+    from .models import (
+        ClinicalNote,
+        ClinicalNoteVersion,
+        NoteStatus,
+        NoteVersionApprovalStatus,
+    )
+    from .serializers import ClinicalNoteSerializer
+
+    idempotency_key = validate_idempotency_key(raw_idempotency_key)
+    note_uuid = _parse_uuid_or_404(note_id_raw, "ClinicalNote")
+
+    def _pre_check():
+        doctor_ctx = resolve_active_r03_doctor_context(
+            request=request,
+            required_permissions=EMR_NOTE_AMEND_PERMS,
+            target_resource_id=note_uuid,
+            audit_module_code="FR-EMR",
+            audit_resource_type="ClinicalNote",
+        )
+        preview = (
+            ClinicalNote.objects.select_related(
+                "encounter", "encounter__doctor", "encounter__doctor__user", "encounter__department"
+            )
+            .filter(id=note_uuid)
+            .first()
+        )
+        if preview is not None:
+            authorize_doctor_encounter_access(
+                preview.encounter,
+                request=request,
+                doctor_ctx=doctor_ctx,
+                required_permissions=EMR_NOTE_AMEND_PERMS,
+                audit_module_code="FR-EMR",
+            )
+
+    _pre_check()
+
+    hash_payload = {
+        "note_id": str(note_uuid),
+        "content": validated_data["content"],
+        "amendment_reason": validated_data["amendment_reason"],
+        "expected_version": validated_data.get("expected_version"),
+    }
+    lease = acquire_idempotency_lease(
+        scope=f"FR-EMR:amend_note:{note_uuid}",
+        actor_user=request.user,
+        idempotency_key=idempotency_key,
+        request_sha256=compute_request_sha256(hash_payload),
+        pre_replay_check=_pre_check,
+    )
+    if lease.outcome == "replay":
+        return 200, lease.cached_body or {}
+
+    corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+    denial_sink: dict[str, Any] = {}
+
+    def _attempt() -> dict[str, Any]:
+        for attempt in range(MAX_SERIALIZATION_RETRIES):
+            try:
+                with transaction.atomic():
+                    note_head = (
+                        ClinicalNote.objects.filter(id=note_uuid)
+                        .values("id", "encounter_id")
+                        .first()
+                    )
+                    if note_head is None:
+                        raise NextCareApiError(
+                            code="RESOURCE_NOT_FOUND",
+                            message="Clinical note was not found.",
+                            status_code=404,
+                        )
+                    # Canonical lock order: Encounter -> ClinicalNote -> ClinicalNoteVersion
+                    encounter = (
+                        Encounter.objects.select_for_update(of=("self",))
+                        .select_related(
+                            "patient", "department", "doctor", "doctor__user"
+                        )
+                        .get(id=note_head["encounter_id"])
+                    )
+                    note = (
+                        ClinicalNote.objects.select_for_update(of=("self",))
+                        .filter(id=note_uuid)
+                        .first()
+                    )
+                    if note is None:
+                        raise NextCareApiError(
+                            code="RESOURCE_NOT_FOUND",
+                            message="Clinical note was not found.",
+                            status_code=404,
+                        )
+
+                    doctor_ctx = authorize_doctor_encounter_access(
+                        encounter,
+                        request=request,
+                        required_permissions=EMR_NOTE_AMEND_PERMS,
+                        audit_module_code="FR-EMR",
+                        record_denial_audit=False,
+                        denial_sink=denial_sink,
+                    )
+                    _validate_emr_write_context(
+                        patient=encounter.patient,
+                        encounter=encounter,
+                        allow_completed_encounter=True,
+                    )
+
+                    if note.note_status not in (NoteStatus.FINAL, NoteStatus.AMENDED):
+                        raise NextCareApiError(
+                            code="INVALID_NOTE_TRANSITION",
+                            message=f"Only finalized clinical notes may be amended (current status '{note.note_status}').",
+                            status_code=409,
+                            details={"note_status": note.note_status},
+                        )
+
+                    expected_version = validated_data.get("expected_version")
+                    if expected_version is not None and note.version != expected_version:
+                        raise NextCareApiError(
+                            code="VERSION_CONFLICT",
+                            message="Clinical note was modified concurrently.",
+                            status_code=409,
+                        )
+
+                    prior_version = (
+                        ClinicalNoteVersion.objects.select_for_update(of=("self",))
+                        .filter(clinical_note=note, version_number=note.current_version)
+                        .first()
+                    )
+                    if prior_version is None:
+                        raise NextCareApiError(
+                            code="INVALID_NOTE_STATE",
+                            message="Current clinical note version snapshot could not be resolved.",
+                            status_code=409,
+                        )
+
+                    now = timezone.now()
+                    next_ver_num = note.current_version + 1
+                    try:
+                        with transaction.atomic():
+                            new_ver = ClinicalNoteVersion.objects.create(
+                                clinical_note=note,
+                                version_number=next_ver_num,
+                                content=validated_data["content"],
+                                amendment_reason=validated_data["amendment_reason"],
+                                author=doctor_ctx.user,
+                                recorded_at=now,
+                                supersedes_version=prior_version,
+                                approval_status=NoteVersionApprovalStatus.FINAL,
+                            )
+                    except IntegrityError as exc:
+                        raise NextCareApiError(
+                            code="VERSION_CONFLICT",
+                            message="Clinical note version was amended concurrently.",
+                            status_code=409,
+                        ) from exc
+
+                    before_status = note.note_status
+                    before_ver_num = note.current_version
+                    note.current_version = next_ver_num
+                    note.note_status = NoteStatus.AMENDED
+                    note.version += 1
+                    note.save(
+                        update_fields=[
+                            "current_version",
+                            "note_status",
+                            "version",
+                            "updated_at",
+                        ]
+                    )
+
+                    note = _note_queryset().get(id=note.id)
+                    body = ClinicalNoteSerializer(note).data
+
+                    record_audit_event(
+                        request=request,
+                        actor_user=doctor_ctx.user,
+                        actor_role_code=doctor_ctx.role_code,
+                        action="emr.clinical_note.amended",
+                        module_code="FR-EMR",
+                        resource_type="ClinicalNote",
+                        resource_id=note.id,
+                        outcome=AuditOutcome.SUCCESS,
+                        reason=validated_data["amendment_reason"],
+                        before_snapshot={
+                            "note_status": before_status,
+                            "current_version": before_ver_num,
+                        },
+                        after_snapshot={
+                            "note_status": note.note_status,
+                            "current_version": note.current_version,
+                            "new_version_id": str(new_ver.id),
+                            "supersedes_version_id": str(prior_version.id),
+                        },
+                    )
+                    envelope = _build_emr_realtime_envelope(
+                        event_type="emr.clinical_note.amended",
+                        resource_type="clinical_note",
+                        resource_id=note.id,
+                        version=note.version,
+                        department_id=encounter.department_id,
+                        status_value=note.note_status,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                    )
+                    transaction.on_commit(
+                        lambda ev=envelope: _safe_emit_emr_realtime(ev)
+                    )
+                    complete_idempotency_lease(
+                        lease_id=lease.lease_id,
+                        lease_token=lease.lease_token,
+                        response_status=200,
+                        response_body=body,
+                    )
+                    return body
+            except OperationalError as exc:
+                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                    time.sleep(0.02 * (attempt + 1))
+                    continue
+                raise
+        raise RuntimeError("Exceeded retry limit amending clinical note.")
+
+    try:
+        payload = _attempt()
+    except PermissionDenied:
+        if denial_sink:
+            record_audit_event(**denial_sink)
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code="PERMISSION_DENIED",
+        )
+        raise
+    except Exception as exc:
+        err_code = getattr(exc, "code", None) or exc.__class__.__name__
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code=str(err_code),
+        )
+        raise
+
+    return 200, payload
+
+
+def _read_canonical_nursing_integration(
+    request, *, patient: Patient, encounter_ids: list[uuid.UUID]
+) -> dict[str, Any]:
+    """Read completed nursing assessments via canonical apps.nursing service if installed."""
+    if not django_apps.is_installed("apps.nursing"):
+        return {
+            "integration_status": "pending_integration",
+            "dependency": "PR #19 (apps.nursing) pending merge and shared registration.",
+            "items": [],
+        }
+    try:
+        nursing_services = importlib.import_module("apps.nursing.services")
+        nursing_serializers = importlib.import_module("apps.nursing.serializers")
+        list_fn = getattr(nursing_services, "list_nursing_assessments_queryset", None)
+        ser_cls = getattr(nursing_serializers, "NursingAssessmentSerializer", None)
+        if not callable(list_fn) or ser_cls is None:
+            return {
+                "integration_status": "pending_integration",
+                "dependency": "Canonical apps.nursing read contract unavailable.",
+                "items": [],
+            }
+        qs = list_fn(request).filter(patient_id=patient.id)
+        qs = qs.filter(encounter_id__in=encounter_ids) if encounter_ids else qs.none()
+        return {
+            "integration_status": "integrated",
+            "dependency": None,
+            "items": ser_cls(list(qs[:50]), many=True).data,
+        }
+    except PermissionDenied:
+        return {
+            "integration_status": "permission_restricted",
+            "dependency": "FR-NUR:assessment:view permission not granted for caller.",
+            "items": [],
+        }
+
+
+def _read_canonical_prescription_integration(
+    request, *, patient: Patient, encounter_ids: list[uuid.UUID]
+) -> dict[str, Any]:
+    """Read prescriptions via canonical apps.prescriptions service if installed."""
+    if not django_apps.is_installed("apps.prescriptions"):
+        return {
+            "integration_status": "pending_integration",
+            "dependency": (
+                "PR #20 (apps.prescriptions) merged on integration/sprint-01 @333e347; "
+                "pending branch integration and shared registration."
+            ),
+            "items": [],
+        }
+    try:
+        rx_services = importlib.import_module("apps.prescriptions.services")
+        rx_serializers = importlib.import_module("apps.prescriptions.serializers")
+        list_fn = getattr(rx_services, "list_prescriptions_queryset", None)
+        ser_cls = getattr(rx_serializers, "PrescriptionSerializer", None)
+        if not callable(list_fn) or ser_cls is None:
+            return {
+                "integration_status": "pending_integration",
+                "dependency": "Canonical apps.prescriptions read contract unavailable.",
+                "items": [],
+            }
+        qs = list_fn(request).filter(patient_id=patient.id)
+        qs = qs.filter(encounter_id__in=encounter_ids) if encounter_ids else qs.none()
+        return {
+            "integration_status": "integrated",
+            "dependency": None,
+            "items": ser_cls(list(qs[:50]), many=True).data,
+        }
+    except PermissionDenied:
+        return {
+            "integration_status": "permission_restricted",
+            "dependency": "FR-RX:prescription:view permission not granted for caller.",
+            "items": [],
+        }
+
+
+def build_patient_timeline_response_data(
+    request,
+    *,
+    patient: Patient,
+    doctor_ctx: AuthorizedDoctorContext,
+    page_encounters: list[Encounter],
+) -> dict[str, Any]:
+    """Assemble strictly authorized longitudinal timeline payload for paginated Encounters."""
+    from .models import AllergyStatus, ClinicalDiagnosis, PatientAllergy
+
+    enc_ids = [e.id for e in page_encounters]
+
+    allergies = list(
+        PatientAllergy.objects.select_related("recorded_by", "verified_by")
+        .filter(patient_id=patient.id)
+        .order_by("-created_at", "id")
+    )
+    has_active_allergies = any(a.status == AllergyStatus.ACTIVE for a in allergies)
+
+    diagnoses_by_enc: dict[uuid.UUID, list[Any]] = {}
+    notes_by_enc: dict[uuid.UUID, list[Any]] = {}
+    if enc_ids:
+        for diag in (
+            ClinicalDiagnosis.objects.select_related("recorded_by")
+            .filter(encounter_id__in=enc_ids)
+            .order_by("-is_primary", "-recorded_at", "id")
+        ):
+            diagnoses_by_enc.setdefault(diag.encounter_id, []).append(diag)
+
+        for note in (
+            _note_queryset()
+            .filter(encounter_id__in=enc_ids)
+            .order_by("-created_at", "id")
+        ):
+            notes_by_enc.setdefault(note.encounter_id, []).append(note)
+
+    serialized_encounters = []
+    for enc in page_encounters:
+        serialized_encounters.append(
+            {
+                "id": enc.id,
+                "encounter_number": enc.encounter_number,
+                "patient_id": enc.patient_id,
+                "uhid": enc.patient.uhid,
+                "patient_name": enc.patient.full_name,
+                "doctor_id": enc.doctor_id,
+                "doctor_name": enc.doctor.display_name if enc.doctor_id else None,
+                "department_id": enc.department_id,
+                "department_code": enc.department.code,
+                "department_name": enc.department.name,
+                "consultation_service_code": enc.consultation_service_code,
+                "consultation_service_name": enc.consultation_service_name,
+                "consultation_service_snapshot_status": (
+                    enc.consultation_service_snapshot_status
+                ),
+                "visit_type": enc.visit_type,
+                "status": enc.status,
+                "reason": enc.reason,
+                "follow_up": enc.follow_up,
+                "started_at": enc.started_at,
+                "completed_at": enc.completed_at,
+                "created_at": enc.created_at,
+                "diagnoses": diagnoses_by_enc.get(enc.id, []),
+                "clinical_notes": notes_by_enc.get(enc.id, []),
+            }
+        )
+
+    record_audit_event(
+        request=request,
+        actor_user=doctor_ctx.user,
+        actor_role_code=doctor_ctx.role_code,
+        action="emr.patient_timeline.viewed",
+        module_code="FR-EMR",
+        resource_type="Patient",
+        resource_id=patient.id,
+        outcome=AuditOutcome.SUCCESS,
+        after_snapshot={
+            "patient_id": str(patient.id),
+            "encounter_count": len(serialized_encounters),
+        },
+    )
+
+    return {
+        "patient_id": patient.id,
+        "uhid": patient.uhid,
+        "patient_name": patient.full_name,
+        "identity_status": patient.identity_status,
+        "has_active_allergies": has_active_allergies,
+        "allergies": allergies,
+        "encounters": serialized_encounters,
+        "nursing_integration": _read_canonical_nursing_integration(
+            request, patient=patient, encounter_ids=enc_ids
+        ),
+        "prescription_integration": _read_canonical_prescription_integration(
+            request, patient=patient, encounter_ids=enc_ids
+        ),
+    }
+
+
+def prepare_patient_timeline_queryset(request, patient_id_raw: str):
+    """Authorize doctor and return ordered assigned-doctor Encounter queryset for timeline."""
+    patient, doctor_ctx = _authorize_doctor_for_patient(
+        patient_id_raw=patient_id_raw,
+        required_permissions=EMR_TIMELINE_VIEW_PERMS,
+        request=request,
+    )
+    qs = (
+        filter_encounters_for_doctor(
+            request=request,
+            required_permissions=EMR_TIMELINE_VIEW_PERMS,
+        )
+        .filter(patient_id=patient.id)
+        .order_by("-created_at", "id")
+    )
+    return patient, doctor_ctx, qs
