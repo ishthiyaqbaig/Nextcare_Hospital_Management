@@ -191,6 +191,15 @@ class Invoice(BaseUUIDModel):
         related_name="finalized_invoices",
     )
     finalized_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="cancelled_invoices",
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancel_reason = models.CharField(max_length=300, blank=True, default="")
 
     class Meta:
         db_table = "invoices"
@@ -240,6 +249,7 @@ class InvoiceItem(BaseUUIDModel):
     )
     net_amount = models.DecimalField(max_digits=14, decimal_places=2)
     source_event_id = models.UUIDField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
 
     class Meta:
         db_table = "invoice_items"
@@ -251,12 +261,12 @@ class InvoiceItem(BaseUUIDModel):
             ),
             models.UniqueConstraint(
                 fields=["charge_request"],
-                condition=Q(charge_request__isnull=False),
+                condition=Q(charge_request__isnull=False, is_active=True),
                 name="uq_invoice_item_charge_request",
             ),
             models.UniqueConstraint(
                 fields=["source_event_id"],
-                condition=Q(source_event_id__isnull=False),
+                condition=Q(source_event_id__isnull=False, is_active=True),
                 name="uq_invoice_item_source_event",
             ),
             models.CheckConstraint(
