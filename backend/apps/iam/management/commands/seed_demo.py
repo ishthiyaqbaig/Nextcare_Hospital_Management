@@ -186,7 +186,13 @@ class Command(BaseCommand):
             ("FR-OPD", "encounter", PermissionAction.VIEW),
             ("FR-OPD", "encounter", PermissionAction.CREATE),
             ("FR-OPD", "encounter", PermissionAction.UPDATE),
+            ("FR-RX", "medicine", PermissionAction.VIEW),
+            ("FR-RX", "medicine", PermissionAction.CONFIGURE),
+            ("FR-RX", "prescription", PermissionAction.VIEW),
             ("FR-RX", "prescription", PermissionAction.CREATE),
+            ("FR-RX", "prescription", PermissionAction.UPDATE),
+            ("FR-RX", "prescription", PermissionAction.APPROVE),
+            ("FR-RX", "prescription", PermissionAction.CANCEL),
             ("FR-LAB", "lab_result", PermissionAction.CREATE),
             ("FR-LAB", "lab_result", PermissionAction.RELEASE),
             ("FR-PHM", "dispensation", PermissionAction.DISPENSE),
@@ -232,6 +238,8 @@ class Command(BaseCommand):
             ("R-01", ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS), ScopeType.HOSPITAL),
             ("R-01", ("FR-BIL", "reconciliation", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-01", ("FR-BIL", "reconciliation", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-RX", "medicine", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-RX", "medicine", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
             ("R-01", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
             # R-16 IT Admin (hospital-wide admin/master-data + IAM catalog)
             ("R-16", ("FR-ADM", "master_data", PermissionAction.VIEW), ScopeType.HOSPITAL),
@@ -268,13 +276,20 @@ class Command(BaseCommand):
             ("R-03", ("FR-OPD", "encounter", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-OPD", "encounter", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-03", ("FR-OPD", "encounter", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "medicine", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-RX", "prescription", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.APPROVE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.CANCEL), ScopeType.DEPARTMENT),
             ("R-03", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-ADM", "specializations", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-ADM", "service_catalog", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-07", ("FR-LAB", "lab_result", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-08", ("FR-LAB", "lab_result", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
             ("R-06", ("FR-PHM", "dispensation", PermissionAction.DISPENSE), ScopeType.DEPARTMENT),
+            ("R-06", ("FR-RX", "medicine", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-06", ("FR-RX", "prescription", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-10", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-10", ("FR-ADM", "service_catalog", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-10", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
@@ -592,6 +607,77 @@ class Command(BaseCommand):
                     effective_to=None,
                     is_active=True,
                 )
+
+        # 11. Synthetic Demo Medicine Master (FR-RX / A6)
+        from apps.prescriptions.models import Medicine, MedicineDosageForm
+
+        demo_medicines = [
+            {
+                "medicine_code": "MED-PARA-500",
+                "generic_name": "Paracetamol",
+                "brand_name": "Calpol Demo 500",
+                "strength": "500 mg",
+                "dosage_form": MedicineDosageForm.TABLET,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "OTC",
+            },
+            {
+                "medicine_code": "MED-AMOX-500",
+                "generic_name": "Amoxicillin",
+                "brand_name": "MoxDemo 500",
+                "strength": "500 mg",
+                "dosage_form": MedicineDosageForm.CAPSULE,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+            {
+                "medicine_code": "MED-CETZ-10",
+                "generic_name": "Cetirizine",
+                "brand_name": "CetzDemo 10",
+                "strength": "10 mg",
+                "dosage_form": MedicineDosageForm.TABLET,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+            {
+                "medicine_code": "MED-PANT-40",
+                "generic_name": "Pantoprazole",
+                "brand_name": "PanDemo 40",
+                "strength": "40 mg",
+                "dosage_form": MedicineDosageForm.TABLET,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+            {
+                "medicine_code": "MED-SALB-100",
+                "generic_name": "Salbutamol",
+                "brand_name": "AsthaDemo Inhaler",
+                "strength": "100 mcg/puff",
+                "dosage_form": MedicineDosageForm.INHALER,
+                "applicable_routes": ["inhalation"],
+                "default_route": "inhalation",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+        ]
+        for med_spec in demo_medicines:
+            Medicine.objects.get_or_create(
+                medicine_code=med_spec["medicine_code"],
+                defaults={
+                    **med_spec,
+                    "is_active": True,
+                    "created_by": admin_user,
+                    "updated_by": admin_user,
+                },
+            )
 
         self.stdout.write(
             self.style.SUCCESS(
