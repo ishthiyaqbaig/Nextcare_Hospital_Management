@@ -91,6 +91,7 @@ class Command(BaseCommand):
             ("PRESCRIPTION", "RX"),
             ("INVOICE", "INV"),
             ("PAYMENT", "PAY"),
+            ("RECEIPT", "RCP"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
                 document_type=doc_type,
@@ -200,6 +201,7 @@ class Command(BaseCommand):
             ("FR-BIL", "invoice", PermissionAction.VIEW),
             ("FR-BIL", "invoice", PermissionAction.CREATE),
             ("FR-BIL", "invoice", PermissionAction.UPDATE),
+            ("FR-PAY", "payment", PermissionAction.VIEW),
             ("FR-PAY", "payment", PermissionAction.CREATE),
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
@@ -295,17 +297,20 @@ class Command(BaseCommand):
             ("R-10", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-10", ("FR-BIL", "invoice", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-10", ("FR-BIL", "invoice", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-10", ("FR-PAY", "payment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-11", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-ADM", "tariff_resolve", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-BIL", "charge", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-12", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-14", ("FR-POR", "own_records", PermissionAction.VIEW), ScopeType.SELF),
             ("R-15", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-IAM", "permissions", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-BIL", "charge", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
@@ -512,6 +517,19 @@ class Command(BaseCommand):
                 "R-10",
                 departments["BIL"],
                 ["billing"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.finance",
+                    first_name="Demo",
+                    last_name="Accountant",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-11",
+                departments["BIL"],
+                ["finance"],
             ),
             (
                 _ensure_user(
