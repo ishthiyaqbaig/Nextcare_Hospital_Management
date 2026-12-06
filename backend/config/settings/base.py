@@ -169,6 +169,7 @@ SPECTACULAR_SETTINGS = {
         "AppointmentVisitTypeEnum": "apps.appointments.models.VisitType",
         "AppointmentBookingSourceEnum": "apps.appointments.models.BookingSource",
         "EncounterStatusEnum": "apps.opd.models.EncounterStatus",
+        "ConsultationServiceSnapshotStatusEnum": "apps.opd.models.ConsultationServiceSnapshotStatus",
         "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
     },
 }
