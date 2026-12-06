@@ -28,6 +28,7 @@ DEFAULT_SEQUENCE_PREFIXES = {
     "UHID": "NC",
     "APPOINTMENT": "APT",
     "QUEUE_TOKEN": "Q",
+    "ENCOUNTER": "ENC",
     "LAB_ORDER": "LAB",
     "PRESCRIPTION": "RX",
     "INVOICE": "INV",
