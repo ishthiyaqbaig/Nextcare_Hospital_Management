@@ -9,7 +9,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from redis.exceptions import RedisError
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.administration.models import Department
 from apps.audit.models import AuditOutcome
@@ -29,10 +29,14 @@ from apps.common.realtime import (
     get_approved_counters_for_department,
     is_valid_counter_label,
 )
+from apps.iam.models import PermissionAction
 from apps.integration.models import IntegrationOutbox
 from apps.opd.services import (
+    QUEUE_CLINICAL_PERMISSIONS,
+    authorize_doctor_encounter_access,
     complete_encounter_from_queue,
     ensure_encounter,
+    resolve_active_r03_doctor_context,
     start_encounter_from_queue,
 )
 from apps.patients.models import IdentityStatus, Patient
@@ -673,6 +677,100 @@ def create_queue_token_record(
     return QueueActionResult(status_code=201, payload=detail)
 
 
+def _enforce_r03_queue_token_scope(
+    request,
+    *,
+    token: QueueToken,
+    required_permissions: tuple[tuple[str, str, str], ...],
+    record_denial_audit: bool = True,
+    denial_sink: dict[str, Any] | None = None,
+) -> None:
+    """Enforce strict assigned-doctor + active departmental Doctor grant on QueueToken."""
+    role_code, _ = _caller_role_and_dept(request)
+    if role_code != "R-03":
+        return
+
+    doctor_ctx = resolve_active_r03_doctor_context(
+        request=request,
+        required_permissions=required_permissions,
+        target_department_id=token.department_id,
+        target_resource_id=token.id,
+        audit_module_code="FR-QUE",
+        audit_resource_type="QueueToken",
+        record_denial_audit=record_denial_audit,
+        denial_sink=denial_sink,
+    )
+
+    if token.doctor_id is None or token.doctor_id != doctor_ctx.doctor_profile.id:
+        reason = (
+            "unassigned_queue_token_denied"
+            if token.doctor_id is None
+            else f"not_assigned_queue_doctor:{token.id}"
+        )
+        msg = (
+            "Unassigned queue token cannot be operated by a clinician directly."
+            if token.doctor_id is None
+            else "Only the assigned doctor may access or transition this queue token."
+        )
+        payload = {
+            "request": request,
+            "actor_user": request.user,
+            "actor_role_code": "R-03",
+            "action": "auth.permission_denied",
+            "module_code": "FR-QUE",
+            "resource_type": "QueueToken",
+            "resource_id": token.id,
+            "outcome": AuditOutcome.DENIED,
+            "reason": reason,
+        }
+        if denial_sink is not None:
+            denial_sink.clear()
+            denial_sink.update(payload)
+        elif record_denial_audit:
+            record_audit_event(**payload)
+        raise PermissionDenied(msg)
+
+    if token.encounter_id is not None:
+        authorize_doctor_encounter_access(
+            token.encounter,
+            request=request,
+            doctor_ctx=doctor_ctx,
+            required_permissions=required_permissions,
+            audit_module_code="FR-QUE",
+            record_denial_audit=record_denial_audit,
+            denial_sink=denial_sink,
+        )
+
+
+def _enforce_r03_operational_queue_department_scope(
+    request,
+    *,
+    target_department_id: uuid.UUID,
+    token_id: uuid.UUID,
+    denial_sink: dict[str, Any],
+) -> None:
+    """Enforce R-03 department-only scope on operational call/recall/skip transitions."""
+    role_code, grant_dept_id = _caller_role_and_dept(request)
+    if role_code != "R-03":
+        return
+    if grant_dept_id is None or grant_dept_id != target_department_id:
+        denial_sink.clear()
+        denial_sink.update(
+            {
+                "request": request,
+                "actor_user": request.user,
+                "actor_role_code": role_code,
+                "action": "auth.permission_denied",
+                "module_code": "FR-QUE",
+                "resource_type": "QueueToken",
+                "resource_id": token_id,
+                "outcome": AuditOutcome.DENIED,
+                "reason": f"cross_department_access:{target_department_id}",
+            }
+        )
+        raise PermissionDenied("Cross-department queue access is not permitted.")
+
+
 def list_queue_tokens_queryset(request):
     queryset = _queue_token_queryset()
     role_code, grant_dept_id = _caller_role_and_dept(request)
@@ -735,8 +833,23 @@ def transition_queue_token(
     token_uuid = _parse_uuid_or_404(token_id_raw, "QueueToken")
     actor_user = request.user
     role_code, grant_dept_id = _caller_role_and_dept(request)
+    actor_grant = getattr(request, "active_grant", None)
     now = timezone.now()
     corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+
+    if action in ("start", "complete") and role_code != "R-03":
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            actor_role_code=role_code,
+            action="auth.permission_denied",
+            module_code="FR-QUE",
+            resource_type="QueueToken",
+            resource_id=token_uuid,
+            outcome=AuditOutcome.DENIED,
+            reason=f"role_forbidden_clinical_queue:{role_code}",
+        )
+        raise PermissionDenied("Only authorized clinicians (R-03) may perform this action.")
 
     allowed_from: dict[str, tuple[str, ...]] = {
         "call": (QueueTokenStatus.WAITING,),
@@ -764,166 +877,207 @@ def transition_queue_token(
         "complete": "queue.token.completed",
     }
 
-    with transaction.atomic():
-        token = (
-            QueueToken.objects.select_for_update(of=("self",))
-            .select_related("department", "doctor", "patient", "appointment", "encounter")
-            .filter(id=token_uuid)
-            .first()
-        )
-        if token is None:
-            raise NextCareApiError(
-                code="RESOURCE_NOT_FOUND",
-                message="Queue token was not found.",
-                status_code=404,
+    denial_sink: dict[str, Any] = {}
+    try:
+        with transaction.atomic():
+            token = (
+                QueueToken.objects.select_for_update(of=("self",))
+                .select_related(
+                    "department",
+                    "doctor",
+                    "doctor__user",
+                    "patient",
+                    "appointment",
+                    "encounter",
+                    "encounter__doctor",
+                    "encounter__doctor__user",
+                )
+                .filter(id=token_uuid)
+                .first()
+            )
+            if token is None:
+                raise NextCareApiError(
+                    code="RESOURCE_NOT_FOUND",
+                    message="Queue token was not found.",
+                    status_code=404,
+                )
+
+            if action in ("start", "complete"):
+                _enforce_r03_queue_token_scope(
+                    request,
+                    token=token,
+                    required_permissions=(
+                        ("FR-QUE", "queue_token", PermissionAction.UPDATE),
+                    ),
+                    record_denial_audit=False,
+                    denial_sink=denial_sink,
+                )
+            else:
+                _enforce_r03_operational_queue_department_scope(
+                    request,
+                    target_department_id=token.department_id,
+                    token_id=token.id,
+                    denial_sink=denial_sink,
+                )
+
+            expected_version = validated_data.get("expected_version")
+            if expected_version is not None and token.version != expected_version:
+                raise NextCareApiError(
+                    code="VERSION_CONFLICT",
+                    message="Queue token has been modified concurrently.",
+                    status_code=409,
+                )
+
+            if token.status not in allowed_from[action]:
+                raise NextCareApiError(
+                    code="QUEUE_INVALID_TRANSITION",
+                    message=f"Cannot '{action}' token from status '{token.status}'.",
+                    status_code=409,
+                )
+
+            if action in ("call", "recall"):
+                raw_counter = validated_data.get("counter_label", "")
+                if raw_counter != "":
+                    token.counter_label = _resolve_allowlisted_counter_label(
+                        raw_counter, department=token.department, doctor=token.doctor
+                    )
+                elif not token.counter_label and token.doctor_id:
+                    token.counter_label = _resolve_allowlisted_counter_label(
+                        None, department=token.department, doctor=token.doctor
+                    )
+                token.called_at = now
+
+            if action == "skip":
+                reason_clean = (validated_data.get("reason") or "").strip()
+                if not reason_clean:
+                    raise ValidationError({"reason": ["Skip reason cannot be blank."]})
+                token.skip_reason = reason_clean
+
+            outbox_events: list[dict[str, Any]] = []
+            if action == "start":
+                if token.encounter_id is not None:
+                    start_encounter_from_queue(
+                        encounter_id=token.encounter_id,
+                        actor_user=actor_user,
+                        actor_role_code=role_code,
+                        grant_department_id=grant_dept_id,
+                        actor_grant=actor_grant,
+                        request=request,
+                        required_permissions=QUEUE_CLINICAL_PERMISSIONS,
+                        audit_module_code="FR-QUE",
+                        record_denial_audit=False,
+                        denial_sink=denial_sink,
+                    )
+                token.started_at = now
+                if token.appointment_id is not None:
+                    appt = Appointment.objects.select_for_update().get(id=token.appointment_id)
+                    appt.status = AppointmentStatus.IN_CONSULTATION
+                    appt.version += 1
+                    appt.save(update_fields=["status", "version", "updated_at"])
+                    appt_ws = _build_ws_envelope(
+                        event_type="appointment.status_changed",
+                        resource_type="appointment",
+                        resource_id=appt.id,
+                        version=appt.version,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                        department_id=appt.department_id,
+                        status_value=appt.status,
+                    )
+                    outbox_events.append(appt_ws)
+                    _record_outbox_event(
+                        payload=appt_ws,
+                        aggregate_type="Appointment",
+                        aggregate_id=appt.id,
+                        occurred_at=now,
+                    )
+
+            if action == "complete":
+                if token.encounter_id is not None:
+                    complete_encounter_from_queue(
+                        encounter_id=token.encounter_id,
+                        actor_user=actor_user,
+                        actor_role_code=role_code,
+                        grant_department_id=grant_dept_id,
+                        actor_grant=actor_grant,
+                        request=request,
+                        required_permissions=QUEUE_CLINICAL_PERMISSIONS,
+                        audit_module_code="FR-QUE",
+                        record_denial_audit=False,
+                        denial_sink=denial_sink,
+                    )
+                token.completed_at = now
+                if token.appointment_id is not None:
+                    appt = Appointment.objects.select_for_update().get(id=token.appointment_id)
+                    appt.status = AppointmentStatus.COMPLETED
+                    appt.version += 1
+                    appt.save(update_fields=["status", "version", "updated_at"])
+                    appt_ws = _build_ws_envelope(
+                        event_type="appointment.status_changed",
+                        resource_type="appointment",
+                        resource_id=appt.id,
+                        version=appt.version,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                        department_id=appt.department_id,
+                        status_value=appt.status,
+                    )
+                    outbox_events.append(appt_ws)
+                    _record_outbox_event(
+                        payload=appt_ws,
+                        aggregate_type="Appointment",
+                        aggregate_id=appt.id,
+                        occurred_at=now,
+                    )
+
+            before_status = token.status
+            token.status = target_status_map[action]
+            token.version += 1
+            token.save()
+
+            record_audit_event(
+                request=request,
+                actor_user=actor_user,
+                actor_role_code=role_code,
+                action=ws_event_map[action],
+                module_code="FR-QUE",
+                resource_type="QueueToken",
+                resource_id=token.id,
+                outcome=AuditOutcome.SUCCESS,
+                before_snapshot={"status": before_status, "version": token.version - 1},
+                after_snapshot={
+                    "status": token.status,
+                    "version": token.version,
+                    "display_token": token.display_token,
+                    "counter_label": token.counter_label,
+                },
+                reason=validated_data.get("reason", ""),
             )
 
-        _enforce_r03_department_scope(
-            request, target_department_id=token.department_id, resource_type="QueueToken"
-        )
-
-        expected_version = validated_data.get("expected_version")
-        if expected_version is not None and token.version != expected_version:
-            raise NextCareApiError(
-                code="VERSION_CONFLICT",
-                message="Queue token has been modified concurrently.",
-                status_code=409,
+            token_ws = _build_ws_envelope(
+                event_type=ws_event_map[action],
+                resource_type="queue_token",
+                resource_id=token.id,
+                version=token.version,
+                occurred_at=now,
+                correlation_id=corr_id,
+                department_id=token.department_id,
+                status_value=token.status,
+                display_token=token.display_token,
+                counter_label=token.counter_label or None,
             )
-
-        if token.status not in allowed_from[action]:
-            raise NextCareApiError(
-                code="QUEUE_INVALID_TRANSITION",
-                message=f"Cannot '{action}' token from status '{token.status}'.",
-                status_code=409,
+            outbox_events.append(token_ws)
+            _record_outbox_event(
+                payload=token_ws,
+                aggregate_type="QueueToken",
+                aggregate_id=token.id,
+                occurred_at=now,
             )
-
-        if action in ("call", "recall"):
-            raw_counter = validated_data.get("counter_label", "")
-            if raw_counter != "":
-                token.counter_label = _resolve_allowlisted_counter_label(
-                    raw_counter, department=token.department, doctor=token.doctor
-                )
-            elif not token.counter_label and token.doctor_id:
-                token.counter_label = _resolve_allowlisted_counter_label(
-                    None, department=token.department, doctor=token.doctor
-                )
-            token.called_at = now
-
-        if action == "skip":
-            reason_clean = (validated_data.get("reason") or "").strip()
-            if not reason_clean:
-                raise ValidationError({"reason": ["Skip reason cannot be blank."]})
-            token.skip_reason = reason_clean
-
-        outbox_events: list[dict[str, Any]] = []
-        if action == "start":
-            if token.encounter_id is not None:
-                start_encounter_from_queue(
-                    encounter_id=token.encounter_id,
-                    actor_user=actor_user,
-                    actor_role_code=role_code,
-                    grant_department_id=grant_dept_id,
-                )
-            token.started_at = now
-            if token.appointment_id is not None:
-                appt = Appointment.objects.select_for_update().get(id=token.appointment_id)
-                appt.status = AppointmentStatus.IN_CONSULTATION
-                appt.version += 1
-                appt.save(update_fields=["status", "version", "updated_at"])
-                appt_ws = _build_ws_envelope(
-                    event_type="appointment.status_changed",
-                    resource_type="appointment",
-                    resource_id=appt.id,
-                    version=appt.version,
-                    occurred_at=now,
-                    correlation_id=corr_id,
-                    department_id=appt.department_id,
-                    status_value=appt.status,
-                )
-                outbox_events.append(appt_ws)
-                _record_outbox_event(
-                    payload=appt_ws,
-                    aggregate_type="Appointment",
-                    aggregate_id=appt.id,
-                    occurred_at=now,
-                )
-
-        if action == "complete":
-            if token.encounter_id is not None:
-                complete_encounter_from_queue(
-                    encounter_id=token.encounter_id,
-                    actor_user=actor_user,
-                    actor_role_code=role_code,
-                    grant_department_id=grant_dept_id,
-                )
-            token.completed_at = now
-            if token.appointment_id is not None:
-                appt = Appointment.objects.select_for_update().get(id=token.appointment_id)
-                appt.status = AppointmentStatus.COMPLETED
-                appt.version += 1
-                appt.save(update_fields=["status", "version", "updated_at"])
-                appt_ws = _build_ws_envelope(
-                    event_type="appointment.status_changed",
-                    resource_type="appointment",
-                    resource_id=appt.id,
-                    version=appt.version,
-                    occurred_at=now,
-                    correlation_id=corr_id,
-                    department_id=appt.department_id,
-                    status_value=appt.status,
-                )
-                outbox_events.append(appt_ws)
-                _record_outbox_event(
-                    payload=appt_ws,
-                    aggregate_type="Appointment",
-                    aggregate_id=appt.id,
-                    occurred_at=now,
-                )
-
-        before_status = token.status
-        token.status = target_status_map[action]
-        token.version += 1
-        token.save()
-
-        record_audit_event(
-            request=request,
-            actor_user=actor_user,
-            actor_role_code=role_code,
-            action=ws_event_map[action],
-            module_code="FR-QUE",
-            resource_type="QueueToken",
-            resource_id=token.id,
-            outcome=AuditOutcome.SUCCESS,
-            before_snapshot={"status": before_status, "version": token.version - 1},
-            after_snapshot={
-                "status": token.status,
-                "version": token.version,
-                "display_token": token.display_token,
-                "counter_label": token.counter_label,
-            },
-            reason=validated_data.get("reason", ""),
-        )
-
-        token_ws = _build_ws_envelope(
-            event_type=ws_event_map[action],
-            resource_type="queue_token",
-            resource_id=token.id,
-            version=token.version,
-            occurred_at=now,
-            correlation_id=corr_id,
-            department_id=token.department_id,
-            status_value=token.status,
-            display_token=token.display_token,
-            counter_label=token.counter_label or None,
-        )
-        outbox_events.append(token_ws)
-        _record_outbox_event(
-            payload=token_ws,
-            aggregate_type="QueueToken",
-            aggregate_id=token.id,
-            occurred_at=now,
-        )
-        transaction.on_commit(lambda evs=outbox_events: _safe_emit_realtime_events(evs))
+            transaction.on_commit(lambda evs=outbox_events: _safe_emit_realtime_events(evs))
+    except PermissionDenied:
+        if denial_sink:
+            record_audit_event(**denial_sink)
+        raise
 
     return _queue_token_queryset().get(id=token.id)
 
