@@ -73,6 +73,9 @@ export function WorkspaceView({
       portal={portal}
       userName={user.full_name}
       roleCode={authorizedGrant.role_code}
+      departmentId={authorizedGrant.department_id}
+      language={language}
+      onNavigatePath={(targetPath) => navigate(targetPath)}
       activeTab={safeActiveTab}
       onSelectTab={setActiveTab}
       grants={grants}
