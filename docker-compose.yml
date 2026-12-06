@@ -85,7 +85,8 @@ services:
     build:
       context: .
       dockerfile: infra/docker/backend.Dockerfile
-    command: celery -A config worker -l info
+    command: >
+      sh -c 'exec celery -A config worker -l info -Q "$${CELERY_TASK_DEFAULT_QUEUE:-celery}"'
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.docker
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-isolated-dev-secret-change-me}
@@ -98,6 +99,36 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
       CHANNEL_LAYERS_URL: redis://redis:6379/3
+      CELERY_TASK_DEFAULT_QUEUE: ${CELERY_TASK_DEFAULT_QUEUE:-celery}
+      NEXTCARE_OUTBOX_RECOVERY_INTERVAL_SECONDS: ${NEXTCARE_OUTBOX_RECOVERY_INTERVAL_SECONDS:-30}
+      NEXTCARE_OUTBOX_RECOVERY_BATCH_SIZE: ${NEXTCARE_OUTBOX_RECOVERY_BATCH_SIZE:-50}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: infra/docker/backend.Dockerfile
+    command: celery -A config beat -l info -s /tmp/celerybeat-schedule
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.docker
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-isolated-dev-secret-change-me}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-nextcare_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-nextcare_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nextcare_isolated_dev}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      CHANNEL_LAYERS_URL: redis://redis:6379/3
+      CELERY_TASK_DEFAULT_QUEUE: ${CELERY_TASK_DEFAULT_QUEUE:-celery}
+      NEXTCARE_OUTBOX_RECOVERY_INTERVAL_SECONDS: ${NEXTCARE_OUTBOX_RECOVERY_INTERVAL_SECONDS:-30}
+      NEXTCARE_OUTBOX_RECOVERY_BATCH_SIZE: ${NEXTCARE_OUTBOX_RECOVERY_BATCH_SIZE:-50}
+      CELERY_BEAT_SCHEDULE_FILENAME: /tmp/celerybeat-schedule
     depends_on:
       db:
         condition: service_healthy
@@ -126,7 +157,8 @@ services:
     build:
       context: .
       dockerfile: infra/docker/backend.Dockerfile
-    command: celery -A config worker -l info
+    command: >
+      sh -c 'exec celery -A config worker -l info -Q "$${CELERY_TASK_DEFAULT_QUEUE:-celery}"'
     env_file:
       - .env
     environment:
@@ -137,6 +169,26 @@ services:
       CELERY_BROKER_URL: redis://host.docker.internal:6379/1
       CELERY_RESULT_BACKEND: redis://host.docker.internal:6379/2
       CHANNEL_LAYERS_URL: redis://host.docker.internal:6379/3
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  celery-beat-hybrid:
+    profiles: ["hybrid"]
+    build:
+      context: .
+      dockerfile: infra/docker/backend.Dockerfile
+    command: celery -A config beat -l info -s /tmp/celerybeat-schedule
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.local
+      POSTGRES_HOST: host.docker.internal
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://host.docker.internal:6379/0
+      CELERY_BROKER_URL: redis://host.docker.internal:6379/1
+      CELERY_RESULT_BACKEND: redis://host.docker.internal:6379/2
+      CHANNEL_LAYERS_URL: redis://host.docker.internal:6379/3
+      CELERY_BEAT_SCHEDULE_FILENAME: /tmp/celerybeat-schedule
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
