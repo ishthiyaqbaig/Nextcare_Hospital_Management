@@ -33,6 +33,7 @@ DEFAULT_SEQUENCE_PREFIXES = {
     "PRESCRIPTION": "RX",
     "INVOICE": "INV",
     "PAYMENT": "PAY",
+    "RECEIPT": "RCP",
 }
 
 
