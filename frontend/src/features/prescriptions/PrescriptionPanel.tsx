@@ -1,0 +1,1418 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Ban,
+  CheckCircle2,
+  FileDown,
+  FileText,
+  Pill,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components/shared/StateViews";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import type { PreferredLanguage } from "@/features/patients/types";
+import { buildWebSocketUrl } from "@/lib/realtime/socket";
+
+import {
+  cancelPrescriptionApi,
+  createPrescriptionApi,
+  createRxIdempotencyKey,
+  downloadPrescriptionPdfApi,
+  extractRxApiError,
+  finalizePrescriptionApi,
+  listMedicinesApi,
+  listPrescriptionEncountersApi,
+  listPrescriptionsApi,
+  updatePrescriptionApi,
+} from "./api";
+import type {
+  MedicineRecord,
+  PrescriptionDurationUnit,
+  PrescriptionEncounterSummary,
+  PrescriptionItemInput,
+  PrescriptionRecord,
+  PrescriptionStatus,
+} from "./types";
+
+interface DraftItemRow {
+  localId: string;
+  medicineId: string;
+  medicineCode: string;
+  medicineLabel: string;
+  strength: string;
+  dosageForm: string;
+  applicableRoutes: string[];
+  dose: string;
+  doseUnit: string;
+  route: string;
+  frequency: string;
+  duration: string;
+  durationUnit: PrescriptionDurationUnit;
+  quantity: string;
+  instructions: string;
+  substitutionAllowed: boolean;
+}
+
+const LABELS = {
+  en: {
+    title: "Clinical Prescriptions (OPD)",
+    subtitle:
+      "Search verified active formulary medicines, author draft orders for your assigned encounter, finalize immutably, and generate official A4 prescriptions.",
+    encounterLabel: "Assigned Consultation Encounter",
+    noEncountersTitle: "No assigned consultations available",
+    noEncountersDesc:
+      "Consultations checked in or assigned to your doctor profile appear here for prescribing.",
+    patientIdentity: "Verified Patient Identity",
+    medicineSearch: "Search active formulary medicines",
+    medicinePlaceholder: "Generic name, brand, or code (e.g., Paracetamol, MED-PARA)...",
+    routeFilterAll: "All routes",
+    addMedicine: "Add to Rx",
+    draftLinesTitle: "Prescription Line Items",
+    noLinesYet: "Add one or more medicines from the active formulary above to compose this prescription.",
+    generalInstructions: "General Clinical & Patient Instructions",
+    validUntil: "Valid Until (Optional)",
+    saveDraft: "Save Draft",
+    updateDraft: "Update Draft",
+    finalizeBtn: "Finalize Prescription",
+    cancelRxBtn: "Cancel Prescription",
+    downloadPdf: "Download PDF",
+    newDraftBtn: "New Draft Prescription",
+    existingRxTitle: "Prescriptions for Selected Context",
+    noRxYet: "No prescriptions recorded yet for this encounter.",
+    readOnlyNote:
+      "Read-only clinical view — finalized orders cannot be edited; only the assigned doctor may create drafts on open encounters.",
+    completedEncounterNote:
+      "This consultation encounter is completed. Creating, modifying, or finalizing prescriptions is locked.",
+    cancelReasonLabel: "Mandatory Cancellation Reason",
+    cancelReasonPlaceholder:
+      "Provide clinical reason for cancelling this finalized prescription (min 3 chars)...",
+  },
+  te: {
+    title: "క్లినికల్ ప్రిస్క్రిప్షన్లు (OPD)",
+    subtitle:
+      "యాక్టివ్ ఫార్ములరీ మందులను శోధించండి, కేటాయించిన కన్సల్టేషన్ కోసం డ్రాఫ్ట్ రాయండి, ఫైనలైజ్ చేయండి మరియు PDF డౌన్‌లోడ్ చేయండి.",
+    encounterLabel: "కేటాయించిన కన్సల్టేషన్ ఎన్‌కౌంటర్",
+    noEncountersTitle: "కేటాయించిన కన్సల్టేషన్లు లేవు",
+    noEncountersDesc:
+      "మీకు కేటాయించబడిన రోగుల కన్సల్టేషన్లు ప్రిస్క్రిప్షన్ కోసం ఇక్కడ కనిపిస్తాయి.",
+    patientIdentity: "ధృవీకరించబడిన రోగి వివరాలు",
+    medicineSearch: "యాక్టివ్ మందుల శోధన",
+    medicinePlaceholder: "మందు పేరు లేదా కోడ్ (ఉదా: Paracetamol, MED-PARA)...",
+    routeFilterAll: "అన్ని రూట్లు",
+    addMedicine: "Rx లో చేర్చండి",
+    draftLinesTitle: "ప్రిస్క్రిప్షన్ మందుల జాబితా",
+    noLinesYet: "ప్రిస్క్రిప్షన్ తయారు చేయడానికి పై జాబితా నుండి మందులను ఎంచుకోండి.",
+    generalInstructions: "సాధారణ క్లినికల్ సూచనలు",
+    validUntil: "చెల్లుబాటు తేదీ (ఐచ్ఛికం)",
+    saveDraft: "డ్రాఫ్ట్ సేవ్ చేయండి",
+    updateDraft: "డ్రాఫ్ట్ అప్‌డేట్ చేయండి",
+    finalizeBtn: "ప్రిస్క్రిప్షన్ ఫైనలైజ్ చేయండి",
+    cancelRxBtn: "ప్రిస్క్రిప్షన్ రద్దు చేయండి",
+    downloadPdf: "PDF డౌన్‌లోడ్",
+    newDraftBtn: "కొత్త డ్రాఫ్ట్",
+    existingRxTitle: "ఈ ఎన్‌కౌంటర్ ప్రిస్క్రిప్షన్లు",
+    noRxYet: "ఈ కన్సల్టేషన్ కోసం ఇంకా ప్రిస్క్రిప్షన్లు లేవు.",
+    readOnlyNote:
+      "రీడ్-ఓన్లీ క్లినికల్ వీక్షణ — ఫైనలైజ్ చేసిన ఆర్డర్‌లను మార్చలేరు.",
+    completedEncounterNote:
+      "ఈ కన్సల్టేషన్ పూర్తయింది. కొత్త ప్రిస్క్రిప్షన్లు లేదా మార్పులు అనుమతించబడవు.",
+    cancelReasonLabel: "రద్దు కారణం (తప్పనిసరి)",
+    cancelReasonPlaceholder: "ప్రిస్క్రిప్షన్ రద్దు చేయడానికి క్లినికల్ కారణాన్ని నమోదు చేయండి...",
+  },
+} as const;
+
+const ROUTE_CHOICES = ["oral", "iv", "im", "sc", "topical", "inhalation", "sublingual", "ophthalmic", "otic"];
+const DURATION_UNITS: PrescriptionDurationUnit[] = ["hours", "days", "weeks", "months"];
+
+function statusTone(status: PrescriptionStatus): "ok" | "warn" | "error" | "neutral" {
+  if (status === "finalized") return "ok";
+  if (status === "cancelled") return "error";
+  return "warn";
+}
+
+function defaultDoseUnit(dosageForm: string): string {
+  switch (dosageForm) {
+    case "inhaler":
+      return "puff";
+    case "syrup":
+    case "suspension":
+    case "solution":
+      return "ml";
+    case "drops":
+      return "drops";
+    case "powder":
+      return "sachet";
+    case "capsule":
+      return "capsule";
+    case "injection":
+      return "ml";
+    default:
+      return "tablet";
+  }
+}
+
+function rxItemsToDraftRows(
+  rx: PrescriptionRecord,
+  medCatalog: MedicineRecord[],
+): DraftItemRow[] {
+  const medById = new Map(medCatalog.map((m) => [m.id, m]));
+  return rx.items.map((item) => {
+    const matched = medById.get(item.medicine_id);
+    const routes = matched?.applicable_routes?.length
+      ? matched.applicable_routes
+      : [item.route];
+    return {
+      localId: item.id,
+      medicineId: item.medicine_id,
+      medicineCode: item.medicine_code_snapshot,
+      medicineLabel: item.medicine_name_snapshot,
+      strength: item.strength_snapshot,
+      dosageForm: item.dosage_form_snapshot,
+      applicableRoutes: routes,
+      dose: String(item.dose),
+      doseUnit: item.dose_unit,
+      route: item.route,
+      frequency: item.frequency,
+      duration: String(item.duration),
+      durationUnit: item.duration_unit,
+      quantity: item.quantity ?? "",
+      instructions: item.instructions,
+      substitutionAllowed: item.substitution_allowed,
+    };
+  });
+}
+
+function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+export interface PrescriptionPanelProps {
+  encounterId?: string;
+  encounterSummary?: PrescriptionEncounterSummary | null;
+  readOnly?: boolean;
+  roleCode?: string;
+  language?: PreferredLanguage;
+  onPrescriptionChanged?: (rx: PrescriptionRecord) => void;
+}
+
+export function PrescriptionPanel({
+  encounterId: propEncounterId,
+  encounterSummary: propEncounterSummary = null,
+  readOnly = false,
+  roleCode = "R-03",
+  language = "en",
+  onPrescriptionChanged,
+}: PrescriptionPanelProps) {
+  const t = LABELS[language];
+  const isDoctorWriter = !readOnly && roleCode === "R-03";
+
+  const [encounters, setEncounters] = useState<PrescriptionEncounterSummary[]>([]);
+  const [selectedEncounterId, setSelectedEncounterId] = useState<string>(
+    propEncounterId ?? "",
+  );
+  const [loadingContext, setLoadingContext] = useState<boolean>(true);
+  const [contextError, setContextError] = useState<string | null>(null);
+
+  const [medicines, setMedicines] = useState<MedicineRecord[]>([]);
+  const [medSearch, setMedSearch] = useState<string>("");
+  const [medRouteFilter, setMedRouteFilter] = useState<string>("");
+  const [loadingMeds, setLoadingMeds] = useState<boolean>(false);
+
+  const [prescriptions, setPrescriptions] = useState<PrescriptionRecord[]>([]);
+  const [selectedRxId, setSelectedRxId] = useState<string | null>(null);
+
+  // Compose / draft editor state
+  const [draftItems, setDraftItems] = useState<DraftItemRow[]>([]);
+  const [clinicalInstructions, setClinicalInstructions] = useState<string>("");
+  const [validUntil, setValidUntil] = useState<string>("");
+
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  const [finalizeConfirmOpen, setFinalizeConfirmOpen] = useState<boolean>(false);
+  const [cancelModalRx, setCancelModalRx] = useState<PrescriptionRecord | null>(null);
+  const [cancelReason, setCancelReason] = useState<string>("");
+
+  const saveIdempRef = useRef<{ sig: string; key: string }>({
+    sig: "",
+    key: createRxIdempotencyKey("rx-save"),
+  });
+
+  const effectiveEncounterId = propEncounterId ?? selectedEncounterId;
+
+  const activeEncounter = useMemo(() => {
+    if (propEncounterSummary) return propEncounterSummary;
+    return encounters.find((e) => e.encounter_id === effectiveEncounterId) ?? null;
+  }, [propEncounterSummary, encounters, effectiveEncounterId]);
+
+  const selectedRx = useMemo(
+    () => prescriptions.find((rx) => rx.id === selectedRxId) ?? null,
+    [prescriptions, selectedRxId],
+  );
+
+  const encounterCompleted = activeEncounter?.encounter_status === "completed";
+  const canEditDraft =
+    isDoctorWriter &&
+    !encounterCompleted &&
+    (selectedRx === null || selectedRx.status === "draft");
+
+  const hydrateComposerFromRx = useCallback(
+    (rx: PrescriptionRecord | null, medList: MedicineRecord[]) => {
+      if (!rx) {
+        setDraftItems([]);
+        setClinicalInstructions("");
+        setValidUntil("");
+        return;
+      }
+      setDraftItems(rxItemsToDraftRows(rx, medList));
+      setClinicalInstructions(rx.clinical_instructions || "");
+      setValidUntil(rx.valid_until || "");
+    },
+    [],
+  );
+
+  const loadPrescriptions = useCallback(
+    async (encId: string, medList: MedicineRecord[], keepSelection = true) => {
+      const filters: { encounter_id?: string; page_size: string } = {
+        page_size: "50",
+      };
+      if (encId) {
+        filters.encounter_id = encId;
+      }
+      const { items } = await listPrescriptionsApi(filters);
+      setPrescriptions(items);
+      if (items.length === 0) {
+        setSelectedRxId(null);
+        hydrateComposerFromRx(null, medList);
+        return;
+      }
+      const existing = keepSelection
+        ? items.find((r) => r.id === selectedRxId)
+        : undefined;
+      const target = existing ?? items[0];
+      setSelectedRxId(target.id);
+      hydrateComposerFromRx(target, medList);
+    },
+    [hydrateComposerFromRx, selectedRxId],
+  );
+
+  const loadInitialContext = useCallback(async () => {
+    setLoadingContext(true);
+    setContextError(null);
+    try {
+      const medsResult = await listMedicinesApi({ page_size: "50" });
+      setMedicines(medsResult.items);
+
+      let chosenEncounterId = propEncounterId ?? "";
+      if (!propEncounterId && isDoctorWriter) {
+        const encList = await listPrescriptionEncountersApi();
+        setEncounters(encList);
+        if (encList.length > 0) {
+          const openFirst =
+            encList.find((e) => e.encounter_status !== "completed") ?? encList[0];
+          chosenEncounterId = openFirst.encounter_id;
+          setSelectedEncounterId(chosenEncounterId);
+        } else {
+          setSelectedEncounterId("");
+        }
+      }
+
+      if (chosenEncounterId || !isDoctorWriter) {
+        await loadPrescriptions(chosenEncounterId, medsResult.items, false);
+      } else {
+        setPrescriptions([]);
+        setSelectedRxId(null);
+        hydrateComposerFromRx(null, medsResult.items);
+      }
+    } catch (err) {
+      setContextError(extractRxApiError(err));
+    } finally {
+      setLoadingContext(false);
+    }
+  }, [hydrateComposerFromRx, isDoctorWriter, loadPrescriptions, propEncounterId]);
+
+  useEffect(() => {
+    void loadInitialContext();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [propEncounterId]);
+
+  const handleSearchMedicines = useCallback(
+    async (searchText: string, routeVal: string) => {
+      setLoadingMeds(true);
+      try {
+        const { items } = await listMedicinesApi({
+          search: searchText || undefined,
+          route: routeVal || undefined,
+          page_size: "50",
+        });
+        setMedicines(items);
+      } catch (err) {
+        setActionError(extractRxApiError(err));
+      } finally {
+        setLoadingMeds(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!effectiveEncounterId && isDoctorWriter) return;
+    if (typeof window === "undefined" || typeof WebSocket === "undefined") {
+      return;
+    }
+    const wsPath =
+      roleCode === "R-06" ? "/workspace/pharmacy/" : "/workspace/doctor/";
+    let ws: WebSocket | null = null;
+    try {
+      ws = new WebSocket(buildWebSocketUrl(wsPath));
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(String(event.data || "{}"));
+          if (
+            typeof msg.event_type === "string" &&
+            msg.event_type.startsWith("prescription.")
+          ) {
+            void loadPrescriptions(effectiveEncounterId, medicines, true);
+          }
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+    } catch {
+      // Non-fatal in test/disconnected environments
+    }
+    return () => {
+      try {
+        ws?.close();
+      } catch {
+        // Ignore close error
+      }
+    };
+  }, [effectiveEncounterId, isDoctorWriter, loadPrescriptions, medicines, roleCode]);
+
+  const handleSelectEncounter = async (nextEncId: string) => {
+    setSelectedEncounterId(nextEncId);
+    setActionError(null);
+    setActionNotice(null);
+    if (!nextEncId) {
+      setPrescriptions([]);
+      setSelectedRxId(null);
+      hydrateComposerFromRx(null, medicines);
+      return;
+    }
+    try {
+      await loadPrescriptions(nextEncId, medicines, false);
+    } catch (err) {
+      setActionError(extractRxApiError(err));
+    }
+  };
+
+  const handleAddMedicine = (med: MedicineRecord) => {
+    setActionError(null);
+    setActionNotice(null);
+    const defaultRoute =
+      med.default_route || med.applicable_routes[0] || "oral";
+    const row: DraftItemRow = {
+      localId: `tmp-${med.id}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      medicineId: med.id,
+      medicineCode: med.medicine_code,
+      medicineLabel: med.brand_name
+        ? `${med.generic_name} (${med.brand_name})`
+        : med.generic_name,
+      strength: med.strength,
+      dosageForm: med.dosage_form,
+      applicableRoutes: med.applicable_routes.length
+        ? med.applicable_routes
+        : ROUTE_CHOICES,
+      dose: "1",
+      doseUnit: defaultDoseUnit(med.dosage_form),
+      route: defaultRoute,
+      frequency: "TID",
+      duration: "5",
+      durationUnit: "days",
+      quantity: "",
+      instructions: "",
+      substitutionAllowed: false,
+    };
+    setDraftItems((prev) => [...prev, row]);
+  };
+
+  const updateDraftItem = (
+    localId: string,
+    patch: Partial<DraftItemRow>,
+  ) => {
+    setDraftItems((prev) =>
+      prev.map((row) => (row.localId === localId ? { ...row, ...patch } : row)),
+    );
+  };
+
+  const removeDraftItem = (localId: string) => {
+    setDraftItems((prev) => prev.filter((row) => row.localId !== localId));
+  };
+
+  const buildValidatedItemsPayload = (
+    requireNonEmpty: boolean,
+  ): PrescriptionItemInput[] | null => {
+    if (requireNonEmpty && draftItems.length === 0) {
+      setActionError("Add at least one medicine line item before finalizing.");
+      return null;
+    }
+    const items: PrescriptionItemInput[] = [];
+    for (const row of draftItems) {
+      const doseNum = Number(row.dose);
+      if (!Number.isFinite(doseNum) || doseNum <= 0) {
+        setActionError(`Dose must be greater than zero for ${row.medicineLabel}.`);
+        return null;
+      }
+      const durInt = Number.parseInt(row.duration, 10);
+      if (!Number.isFinite(durInt) || durInt < 1 || durInt > 365 || String(durInt) !== row.duration.trim()) {
+        setActionError(
+          `Duration must be a whole number (1–365) for ${row.medicineLabel}.`,
+        );
+        return null;
+      }
+      if (!row.doseUnit.trim() || !row.route.trim() || !row.frequency.trim()) {
+        setActionError(
+          `Dose unit, route, and frequency are required for ${row.medicineLabel}.`,
+        );
+        return null;
+      }
+      let qtyVal: string | null = null;
+      if (row.quantity.trim()) {
+        const qNum = Number(row.quantity.trim());
+        if (!Number.isFinite(qNum) || qNum <= 0) {
+          setActionError(`Quantity must be positive for ${row.medicineLabel}.`);
+          return null;
+        }
+        qtyVal = row.quantity.trim();
+      }
+      items.push({
+        medicine_id: row.medicineId,
+        dose: row.dose.trim(),
+        dose_unit: row.doseUnit.trim(),
+        route: row.route.trim(),
+        frequency: row.frequency.trim(),
+        duration: durInt,
+        duration_unit: row.durationUnit,
+        quantity: qtyVal,
+        instructions: row.instructions.trim(),
+        substitution_allowed: row.substitutionAllowed,
+      });
+    }
+    return items;
+  };
+
+  const getStableIdempKey = (prefix: string, payloadObj: unknown): string => {
+    const sig = JSON.stringify(payloadObj);
+    if (saveIdempRef.current.sig !== sig) {
+      saveIdempRef.current = {
+        sig,
+        key: createRxIdempotencyKey(prefix),
+      };
+    }
+    return saveIdempRef.current.key;
+  };
+
+  const handleSaveOrUpdateDraft = async () => {
+    if (!effectiveEncounterId) {
+      setActionError("Select an assigned encounter first.");
+      return;
+    }
+    setActionError(null);
+    setActionNotice(null);
+    const items = buildValidatedItemsPayload(false);
+    if (items === null) return;
+
+    setSubmitting(true);
+    try {
+      let saved: PrescriptionRecord;
+      if (selectedRx && selectedRx.status === "draft") {
+        const payload = {
+          clinical_instructions: clinicalInstructions.trim(),
+          valid_until: validUntil.trim() || null,
+          items,
+          expected_version: selectedRx.version,
+        };
+        const key = getStableIdempKey("rx-upd", { rxId: selectedRx.id, ...payload });
+        saved = await updatePrescriptionApi(selectedRx.id, payload, key);
+        setActionNotice(`Draft ${saved.prescription_number} updated.`);
+      } else {
+        const payload = {
+          encounter_id: effectiveEncounterId,
+          clinical_instructions: clinicalInstructions.trim(),
+          valid_until: validUntil.trim() || null,
+          items,
+        };
+        const key = getStableIdempKey("rx-new", payload);
+        saved = await createPrescriptionApi(payload, key);
+        setActionNotice(`Draft ${saved.prescription_number} saved.`);
+      }
+      saveIdempRef.current.sig = "";
+      onPrescriptionChanged?.(saved);
+      setPrescriptions((prev) => {
+        const exists = prev.some((r) => r.id === saved.id);
+        return exists
+          ? prev.map((r) => (r.id === saved.id ? saved : r))
+          : [saved, ...prev];
+      });
+      setSelectedRxId(saved.id);
+      hydrateComposerFromRx(saved, medicines);
+    } catch (err) {
+      setActionError(extractRxApiError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleFinalizeConfirm = async () => {
+    setFinalizeConfirmOpen(false);
+    if (!effectiveEncounterId) return;
+    setActionError(null);
+    setActionNotice(null);
+
+    const items = buildValidatedItemsPayload(true);
+    if (items === null) return;
+    if (!clinicalInstructions.trim()) {
+      setActionError(
+        "General clinical instructions are required before finalizing this prescription.",
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let targetRx: PrescriptionRecord;
+      if (selectedRx && selectedRx.status === "draft") {
+        const updPayload = {
+          clinical_instructions: clinicalInstructions.trim(),
+          valid_until: validUntil.trim() || null,
+          items,
+          expected_version: selectedRx.version,
+        };
+        targetRx = await updatePrescriptionApi(
+          selectedRx.id,
+          updPayload,
+          createRxIdempotencyKey("rx-prefin-upd"),
+        );
+      } else {
+        targetRx = await createPrescriptionApi(
+          {
+            encounter_id: effectiveEncounterId,
+            clinical_instructions: clinicalInstructions.trim(),
+            valid_until: validUntil.trim() || null,
+            items,
+          },
+          createRxIdempotencyKey("rx-prefin-new"),
+        );
+      }
+      const finalized = await finalizePrescriptionApi(
+        targetRx.id,
+        targetRx.version,
+        createRxIdempotencyKey("rx-finalize"),
+      );
+      saveIdempRef.current.sig = "";
+      onPrescriptionChanged?.(finalized);
+      setPrescriptions((prev) => {
+        const exists = prev.some((r) => r.id === finalized.id);
+        return exists
+          ? prev.map((r) => (r.id === finalized.id ? finalized : r))
+          : [finalized, ...prev];
+      });
+      setSelectedRxId(finalized.id);
+      hydrateComposerFromRx(finalized, medicines);
+      setActionNotice(
+        `Prescription ${finalized.prescription_number} finalized and locked.`,
+      );
+    } catch (err) {
+      setActionError(extractRxApiError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmCancelRx = async () => {
+    if (!cancelModalRx) return;
+    const reason = cancelReason.trim();
+    if (reason.length < 3) {
+      setActionError("Cancellation reason must be at least 3 characters.");
+      return;
+    }
+    setSubmitting(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const cancelled = await cancelPrescriptionApi(
+        cancelModalRx.id,
+        {
+          cancellation_reason: reason,
+          expected_version: cancelModalRx.version,
+        },
+        createRxIdempotencyKey("rx-cancel"),
+      );
+      onPrescriptionChanged?.(cancelled);
+      setPrescriptions((prev) =>
+        prev.map((r) => (r.id === cancelled.id ? cancelled : r)),
+      );
+      setSelectedRxId(cancelled.id);
+      hydrateComposerFromRx(cancelled, medicines);
+      setCancelModalRx(null);
+      setCancelReason("");
+      setActionNotice(
+        `Prescription ${cancelled.prescription_number} cancelled with audit trail.`,
+      );
+    } catch (err) {
+      setActionError(extractRxApiError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDownloadPdf = async (rx: PrescriptionRecord) => {
+    setDownloadingPdfId(rx.id);
+    setActionError(null);
+    try {
+      const blob = await downloadPrescriptionPdfApi(rx.id, true);
+      if (
+        typeof URL !== "undefined" &&
+        typeof URL.createObjectURL === "function"
+      ) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${rx.prescription_number}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        if (typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(url);
+        }
+      }
+      setActionNotice(`Downloaded ${rx.prescription_number}.pdf.`);
+    } catch (err) {
+      setActionError(extractRxApiError(err));
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
+
+  if (loadingContext) {
+    return <LoadingState message="Loading prescription formulary and context..." />;
+  }
+
+  if (contextError) {
+    return <ErrorState message={contextError} onRetry={loadInitialContext} />;
+  }
+
+  return (
+    <div className="space-y-5">
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-ink flex items-center gap-2">
+              <Pill className="h-5 w-5 text-primary" aria-hidden="true" />
+              <span>{t.title}</span>
+            </h2>
+            <p className="mt-1 text-sm text-muted">{t.subtitle}</p>
+          </div>
+          {isDoctorWriter && activeEncounter && !encounterCompleted && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setSelectedRxId(null);
+                hydrateComposerFromRx(null, medicines);
+                setActionError(null);
+                setActionNotice(null);
+              }}
+            >
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {t.newDraftBtn}
+            </Button>
+          )}
+        </div>
+
+        {!propEncounterId && isDoctorWriter && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="rx-encounter-select"
+              className="block text-xs font-semibold uppercase tracking-wide text-muted"
+            >
+              {t.encounterLabel}
+            </label>
+            {encounters.length === 0 ? (
+              <EmptyState title={t.noEncountersTitle} description={t.noEncountersDesc} />
+            ) : (
+              <select
+                id="rx-encounter-select"
+                value={selectedEncounterId}
+                onChange={(e) => void handleSelectEncounter(e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+              >
+                {encounters.map((enc) => (
+                  <option key={enc.encounter_id} value={enc.encounter_id}>
+                    {enc.encounter_number} • {enc.patient_name} ({enc.patient_uhid}) •{" "}
+                    {enc.department_code} • {enc.encounter_status}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
+        {activeEncounter && (
+          <div className="rounded-lg border border-line bg-canvas/70 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                {t.patientIdentity}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge label={`UHID: ${activeEncounter.patient_uhid}`} tone="ok" />
+                <StatusBadge
+                  label={`${activeEncounter.encounter_number} (${activeEncounter.encounter_status})`}
+                  tone={activeEncounter.encounter_status === "completed" ? "neutral" : "warn"}
+                />
+              </div>
+            </div>
+            <dl className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted">Patient Name</dt>
+                <dd className="font-semibold text-ink">{activeEncounter.patient_name}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">DOB / Age / Sex</dt>
+                <dd className="text-ink">
+                  {activeEncounter.patient_date_of_birth ??
+                    (activeEncounter.patient_approximate_age !== null
+                      ? `~${activeEncounter.patient_approximate_age} yrs`
+                      : "—")}{" "}
+                  {activeEncounter.patient_sex ? `• ${activeEncounter.patient_sex}` : ""}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Department</dt>
+                <dd className="text-ink">
+                  {activeEncounter.department_name} ({activeEncounter.department_code})
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Assigned Doctor</dt>
+                <dd className="text-ink">{activeEncounter.doctor_name || "Assigned prescriber"}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
+
+        {!isDoctorWriter && (
+          <p className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-muted">
+            {t.readOnlyNote}
+          </p>
+        )}
+
+        {isDoctorWriter && encounterCompleted && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+            {t.completedEncounterNote}
+          </p>
+        )}
+      </Card>
+
+      {actionError && (
+        <ErrorState title="Prescription action blocked" message={actionError} />
+      )}
+
+      {actionNotice && (
+        <Card className="border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 text-sm text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{actionNotice}</span>
+        </Card>
+      )}
+
+      {canEditDraft && activeEncounter && (
+        <>
+          <Card className="space-y-4">
+            <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+              <Search className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>{t.medicineSearch}</span>
+            </h3>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="search"
+                aria-label={t.medicineSearch}
+                placeholder={t.medicinePlaceholder}
+                value={medSearch}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setMedSearch(val);
+                  void handleSearchMedicines(val, medRouteFilter);
+                }}
+                className="flex-1 rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+              />
+              <select
+                aria-label="Filter medicine by route"
+                value={medRouteFilter}
+                onChange={(e) => {
+                  const nextRoute = e.target.value;
+                  setMedRouteFilter(nextRoute);
+                  void handleSearchMedicines(medSearch, nextRoute);
+                }}
+                className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+              >
+                <option value="">{t.routeFilterAll}</option>
+                {ROUTE_CHOICES.map((rt) => (
+                  <option key={rt} value={rt}>
+                    {rt.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {loadingMeds ? (
+              <LoadingState message="Searching medicine master..." />
+            ) : medicines.length === 0 ? (
+              <EmptyState
+                title="No active medicines match search"
+                description="Try another generic name, brand name, or route filter."
+              />
+            ) : (
+              <div className="divide-y divide-line rounded-lg border border-line overflow-hidden">
+                {medicines.map((med) => (
+                  <div
+                    key={med.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 bg-canvas/50"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="text-sm font-semibold text-ink">
+                        {med.generic_name}
+                        {med.brand_name ? ` (${med.brand_name})` : ""}
+                        {med.strength ? ` • ${med.strength}` : ""}
+                      </div>
+                      <div className="text-xs text-muted flex flex-wrap gap-2">
+                        <span className="font-mono">{med.medicine_code}</span>
+                        <span>• {med.dosage_form}</span>
+                        {med.applicable_routes.length > 0 && (
+                          <span>
+                            • Routes: {med.applicable_routes.join(", ").toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => handleAddMedicine(med)}
+                    >
+                      <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
+                      {t.addMedicine}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-ink">{t.draftLinesTitle}</h3>
+              {selectedRx && (
+                <StatusBadge
+                  label={`${selectedRx.prescription_number} • ${selectedRx.status.toUpperCase()} (v${selectedRx.version})`}
+                  tone={statusTone(selectedRx.status)}
+                />
+              )}
+            </div>
+
+            {draftItems.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-line p-4 text-sm text-muted">
+                {t.noLinesYet}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {draftItems.map((item, idx) => (
+                  <div
+                    key={item.localId}
+                    className="rounded-lg border border-line bg-canvas/60 p-3.5 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-mono text-muted">
+                          #{idx + 1} • {item.medicineCode}
+                        </span>
+                        <h4 className="text-sm font-semibold text-ink">
+                          {item.medicineLabel}
+                          {item.strength ? ` (${item.strength})` : ""} —{" "}
+                          {item.dosageForm}
+                        </h4>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        aria-label={`Remove line ${idx + 1}`}
+                        onClick={() => removeDraftItem(item.localId)}
+                      >
+                        <Trash2 className="h-4 w-4 text-danger" aria-hidden="true" />
+                      </Button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+                      <div>
+                        <label className="block text-xs text-muted mb-1">Dose *</label>
+                        <input
+                          type="number"
+                          step="0.001"
+                          min="0.001"
+                          aria-label={`Dose ${idx + 1}`}
+                          value={item.dose}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, { dose: e.target.value })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-muted mb-1">Unit *</label>
+                        <input
+                          type="text"
+                          aria-label={`Dose unit ${idx + 1}`}
+                          value={item.doseUnit}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, { doseUnit: e.target.value })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-muted mb-1">Route *</label>
+                        <select
+                          aria-label={`Route ${idx + 1}`}
+                          value={item.route}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, { route: e.target.value })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        >
+                          {item.applicableRoutes.map((rt) => (
+                            <option key={rt} value={rt}>
+                              {rt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-muted mb-1">Frequency *</label>
+                        <input
+                          type="text"
+                          aria-label={`Frequency ${idx + 1}`}
+                          placeholder="TID / 1-0-1"
+                          value={item.frequency}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, { frequency: e.target.value })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-muted mb-1">Duration *</label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="365"
+                          step="1"
+                          aria-label={`Duration ${idx + 1}`}
+                          value={item.duration}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, { duration: e.target.value })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-muted mb-1">Unit *</label>
+                        <select
+                          aria-label={`Duration unit ${idx + 1}`}
+                          value={item.durationUnit}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, {
+                              durationUnit: e.target.value as PrescriptionDurationUnit,
+                            })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        >
+                          {DURATION_UNITS.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                      <div>
+                        <label className="block text-xs text-muted mb-1">
+                          Total Quantity (Optional)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.001"
+                          min="0.001"
+                          aria-label={`Quantity ${idx + 1}`}
+                          placeholder="e.g., 15"
+                          value={item.quantity}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, { quantity: e.target.value })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-muted mb-1">
+                          Item Instructions
+                        </label>
+                        <input
+                          type="text"
+                          aria-label={`Instructions ${idx + 1}`}
+                          placeholder="e.g., After meals"
+                          value={item.instructions}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, { instructions: e.target.value })
+                          }
+                          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 text-xs text-ink pb-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={item.substitutionAllowed}
+                          onChange={(e) =>
+                            updateDraftItem(item.localId, {
+                              substitutionAllowed: e.target.checked,
+                            })
+                          }
+                        />
+                        <span>Generic substitution allowed</span>
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="rx-clinical-instructions"
+                  className="block text-xs font-semibold text-muted mb-1"
+                >
+                  {t.generalInstructions}
+                </label>
+                <textarea
+                  id="rx-clinical-instructions"
+                  rows={2}
+                  value={clinicalInstructions}
+                  onChange={(e) => setClinicalInstructions(e.target.value)}
+                  placeholder="Take medicines as prescribed; follow up if symptoms persist."
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="rx-valid-until"
+                  className="block text-xs font-semibold text-muted mb-1"
+                >
+                  {t.validUntil}
+                </label>
+                <input
+                  id="rx-valid-until"
+                  type="date"
+                  value={validUntil}
+                  onChange={(e) => setValidUntil(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={submitting}
+                onClick={() => void handleSaveOrUpdateDraft()}
+              >
+                {selectedRx?.status === "draft" ? t.updateDraft : t.saveDraft}
+              </Button>
+              <Button
+                type="button"
+                disabled={submitting || draftItems.length === 0}
+                onClick={() => setFinalizeConfirmOpen(true)}
+              >
+                {t.finalizeBtn}
+              </Button>
+              {selectedRx && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={downloadingPdfId === selectedRx.id}
+                  onClick={() => void handleDownloadPdf(selectedRx)}
+                >
+                  <FileDown className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  {t.downloadPdf}
+                </Button>
+              )}
+            </div>
+          </Card>
+        </>
+      )}
+
+      {selectedRx && selectedRx.status !== "draft" && (
+        <Card className="space-y-4 border-primary/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-ink font-mono">
+                  {selectedRx.prescription_number}
+                </h3>
+                <StatusBadge
+                  label={selectedRx.status.toUpperCase()}
+                  tone={statusTone(selectedRx.status)}
+                />
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                Prescriber: {selectedRx.prescriber_name_snapshot}{" "}
+                {selectedRx.prescriber_registration_number_snapshot
+                  ? `(Reg #${selectedRx.prescriber_registration_number_snapshot})`
+                  : ""}{" "}
+                • Dept: {selectedRx.department_name_snapshot} • Issued:{" "}
+                {formatDateTime(selectedRx.finalized_at || selectedRx.created_at)}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={downloadingPdfId === selectedRx.id}
+                onClick={() => void handleDownloadPdf(selectedRx)}
+              >
+                <FileDown className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {t.downloadPdf}
+              </Button>
+              {isDoctorWriter && selectedRx.status === "finalized" && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={submitting}
+                  onClick={() => {
+                    setCancelReason("");
+                    setActionError(null);
+                    setCancelModalRx(selectedRx);
+                  }}
+                >
+                  <Ban className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  {t.cancelRxBtn}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {selectedRx.status === "cancelled" && (
+            <div className="rounded-lg border border-red-300 bg-red-50/70 dark:bg-red-950/30 p-3 text-sm text-red-900 dark:text-red-200">
+              <strong>Cancelled ({formatDateTime(selectedRx.cancelled_at)}):</strong>{" "}
+              {selectedRx.cancellation_reason}
+            </div>
+          )}
+
+          <div className="overflow-x-auto rounded-lg border border-line">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-canvas text-xs uppercase text-muted border-b border-line">
+                <tr>
+                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Medicine (Snapshot)</th>
+                  <th className="px-3 py-2">Dose</th>
+                  <th className="px-3 py-2">Route / Freq</th>
+                  <th className="px-3 py-2">Duration / Qty</th>
+                  <th className="px-3 py-2">Instructions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {selectedRx.items.map((item) => (
+                  <tr key={item.id}>
+                    <td className="px-3 py-2 font-mono text-xs">{item.line_number}</td>
+                    <td className="px-3 py-2">
+                      <div className="font-medium text-ink">
+                        {item.medicine_name_snapshot}
+                        {item.strength_snapshot ? ` (${item.strength_snapshot})` : ""}
+                      </div>
+                      <div className="text-xs text-muted font-mono">
+                        {item.medicine_code_snapshot} • {item.dosage_form_snapshot}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      {item.dose} {item.dose_unit}
+                    </td>
+                    <td className="px-3 py-2">
+                      {item.route} • {item.frequency}
+                    </td>
+                    <td className="px-3 py-2">
+                      {item.duration} {item.duration_unit}
+                      {item.quantity ? ` (Qty: ${item.quantity})` : ""}
+                    </td>
+                    <td className="px-3 py-2 text-muted">
+                      {item.instructions || "As directed"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="rounded-lg bg-canvas p-3 text-sm">
+            <span className="text-xs font-semibold uppercase text-muted block mb-1">
+              {t.generalInstructions}
+            </span>
+            <p className="text-ink">{selectedRx.clinical_instructions || "—"}</p>
+          </div>
+        </Card>
+      )}
+
+      <Card className="space-y-3">
+        <h3 className="text-base font-semibold text-ink">{t.existingRxTitle}</h3>
+        {prescriptions.length === 0 ? (
+          <EmptyState title={t.noRxYet} description={t.subtitle} />
+        ) : (
+          <div className="space-y-2">
+            {prescriptions.map((rx) => {
+              const active = rx.id === selectedRxId;
+              return (
+                <div
+                  key={rx.id}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 transition-colors ${
+                    active ? "border-primary bg-primary/5" : "border-line bg-canvas/50"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRxId(rx.id);
+                      hydrateComposerFromRx(rx, medicines);
+                      setActionError(null);
+                      setActionNotice(null);
+                    }}
+                    className="text-left flex-1 min-w-[200px]"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-semibold text-ink">
+                        {rx.prescription_number}
+                      </span>
+                      <StatusBadge
+                        label={rx.status.toUpperCase()}
+                        tone={statusTone(rx.status)}
+                      />
+                      <span className="text-xs text-muted">
+                        {rx.items.length} item(s) • v{rx.version}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
+                      {rx.patient_name} ({rx.patient_uhid}) • {rx.encounter_number} •{" "}
+                      {formatDateTime(rx.finalized_at || rx.created_at)}
+                    </p>
+                  </button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={downloadingPdfId === rx.id}
+                    onClick={() => void handleDownloadPdf(rx)}
+                  >
+                    <FileDown className="mr-1 h-4 w-4" aria-hidden="true" />
+                    PDF
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      <ConfirmDialog
+        open={finalizeConfirmOpen}
+        title="Finalize and lock prescription?"
+        message="Finalizing creates an immutable clinical order visible to Pharmacy and locks line items against further edits."
+        confirmLabel="Finalize now"
+        onConfirm={() => void handleFinalizeConfirm()}
+        onCancel={() => setFinalizeConfirmOpen(false)}
+      />
+
+      {cancelModalRx && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-rx-dialog-title"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <Card className="max-w-md w-full space-y-4">
+            <h2 id="cancel-rx-dialog-title" className="text-lg font-semibold text-ink">
+              Cancel {cancelModalRx.prescription_number}
+            </h2>
+            <p className="text-sm text-muted">
+              Prescriptions cannot be deleted. Cancelling marks this order as cancelled
+              while preserving snapshots and updating the printable PDF watermark.
+            </p>
+            <div>
+              <label
+                htmlFor="rx-cancel-reason"
+                className="block text-xs font-semibold text-muted mb-1"
+              >
+                {t.cancelReasonLabel}
+              </label>
+              <textarea
+                id="rx-cancel-reason"
+                rows={3}
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder={t.cancelReasonPlaceholder}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={submitting}
+                onClick={() => {
+                  setCancelModalRx(null);
+                  setCancelReason("");
+                }}
+              >
+                Keep prescription
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={submitting || cancelReason.trim().length < 3}
+                onClick={() => void handleConfirmCancelRx()}
+              >
+                Confirm cancellation
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

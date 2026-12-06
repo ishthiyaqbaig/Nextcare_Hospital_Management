@@ -39,6 +39,8 @@ INSTALLED_APPS = [
     "apps.opd",
     # NextCare clinical nursing (A5)
     "apps.nursing",
+    # NextCare clinical prescriptions (A6)
+    "apps.prescriptions",
 ]
 
 MIDDLEWARE = [
@@ -174,6 +176,9 @@ SPECTACULAR_SETTINGS = {
         "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
         "NursingAssessmentStatusEnum": "apps.nursing.models.NursingAssessmentStatus",
         "NursingAssessmentTypeEnum": "apps.nursing.models.AssessmentType",
+        "PrescriptionStatusEnum": "apps.prescriptions.models.PrescriptionStatus",
+        "MedicineDosageFormEnum": "apps.prescriptions.models.MedicineDosageForm",
+        "PrescriptionDurationUnitEnum": "apps.prescriptions.models.PrescriptionDurationUnit",
     },
 }
 

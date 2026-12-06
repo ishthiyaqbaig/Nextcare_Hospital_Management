@@ -1,0 +1,128 @@
+from decimal import Decimal
+from xml.sax.saxutils import escape
+
+from apps.billing.pdf import _resolve_hospital_header, _resolve_patient_summary
+from apps.common.pdf import build_hospital_pdf_document, format_ist_datetime
+
+from .models import Prescription, PrescriptionStatus
+
+
+def _format_decimal_clean(val: Decimal | None) -> str:
+    if val is None:
+        return "—"
+    normalized = val.normalize()
+    s = format(normalized, "f")
+    return s.rstrip("0").rstrip(".") if "." in s else s
+
+
+def render_prescription_pdf(prescription: Prescription) -> bytes:
+    """Render an authorized A4 ReportLab prescription using immutable prescribed snapshots."""
+    hospital_name, hospital_lines = _resolve_hospital_header()
+    patient_name, uhid_label = _resolve_patient_summary(prescription.patient_id)
+
+    watermark_text: str | None = None
+    doc_title = "OUTPATIENT PRESCRIPTION"
+    if prescription.status == PrescriptionStatus.DRAFT:
+        watermark_text = "DRAFT"
+        doc_title = "DRAFT PRESCRIPTION"
+    elif prescription.status == PrescriptionStatus.CANCELLED:
+        watermark_text = "CANCELLED"
+        doc_title = "CANCELLED PRESCRIPTION"
+
+    issued_dt = prescription.finalized_at or prescription.created_at
+    reg_no = (
+        prescription.prescriber_registration_number_snapshot.strip()
+        or "Not Configured"
+    )
+    prescriber_name = prescription.prescriber_name_snapshot.strip() or "Assigned Prescriber"
+    dept_name = prescription.department_name_snapshot.strip() or prescription.department.name
+
+    metadata_rows: list[tuple[str, str]] = [
+        ("Prescription Number", escape(prescription.prescription_number)),
+        ("Status", escape(prescription.status.upper())),
+        ("Date & Time (IST)", escape(format_ist_datetime(issued_dt))),
+        ("Encounter Reference", escape(prescription.encounter.encounter_number)),
+        ("Department", escape(dept_name)),
+        ("Patient Name", escape(patient_name)),
+        ("Patient UHID", escape(uhid_label)),
+        ("Prescribing Doctor", escape(prescriber_name)),
+        ("Doctor Registration #", escape(reg_no)),
+    ]
+    if prescription.valid_until:
+        metadata_rows.append(("Valid Until", escape(prescription.valid_until.isoformat())))
+    if prescription.status == PrescriptionStatus.CANCELLED:
+        metadata_rows.append(
+            ("Cancelled At", escape(format_ist_datetime(prescription.cancelled_at)))
+        )
+        metadata_rows.append(
+            ("Cancellation Reason", escape(prescription.cancellation_reason))
+        )
+
+    table_headers = [
+        "#",
+        "Medicine / Strength / Form",
+        "Dose",
+        "Route / Freq",
+        "Duration / Qty",
+        "Instructions",
+    ]
+
+    table_rows: list[list[str]] = []
+    for item in prescription.items.all().order_by("line_number"):
+        med_label = item.medicine_name_snapshot
+        if item.strength_snapshot:
+            med_label = f"{med_label} ({item.strength_snapshot})"
+        med_label = f"{med_label} — {item.dosage_form_snapshot}"
+
+        dose_str = f"{_format_decimal_clean(item.dose)} {item.dose_unit}"
+        route_freq = f"{item.route} • {item.frequency}"
+        dur_str = f"{item.duration} {item.duration_unit}"
+        if item.quantity is not None:
+            dur_str = f"{dur_str} (Qty: {_format_decimal_clean(item.quantity)})"
+
+        table_rows.append(
+            [
+                str(item.line_number),
+                escape(med_label),
+                escape(dose_str),
+                escape(route_freq),
+                escape(dur_str),
+                escape(item.instructions.strip() or "As directed"),
+            ]
+        )
+
+    if not table_rows:
+        table_rows.append(["—", "No medicine lines recorded in this draft", "—", "—", "—", "—"])
+
+    summary_rows: list[tuple[str, str]] = [
+        ("Total Prescribed Items", str(len(prescription.items.all()))),
+        (
+            "General Instructions",
+            escape(prescription.clinical_instructions.strip() or "None specified"),
+        ),
+        (
+            "Authorized Prescriber Sign-off",
+            escape(
+                f"{prescriber_name} (Reg: {reg_no}) — Print / Institutional Signature Area"
+            ),
+        ),
+    ]
+
+    notes = [
+        f"Prescription ID: {escape(str(prescription.id))} • Issued under Hospital FR-RX workflow.",
+        "Physical / institutional clinician verification applies to printed prescriptions.",
+    ]
+
+    return build_hospital_pdf_document(
+        hospital_name=hospital_name,
+        hospital_lines=hospital_lines,
+        document_title=doc_title,
+        document_number=prescription.prescription_number,
+        metadata_rows=metadata_rows,
+        table_headers=table_headers,
+        table_rows=table_rows,
+        col_widths_mm=[10, 52, 24, 34, 28, 30],
+        summary_rows=summary_rows,
+        notes=notes,
+        watermark_text=watermark_text,
+    )
