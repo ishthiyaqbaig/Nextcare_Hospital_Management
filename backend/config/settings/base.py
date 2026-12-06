@@ -39,6 +39,8 @@ INSTALLED_APPS = [
     "apps.opd",
     # NextCare clinical prescriptions (A6)
     "apps.prescriptions",
+    # NextCare persistent notifications (V3 shared backend)
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -175,6 +177,7 @@ SPECTACULAR_SETTINGS = {
         "PrescriptionStatusEnum": "apps.prescriptions.models.PrescriptionStatus",
         "MedicineDosageFormEnum": "apps.prescriptions.models.MedicineDosageForm",
         "PrescriptionDurationUnitEnum": "apps.prescriptions.models.PrescriptionDurationUnit",
+        "NotificationPriorityEnum": "apps.notifications.models.NotificationPriority",
     },
 }
 

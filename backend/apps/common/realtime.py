@@ -73,6 +73,8 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "Prescription": "prescription",
     "medicine": "medicine",
     "Medicine": "medicine",
+    "notification": "notification",
+    "Notification": "notification",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -98,6 +100,7 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "prescription.updated": frozenset({"prescription"}),
     "prescription.finalized": frozenset({"prescription"}),
     "prescription.cancelled": frozenset({"prescription"}),
+    "notification.created": frozenset({"notification"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -145,6 +148,7 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     "document_sequence": frozenset({"active", "inactive"}),
     "prescription": frozenset({"draft", "finalized", "cancelled"}),
     "medicine": frozenset({"active", "inactive"}),
+    "notification": frozenset({"unread", "read"}),
 }
 
 

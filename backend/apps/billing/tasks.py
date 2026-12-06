@@ -1,7 +1,9 @@
 from celery import shared_task
+from django.apps import apps as django_apps
 from django.db import transaction
 from django.utils import timezone
 
+from apps.iam.models import PermissionAction
 from apps.integration.models import IntegrationOutbox, OutboxStatus
 
 from .services import consume_billing_charge_requested_event
@@ -84,6 +86,31 @@ def consume_pending_charge_outbox(
                 outbox_row.save(
                     update_fields=["attempt_count", "last_error_code", "status"]
                 )
+                if django_apps.is_installed("apps.notifications"):
+                    from apps.notifications.models import NotificationPriority
+                    from apps.notifications.services import try_notify_scoped_recipients
+
+                    try_notify_scoped_recipients(
+                        workspace_slug="administration",
+                        required_permission=(
+                            "FR-BIL",
+                            "reconciliation",
+                            PermissionAction.UPDATE,
+                        ),
+                        event_type="sys.processing_failure",
+                        event_key=f"sys-outbox-dead-{outbox_row.id}",
+                        title="Background charge dispatch halted",
+                        message=(
+                            f"Charge event halted ({outbox_row.last_error_code}); "
+                            "review Billing Reconciliation queue."
+                        ),
+                        resource_type="billing_charge_request",
+                        resource_id=outbox_row.id,
+                        module_code="FR-SYS",
+                        priority=NotificationPriority.HIGH,
+                        action_path="/portal/administration",
+                        correlation_id=outbox_row.correlation_id,
+                    )
                 rejected += 1
 
     return {
