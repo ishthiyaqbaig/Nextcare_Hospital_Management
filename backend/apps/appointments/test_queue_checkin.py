@@ -1,0 +1,580 @@
+import asyncio
+import json
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
+from unittest.mock import patch
+
+import pytest
+from asgiref.sync import sync_to_async
+from django.conf import settings as django_settings
+from django.db import close_old_connections, connections
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.administration.models import SystemConfiguration
+from apps.appointments.models import (
+    Appointment,
+    AppointmentStatus,
+    QueueToken,
+    QueueTokenStatus,
+)
+from apps.appointments.tests import (
+    IST_ZONE,
+    _attach_session,
+    seed_appointment_fixtures,
+)
+from apps.audit.models import AuditEvent, AuditOutcome
+from apps.common.realtime import validate_realtime_envelope_async
+from apps.iam.models import (
+    Permission,
+    PermissionAction,
+    Role,
+    RolePermission,
+    ScopeType,
+)
+from apps.opd.models import Encounter, EncounterStatus
+from apps.opd.services import ensure_encounter
+from config.asgi import application
+
+
+def _grant_que_permissions():
+    r05 = Role.objects.get(code="R-05")
+    r03 = Role.objects.get(code="R-03")
+    for act in (
+        PermissionAction.VIEW,
+        PermissionAction.CREATE,
+        PermissionAction.UPDATE,
+        PermissionAction.CANCEL,
+    ):
+        p, _ = Permission.objects.get_or_create(
+            module_code="FR-QUE", resource_code="queue_token", action=act
+        )
+        RolePermission.objects.get_or_create(
+            role=r05, permission=p, scope_type=ScopeType.HOSPITAL
+        )
+        if act in (PermissionAction.VIEW, PermissionAction.UPDATE):
+            RolePermission.objects.get_or_create(
+                role=r03, permission=p, scope_type=ScopeType.DEPARTMENT
+            )
+
+
+def _seed_approved_counters(opd_dept, rec_dept):
+    SystemConfiguration.objects.update_or_create(
+        config_key="queue.approved_counters",
+        defaults={
+            "config_value": {
+                opd_dept.code: ["OPD Room 1", "Counter 1"],
+                rec_dept.code: ["Reception Desk 1"],
+            },
+            "description": "Test approved counters",
+            "effective_from": timezone.now(),
+            "is_active": True,
+        },
+    )
+
+
+def _seed_confirmed_appointment(
+    fx, *, hour: int = 9, minute: int = 0, patient=None, doctor=None, dept=None
+):
+    mon = date(2026, 12, 7)
+    pat = patient or fx["patient_1"]
+    doc = doctor or fx["doc_profile_1"]
+    dpt = dept or fx["opd_dept"]
+    sched = fx["sched_1"] if doc.id == fx["doc_profile_1"].id else fx["sched_2"]
+    return Appointment.objects.create(
+        appointment_number=f"APT-2026-{uuid.uuid4().int % 900000 + 100000}",
+        patient=pat,
+        doctor=doc,
+        department=dpt,
+        schedule=sched,
+        service=fx["svc_gen"],
+        service_code="CONS-OPD-GEN",
+        appointment_date=mon,
+        start_at=datetime(mon.year, mon.month, mon.day, hour, minute, tzinfo=IST_ZONE),
+        end_at=datetime(mon.year, mon.month, mon.day, hour, minute + 15, tzinfo=IST_ZONE),
+        status=AppointmentStatus.CONFIRMED,
+        remarks="Persistent fever",
+    )
+
+
+@pytest.mark.django_db
+def test_ensure_encounter_and_atomic_checkin_idempotency_and_rollback():
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+
+    # Direct internal ensure_encounter creates one canonical Encounter and reuses on repeat
+    appt_direct = _seed_confirmed_appointment(fx, hour=9, minute=0)
+    enc_1 = ensure_encounter(appt_direct.id, actor_user=fx["rec_user"])
+    enc_2 = ensure_encounter(str(appt_direct.id), actor_user=fx["rec_user"])
+    assert enc_1.id == enc_2.id
+    assert enc_1.status == EncounterStatus.DRAFT
+    assert enc_1.patient_id == appt_direct.patient_id
+    assert enc_1.doctor_id == appt_direct.doctor_id
+    assert enc_1.department_id == appt_direct.department_id
+    assert Encounter.objects.filter(appointment=appt_direct).count() == 1
+    with pytest.raises(PermissionError):
+        enc_1.delete()
+
+    # Rollback when token allocation fails during check-in (no Encounter or Token persists)
+    appt_rb = _seed_confirmed_appointment(fx, hour=9, minute=15, patient=fx["patient_2"])
+    rec_client = APIClient()
+    _attach_session(rec_client, fx["rec_user"], fx["rec_grant"])
+
+    with patch(
+        "apps.appointments.queue_services.allocate_queue_token",
+        side_effect=RuntimeError("Simulated token allocation failure"),
+    ):
+        rb_res = rec_client.post(
+            f"/api/v1/appointments/{appt_rb.id}/check-in/",
+            data={},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="checkin-rb-1",
+        )
+    assert rb_res.status_code == 500
+
+    appt_rb.refresh_from_db()
+    assert appt_rb.status == AppointmentStatus.CONFIRMED
+    assert not Encounter.objects.filter(appointment=appt_rb).exists()
+    assert not QueueToken.objects.filter(appointment=appt_rb).exists()
+
+    # Successful atomic check-in creates Encounter + QueueToken + transitions appointment
+    ok = rec_client.post(
+        f"/api/v1/appointments/{appt_rb.id}/check-in/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="checkin-ok-1",
+    )
+    assert ok.status_code == 200
+    body = ok.json()["data"]
+    assert body["appointment_id"] == str(appt_rb.id)
+    assert body["display_token"].startswith("Q-OPD-GEN-")
+    assert body["encounter"]["status"] == EncounterStatus.DRAFT
+    assert body["queue_token"]["status"] == QueueTokenStatus.WAITING
+    assert body["queue_token"]["counter_label"] == "OPD Room 1"
+    assert Encounter.objects.filter(id=body["encounter_id"], appointment=appt_rb).exists()
+    assert QueueToken.objects.filter(
+        id=body["token_id"], encounter_id=body["encounter_id"]
+    ).exists()
+
+    # Same-key replay returns exact same IDs without duplicates
+    replay = rec_client.post(
+        f"/api/v1/appointments/{appt_rb.id}/check-in/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="checkin-ok-1",
+    )
+    assert replay.status_code == 200
+    assert replay.json()["data"]["encounter_id"] == body["encounter_id"]
+    assert replay.json()["data"]["token_id"] == body["token_id"]
+    assert Encounter.objects.filter(appointment=appt_rb).count() == 1
+    assert QueueToken.objects.filter(appointment=appt_rb).count() == 1
+
+    # Different-key repeat check-in fails 409 APPOINTMENT_INVALID_TRANSITION
+    repeat_diff = rec_client.post(
+        f"/api/v1/appointments/{appt_rb.id}/check-in/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="checkin-ok-2",
+    )
+    assert repeat_diff.status_code == 409
+    assert repeat_diff.json()["error"]["code"] == "APPOINTMENT_INVALID_TRANSITION"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_checkin_and_concurrent_token_numbering_under_pg():
+    """Real multi-threaded PostgreSQL tests for concurrent check-in & token sequencing."""
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+    appt = _seed_confirmed_appointment(fx, hour=9, minute=30)
+
+    def do_checkin(idx: int):
+        close_old_connections()
+        c = APIClient()
+        _attach_session(c, fx["rec_user"], fx["rec_grant"])
+        return c.post(
+            f"/api/v1/appointments/{appt.id}/check-in/",
+            data={},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pg-conc-checkin-{idx}",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(do_checkin, [1, 2]))
+
+    statuses = sorted(r.status_code for r in responses)
+    assert statuses == [200, 409]
+    assert Encounter.objects.filter(appointment=appt).count() == 1
+    assert QueueToken.objects.filter(appointment=appt).count() == 1
+
+    # Concurrent distinct walk-in token creation produces unique monotonic token numbers
+    def do_walkin_token(idx: int):
+        close_old_connections()
+        c = APIClient()
+        _attach_session(c, fx["rec_user"], fx["rec_grant"])
+        pat = fx["patient_1"] if idx == 1 else fx["patient_2"]
+        return c.post(
+            "/api/v1/queue/tokens/",
+            data={
+                "patient_id": str(pat.id),
+                "department_id": str(fx["opd_dept"].id),
+                "doctor_id": str(fx["doc_profile_1"].id),
+                "priority": 3,
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pg-walkin-tok-{idx}",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tok_res = list(pool.map(do_walkin_token, [1, 2]))
+
+    assert [r.status_code for r in tok_res] == [201, 201]
+    nums = [r.json()["data"]["display_token"] for r in tok_res]
+    assert len(set(nums)) == 2
+
+
+@pytest.mark.django_db
+def test_queue_lifecycle_skip_recall_opd_delegation_counter_allowlist_and_display():
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+    appt = _seed_confirmed_appointment(fx, hour=10, minute=0)
+
+    rec = APIClient()
+    _attach_session(rec, fx["rec_user"], fx["rec_grant"])
+    doc_opd = APIClient()
+    _attach_session(doc_opd, fx["doc_user_1"], fx["doc1_grant"])
+    doc_cardio = APIClient()
+    _attach_session(doc_cardio, fx["doc_user_2"], fx["doc2_grant"])
+
+    ci_res = rec.post(
+        f"/api/v1/appointments/{appt.id}/check-in/",
+        data={},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="lifecycle-ci-1",
+    )
+    assert ci_res.status_code == 200
+    token_id = ci_res.json()["data"]["token_id"]
+    enc_id = ci_res.json()["data"]["encounter_id"]
+
+    # Untrusted / patient-PHI / cross-department counter_label rejected WITHOUT echo
+    for bad_label in (
+        "FreeTextRoom99",
+        "Reception Desk 1",
+        f"{fx['patient_1'].first_name} Rao",
+        fx["patient_1"].uhid,
+    ):
+        bad_call = rec.post(
+            f"/api/v1/queue/tokens/{token_id}/call/",
+            data={"counter_label": bad_label},
+            format="json",
+        )
+        assert bad_call.status_code == 400
+        assert bad_label not in str(bad_call.content)
+
+    # Invalid transition waiting -> complete rejected 409
+    assert (
+        doc_opd.post(
+            f"/api/v1/queue/tokens/{token_id}/complete/", data={}, format="json"
+        ).status_code
+        == 409
+    )
+
+    # Valid call with approved counter_label
+    call_res = rec.post(
+        f"/api/v1/queue/tokens/{token_id}/call/",
+        data={"counter_label": "Counter 1"},
+        format="json",
+    )
+    assert call_res.status_code == 200
+    assert call_res.json()["data"]["status"] == QueueTokenStatus.CALLED
+    assert call_res.json()["data"]["counter_label"] == "Counter 1"
+
+    # Skip with mandatory reason -> skipped
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{token_id}/skip/",
+            data={"reason": "   "},
+            format="json",
+        ).status_code
+        == 400
+    )
+    skip_res = rec.post(
+        f"/api/v1/queue/tokens/{token_id}/skip/",
+        data={"reason": "Patient temporarily stepped out"},
+        format="json",
+    )
+    assert skip_res.status_code == 200
+    assert skip_res.json()["data"]["status"] == QueueTokenStatus.SKIPPED
+
+    # Skipped token can be recalled (nonterminal 'recalled')
+    recall_res = rec.post(
+        f"/api/v1/queue/tokens/{token_id}/recall/",
+        data={"counter_label": "OPD Room 1"},
+        format="json",
+    )
+    assert recall_res.status_code == 200
+    assert recall_res.json()["data"]["status"] == QueueTokenStatus.RECALLED
+    assert recall_res.json()["data"]["counter_label"] == "OPD Room 1"
+
+    # Safe display board exposes zero PHI (no patient name, no UHID)
+    display = rec.get(f"/api/v1/queue/display/?department_id={fx['opd_dept'].id}")
+    assert display.status_code == 200
+    disp_data = display.json()["data"]
+    assert len(disp_data["tokens"]) == 1
+    row = disp_data["tokens"][0]
+    assert set(row.keys()) == {
+        "id",
+        "token_number",
+        "display_token",
+        "status",
+        "priority",
+        "counter_label",
+        "updated_at",
+    }
+    assert fx["patient_1"].first_name not in str(disp_data)
+    assert fx["patient_1"].uhid not in str(disp_data)
+
+    # Secondary board path also resolves cleanly
+    board_res = rec.get(f"/api/v1/queue/boards/{fx['opd_dept'].id}/display/")
+    assert board_res.status_code == 200
+    assert board_res.json()["data"]["tokens"][0]["display_token"] == row["display_token"]
+
+    # Reception (R-05) cannot start or complete clinical consultation (403)
+    assert (
+        rec.post(f"/api/v1/queue/tokens/{token_id}/start/", data={}, format="json").status_code
+        == 403
+    )
+    # Cross-department doctor (Cardiology R-03) blocked (403)
+    assert doc_cardio.get(f"/api/v1/queue/tokens/{token_id}/").status_code == 403
+    assert (
+        doc_cardio.post(
+            f"/api/v1/queue/tokens/{token_id}/start/", data={}, format="json"
+        ).status_code
+        == 403
+    )
+
+    # OPD Doctor (R-03) starts consultation -> delegates to Encounter + Appointment
+    start_res = doc_opd.post(f"/api/v1/queue/tokens/{token_id}/start/", data={}, format="json")
+    assert start_res.status_code == 200
+    assert start_res.json()["data"]["status"] == QueueTokenStatus.IN_SERVICE
+    enc = Encounter.objects.get(id=enc_id)
+    assert enc.status == EncounterStatus.IN_PROGRESS
+    appt.refresh_from_db()
+    assert appt.status == AppointmentStatus.IN_CONSULTATION
+
+    # OPD Doctor (R-03) completes token -> Encounter completed + Appointment completed
+    comp_res = doc_opd.post(
+        f"/api/v1/queue/tokens/{token_id}/complete/", data={}, format="json"
+    )
+    assert comp_res.status_code == 200
+    assert comp_res.json()["data"]["status"] == QueueTokenStatus.COMPLETED
+    enc.refresh_from_db()
+    appt.refresh_from_db()
+    assert enc.status == EncounterStatus.COMPLETED
+    assert appt.status == AppointmentStatus.COMPLETED
+
+    # Completed token cannot be recalled/started
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{token_id}/recall/", data={}, format="json"
+        ).status_code
+        == 409
+    )
+    assert AuditEvent.objects.filter(
+        action="auth.permission_denied", module_code="FR-QUE", outcome=AuditOutcome.DENIED
+    ).exists()
+
+
+async def _drive_ws(
+    path: str,
+    *,
+    headers: list[tuple[bytes, bytes]],
+    query_string: bytes = b"",
+    on_connected=None,
+) -> tuple[bool, int | None, list[dict]]:
+    incoming: asyncio.Queue = asyncio.Queue()
+    await incoming.put({"type": "websocket.connect"})
+    sent: list[dict] = []
+    accepted = False
+    close_code: int | None = None
+
+    async def receive():
+        return await incoming.get()
+
+    async def send(message: dict):
+        nonlocal accepted, close_code
+        msg_type = message["type"]
+        if msg_type == "websocket.accept":
+            accepted = True
+        elif msg_type == "websocket.close":
+            close_code = message.get("code")
+        elif msg_type == "websocket.send":
+            sent.append(json.loads(message["text"]))
+
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "scheme": "ws",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": query_string,
+        "headers": headers,
+        "client": ("127.0.0.1", 12345),
+        "server": ("127.0.0.1", 8000),
+        "subprotocols": [],
+    }
+    task = asyncio.create_task(application(scope, receive, send))
+    await asyncio.sleep(0.15)
+    if on_connected is not None and accepted:
+        await on_connected()
+        await asyncio.sleep(0.25)
+    await incoming.put({"type": "websocket.disconnect", "code": 1000})
+    try:
+        await asyncio.wait_for(task, timeout=2.5)
+    except TimeoutError:
+        task.cancel()
+    return accepted, close_code, sent
+
+
+@pytest.mark.django_db(transaction=True)
+@override_settings(
+    CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+)
+def test_websocket_queue_scoping_zero_phi_and_rest_resync():
+    """Live ASGI WebSocket test verifying workspace/department scope & zero-PHI events."""
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+    appt = _seed_confirmed_appointment(fx, hour=10, minute=30)
+
+    rec = APIClient()
+    _attach_session(rec, fx["rec_user"], fx["rec_grant"])
+    doc_opd = APIClient()
+    _attach_session(doc_opd, fx["doc_user_1"], fx["doc1_grant"])
+    doc_cardio = APIClient()
+    _attach_session(doc_cardio, fx["doc_user_2"], fx["doc2_grant"])
+
+    cookie_name = django_settings.SESSION_COOKIE_NAME
+    rec_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (b"cookie", f"{cookie_name}={rec.cookies[cookie_name].value}".encode("ascii")),
+    ]
+    doc1_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (b"cookie", f"{cookie_name}={doc_opd.cookies[cookie_name].value}".encode("ascii")),
+    ]
+    doc2_headers = [
+        (b"host", b"127.0.0.1:8000"),
+        (b"origin", b"http://127.0.0.1:8000"),
+        (b"cookie", f"{cookie_name}={doc_cardio.cookies[cookie_name].value}".encode("ascii")),
+    ]
+    connections.close_all()
+
+    async def _run():
+        base_headers = [
+            (b"host", b"127.0.0.1:8000"),
+            (b"origin", b"http://127.0.0.1:8000"),
+        ]
+        # Anonymous client with valid origin rejected 4401 by WorkspaceNotificationConsumer
+        acc_anon, code_anon, _ = await _drive_ws(
+            "/ws/v1/workspace/reception/", headers=base_headers
+        )
+        assert acc_anon is False
+        assert code_anon == 4401
+
+        # Cross-department request rejected 4403
+        acc_cross, code_cross, _ = await _drive_ws(
+            "/ws/v1/workspace/doctor/",
+            headers=doc2_headers,
+            query_string=f"department_id={fx['opd_dept'].id}".encode("ascii"),
+        )
+        assert acc_cross is False
+        assert code_cross == 4403
+
+        ci_result = {}
+
+        async def _trigger_checkin():
+            res = await sync_to_async(
+                lambda: rec.post(
+                    f"/api/v1/appointments/{appt.id}/check-in/",
+                    data={"counter_label": "OPD Room 1"},
+                    format="json",
+                    HTTP_IDEMPOTENCY_KEY="ws-ci-live-1",
+                ),
+                thread_sensitive=True,
+            )()
+            ci_result["res"] = res
+
+        # Reception WS receives appointment.status_changed + queue.token.created without PHI
+        acc_rec, _, rec_msgs = await _drive_ws(
+            "/ws/v1/workspace/reception/",
+            headers=rec_headers,
+            on_connected=_trigger_checkin,
+        )
+        assert acc_rec is True
+        assert ci_result["res"].status_code == 200
+        display_tok = ci_result["res"].json()["data"]["display_token"]
+
+        domain_msgs = [
+            m for m in rec_msgs if m.get("event_type") != "workspace.ws.connected"
+        ]
+        assert {m["event_type"] for m in domain_msgs} == {
+            "appointment.status_changed",
+            "queue.token.created",
+        }
+        for m in domain_msgs:
+            await validate_realtime_envelope_async(m)
+            assert fx["patient_1"].first_name not in str(m)
+            assert fx["patient_1"].uhid not in str(m)
+
+        # Concurrently connect OPD doctor & Cardiology doctor while /call/ triggers on OPD token
+        token_id = ci_result["res"].json()["data"]["token_id"]
+
+        async def _trigger_call():
+            res = await sync_to_async(
+                lambda: rec.post(
+                    f"/api/v1/queue/tokens/{token_id}/call/",
+                    data={"counter_label": "Counter 1"},
+                    format="json",
+                ),
+                thread_sensitive=True,
+            )()
+            assert res.status_code == 200
+
+        (acc_doc1, _, doc1_msgs), (acc_doc2, _, doc2_msgs) = await asyncio.gather(
+            _drive_ws(
+                "/ws/v1/workspace/doctor/",
+                headers=doc1_headers,
+                query_string=f"department_id={fx['opd_dept'].id}".encode("ascii"),
+                on_connected=_trigger_call,
+            ),
+            _drive_ws(
+                "/ws/v1/workspace/doctor/",
+                headers=doc2_headers,
+                query_string=f"department_id={fx['cardio_dept'].id}".encode("ascii"),
+            ),
+        )
+        assert acc_doc1 is True
+        assert any(m.get("event_type") == "queue.token.called" for m in doc1_msgs)
+        assert acc_doc2 is True
+        assert all(
+            m.get("event_type") == "workspace.ws.connected" for m in doc2_msgs
+        )
+
+        # REST resync remains authoritative
+        resync = await sync_to_async(
+            lambda: rec.get(f"/api/v1/queue/display/?department_id={fx['opd_dept'].id}"),
+            thread_sensitive=True,
+        )()
+        assert resync.status_code == 200
+        assert resync.json()["data"]["tokens"][0]["display_token"] == display_tok
+        assert resync.json()["data"]["tokens"][0]["status"] == QueueTokenStatus.CALLED
+
+    asyncio.run(_run())

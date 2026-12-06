@@ -1,0 +1,1044 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Calendar, CheckCircle2, Clock, RefreshCw, XCircle } from "lucide-react";
+
+import { DataTable } from "@/components/shared/DataTable";
+import { FormField, SearchInput } from "@/components/shared/FormControls";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import type { ApiErrorEnvelope } from "@/lib/api/client";
+
+import { listPatientsApi } from "@/features/patients/api";
+import type { PatientSummary, PreferredLanguage } from "@/features/patients/types";
+
+import {
+  bookAppointmentApi,
+  cancelAppointmentApi,
+  checkInAppointmentApi,
+  createAppointmentIdempotencyKey,
+  getDoctorAvailabilityApi,
+  listAppointmentDoctorsApi,
+  listAppointmentsApi,
+  rescheduleAppointmentApi,
+} from "./api";
+import type {
+  AppointmentItem,
+  AppointmentStatus,
+  AvailabilitySlot,
+  BookingSource,
+  DoctorProfileItem,
+  VisitType,
+} from "./types";
+
+const LABELS = {
+  en: {
+    heading: "Appointment Management",
+    subtitle:
+      "Book scheduled or walk-in OPD appointments, inspect doctor IST availability, reschedule atomically, or cancel slots cleanly.",
+    bookSection: "Book appointment or walk-in",
+    patientSearch: "Search patient (UHID / name / phone)",
+    patientSelect: "Patient",
+    doctorSelect: "Doctor & department",
+    dateIst: "Appointment date (IST)",
+    bookingSource: "Booking source",
+    visitType: "Visit type",
+    serviceCode: "Configured consultation service",
+    remarks: "Remarks",
+    slotsHeading: "Available IST slots",
+    walkInTime: "Walk-in start time (IST HH:MM)",
+    submitBook: "Book appointment",
+    submittingBook: "Booking...",
+    listHeading: "Scheduled & active appointments",
+    searchAppts: "Search appointment number, UHID, patient or doctor",
+    statusFilter: "Status",
+    rescheduleAction: "Reschedule",
+    cancelAction: "Cancel",
+    checkInAction: "Check in",
+    b3Boundary: "Check-in atomically allocates one Encounter and Queue Token.",
+  },
+  te: {
+    heading: "అపాయింట్‌మెంట్ నిర్వహణ (Appointment Management)",
+    subtitle:
+      "షెడ్యూల్డ్ లేదా వాక్-ఇన్ OPD అపాయింట్‌మెంట్లను నమోదు చేయండి, డాక్టర్ సమయాలను చూడండి, మార్చండి లేదా రద్దు చేయండి.",
+    bookSection: "అపాయింట్‌మెంట్ / వాక్-ఇన్ నమోదు",
+    patientSearch: "రోగి శోధన (UHID / పేరు / ఫోన్)",
+    patientSelect: "రోగి (Patient)",
+    doctorSelect: "వైద్యుడు & విభాగం",
+    dateIst: "అపాయింట్‌మెంట్ తేదీ (IST)",
+    bookingSource: "నమోదు విధానం",
+    visitType: "సందర్శన రకం",
+    serviceCode: "సేవా కోడ్",
+    remarks: "వ్యాఖ్యలు (Remarks)",
+    slotsHeading: "అందుబాటులో ఉన్న IST సమయాలు",
+    walkInTime: "వాక్-ఇన్ ప్రారంభ సమయం (HH:MM IST)",
+    submitBook: "అపాయింట్‌మెంట్ బుక్ చేయండి",
+    submittingBook: "బుక్ అవుతోంది...",
+    listHeading: "అపాయింట్‌మెంట్ల జాబితా",
+    searchAppts: "అపాయింట్‌మెంట్ నంబర్, UHID లేదా పేరు వెతకండి",
+    statusFilter: "స్థితి (Status)",
+    rescheduleAction: "సమయం మార్చు",
+    cancelAction: "రద్దు చేయి",
+    checkInAction: "చెక్-ఇన్",
+    b3Boundary: "చెక్-ఇన్ ద్వారా ఒకేసారి Encounter మరియు క్యూ టోకెన్ జారీ అవుతుంది.",
+  },
+};
+
+function todayIstIso(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function extractErrorMessage(err: unknown): string {
+  if (err && typeof err === "object" && "error" in err) {
+    const apiErr = err as ApiErrorEnvelope;
+    return apiErr.error?.message || "Request failed.";
+  }
+  return "Unable to communicate with NextCare API.";
+}
+
+function statusTone(status: AppointmentStatus): "ok" | "warn" | "error" | "neutral" {
+  switch (status) {
+    case "confirmed":
+    case "completed":
+      return "ok";
+    case "requested":
+    case "checked_in":
+    case "waiting":
+    case "in_consultation":
+      return "warn";
+    case "cancelled":
+    case "no_show":
+      return "error";
+    default:
+      return "neutral";
+  }
+}
+
+export function AppointmentsWorkspace({
+  language = "en",
+  readOnly = false,
+}: {
+  language?: PreferredLanguage;
+  readOnly?: boolean;
+}) {
+  const t = LABELS[language];
+
+  const [doctors, setDoctors] = useState<DoctorProfileItem[]>([]);
+  const [patients, setPatients] = useState<PatientSummary[]>([]);
+  const [patientQuery, setPatientQuery] = useState("");
+  const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
+  const [bookingDate, setBookingDate] = useState(todayIstIso);
+  const [bookingSource, setBookingSource] = useState<BookingSource>("counter");
+  const [visitType, setVisitType] = useState<VisitType>("new");
+  const [serviceCode, setServiceCode] = useState("CONS-OPD-GEN");
+  const [remarks, setRemarks] = useState("");
+  const [walkInTimeIst, setWalkInTimeIst] = useState("09:00");
+
+  const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  const [selectedSlotStartAt, setSelectedSlotStartAt] = useState("");
+  const [selectedSlotEndAt, setSelectedSlotEndAt] = useState("");
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
+
+  const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
+  const [apptTotalCount, setApptTotalCount] = useState(0);
+  const [apptSearch, setApptSearch] = useState("");
+  const [apptStatusFilter, setApptStatusFilter] = useState("");
+  const [apptDateFilter, setApptDateFilter] = useState("");
+  const [page, setPage] = useState(1);
+
+  const [loadingInit, setLoadingInit] = useState(true);
+  const [loadingList, setLoadingList] = useState(false);
+  const [submittingBook, setSubmittingBook] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Active Reschedule / Cancel inline drawers
+  const [rescheduleTarget, setRescheduleTarget] = useState<AppointmentItem | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState(todayIstIso);
+  const [rescheduleDoctorId, setRescheduleDoctorId] = useState("");
+  const [rescheduleSlots, setRescheduleSlots] = useState<AvailabilitySlot[]>([]);
+  const [rescheduleSlotStart, setRescheduleSlotStart] = useState("");
+  const [rescheduleSlotEnd, setRescheduleSlotEnd] = useState("");
+  const [rescheduleReason, setRescheduleReason] = useState("");
+  const [submittingReschedule, setSubmittingReschedule] = useState(false);
+
+  const [cancelTarget, setCancelTarget] = useState<AppointmentItem | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [submittingCancel, setSubmittingCancel] = useState(false);
+
+  const bookIdempRef = useRef<{ fp: string; key: string } | null>(null);
+  const checkInIdempRef = useRef<{ fp: string; key: string } | null>(null);
+  const rescheduleIdempRef = useRef<{ fp: string; key: string } | null>(null);
+  const cancelIdempRef = useRef<{ fp: string; key: string } | null>(null);
+
+  const selectedDoctor = useMemo(
+    () => doctors.find((d) => d.id === selectedDoctorId) || null,
+    [doctors, selectedDoctorId],
+  );
+
+  const loadDoctorsAndInitialPatients = useCallback(async () => {
+    setLoadingInit(true);
+    setError(null);
+    try {
+      const [docRes, patRes] = await Promise.all([
+        listAppointmentDoctorsApi({ available_only: true, page_size: 50 }),
+        listPatientsApi({ page_size: 20 }),
+      ]);
+      setDoctors(docRes.items);
+      if (docRes.items.length > 0) {
+        const firstDoc = docRes.items[0];
+        setSelectedDoctorId((prev) => {
+          if (prev) return prev;
+          if (firstDoc.default_service_code) {
+            setServiceCode(firstDoc.default_service_code);
+          }
+          return firstDoc.id;
+        });
+      }
+      setPatients(patRes.data);
+      if (patRes.data.length > 0) {
+        const firstPatId = patRes.data[0].id;
+        setSelectedPatientId((prev) => prev || firstPatId);
+      }
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoadingInit(false);
+    }
+  }, []);
+
+  const loadAvailability = useCallback(async (docId: string, dateIst: string) => {
+    if (!docId || !dateIst) {
+      setSlots([]);
+      return;
+    }
+    setLoadingAvailability(true);
+    try {
+      const res = await getDoctorAvailabilityApi({ doctor_id: docId, date: dateIst });
+      setSlots(res.data.slots);
+      const firstAvail = res.data.slots.find((s) => s.status === "available");
+      setSelectedSlotStartAt(firstAvail ? firstAvail.start_at : "");
+      setSelectedSlotEndAt(firstAvail ? firstAvail.end_at : "");
+    } catch (err) {
+      setError(extractErrorMessage(err));
+      setSlots([]);
+    } finally {
+      setLoadingAvailability(false);
+    }
+  }, []);
+
+  const loadAppointments = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const res = await listAppointmentsApi({
+        search: apptSearch || undefined,
+        status: apptStatusFilter || undefined,
+        date: apptDateFilter || undefined,
+        page,
+        page_size: 20,
+      });
+      setAppointments(res.items);
+      setApptTotalCount(res.totalCount);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoadingList(false);
+    }
+  }, [apptDateFilter, apptSearch, apptStatusFilter, page]);
+
+  useEffect(() => {
+    void loadDoctorsAndInitialPatients();
+  }, [loadDoctorsAndInitialPatients]);
+
+  useEffect(() => {
+    if (selectedDoctorId && bookingDate) {
+      void loadAvailability(selectedDoctorId, bookingDate);
+    }
+  }, [bookingDate, loadAvailability, selectedDoctorId]);
+
+  useEffect(() => {
+    void loadAppointments();
+  }, [loadAppointments]);
+
+  useEffect(() => {
+    if (!rescheduleTarget || !rescheduleDoctorId || !rescheduleDate) return;
+    let active = true;
+    void getDoctorAvailabilityApi({
+      doctor_id: rescheduleDoctorId,
+      date: rescheduleDate,
+    })
+      .then((res) => {
+        if (!active) return;
+        setRescheduleSlots(res.data.slots);
+        const firstOpen = res.data.slots.find((s) => s.status === "available");
+        setRescheduleSlotStart(firstOpen ? firstOpen.start_at : "");
+        setRescheduleSlotEnd(firstOpen ? firstOpen.end_at : "");
+      })
+      .catch((err) => {
+        if (active) setError(extractErrorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [rescheduleDate, rescheduleDoctorId, rescheduleTarget]);
+
+  const handleSearchPatients = async () => {
+    try {
+      const res = await listPatientsApi({ search: patientQuery.trim(), page_size: 20 });
+      setPatients(res.data);
+      if (res.data.length > 0) {
+        setSelectedPatientId(res.data[0].id);
+      }
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
+  };
+
+  const handleDoctorChange = (nextDocId: string) => {
+    setSelectedDoctorId(nextDocId);
+    const doc = doctors.find((d) => d.id === nextDocId);
+    if (doc?.default_service_code) {
+      setServiceCode(doc.default_service_code);
+    }
+  };
+
+  const handleBookSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    if (!selectedPatientId || !selectedDoctor) {
+      setError("Patient and doctor are required to book an appointment.");
+      return;
+    }
+
+    let startAt = selectedSlotStartAt;
+    let endAt: string | undefined = selectedSlotEndAt || undefined;
+
+    if (bookingSource === "walk_in" && !selectedSlotStartAt) {
+      if (!/^\d{2}:\d{2}$/.test(walkInTimeIst)) {
+        setError("Walk-in time must be HH:MM (24-hour IST).");
+        return;
+      }
+      startAt = `${bookingDate}T${walkInTimeIst}:00+05:30`;
+      endAt = undefined;
+    }
+
+    if (!startAt) {
+      setError("Select an available IST slot (or enter walk-in start time).");
+      return;
+    }
+
+    const payload = {
+      patient_id: selectedPatientId,
+      doctor_id: selectedDoctor.id,
+      department_id: selectedDoctor.department_id,
+      start_at: startAt,
+      end_at: endAt,
+      visit_type: visitType,
+      booking_source: bookingSource,
+      remarks: remarks.trim(),
+      service_code: serviceCode.trim(),
+    };
+    const fp = JSON.stringify(payload);
+    if (!bookIdempRef.current || bookIdempRef.current.fp !== fp) {
+      bookIdempRef.current = {
+        fp,
+        key: createAppointmentIdempotencyKey("book"),
+      };
+    }
+
+    setSubmittingBook(true);
+    try {
+      const res = await bookAppointmentApi(payload, bookIdempRef.current.key);
+      bookIdempRef.current = null;
+      setRemarks("");
+      setNotice(
+        `Appointment ${res.data.appointment_number} confirmed for ${res.data.patient_name}.`,
+      );
+      await Promise.all([
+        loadAvailability(selectedDoctor.id, bookingDate),
+        loadAppointments(),
+      ]);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSubmittingBook(false);
+    }
+  };
+
+  const handleCheckIn = async (appt: AppointmentItem) => {
+    setError(null);
+    setNotice(null);
+    const fp = appt.id;
+    if (!checkInIdempRef.current || checkInIdempRef.current.fp !== fp) {
+      checkInIdempRef.current = {
+        fp,
+        key: createAppointmentIdempotencyKey("checkin"),
+      };
+    }
+    try {
+      const res = await checkInAppointmentApi(appt.id, {}, checkInIdempRef.current.key);
+      checkInIdempRef.current = null;
+      setNotice(
+        `Checked in ${appt.appointment_number}: Token ${res.data.display_token} (Encounter ${res.data.encounter_id.slice(0, 8)}…).`,
+      );
+      await Promise.all([
+        selectedDoctorId ? loadAvailability(selectedDoctorId, bookingDate) : Promise.resolve(),
+        loadAppointments(),
+      ]);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
+  };
+
+  const openReschedule = (appt: AppointmentItem) => {
+    setCancelTarget(null);
+    setRescheduleTarget(appt);
+    setRescheduleDoctorId(appt.doctor_id);
+    setRescheduleDate(appt.appointment_date || todayIstIso());
+    setRescheduleReason("");
+    setError(null);
+    setNotice(null);
+  };
+
+  const handleConfirmReschedule = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleTarget || !rescheduleSlotStart) {
+      setError("Select a valid new IST slot to reschedule.");
+      return;
+    }
+    const targetDoc = doctors.find((d) => d.id === rescheduleDoctorId);
+    const payload = {
+      new_doctor_id: rescheduleDoctorId,
+      new_department_id: targetDoc?.department_id || rescheduleTarget.department_id,
+      new_start_at: rescheduleSlotStart,
+      new_end_at: rescheduleSlotEnd || undefined,
+      reason: rescheduleReason.trim(),
+    };
+    const fp = `${rescheduleTarget.id}:${JSON.stringify(payload)}`;
+    if (!rescheduleIdempRef.current || rescheduleIdempRef.current.fp !== fp) {
+      rescheduleIdempRef.current = {
+        fp,
+        key: createAppointmentIdempotencyKey("resched"),
+      };
+    }
+
+    setSubmittingReschedule(true);
+    setError(null);
+    try {
+      const res = await rescheduleAppointmentApi(
+        rescheduleTarget.id,
+        payload,
+        rescheduleIdempRef.current.key,
+      );
+      rescheduleIdempRef.current = null;
+      setRescheduleTarget(null);
+      setNotice(`Appointment ${res.data.appointment_number} rescheduled.`);
+      await Promise.all([
+        selectedDoctorId ? loadAvailability(selectedDoctorId, bookingDate) : Promise.resolve(),
+        loadAppointments(),
+      ]);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSubmittingReschedule(false);
+    }
+  };
+
+  const openCancel = (appt: AppointmentItem) => {
+    setRescheduleTarget(null);
+    setCancelTarget(appt);
+    setCancelReason("");
+    setError(null);
+    setNotice(null);
+  };
+
+  const handleConfirmCancel = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    const trimmed = cancelReason.trim();
+    if (!trimmed) {
+      setError("Cancellation reason is required.");
+      return;
+    }
+    const fp = `${cancelTarget.id}:${trimmed}`;
+    if (!cancelIdempRef.current || cancelIdempRef.current.fp !== fp) {
+      cancelIdempRef.current = {
+        fp,
+        key: createAppointmentIdempotencyKey("cancel"),
+      };
+    }
+    setSubmittingCancel(true);
+    setError(null);
+    try {
+      const res = await cancelAppointmentApi(
+        cancelTarget.id,
+        { reason: trimmed },
+        cancelIdempRef.current.key,
+      );
+      cancelIdempRef.current = null;
+      setCancelTarget(null);
+      setCancelReason("");
+      setNotice(
+        `Appointment ${res.data.appointment_number} cancelled and slot released.`,
+      );
+      await Promise.all([
+        selectedDoctorId ? loadAvailability(selectedDoctorId, bookingDate) : Promise.resolve(),
+        loadAppointments(),
+      ]);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSubmittingCancel(false);
+    }
+  };
+
+  if (loadingInit) {
+    return <LoadingState message="Loading doctor profiles and appointment directory..." />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="h-5 w-5 text-primary" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-ink">{t.heading}</h2>
+          </div>
+          <StatusBadge label="Asia/Kolkata (IST)" tone="neutral" />
+        </div>
+        <p className="text-sm text-muted">{t.subtitle}</p>
+        <p className="text-xs text-muted">{t.b3Boundary}</p>
+      </Card>
+
+      {error && <ErrorState message={error} />}
+
+      {notice && (
+        <Card
+          role="status"
+          className="flex items-center gap-2 border-emerald-300 bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-medium">{notice}</span>
+        </Card>
+      )}
+
+      {!readOnly && (
+        <Card className="space-y-4">
+          <h3 className="text-base font-semibold text-ink">{t.bookSection}</h3>
+          <form onSubmit={(e) => void handleBookSubmit(e)} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <FormField id="apt-patient-search" label={t.patientSearch}>
+                <div className="flex gap-2">
+                  <SearchInput
+                    id="apt-patient-search"
+                    name="patient_search"
+                    value={patientQuery}
+                    onChange={setPatientQuery}
+                    placeholder="UHID or patient name"
+                    ariaLabel={t.patientSearch}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void handleSearchPatients()}
+                  >
+                    Find
+                  </Button>
+                </div>
+              </FormField>
+
+              <FormField id="apt-patient-id" label={t.patientSelect} required>
+                <select
+                  id="apt-patient-id"
+                  name="patient_id"
+                  value={selectedPatientId}
+                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                >
+                  {patients.length === 0 ? (
+                    <option value="">No active patients found</option>
+                  ) : (
+                    patients.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.uhid} — {p.full_name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </FormField>
+
+              <FormField id="apt-doctor-id" label={t.doctorSelect} required>
+                <select
+                  id="apt-doctor-id"
+                  name="doctor_id"
+                  value={selectedDoctorId}
+                  onChange={(e) => handleDoctorChange(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                >
+                  {doctors.length === 0 ? (
+                    <option value="">No bookable doctors available</option>
+                  ) : (
+                    doctors.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.display_name} ({d.department_name})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </FormField>
+
+              <FormField id="apt-date-ist" label={t.dateIst} required>
+                <input
+                  id="apt-date-ist"
+                  name="booking_date"
+                  type="date"
+                  value={bookingDate}
+                  onChange={(e) => setBookingDate(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                />
+              </FormField>
+
+              <FormField id="apt-booking-source" label={t.bookingSource}>
+                <select
+                  id="apt-booking-source"
+                  name="booking_source"
+                  value={bookingSource}
+                  onChange={(e) => setBookingSource(e.target.value as BookingSource)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                >
+                  <option value="counter">Counter</option>
+                  <option value="phone">Phone</option>
+                  <option value="walk_in">Walk-in</option>
+                </select>
+              </FormField>
+
+              <FormField id="apt-visit-type" label={t.visitType}>
+                <select
+                  id="apt-visit-type"
+                  name="visit_type"
+                  value={visitType}
+                  onChange={(e) => setVisitType(e.target.value as VisitType)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                >
+                  <option value="new">New Consultation</option>
+                  <option value="follow_up">Follow-up</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+              </FormField>
+
+              <FormField id="apt-service-code" label={t.serviceCode} required>
+                <input
+                  id="apt-service-code"
+                  name="service_code"
+                  type="text"
+                  value={serviceCode}
+                  onChange={(e) => setServiceCode(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                />
+              </FormField>
+
+              <FormField id="apt-remarks" label={t.remarks}>
+                <input
+                  id="apt-remarks"
+                  name="remarks"
+                  type="text"
+                  maxLength={300}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="Optional visit remarks"
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                />
+              </FormField>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-ink flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+                  {t.slotsHeading}
+                </span>
+                {loadingAvailability && <span className="text-xs text-muted">Checking...</span>}
+              </div>
+
+              {slots.length === 0 ? (
+                <p className="text-sm text-muted">
+                  No active schedule slots configured on {bookingDate}.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t.slotsHeading}>
+                  {slots.map((slot) => {
+                    const isSelected = selectedSlotStartAt === slot.start_at;
+                    const disabled = slot.status !== "available";
+                    return (
+                      <button
+                        key={slot.start_at}
+                        type="button"
+                        disabled={disabled}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setSelectedSlotStartAt(slot.start_at);
+                          setSelectedSlotEndAt(slot.end_at);
+                        }}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          disabled
+                            ? "cursor-not-allowed border-line bg-canvas/50 text-muted line-through opacity-60"
+                            : isSelected
+                              ? "border-primary bg-primary text-white"
+                              : "border-line bg-canvas text-ink hover:border-primary"
+                        }`}
+                      >
+                        {slot.start_ist}–{slot.end_ist}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {bookingSource === "walk_in" && (
+                <div className="pt-2 max-w-xs">
+                  <FormField id="apt-walkin-time" label={t.walkInTime}>
+                    <input
+                      id="apt-walkin-time"
+                      name="walkin_time_ist"
+                      type="text"
+                      value={walkInTimeIst}
+                      onChange={(e) => {
+                        setWalkInTimeIst(e.target.value);
+                        setSelectedSlotStartAt("");
+                        setSelectedSlotEndAt("");
+                      }}
+                      placeholder="09:30"
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                    />
+                  </FormField>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={submittingBook || doctors.length === 0}>
+                {submittingBook ? t.submittingBook : t.submitBook}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {rescheduleTarget && (
+        <Card className="space-y-4 border-primary/50">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-semibold text-ink">
+              Reschedule {rescheduleTarget.appointment_number} ({rescheduleTarget.patient_name})
+            </h3>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setRescheduleTarget(null)}
+            >
+              Close
+            </Button>
+          </div>
+          <form onSubmit={(e) => void handleConfirmReschedule(e)} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <FormField id="resched-doctor-id" label="Target doctor">
+                <select
+                  id="resched-doctor-id"
+                  value={rescheduleDoctorId}
+                  onChange={(e) => setRescheduleDoctorId(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                >
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.display_name} ({d.department_name})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField id="resched-date" label="New date (IST)">
+                <input
+                  id="resched-date"
+                  type="date"
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                />
+              </FormField>
+
+              <FormField id="resched-slot" label="Available new slot">
+                <select
+                  id="resched-slot"
+                  value={rescheduleSlotStart}
+                  onChange={(e) => {
+                    const matched = rescheduleSlots.find(
+                      (s) => s.start_at === e.target.value,
+                    );
+                    setRescheduleSlotStart(e.target.value);
+                    setRescheduleSlotEnd(matched ? matched.end_at : "");
+                  }}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                >
+                  {rescheduleSlots
+                    .filter((s) => s.status === "available")
+                    .map((s) => (
+                      <option key={s.start_at} value={s.start_at}>
+                        {s.start_ist}–{s.end_ist}
+                      </option>
+                    ))}
+                </select>
+              </FormField>
+            </div>
+            <FormField id="resched-reason" label="Reschedule reason">
+              <input
+                id="resched-reason"
+                type="text"
+                value={rescheduleReason}
+                onChange={(e) => setRescheduleReason(e.target.value)}
+                placeholder="Optional reason"
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="submit"
+                disabled={submittingReschedule || !rescheduleSlotStart}
+              >
+                {submittingReschedule ? "Saving..." : "Confirm reschedule"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {cancelTarget && (
+        <Card className="space-y-4 border-red-300">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-semibold text-ink">
+              Cancel {cancelTarget.appointment_number} ({cancelTarget.patient_name})
+            </h3>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCancelTarget(null)}
+            >
+              Close
+            </Button>
+          </div>
+          <form onSubmit={(e) => void handleConfirmCancel(e)} className="space-y-3">
+            <FormField id="cancel-reason-input" label="Cancellation reason" required>
+              <input
+                id="cancel-reason-input"
+                type="text"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Reason for cancellation"
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+            <div className="flex justify-end gap-2">
+              <Button type="submit" disabled={submittingCancel}>
+                {submittingCancel ? "Cancelling..." : "Confirm cancel"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-ink">
+            {t.listHeading} ({apptTotalCount})
+          </h3>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void loadAppointments()}
+          >
+            <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <FormField id="apt-list-search" label="Search">
+            <SearchInput
+              id="apt-list-search"
+              value={apptSearch}
+              onChange={(v) => {
+                setApptSearch(v);
+                setPage(1);
+              }}
+              placeholder={t.searchAppts}
+              ariaLabel={t.searchAppts}
+            />
+          </FormField>
+
+          <FormField id="apt-list-date" label="Date">
+            <input
+              id="apt-list-date"
+              type="date"
+              value={apptDateFilter}
+              onChange={(e) => {
+                setApptDateFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+            />
+          </FormField>
+
+          <FormField id="apt-list-status" label={t.statusFilter}>
+            <select
+              id="apt-list-status"
+              value={apptStatusFilter}
+              onChange={(e) => {
+                setApptStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+            >
+              <option value="">All statuses</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="requested">Requested</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="completed">Completed</option>
+              <option value="no_show">No show</option>
+            </select>
+          </FormField>
+        </div>
+
+        {loadingList ? (
+          <LoadingState message="Loading appointments..." />
+        ) : appointments.length === 0 ? (
+          <EmptyState
+            title="No appointments matching filter"
+            description="Adjust date/status search filters or book a new appointment above."
+          />
+        ) : (
+          <DataTable
+            rows={appointments}
+            rowKey={(r) => r.id}
+            columns={[
+              {
+                key: "number",
+                header: "Appointment #",
+                render: (r) => <span className="font-mono text-xs">{r.appointment_number}</span>,
+              },
+              {
+                key: "patient",
+                header: "Patient",
+                render: (r) => (
+                  <div>
+                    <div className="font-medium text-ink">{r.patient_name}</div>
+                    <div className="text-xs text-muted">{r.uhid}</div>
+                  </div>
+                ),
+              },
+              {
+                key: "doctor",
+                header: "Doctor",
+                render: (r) => (
+                  <div>
+                    <div className="text-ink">{r.doctor_name}</div>
+                    <div className="text-xs text-muted">{r.department_name}</div>
+                  </div>
+                ),
+              },
+              {
+                key: "slot",
+                header: "Slot (IST)",
+                render: (r) => (
+                  <span className="tabular-nums text-xs">
+                    {r.appointment_date} •{" "}
+                    {new Date(r.start_at).toLocaleTimeString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                    })}
+                  </span>
+                ),
+              },
+              {
+                key: "source",
+                header: "Type / Source",
+                render: (r) => (
+                  <span className="text-xs capitalize">
+                    {r.visit_type} • {r.booking_source.replace("_", "-")}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (r) => <StatusBadge label={r.status} tone={statusTone(r.status)} />,
+              },
+              {
+                key: "actions",
+                header: "Actions",
+                render: (r) =>
+                  !readOnly && (r.status === "confirmed" || r.status === "requested") ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => void handleCheckIn(r)}
+                      >
+                        {t.checkInAction}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => openReschedule(r)}
+                      >
+                        {t.rescheduleAction}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => openCancel(r)}
+                      >
+                        <XCircle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                        {t.cancelAction}
+                      </Button>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted">—</span>
+                  ),
+              },
+            ]}
+          />
+        )}
+
+        {apptTotalCount > 20 && (
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <span className="text-xs text-muted">Page {page}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={page * 20 >= apptTotalCount}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
