@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from apps.administration.models import (
     SystemConfiguration,
     Tariff,
 )
+from apps.appointments.models import DoctorProfile, DoctorSchedule
 from apps.iam.constants import BASELINE_ROLES, V4_PORTALS
 from apps.iam.models import (
     AccountState,
@@ -84,6 +86,7 @@ class Command(BaseCommand):
             ("UHID", "NC"),
             ("APPOINTMENT", "APT"),
             ("QUEUE_TOKEN", "Q"),
+            ("ENCOUNTER", "ENC"),
             ("LAB_ORDER", "LAB"),
             ("PRESCRIPTION", "RX"),
             ("INVOICE", "INV"),
@@ -119,7 +122,7 @@ class Command(BaseCommand):
             )
             departments[code] = dept
 
-        Specialization.objects.get_or_create(
+        gen_med_spec, _ = Specialization.objects.get_or_create(
             code="GEN-MED", defaults={"name": "General Medicine", "is_active": True}
         )
 
@@ -190,6 +193,7 @@ class Command(BaseCommand):
             ("FR-BIL", "reconciliation", PermissionAction.UPDATE),
             ("FR-BIL", "invoice", PermissionAction.VIEW),
             ("FR-BIL", "invoice", PermissionAction.CREATE),
+            ("FR-BIL", "invoice", PermissionAction.UPDATE),
             ("FR-PAY", "payment", PermissionAction.CREATE),
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
@@ -254,6 +258,9 @@ class Command(BaseCommand):
             ("R-05", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
             # R-03 Doctor: remains strictly DEPARTMENT scoped
             ("R-03", ("FR-PAT", "patient", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-APT", "appointment", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-QUE", "queue_token", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-QUE", "queue_token", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
             ("R-03", ("FR-OPD", "encounter", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-03", ("FR-RX", "prescription", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-03", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.DEPARTMENT),
@@ -272,6 +279,7 @@ class Command(BaseCommand):
             ("R-10", ("FR-BIL", "reconciliation", PermissionAction.UPDATE), ScopeType.HOSPITAL),
             ("R-10", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-10", ("FR-BIL", "invoice", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-BIL", "invoice", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
             ("R-10", ("FR-PAY", "payment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-11", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-ADM", "tariff_resolve", PermissionAction.VIEW), ScopeType.HOSPITAL),
@@ -298,6 +306,7 @@ class Command(BaseCommand):
             ("LAB-CBC", "Complete Blood Count (CBC)", "LABORATORY", "LAB", Decimal("350.00")),
             ("LAB-LFT", "Liver Function Test (LFT)", "LABORATORY", "LAB", Decimal("750.00")),
         ]
+        services_by_code: dict[str, ServiceCatalog] = {}
         for svc_code, svc_name, cat, dept_code, price in services_data:
             svc, _ = ServiceCatalog.objects.get_or_create(
                 service_code=svc_code,
@@ -308,6 +317,7 @@ class Command(BaseCommand):
                     "is_active": True,
                 },
             )
+            services_by_code[svc_code] = svc
             Tariff.objects.get_or_create(
                 service=svc,
                 payer_category="SELF_PAY",
@@ -407,6 +417,14 @@ class Command(BaseCommand):
             is_staff=True,
         )
 
+        demo_doctor_user = _ensure_user(
+            username="demo.doctor",
+            first_name="Demo",
+            last_name="Clinician",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+        )
         staff_accounts = [
             (admin_user, "R-01", None, ["administration"]),
             (
@@ -423,14 +441,7 @@ class Command(BaseCommand):
                 ["reception"],
             ),
             (
-                _ensure_user(
-                    username="demo.doctor",
-                    first_name="Demo",
-                    last_name="Clinician",
-                    identity_type=IdentityType.STAFF,
-                    account_state=AccountState.ACTIVE,
-                    is_active=True,
-                ),
+                demo_doctor_user,
                 "R-03",
                 departments["OPD-GEN"],
                 ["doctor", "emergency"],
@@ -528,6 +539,38 @@ class Command(BaseCommand):
                         approved_by=admin_user,
                     )
 
+        # 10. Synthetic Demo DoctorProfile & Monday-Saturday Fixed Schedules (SR-06)
+        demo_doctor_profile, _ = DoctorProfile.objects.get_or_create(
+            user=demo_doctor_user,
+            defaults={
+                "registration_number": "LKSH-DEMO-DOC-001",
+                "department": departments["OPD-GEN"],
+                "specialization": gen_med_spec,
+                "default_service": services_by_code["CONS-OPD-GEN"],
+                "consultation_duration_minutes": 15,
+                "consultation_room_label": "OPD Room 1",
+                "is_available_for_booking": True,
+            },
+        )
+        demo_schedule_effective_from = date(2026, 12, 1)
+        for weekday in range(1, 7):  # Monday (1) through Saturday (6); Sunday excluded
+            if not DoctorSchedule.objects.filter(
+                doctor=demo_doctor_profile,
+                department=departments["OPD-GEN"],
+                weekday=weekday,
+            ).exists():
+                DoctorSchedule.objects.create(
+                    doctor=demo_doctor_profile,
+                    department=departments["OPD-GEN"],
+                    weekday=weekday,
+                    start_time=time(9, 0),
+                    end_time=time(17, 0),
+                    slot_duration_minutes=15,
+                    effective_from=demo_schedule_effective_from,
+                    effective_to=None,
+                    is_active=True,
+                )
+
         self.stdout.write(
             self.style.SUCCESS(
                 "seed_demo completed: "
@@ -535,6 +578,8 @@ class Command(BaseCommand):
                 f"workspaces={Workspace.objects.count()}, "
                 f"departments={Department.objects.count()}, "
                 f"users={User.objects.count()}, "
-                f"grants={WorkspaceGrant.objects.filter(revoked_at__isnull=True).count()}"
+                f"grants={WorkspaceGrant.objects.filter(revoked_at__isnull=True).count()}, "
+                f"doctor_profiles={DoctorProfile.objects.count()}, "
+                f"doctor_schedules={DoctorSchedule.objects.count()}"
             )
         )

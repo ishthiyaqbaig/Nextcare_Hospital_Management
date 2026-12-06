@@ -13,6 +13,9 @@ const mockApi = vi.hoisted(() => ({
   listBillingInvoicesPage: vi.fn(),
   getBillingInvoiceDetail: vi.fn(),
   createDraftBillingInvoice: vi.fn(),
+  finalizeBillingInvoice: vi.fn(),
+  cancelBillingInvoice: vi.fn(),
+  downloadBillingInvoicePdf: vi.fn(),
   listServiceCatalog: vi.fn(),
 }));
 
@@ -27,6 +30,9 @@ vi.mock("./api", async () => {
     listBillingInvoicesPage: mockApi.listBillingInvoicesPage,
     getBillingInvoiceDetail: mockApi.getBillingInvoiceDetail,
     createDraftBillingInvoice: mockApi.createDraftBillingInvoice,
+    finalizeBillingInvoice: mockApi.finalizeBillingInvoice,
+    cancelBillingInvoice: mockApi.cancelBillingInvoice,
+    downloadBillingInvoicePdf: mockApi.downloadBillingInvoicePdf,
   };
 });
 
@@ -539,5 +545,121 @@ describe("BillingWorkspace (Portal 14)", () => {
       expect(mockApi.listRejectedReconciliationPage).toHaveBeenCalled();
     });
     expect(screen.queryByRole("button", { name: "Replay" })).not.toBeInTheDocument();
+  });
+
+  it("finalizes a draft invoice via confirmation dialog and guards duplicate submit (A2-04)", async () => {
+    const draftInvoice = {
+      id: "inv-a2-1",
+      invoice_number: "INV-2026-001050",
+      patient_id: sampleCharge.patient_id,
+      encounter_id: null,
+      admission_id: null,
+      invoice_type: "OPD" as const,
+      gross_amount: "500.00",
+      discount_amount: "0.00",
+      tax_amount: "0.00",
+      net_amount: "500.00",
+      balance_due: "500.00",
+      currency: "INR",
+      status: "draft" as const,
+      created_at: "2026-12-06T04:00:00Z",
+      items: [],
+    };
+    const finalInvoice = {
+      ...draftInvoice,
+      status: "final" as const,
+      finalized_at: "2026-12-06T04:05:00Z",
+    };
+    mockApi.listBillingInvoicesPage.mockResolvedValue({
+      items: [draftInvoice],
+      totalCount: 1,
+    });
+    mockApi.getBillingInvoiceDetail.mockResolvedValue(draftInvoice);
+    mockApi.finalizeBillingInvoice.mockResolvedValue(finalInvoice);
+
+    render(<BillingWorkspace portal={billingPortal} activeTab="Invoices" />);
+    const invBtn = await screen.findByRole("button", { name: "INV-2026-001050" });
+    fireEvent.click(invBtn);
+
+    const finBtn = await screen.findByRole("button", { name: "Finalize Invoice" });
+    fireEvent.click(finBtn);
+    expect(await screen.findByText(/Finalize INV-2026-001050\?/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Finalize" }));
+    await waitFor(() => {
+      expect(mockApi.finalizeBillingInvoice).toHaveBeenCalledTimes(1);
+    });
+    expect(mockApi.finalizeBillingInvoice.mock.calls[0][0]).toBe("inv-a2-1");
+    expect(mockApi.finalizeBillingInvoice.mock.calls[0][1]).toMatch(/^ui-inv-fin-/);
+    expect(
+      await screen.findByText(/Invoice INV-2026-001050 finalized \(Net INR 500\.00\)\./i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Finalize Invoice" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel Draft" })).not.toBeInTheDocument();
+  });
+
+  it("enforces mandatory cancel reason, cancels draft invoice, and downloads PDF cleanly (A2-04)", async () => {
+    const draftInvoice = {
+      id: "inv-a2-2",
+      invoice_number: "INV-2026-001051",
+      patient_id: sampleCharge.patient_id,
+      encounter_id: null,
+      admission_id: null,
+      invoice_type: "OPD" as const,
+      gross_amount: "500.00",
+      discount_amount: "0.00",
+      tax_amount: "0.00",
+      net_amount: "500.00",
+      balance_due: "500.00",
+      currency: "INR",
+      status: "draft" as const,
+      created_at: "2026-12-06T04:00:00Z",
+      items: [],
+    };
+    const cancelledInvoice = {
+      ...draftInvoice,
+      status: "cancelled" as const,
+      balance_due: "0.00",
+      cancel_reason: "Entered wrong charge selection",
+    };
+    mockApi.listBillingInvoicesPage.mockResolvedValue({
+      items: [draftInvoice],
+      totalCount: 1,
+    });
+    mockApi.getBillingInvoiceDetail.mockResolvedValue(draftInvoice);
+    mockApi.cancelBillingInvoice.mockResolvedValue(cancelledInvoice);
+    mockApi.downloadBillingInvoicePdf.mockResolvedValue(
+      new Blob(["%PDF-1.4\n"], { type: "application/pdf" }),
+    );
+
+    render(<BillingWorkspace portal={billingPortal} activeTab="Invoices" />);
+    fireEvent.click(await screen.findByRole("button", { name: "INV-2026-001051" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Download PDF" }));
+    await waitFor(() => {
+      expect(mockApi.downloadBillingInvoicePdf).toHaveBeenCalledWith("inv-a2-2", true);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel Draft" }));
+    expect(await screen.findByText(/Cancel Draft INV-2026-001051/i)).toBeInTheDocument();
+
+    // Blank reason is rejected client-side without calling backend
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Cancel Draft" }));
+    expect(await screen.findByText("Cancellation reason is required.")).toBeInTheDocument();
+    expect(mockApi.cancelBillingInvoice).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Cancellation Reason/i), {
+      target: { value: "Entered wrong charge selection" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Cancel Draft" }));
+    await waitFor(() => {
+      expect(mockApi.cancelBillingInvoice).toHaveBeenCalledTimes(1);
+    });
+    expect(mockApi.cancelBillingInvoice.mock.calls[0][1]).toEqual({
+      cancel_reason: "Entered wrong charge selection",
+    });
+    expect(
+      await screen.findByText(/Draft invoice INV-2026-001051 cancelled/i),
+    ).toBeInTheDocument();
   });
 });

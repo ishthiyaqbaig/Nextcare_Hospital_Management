@@ -14,7 +14,12 @@ import {
   FormField,
   SearchInput,
 } from "@/components/shared/FormControls";
-import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -27,8 +32,11 @@ import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
 
 import {
+  cancelBillingInvoice,
   createBillingCharge,
   createDraftBillingInvoice,
+  downloadBillingInvoicePdf,
+  finalizeBillingInvoice,
   generateIdempotencyKey,
   getBillingInvoiceDetail,
   listBillingChargesPage,
@@ -143,10 +151,23 @@ export function BillingWorkspace({
     fingerprint: string;
   } | null>(null);
 
-  // Draft Invoice assembly selection
+  // Draft Invoice assembly selection & lifecycle actions
   const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>([]);
   const [invoiceType, setInvoiceType] = useState<BillingInvoiceType>("OPD");
   const [creatingInvoice, setCreatingInvoice] = useState(false);
+  const [pendingFinalizeInvoice, setPendingFinalizeInvoice] =
+    useState<BillingInvoice | null>(null);
+  const [finalizingInvoiceId, setFinalizingInvoiceId] = useState<string | null>(null);
+  const [finalizeAttemptMap, setFinalizeAttemptMap] = useState<Record<string, string>>({});
+  const [pendingCancelInvoice, setPendingCancelInvoice] =
+    useState<BillingInvoice | null>(null);
+  const [cancelReasonInput, setCancelReasonInput] = useState("");
+  const [cancelReasonError, setCancelReasonError] = useState<string | null>(null);
+  const [cancellingInvoiceId, setCancellingInvoiceId] = useState<string | null>(null);
+  const [cancelAttemptMap, setCancelAttemptMap] = useState<
+    Record<string, { key: string; reason: string }>
+  >({});
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -511,6 +532,128 @@ export function BillingWorkspace({
     }
   }
 
+  async function handleConfirmFinalizeInvoice() {
+    if (!pendingFinalizeInvoice || finalizingInvoiceId) return;
+    const target = pendingFinalizeInvoice;
+    setError(null);
+    setNotice(null);
+    setFinalizingInvoiceId(target.id);
+
+    const idemKey =
+      finalizeAttemptMap[target.id] ?? generateIdempotencyKey("ui-inv-fin");
+    setFinalizeAttemptMap((prev) => ({ ...prev, [target.id]: idemKey }));
+
+    try {
+      const updated = await finalizeBillingInvoice(target.id, idemKey);
+      setPendingFinalizeInvoice(null);
+      setFinalizeAttemptMap((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setSelectedInvoice(updated);
+      setNotice(
+        `Invoice ${updated.invoice_number} finalized (Net INR ${updated.net_amount}).`,
+      );
+      await reloadAllBilling();
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setFinalizingInvoiceId(null);
+    }
+  }
+
+  async function handleConfirmCancelInvoice(event?: FormEvent) {
+    if (event) {
+      event.preventDefault();
+    }
+    if (!pendingCancelInvoice || cancellingInvoiceId) return;
+    const trimmedReason = cancelReasonInput.trim();
+    if (!trimmedReason) {
+      setCancelReasonError("Cancellation reason is required.");
+      return;
+    }
+
+    const target = pendingCancelInvoice;
+    setCancelReasonError(null);
+    setError(null);
+    setNotice(null);
+    setCancellingInvoiceId(target.id);
+
+    const existingAttempt = cancelAttemptMap[target.id];
+    const idemKey =
+      existingAttempt && existingAttempt.reason === trimmedReason
+        ? existingAttempt.key
+        : generateIdempotencyKey("ui-inv-can");
+    setCancelAttemptMap((prev) => ({
+      ...prev,
+      [target.id]: { key: idemKey, reason: trimmedReason },
+    }));
+
+    try {
+      const updated = await cancelBillingInvoice(
+        target.id,
+        { cancel_reason: trimmedReason },
+        idemKey,
+      );
+      setPendingCancelInvoice(null);
+      setCancelReasonInput("");
+      setCancelAttemptMap((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setSelectedInvoice(updated);
+      setNotice(
+        `Draft invoice ${updated.invoice_number} cancelled and linked charges released.`,
+      );
+      await reloadAllBilling();
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setCancellingInvoiceId(null);
+    }
+  }
+
+  async function handleDownloadInvoicePdf(invoice: BillingInvoice) {
+    if (downloadingPdfId) return;
+    setError(null);
+    setDownloadingPdfId(invoice.id);
+    let objectUrl: string | null = null;
+    try {
+      const blob = await downloadBillingInvoicePdf(invoice.id, true);
+      if (typeof window !== "undefined" && typeof window.URL?.createObjectURL === "function") {
+        objectUrl = window.URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = objectUrl;
+        anchor.download = `${invoice.invoice_number}.pdf`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      }
+      setNotice(`Invoice PDF generated for ${invoice.invoice_number}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      if (objectUrl && typeof window.URL?.revokeObjectURL === "function") {
+        window.URL.revokeObjectURL(objectUrl);
+      }
+      setDownloadingPdfId(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingCancelInvoice) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !cancellingInvoiceId) {
+        setPendingCancelInvoice(null);
+        setCancelReasonError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingCancelInvoice, cancellingInvoiceId]);
+
   return (
     <div className="space-y-5">
       <section
@@ -523,7 +666,7 @@ export function BillingWorkspace({
           </small>
           <h2 className="mt-2 text-2xl md:text-3xl font-bold">{portal.name} workspace</h2>
           <p className="mt-2 text-sm text-[#e1f6f6]">
-            Authoritative tariff pricing, reconciliation DLQ replay, and draft invoice assembly.
+            Authoritative tariff pricing, reconciliation replay, invoice finalization, and PDF output.
           </p>
         </div>
         <PortalArt portal={portal} />
@@ -1163,14 +1306,59 @@ export function BillingWorkspace({
 
               {selectedInvoice && (
                 <Card className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-base font-semibold">
                       Invoice Details: {selectedInvoice.invoice_number}
                     </h4>
-                    <StatusBadge
-                      label={selectedInvoice.status}
-                      tone={invoiceStatusTone(selectedInvoice.status)}
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        label={selectedInvoice.status}
+                        tone={invoiceStatusTone(selectedInvoice.status)}
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={downloadingPdfId === selectedInvoice.id}
+                        onClick={() => void handleDownloadInvoicePdf(selectedInvoice)}
+                      >
+                        {downloadingPdfId === selectedInvoice.id
+                          ? "Generating PDF..."
+                          : "Download PDF"}
+                      </Button>
+                      {selectedInvoice.status === "draft" && (
+                        <>
+                          <Button
+                            type="button"
+                            disabled={
+                              finalizingInvoiceId === selectedInvoice.id ||
+                              cancellingInvoiceId === selectedInvoice.id
+                            }
+                            onClick={() => setPendingFinalizeInvoice(selectedInvoice)}
+                          >
+                            {finalizingInvoiceId === selectedInvoice.id
+                              ? "Finalizing..."
+                              : "Finalize Invoice"}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="danger"
+                            disabled={
+                              cancellingInvoiceId === selectedInvoice.id ||
+                              finalizingInvoiceId === selectedInvoice.id
+                            }
+                            onClick={() => {
+                              setPendingCancelInvoice(selectedInvoice);
+                              setCancelReasonInput("");
+                              setCancelReasonError(null);
+                            }}
+                          >
+                            {cancellingInvoiceId === selectedInvoice.id
+                              ? "Cancelling..."
+                              : "Cancel Draft"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-6 text-sm">
                     <div>
@@ -1180,12 +1368,28 @@ export function BillingWorkspace({
                       Discount: <CurrencyDisplay amount={selectedInvoice.discount_amount} />
                     </div>
                     <div>
+                      Tax: <CurrencyDisplay amount={selectedInvoice.tax_amount} />
+                    </div>
+                    <div>
                       Net: <CurrencyDisplay amount={selectedInvoice.net_amount} />
                     </div>
                     <div>
                       Balance Due: <CurrencyDisplay amount={selectedInvoice.balance_due} />
                     </div>
                   </div>
+                  {(selectedInvoice.status === "final" ||
+                    selectedInvoice.status === "part_paid" ||
+                    selectedInvoice.status === "paid" ||
+                    selectedInvoice.status === "adjusted") && (
+                    <p className="text-xs text-muted">
+                      Finalized invoice values are locked and immutable. Adjustments or post-finalization cancellations require the approved credit-note / refund workflow.
+                    </p>
+                  )}
+                  {selectedInvoice.status === "cancelled" && (
+                    <p className="text-xs text-muted">
+                      Cancelled draft invoice{selectedInvoice.cancel_reason ? ` — Reason: ${selectedInvoice.cancel_reason}` : ""}. Linked charges were released for re-billing.
+                    </p>
+                  )}
                   {selectedInvoice.items && selectedInvoice.items.length > 0 && (
                     <DataTable
                       columns={[
@@ -1233,10 +1437,92 @@ export function BillingWorkspace({
             <StatusBadge label="Planned (Phase 2)" tone="warn" />
           </div>
           <p className="text-sm text-muted">
-            Invoice finalization, receipts (FR-PAY), and credit-note adjustments are planned for
-            Phase 2 of the Option B roadmap and are intentionally inactive in Phase 1 (A-CP03).
+            Payment receipts (FR-PAY) and credit-note adjustments are planned for A3 / Phase 2 and
+            are intentionally inactive in this workspace.
           </p>
         </Card>
+      )}
+
+      <ConfirmDialog
+        open={pendingFinalizeInvoice !== null}
+        title={
+          pendingFinalizeInvoice
+            ? `Finalize ${pendingFinalizeInvoice.invoice_number}?`
+            : "Finalize Invoice"
+        }
+        message={
+          pendingFinalizeInvoice
+            ? `Finalizing locks financial amounts (Net INR ${pendingFinalizeInvoice.net_amount}) permanently. This action cannot be undone without a credit note.`
+            : ""
+        }
+        confirmLabel={
+          finalizingInvoiceId ? "Finalizing..." : "Confirm Finalize"
+        }
+        onConfirm={() => void handleConfirmFinalizeInvoice()}
+        onCancel={() => {
+          if (!finalizingInvoiceId) setPendingFinalizeInvoice(null);
+        }}
+      />
+
+      {pendingCancelInvoice && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-invoice-dialog-title"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <Card className="max-w-md w-full space-y-4">
+            <h2 id="cancel-invoice-dialog-title" className="text-lg font-semibold">
+              Cancel Draft {pendingCancelInvoice.invoice_number}
+            </h2>
+            <p className="text-sm text-muted">
+              Cancelling releases linked pending charges so they can be re-assembled, while retaining
+              the cancelled invoice record and audit history.
+            </p>
+            <form onSubmit={(e) => void handleConfirmCancelInvoice(e)} className="space-y-3">
+              <FormField
+                label="Cancellation Reason"
+                id="cancel-invoice-reason"
+                required
+                error={cancelReasonError ?? undefined}
+              >
+                <textarea
+                  id="cancel-invoice-reason"
+                  name="cancel_reason"
+                  rows={3}
+                  maxLength={300}
+                  value={cancelReasonInput}
+                  onChange={(e) => {
+                    setCancelReasonInput(e.target.value);
+                    if (cancelReasonError) setCancelReasonError(null);
+                  }}
+                  placeholder="Enter mandatory cancellation reason..."
+                  className={INPUT_CLASS}
+                />
+              </FormField>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={cancellingInvoiceId !== null}
+                  onClick={() => {
+                    setPendingCancelInvoice(null);
+                    setCancelReasonError(null);
+                  }}
+                >
+                  Keep Draft
+                </Button>
+                <Button
+                  type="submit"
+                  variant="danger"
+                  disabled={cancellingInvoiceId !== null}
+                >
+                  {cancellingInvoiceId ? "Cancelling..." : "Confirm Cancel Draft"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
       )}
     </div>
   );
