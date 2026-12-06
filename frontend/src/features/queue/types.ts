@@ -1,0 +1,62 @@
+export type QueueTokenStatus =
+  | "waiting"
+  | "called"
+  | "recalled"
+  | "in_service"
+  | "skipped"
+  | "completed"
+  | "cancelled";
+
+export interface QueueTokenItem {
+  id: string;
+  token_number: string;
+  display_token: string;
+  sequence_number: number;
+  queue_date: string;
+  department_id: string;
+  department_code: string;
+  department_name: string;
+  doctor_id: string | null;
+  doctor_name: string | null;
+  patient_id: string;
+  uhid: string;
+  patient_name: string;
+  appointment_id: string | null;
+  encounter_id: string | null;
+  priority: number;
+  counter_label: string;
+  status: QueueTokenStatus;
+  skip_reason: string;
+  called_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QueueDisplayTokenItem {
+  id: string;
+  token_number: string;
+  display_token: string;
+  status: QueueTokenStatus;
+  priority: number;
+  counter_label: string;
+  updated_at: string;
+}
+
+export interface QueueDisplayBoard {
+  department_id: string;
+  department_code: string;
+  department_name: string;
+  queue_date: string;
+  timezone: string;
+  tokens: QueueDisplayTokenItem[];
+}
+
+export interface AppointmentCheckInResponse {
+  appointment_id: string;
+  encounter_id: string;
+  token_id: string;
+  display_token: string;
+}
