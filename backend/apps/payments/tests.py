@@ -513,7 +513,7 @@ def test_pay_t15_t17_t18_t19_rbac_receipt_pdf_history_and_collections_summary():
     assert s_data["methods"]["upi"]["amount"] == "600.00"
     assert s_data["methods"]["upi"]["count"] == 1
     assert s_data["methods"]["card"]["amount"] == "0.00"
-    assert s_data["refund_adjusted"] is False
+    assert s_data["refund_adjusted"] is True
 
     # Same aggregation helper verifies empty range returns zeros
     empty_sum = compute_collections_summary(

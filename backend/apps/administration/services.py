@@ -33,6 +33,7 @@ DEFAULT_SEQUENCE_PREFIXES = {
     "INVOICE": "INV",
     "PAYMENT": "PAY",
     "RECEIPT": "RCP",
+    "REFUND": "RFD",
 }
 
 

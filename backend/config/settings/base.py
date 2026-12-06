@@ -163,6 +163,7 @@ SPECTACULAR_SETTINGS = {
         "BillingInvoiceStatusEnum": "apps.billing.models.InvoiceStatus",
         "PaymentMethodEnum": "apps.payments.models.PaymentMethod",
         "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
+        "RefundStatusEnum": "apps.payments.models.RefundStatus",
     },
 }
 

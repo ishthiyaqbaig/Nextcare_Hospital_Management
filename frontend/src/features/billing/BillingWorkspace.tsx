@@ -31,23 +31,31 @@ import {
 import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import {
+  completeRefund,
   downloadPaymentReceiptPdf,
+  downloadRefundAcknowledgementPdf,
   getCollectionsSummary,
   listPaymentsPage,
+  listRefundsPage,
   recordPayment,
+  requestRefund,
   type CollectionsSummary,
   type PaymentMethod,
   type PaymentRecord,
+  type RefundRecord,
 } from "@/features/payments/api";
 import {
   PaymentCollectionsSummaryGrid,
   PaymentHistoryTable,
+  RefundHistoryTable,
 } from "@/features/payments/PaymentShared";
 import {
   isInvoicePayable,
+  isPaymentRefundable,
   PAYMENT_INPUT_CLASS,
   PAYMENT_SELECT_CLASS,
   triggerBlobDownload,
+  validateReferenceSafety,
 } from "@/features/payments/paymentUtils";
 
 import {
@@ -212,6 +220,46 @@ export function BillingWorkspace({
   const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
   const paymentsReqSeqRef = useRef(0);
 
+  // Refunds lifecycle & manual completion (FR-PAY A4)
+  const [refunds, setRefunds] = useState<RefundRecord[]>([]);
+  const [refreshingRefunds, setRefreshingRefunds] = useState(false);
+  const [refundSearch, setRefundSearch] = useState("");
+  const [debouncedRefundSearch, setDebouncedRefundSearch] = useState("");
+  const [refundStatusFilter, setRefundStatusFilter] = useState("");
+  const [pendingRefundPayment, setPendingRefundPayment] =
+    useState<PaymentRecord | null>(null);
+  const [refundAmountInput, setRefundAmountInput] = useState("");
+  const [refundReasonInput, setRefundReasonInput] = useState("");
+  const [refundNotesInput, setRefundNotesInput] = useState("");
+  const [refundFormError, setRefundFormError] = useState<string | null>(null);
+  const [submittingRefund, setSubmittingRefund] = useState(false);
+  const [refundAttempt, setRefundAttempt] = useState<{
+    key: string;
+    fingerprint: string;
+  } | null>(null);
+
+  const [pendingCompleteRefund, setPendingCompleteRefund] =
+    useState<RefundRecord | null>(null);
+  const [completeMethodInput, setCompleteMethodInput] = useState<PaymentMethod>("cash");
+  const [completeRefInput, setCompleteRefInput] = useState("");
+  const [completeNotesInput, setCompleteNotesInput] = useState("");
+  const [completeConfirmed, setCompleteConfirmed] = useState(false);
+  const [completeFormError, setCompleteFormError] = useState<string | null>(null);
+  const [submittingComplete, setSubmittingComplete] = useState(false);
+  const [completeAttempt, setCompleteAttempt] = useState<{
+    key: string;
+    fingerprint: string;
+  } | null>(null);
+  const [downloadingRefundId, setDownloadingRefundId] = useState<string | null>(null);
+  const refundsReqSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedRefundSearch(refundSearch.trim());
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [refundSearch]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedPaymentSearch(paymentSearch.trim());
@@ -354,6 +402,30 @@ export function BillingWorkspace({
     [],
   );
 
+  const fetchRefundsData = useCallback(
+    async (searchValue: string, statusValue: string) => {
+      const seq = ++refundsReqSeqRef.current;
+      setRefreshingRefunds(true);
+      try {
+        const page = await listRefundsPage({
+          search: searchValue || undefined,
+          status: statusValue || undefined,
+          page_size: "50",
+        });
+        if (seq !== refundsReqSeqRef.current) return;
+        setRefunds(page.items);
+      } catch (err) {
+        if (seq !== refundsReqSeqRef.current) return;
+        setError(extractApiErrorMessage(err));
+      } finally {
+        if (seq === refundsReqSeqRef.current) {
+          setRefreshingRefunds(false);
+        }
+      }
+    },
+    [],
+  );
+
   const reloadAllBilling = useCallback(async () => {
     await Promise.all([
       fetchSummaryAndCatalog(),
@@ -399,6 +471,12 @@ export function BillingWorkspace({
       void fetchPaymentsData(debouncedPaymentSearch, paymentMethodFilter);
     }
   }, [activeTab, debouncedPaymentSearch, paymentMethodFilter, fetchPaymentsData]);
+
+  useEffect(() => {
+    if (activeTab === "Refunds") {
+      void fetchRefundsData(debouncedRefundSearch, refundStatusFilter);
+    }
+  }, [activeTab, debouncedRefundSearch, refundStatusFilter, fetchRefundsData]);
 
   const selectedCharges = useMemo(
     () =>
@@ -744,6 +822,177 @@ export function BillingWorkspace({
       setError(extractApiErrorMessage(err));
     } finally {
       setDownloadingReceiptId(null);
+    }
+  }
+
+  function openRefundModal(payment: PaymentRecord) {
+    setPendingRefundPayment(payment);
+    setRefundAmountInput(payment.refundable_remaining || payment.amount);
+    setRefundReasonInput("");
+    setRefundNotesInput("");
+    setRefundFormError(null);
+    setRefundAttempt(null);
+  }
+
+  async function handleSubmitRefundRequest(event: FormEvent) {
+    event.preventDefault();
+    if (!pendingRefundPayment || submittingRefund) return;
+
+    const parsedAmount = Number(refundAmountInput.trim());
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setRefundFormError("Enter a valid refund amount greater than 0.00 INR.");
+      return;
+    }
+    const maxRefundable = Number(
+      pendingRefundPayment.refundable_remaining || pendingRefundPayment.amount,
+    );
+    if (parsedAmount > maxRefundable + 1e-9) {
+      setRefundFormError(
+        `Amount cannot exceed remaining refundable balance (INR ${pendingRefundPayment.refundable_remaining}).`,
+      );
+      return;
+    }
+    const cleanedReason = refundReasonInput.trim();
+    if (!cleanedReason) {
+      setRefundFormError("Refund reason is required.");
+      return;
+    }
+
+    const normalizedAmount = parsedAmount.toFixed(2);
+    const fingerprint = JSON.stringify({
+      payment_id: pendingRefundPayment.id,
+      amount: normalizedAmount,
+      reason: cleanedReason,
+      notes: refundNotesInput.trim(),
+    });
+    const idemKey =
+      refundAttempt && refundAttempt.fingerprint === fingerprint
+        ? refundAttempt.key
+        : generateIdempotencyKey("ui-ref-req");
+    setRefundAttempt({ key: idemKey, fingerprint });
+    setRefundFormError(null);
+    setError(null);
+    setNotice(null);
+    setSubmittingRefund(true);
+
+    try {
+      const created = await requestRefund(
+        {
+          payment_id: pendingRefundPayment.id,
+          amount: normalizedAmount,
+          reason: cleanedReason,
+          notes: refundNotesInput.trim() || undefined,
+        },
+        idemKey,
+      );
+      setPendingRefundPayment(null);
+      setRefundAttempt(null);
+      await Promise.all([
+        selectedInvoice ? fetchPaymentsForInvoice(selectedInvoice.id) : Promise.resolve(),
+        activeTab === "Payments"
+          ? fetchPaymentsData(debouncedPaymentSearch, paymentMethodFilter)
+          : Promise.resolve(),
+        activeTab === "Refunds"
+          ? fetchRefundsData(debouncedRefundSearch, refundStatusFilter)
+          : Promise.resolve(),
+      ]);
+      setNotice(
+        `Refund request ${created.refund_number} (INR ${created.amount}) submitted for Finance approval.`,
+      );
+    } catch (err) {
+      setRefundFormError(extractApiErrorMessage(err));
+    } finally {
+      setSubmittingRefund(false);
+    }
+  }
+
+  function openCompleteRefundModal(refund: RefundRecord) {
+    setPendingCompleteRefund(refund);
+    setCompleteMethodInput(refund.payment_method || "cash");
+    setCompleteRefInput("");
+    setCompleteNotesInput("");
+    setCompleteConfirmed(false);
+    setCompleteFormError(null);
+    setCompleteAttempt(null);
+  }
+
+  async function handleSubmitCompleteRefund(event: FormEvent) {
+    event.preventDefault();
+    if (!pendingCompleteRefund || submittingComplete) return;
+    if (!completeConfirmed) {
+      setCompleteFormError("Confirm that manual refund payout has been performed.");
+      return;
+    }
+    const refErr = validateReferenceSafety(completeMethodInput, completeRefInput);
+    if (refErr) {
+      setCompleteFormError(refErr);
+      return;
+    }
+    const trimmedRef = completeRefInput.trim();
+    const fingerprint = JSON.stringify({
+      refund_id: pendingCompleteRefund.id,
+      refund_method: completeMethodInput,
+      transaction_reference: completeMethodInput === "cash" ? "" : trimmedRef,
+      notes: completeNotesInput.trim(),
+    });
+    const idemKey =
+      completeAttempt && completeAttempt.fingerprint === fingerprint
+        ? completeAttempt.key
+        : generateIdempotencyKey("ui-ref-comp");
+    setCompleteAttempt({ key: idemKey, fingerprint });
+    setCompleteFormError(null);
+    setError(null);
+    setNotice(null);
+    setSubmittingComplete(true);
+
+    try {
+      const updated = await completeRefund(
+        pendingCompleteRefund.id,
+        {
+          completion_confirmed: true,
+          refund_method: completeMethodInput,
+          transaction_reference:
+            completeMethodInput === "cash" ? undefined : trimmedRef,
+          notes: completeNotesInput.trim() || undefined,
+        },
+        idemKey,
+      );
+      setPendingCompleteRefund(null);
+      setCompleteAttempt(null);
+      if (selectedInvoice && selectedInvoice.id === updated.invoice_id) {
+        const refreshedInv = await getBillingInvoiceDetail(updated.invoice_id);
+        setSelectedInvoice(refreshedInv);
+        await fetchPaymentsForInvoice(updated.invoice_id);
+      }
+      await Promise.all([
+        reloadAllBilling(),
+        fetchRefundsData(debouncedRefundSearch, refundStatusFilter),
+        activeTab === "Payments"
+          ? fetchPaymentsData(debouncedPaymentSearch, paymentMethodFilter)
+          : Promise.resolve(),
+      ]);
+      setNotice(
+        `Refund ${updated.refund_number} completed. Invoice ${updated.invoice_number} balance updated to INR ${updated.invoice_balance_due}.`,
+      );
+    } catch (err) {
+      setCompleteFormError(extractApiErrorMessage(err));
+    } finally {
+      setSubmittingComplete(false);
+    }
+  }
+
+  async function handleDownloadRefundPdf(refund: RefundRecord) {
+    if (downloadingRefundId) return;
+    setError(null);
+    setDownloadingRefundId(refund.id);
+    try {
+      const blob = await downloadRefundAcknowledgementPdf(refund.id, true);
+      triggerBlobDownload(blob, `${refund.refund_number}.pdf`);
+      setNotice(`Refund acknowledgement PDF generated for ${refund.refund_number}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setDownloadingRefundId(null);
     }
   }
 
@@ -1675,6 +1924,17 @@ export function BillingWorkspace({
                         payments={invoicePayments}
                         downloadingReceiptId={downloadingReceiptId}
                         onDownloadReceipt={(p) => void handleDownloadReceiptPdf(p)}
+                        renderExtraActions={(p) =>
+                          isPaymentRefundable(p) ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => openRefundModal(p)}
+                            >
+                              Request Refund
+                            </Button>
+                          ) : null
+                        }
                         includeInvoiceColumn={false}
                         includePatientColumn={false}
                         emptyTitle="No payments recorded yet"
@@ -1818,6 +2078,17 @@ export function BillingWorkspace({
               payments={payments}
               downloadingReceiptId={downloadingReceiptId}
               onDownloadReceipt={(p) => void handleDownloadReceiptPdf(p)}
+              renderExtraActions={(p) =>
+                isPaymentRefundable(p) ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => openRefundModal(p)}
+                  >
+                    Request Refund
+                  </Button>
+                ) : null
+              }
               emptyTitle="No payments posted yet"
               emptyDescription="Recorded receipts will appear here immediately with downloadable PDF receipts."
             />
@@ -1826,16 +2097,72 @@ export function BillingWorkspace({
       )}
 
       {activeTab === "Refunds" && (
-        <Card className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Refunds &amp; Adjustments</h2>
-            <StatusBadge label="Planned (A4 / Phase 2)" tone="warn" />
-          </div>
-          <p className="text-sm text-muted">
-            Credit-note adjustments and refund workflows are planned for A4 / Phase 2 and
-            are intentionally inactive in this workspace.
-          </p>
-        </Card>
+        <div className="space-y-4">
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold text-ink">
+                  Refund Requests &amp; Completions (FR-PAY)
+                </h2>
+                <p className="text-xs text-muted">
+                  Billing Executives request refunds and record authorized manual completion after independent Finance approval. Credit-note adjustments remain planned for subsequent phases.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={refreshingRefunds}
+                onClick={() =>
+                  void fetchRefundsData(debouncedRefundSearch, refundStatusFilter)
+                }
+              >
+                {refreshingRefunds ? "Refreshing..." : "Refresh Refunds"}
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchInput
+                id="billing-refunds-search"
+                value={refundSearch}
+                onChange={setRefundSearch}
+                placeholder="Search refund #, payment #, invoice #, reason..."
+                ariaLabel="Search refunds"
+              />
+              <select
+                id="billing-refund-status-filter"
+                name="refundStatusFilter"
+                aria-label="Filter refunds by status"
+                value={refundStatusFilter}
+                onChange={(e) => setRefundStatusFilter(e.target.value)}
+                className={PAYMENT_SELECT_CLASS}
+              >
+                <option value="">All statuses</option>
+                <option value="requested">Requested (Pending Finance)</option>
+                <option value="approved">Approved (Ready to Complete)</option>
+                <option value="completed">Completed</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+
+            <RefundHistoryTable
+              refunds={refunds}
+              downloadingRefundId={downloadingRefundId}
+              onDownloadAcknowledgement={(r) => void handleDownloadRefundPdf(r)}
+              renderActions={(r) =>
+                r.status === "approved" ? (
+                  <Button
+                    type="button"
+                    onClick={() => openCompleteRefundModal(r)}
+                  >
+                    Record Completion
+                  </Button>
+                ) : null
+              }
+              emptyTitle="No refunds recorded yet"
+              emptyDescription="Request a refund from any eligible completed payment in Invoices or Payments."
+            />
+          </Card>
+        </div>
       )}
 
       <ConfirmDialog
@@ -1986,6 +2313,235 @@ export function BillingWorkspace({
                 </Button>
                 <Button type="submit" disabled={submittingPayment}>
                   {submittingPayment ? "Recording Payment..." : "Confirm Payment"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {pendingRefundPayment && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="request-refund-dialog-title"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <Card className="max-w-lg w-full space-y-4">
+            <div>
+              <h2 id="request-refund-dialog-title" className="text-lg font-semibold text-ink">
+                Request Refund — {pendingRefundPayment.payment_number}
+              </h2>
+              <p className="text-sm text-muted">
+                Receipt {pendingRefundPayment.receipt_number} • Original:{" "}
+                <CurrencyDisplay amount={pendingRefundPayment.amount} /> • Refunded:{" "}
+                <CurrencyDisplay amount={pendingRefundPayment.refunded_amount ?? "0.00"} />{" "}
+                • Refundable:{" "}
+                <CurrencyDisplay
+                  amount={
+                    pendingRefundPayment.refundable_remaining ||
+                    pendingRefundPayment.amount
+                  }
+                />
+              </p>
+            </div>
+
+            {refundFormError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200"
+              >
+                {refundFormError}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleSubmitRefundRequest(e)} className="space-y-3">
+              <FormField label="Refund Amount (INR)" id="refund-amount-input" required>
+                <input
+                  id="refund-amount-input"
+                  name="amount"
+                  type="text"
+                  inputMode="decimal"
+                  value={refundAmountInput}
+                  onChange={(e) => {
+                    setRefundAmountInput(e.target.value);
+                    if (refundFormError) setRefundFormError(null);
+                  }}
+                  className={PAYMENT_INPUT_CLASS}
+                  required
+                />
+              </FormField>
+
+              <FormField label="Refund Reason" id="refund-reason-input" required>
+                <textarea
+                  id="refund-reason-input"
+                  name="reason"
+                  rows={3}
+                  maxLength={300}
+                  value={refundReasonInput}
+                  onChange={(e) => {
+                    setRefundReasonInput(e.target.value);
+                    if (refundFormError) setRefundFormError(null);
+                  }}
+                  placeholder="Enter mandatory refund reason..."
+                  className={PAYMENT_INPUT_CLASS}
+                />
+              </FormField>
+
+              <FormField label="Notes (optional)" id="refund-notes-input">
+                <input
+                  id="refund-notes-input"
+                  name="notes"
+                  type="text"
+                  maxLength={250}
+                  value={refundNotesInput}
+                  onChange={(e) => setRefundNotesInput(e.target.value)}
+                  className={PAYMENT_INPUT_CLASS}
+                />
+              </FormField>
+
+              <p className="text-xs text-muted">
+                Pending refund requests reserve refundable capacity without modifying invoice balance until independent Finance approval and Billing completion.
+              </p>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={submittingRefund}
+                  onClick={() => {
+                    setPendingRefundPayment(null);
+                    setRefundFormError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submittingRefund}>
+                  {submittingRefund ? "Submitting Request..." : "Confirm Refund Request"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {pendingCompleteRefund && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="complete-refund-dialog-title"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <Card className="max-w-lg w-full space-y-4">
+            <div>
+              <h2 id="complete-refund-dialog-title" className="text-lg font-semibold text-ink">
+                Record Manual Refund Completion — {pendingCompleteRefund.refund_number}
+              </h2>
+              <p className="text-sm text-muted">
+                Approved Amount:{" "}
+                <CurrencyDisplay amount={pendingCompleteRefund.amount} /> • Payment:{" "}
+                {pendingCompleteRefund.payment_number} • Invoice:{" "}
+                {pendingCompleteRefund.invoice_number}
+              </p>
+            </div>
+
+            {completeFormError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200"
+              >
+                {completeFormError}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleSubmitCompleteRefund(e)} className="space-y-3">
+              <FormField label="Actual Refund Method" id="complete-refund-method" required>
+                <select
+                  id="complete-refund-method"
+                  name="refund_method"
+                  value={completeMethodInput}
+                  onChange={(e) => {
+                    const nextM = e.target.value as PaymentMethod;
+                    setCompleteMethodInput(nextM);
+                    if (nextM === "cash") setCompleteRefInput("");
+                    if (completeFormError) setCompleteFormError(null);
+                  }}
+                  className={PAYMENT_INPUT_CLASS}
+                >
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="upi">UPI</option>
+                </select>
+              </FormField>
+
+              {completeMethodInput !== "cash" && (
+                <FormField
+                  label="Refund Transaction Reference"
+                  id="complete-refund-ref"
+                  required
+                >
+                  <input
+                    id="complete-refund-ref"
+                    name="transaction_reference"
+                    type="text"
+                    maxLength={80}
+                    value={completeRefInput}
+                    onChange={(e) => {
+                      setCompleteRefInput(e.target.value);
+                      if (completeFormError) setCompleteFormError(null);
+                    }}
+                    placeholder="e.g. UTR-RFD-908877"
+                    className={PAYMENT_INPUT_CLASS}
+                  />
+                  <p className="mt-1 text-xs text-muted">
+                    Enter POS/UPI transaction reference only. Never enter raw card numbers (PAN), CVV, PIN, or MPIN.
+                  </p>
+                </FormField>
+              )}
+
+              <label className="flex items-start gap-2 text-sm text-ink">
+                <input
+                  id="complete-refund-confirmed"
+                  type="checkbox"
+                  checked={completeConfirmed}
+                  onChange={(e) => {
+                    setCompleteConfirmed(e.target.checked);
+                    if (completeFormError) setCompleteFormError(null);
+                  }}
+                  className="mt-1 h-4 w-4 rounded border-line"
+                />
+                <span>
+                  I confirm that the authorized manual refund payout of INR{" "}
+                  {pendingCompleteRefund.amount} has been completed (the application does not execute bank transfers).
+                </span>
+              </label>
+
+              <FormField label="Completion Notes (optional)" id="complete-refund-notes">
+                <input
+                  id="complete-refund-notes"
+                  name="notes"
+                  type="text"
+                  maxLength={250}
+                  value={completeNotesInput}
+                  onChange={(e) => setCompleteNotesInput(e.target.value)}
+                  className={PAYMENT_INPUT_CLASS}
+                />
+              </FormField>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={submittingComplete}
+                  onClick={() => {
+                    setPendingCompleteRefund(null);
+                    setCompleteFormError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submittingComplete}>
+                  {submittingComplete ? "Recording Completion..." : "Confirm Refund Completion"}
                 </Button>
               </div>
             </form>
