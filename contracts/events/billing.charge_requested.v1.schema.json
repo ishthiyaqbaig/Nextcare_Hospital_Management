@@ -21,7 +21,7 @@
   ],
   "properties": {
     "event_id": { "type": "string", "format": "uuid" },
-    "source_module": { "type": "string", "maxLength": 40 },
+    "source_module": { "type": "string", "minLength": 1, "maxLength": 40 },
     "source_record_id": { "type": "string", "format": "uuid" },
     "charge_key": {
       "type": "string",
@@ -33,8 +33,14 @@
     "patient_id": { "type": "string", "format": "uuid" },
     "encounter_id": { "type": ["string", "null"], "format": "uuid" },
     "admission_id": { "type": ["string", "null"], "format": "uuid" },
-    "service_code": { "type": "string", "maxLength": 60 },
-    "description": { "type": "string", "maxLength": 240 },
+    "service_code": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": ".*\\S.*",
+      "description": "Required payload key. Valid non-empty ServiceCatalog.service_code string (1..60 chars), or explicit null strictly for FR-OPD unresolved consultation reconciliation (opd-consult -> SERVICE_NOT_CONFIGURED)."
+    },
+    "description": { "type": "string", "minLength": 1, "maxLength": 240 },
     "quantity": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,3})?$" },
     "unit_price": { "type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]{1,2})?$" },
     "discount_amount": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,2})?$" },
@@ -42,7 +48,27 @@
     "performed_at": { "type": "string", "format": "date-time" },
     "ordered_by_user_id": { "type": "string", "format": "uuid" },
     "approved_by_user_id": { "type": ["string", "null"], "format": "uuid" },
-    "idempotency_key": { "type": "string", "maxLength": 120 },
+    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 120 },
     "correlation_id": { "type": "string", "format": "uuid" }
+  },
+  "if": {
+    "properties": {
+      "service_code": { "type": "null" }
+    },
+    "required": ["service_code"]
+  },
+  "then": {
+    "required": ["encounter_id"],
+    "properties": {
+      "source_module": { "const": "FR-OPD" },
+      "charge_key": { "const": "opd-consult" },
+      "encounter_id": { "type": "string", "format": "uuid" },
+      "idempotency_key": {
+        "type": "string",
+        "minLength": 9,
+        "maxLength": 120,
+        "pattern": "^opd-enc-[0-9a-fA-F-]+$"
+      }
+    }
   }
 }
