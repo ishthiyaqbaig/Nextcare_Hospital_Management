@@ -2,8 +2,11 @@ from django.urls import path
 
 from .views import (
     BillingChargeListCreateView,
+    BillingInvoiceCancelView,
     BillingInvoiceDetailView,
+    BillingInvoiceFinalizeView,
     BillingInvoiceListCreateView,
+    BillingInvoicePdfView,
     BillingReconciliationRejectedListView,
     BillingReconciliationReplayView,
 )
@@ -25,5 +28,20 @@ urlpatterns = [
         "invoices/<uuid:invoice_id>/",
         BillingInvoiceDetailView.as_view(),
         name="billing-invoice-detail",
+    ),
+    path(
+        "invoices/<uuid:invoice_id>/finalize/",
+        BillingInvoiceFinalizeView.as_view(),
+        name="billing-invoice-finalize",
+    ),
+    path(
+        "invoices/<uuid:invoice_id>/cancel/",
+        BillingInvoiceCancelView.as_view(),
+        name="billing-invoice-cancel",
+    ),
+    path(
+        "invoices/<uuid:invoice_id>/pdf/",
+        BillingInvoicePdfView.as_view(),
+        name="billing-invoice-pdf",
     ),
 ]
