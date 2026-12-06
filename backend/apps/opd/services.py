@@ -1,34 +1,69 @@
+import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
+from django.db.models import Prefetch, Q
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied
+from django.utils.dateparse import parse_date
+from redis.exceptions import RedisError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.administration.services import allocate_sequence_number
-from apps.appointments.models import Appointment, AppointmentStatus, DoctorProfile
+from apps.appointments.models import (
+    Appointment,
+    AppointmentStatus,
+    DoctorProfile,
+    QueueToken,
+    QueueTokenStatus,
+    VisitType,
+)
 from apps.audit.models import AuditOutcome
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
+from apps.common.queries import parse_ordering_param
+from apps.common.realtime import (
+    RealtimePayloadError,
+    emit_workspace_event,
+    get_approved_counters_for_department,
+    is_valid_counter_label,
+)
 from apps.iam.models import AccountState, PermissionAction, WorkspaceGrant
 from apps.iam.services import active_grants_for_user, has_scoped_permission
+from apps.integration.models import IntegrationOutbox
+from apps.integration.services import schedule_outbox_dispatch
 from apps.patients.models import IdentityStatus
 
 from .models import Encounter, EncounterStatus
 
+logger = logging.getLogger("nextcare.opd")
+
+IST_ZONE = ZoneInfo("Asia/Kolkata")
+OPD_WORKLIST_ALLOWED_ORDERINGS = (
+    "created_at",
+    "-created_at",
+    "started_at",
+    "-started_at",
+    "encounter_number",
+    "-encounter_number",
+)
+
 DEFAULT_OPD_TRANSITION_PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     ("FR-OPD", "encounter", PermissionAction.UPDATE),
-    ("FR-OPD", "encounter", PermissionAction.CREATE),
 )
 
 DEFAULT_OPD_READ_PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     ("FR-OPD", "encounter", PermissionAction.VIEW),
-    ("FR-OPD", "encounter", PermissionAction.CREATE),
 )
 
 QUEUE_CLINICAL_PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     ("FR-QUE", "queue_token", PermissionAction.UPDATE),
 )
+
+UNCONFIGURED_CONSULT_DESCRIPTION = "OPD Consultation (default service unconfigured)"
 
 
 @dataclass(frozen=True)
@@ -412,6 +447,35 @@ def filter_encounters_for_doctor(
     )
 
 
+def _encounter_detail_queryset():
+    return Encounter.objects.select_related(
+        "patient",
+        "appointment",
+        "doctor",
+        "doctor__user",
+        "doctor__default_service",
+        "department",
+    ).prefetch_related(
+        Prefetch(
+            "queue_tokens",
+            queryset=QueueToken.objects.order_by("-created_at"),
+        )
+    )
+
+
+def _parse_encounter_uuid_or_404(raw_id: uuid.UUID | str, label: str = "Encounter") -> uuid.UUID:
+    if isinstance(raw_id, uuid.UUID):
+        return raw_id
+    try:
+        return uuid.UUID(str(raw_id))
+    except (ValueError, TypeError) as exc:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND",
+            message=f"{label} was not found.",
+            status_code=404,
+        ) from exc
+
+
 def get_authorized_encounter_for_doctor(
     encounter_id: uuid.UUID | str,
     *,
@@ -423,22 +487,8 @@ def get_authorized_encounter_for_doctor(
     for_update: bool = False,
 ) -> tuple[Encounter, AuthorizedDoctorContext]:
     """Fetch an Encounter and enforce strict assigned-doctor authorization."""
-    try:
-        enc_uuid = (
-            encounter_id
-            if isinstance(encounter_id, uuid.UUID)
-            else uuid.UUID(str(encounter_id))
-        )
-    except (ValueError, TypeError) as exc:
-        raise NextCareApiError(
-            code="RESOURCE_NOT_FOUND",
-            message="Encounter was not found.",
-            status_code=404,
-        ) from exc
-
-    qs = Encounter.objects.select_related(
-        "patient", "appointment", "doctor", "doctor__user", "department"
-    )
+    enc_uuid = _parse_encounter_uuid_or_404(encounter_id, "Encounter")
+    qs = _encounter_detail_queryset()
     if for_update:
         qs = qs.select_for_update(of=("self",))
     encounter = qs.filter(id=enc_uuid).first()
@@ -456,6 +506,145 @@ def get_authorized_encounter_for_doctor(
         required_permissions=required_permissions,
     )
     return encounter, ctx
+
+
+def list_opd_encounters_queryset(request, *, worklist_mode: bool = False):
+    """List strict assigned-doctor Encounters / OPD Worklist for active R-03 clinicians."""
+    raw_doc = (request.query_params.get("doctor_id") or "").strip()
+    raw_dept = (request.query_params.get("department_id") or "").strip()
+    req_doc_id = _parse_encounter_uuid_or_404(raw_doc, "Doctor") if raw_doc else None
+    req_dept_id = _parse_encounter_uuid_or_404(raw_dept, "Department") if raw_dept else None
+
+    queryset = filter_encounters_for_doctor(
+        request=request,
+        queryset=_encounter_detail_queryset(),
+        required_permissions=DEFAULT_OPD_READ_PERMISSIONS,
+        requested_doctor_id=req_doc_id,
+        requested_department_id=req_dept_id,
+    )
+
+    patient_raw = (request.query_params.get("patient_id") or "").strip()
+    if patient_raw:
+        queryset = queryset.filter(
+            patient_id=_parse_encounter_uuid_or_404(patient_raw, "Patient")
+        )
+
+    status_raw = (request.query_params.get("status") or "").strip()
+    if status_raw:
+        if status_raw not in EncounterStatus.values:
+            raise ValidationError({"status": [f"Unsupported status '{status_raw}'."]})
+        queryset = queryset.filter(status=status_raw)
+    elif worklist_mode:
+        include_completed = (
+            (request.query_params.get("include_completed") or "").strip().lower()
+            in ("1", "true", "yes")
+        )
+        if not include_completed:
+            queryset = queryset.filter(
+                status__in=(EncounterStatus.DRAFT, EncounterStatus.IN_PROGRESS)
+            )
+
+    visit_raw = (request.query_params.get("visit_type") or "").strip()
+    if visit_raw:
+        if visit_raw not in VisitType.values:
+            raise ValidationError({"visit_type": [f"Unsupported visit_type '{visit_raw}'."]})
+        queryset = queryset.filter(visit_type=visit_raw)
+
+    date_raw = (request.query_params.get("date") or "").strip()
+    if date_raw:
+        parsed_date = parse_date(date_raw)
+        if parsed_date is None:
+            raise ValidationError({"date": ["date must be YYYY-MM-DD format."]})
+        day_start = datetime.combine(parsed_date, time.min, tzinfo=IST_ZONE)
+        day_end = day_start + timedelta(days=1)
+        queryset = queryset.filter(
+            Q(appointment__appointment_date=parsed_date)
+            | Q(appointment__isnull=True, created_at__gte=day_start, created_at__lt=day_end)
+        )
+
+    search = (request.query_params.get("search") or "").strip()
+    if search:
+        queryset = queryset.filter(
+            Q(encounter_number__icontains=search)
+            | Q(patient__uhid__icontains=search)
+            | Q(patient__first_name__icontains=search)
+            | Q(patient__last_name__icontains=search)
+        )
+
+    default_order = "created_at" if worklist_mode else "-created_at"
+    ordering = parse_ordering_param(
+        request, allowed=OPD_WORKLIST_ALLOWED_ORDERINGS, default=default_order
+    )
+    return queryset.order_by(ordering, "id")
+
+
+def update_opd_encounter(
+    request,
+    encounter_id_raw: str,
+    validated_data: dict[str, Any],
+) -> Encounter:
+    """Update permitted operational fields (`reason`, `follow_up`) on non-completed Encounter."""
+    enc_uuid = _parse_encounter_uuid_or_404(encounter_id_raw, "Encounter")
+    denial_sink: dict[str, Any] = {}
+    try:
+        with transaction.atomic():
+            encounter = (
+                _encounter_detail_queryset()
+                .select_for_update(of=("self",))
+                .filter(id=enc_uuid)
+                .first()
+            )
+            if encounter is None:
+                raise NextCareApiError(
+                    code="RESOURCE_NOT_FOUND",
+                    message="Encounter was not found.",
+                    status_code=404,
+                )
+
+            ctx = authorize_doctor_encounter_access(
+                encounter,
+                request=request,
+                required_permissions=DEFAULT_OPD_TRANSITION_PERMISSIONS,
+                audit_module_code="FR-OPD",
+                record_denial_audit=False,
+                denial_sink=denial_sink,
+            )
+
+            if encounter.status == EncounterStatus.COMPLETED:
+                raise NextCareApiError(
+                    code="INVALID_ENCOUNTER_STATE",
+                    message="Completed encounter cannot be modified.",
+                    status_code=409,
+                )
+
+            updated_fields: list[str] = []
+            for field_name in ("reason", "follow_up"):
+                if field_name in validated_data:
+                    setattr(encounter, field_name, validated_data[field_name])
+                    updated_fields.append(field_name)
+
+            if updated_fields:
+                encounter.save(update_fields=[*updated_fields, "updated_at"])
+                record_audit_event(
+                    request=request,
+                    actor_user=ctx.user,
+                    actor_role_code=ctx.role_code,
+                    action="opd.encounter.updated",
+                    module_code="FR-OPD",
+                    resource_type="Encounter",
+                    resource_id=encounter.id,
+                    outcome=AuditOutcome.SUCCESS,
+                    after_snapshot={
+                        "status": encounter.status,
+                        "updated_fields": updated_fields,
+                    },
+                )
+    except PermissionDenied:
+        if denial_sink:
+            record_audit_event(**denial_sink)
+        raise
+
+    return _encounter_detail_queryset().get(id=enc_uuid)
 
 
 def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Encounter:
@@ -562,65 +751,269 @@ def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Enc
             return Encounter.objects.select_for_update().get(appointment=appt)
 
 
-def _run_queue_encounter_transition(
+def _build_realtime_envelope(
+    *,
+    event_type: str,
+    resource_type: str,
+    resource_id: uuid.UUID,
+    version: int,
+    occurred_at: datetime,
+    correlation_id: uuid.UUID,
+    department_id: uuid.UUID,
+    status_value: str,
+    display_token: str | None = None,
+    counter_label: str | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "event_id": str(uuid.uuid4()),
+        "event_type": event_type,
+        "schema_version": 1,
+        "resource_type": resource_type,
+        "resource_id": str(resource_id),
+        "version": int(version),
+        "occurred_at": occurred_at.isoformat(),
+        "correlation_id": str(correlation_id),
+        "department_id": str(department_id),
+        "status": status_value,
+    }
+    if display_token:
+        payload["display_token"] = display_token
+    if counter_label:
+        approved = get_approved_counters_for_department(str(department_id))
+        if counter_label in approved and is_valid_counter_label(counter_label):
+            payload["counter_label"] = counter_label
+    return payload
+
+
+def _record_realtime_outbox_event(
+    *,
+    payload: dict[str, Any],
+    aggregate_type: str,
+    aggregate_id: uuid.UUID,
+    occurred_at: datetime,
+) -> None:
+    IntegrationOutbox.objects.create(
+        event_id=uuid.UUID(payload["event_id"]),
+        event_type=payload["event_type"],
+        schema_version=payload["schema_version"],
+        aggregate_type=aggregate_type,
+        aggregate_id=aggregate_id,
+        payload=payload,
+        occurred_at=occurred_at,
+        available_at=occurred_at,
+        correlation_id=uuid.UUID(payload["correlation_id"]),
+    )
+
+
+def _safe_emit_realtime_envelopes(envelopes: list[dict[str, Any]]) -> None:
+    for payload in envelopes:
+        for group_name in ("workspace_reception", "workspace_doctor"):
+            try:
+                emit_workspace_event(group_name, payload)
+            except RealtimePayloadError:
+                raise
+            except (OSError, ConnectionError, TimeoutError, RedisError) as exc:
+                logger.warning(
+                    "opd_ws_emit_skipped group=%s reason=%s",
+                    group_name,
+                    exc.__class__.__name__,
+                )
+
+
+def _resolve_consultation_service_payload(encounter: Encounter) -> tuple[str | None, str]:
+    """Resolve INT-02 consultation service_code and non-PHI description from assigned doctor."""
+    doctor = encounter.doctor
+    if doctor is not None and doctor.default_service_id is not None:
+        svc = doctor.default_service
+        desc = (svc.name or svc.service_code or UNCONFIGURED_CONSULT_DESCRIPTION).strip()[:240]
+        return svc.service_code, desc
+    return None, UNCONFIGURED_CONSULT_DESCRIPTION
+
+
+def _create_int02_consultation_outbox(
+    *,
+    encounter: Encounter,
+    actor_user,
+    occurred_at: datetime,
+    correlation_id: uuid.UUID,
+) -> IntegrationOutbox:
+    """Create canonical billing.charge_requested.v1 INT-02 outbox row inside caller tx."""
+    if IntegrationOutbox.objects.filter(
+        event_type="billing.charge_requested.v1",
+        aggregate_type="Encounter",
+        aggregate_id=encounter.id,
+    ).exists():
+        raise NextCareApiError(
+            code="DUPLICATE_CONSULTATION_CHARGE",
+            message="Consultation charge outbox event already exists for this encounter.",
+            status_code=409,
+        )
+
+    service_code, description = _resolve_consultation_service_payload(encounter)
+    event_id = uuid.uuid4()
+    payload = {
+        "event_id": str(event_id),
+        "source_module": "FR-OPD",
+        "source_record_id": str(encounter.id),
+        "charge_key": "opd-consult",
+        "patient_id": str(encounter.patient_id),
+        "encounter_id": str(encounter.id),
+        "admission_id": None,
+        "service_code": service_code,
+        "description": description,
+        "quantity": "1.000",
+        "unit_price": None,
+        "discount_amount": "0.00",
+        "tax_code": None,
+        "performed_at": occurred_at.isoformat(),
+        "ordered_by_user_id": str(actor_user.id),
+        "approved_by_user_id": None,
+        "idempotency_key": f"opd-enc-{encounter.id}",
+        "correlation_id": str(correlation_id),
+    }
+    return IntegrationOutbox.objects.create(
+        event_id=event_id,
+        event_type="billing.charge_requested.v1",
+        schema_version=1,
+        aggregate_type="Encounter",
+        aggregate_id=encounter.id,
+        payload=payload,
+        occurred_at=occurred_at,
+        available_at=occurred_at,
+        correlation_id=correlation_id,
+    )
+
+
+def _execute_consultation_transition(
     *,
     target_action: str,
-    encounter_id: uuid.UUID,
-    actor_user,
+    encounter_id: uuid.UUID | str,
+    actor_user=None,
     actor_role_code: str = "",
     grant_department_id: uuid.UUID | None = None,
     actor_grant: WorkspaceGrant | None = None,
     request=None,
     required_permissions: tuple[tuple[str, str, str], ...]
-    | list[tuple[str, str, str]] = (
-        *QUEUE_CLINICAL_PERMISSIONS,
-        *DEFAULT_OPD_TRANSITION_PERMISSIONS,
-    ),
+    | list[tuple[str, str, str]] = DEFAULT_OPD_TRANSITION_PERMISSIONS,
     audit_module_code: str = "FR-OPD",
     record_denial_audit: bool = True,
     denial_sink: dict | None = None,
+    expected_token_id: uuid.UUID | None = None,
+    expected_token_version: int | None = None,
+    strict_direct_start: bool = False,
 ) -> Encounter:
-    """Lock Encounter and transition status only after 7-point assigned-doctor authorization."""
-    local_sink: dict = {} if denial_sink is None else denial_sink
+    """Canonical atomic start/complete service shared by OPD endpoints and Queue delegation.
+
+    Enforces consistent row-lock ordering (Appointment -> Encounter -> QueueToken),
+    strict assigned-doctor authorization, synchronized Encounter/Appointment/QueueToken
+    states, durable AuditEvent(s), and single INT-02 IntegrationOutbox emission +
+    on_commit dispatch via schedule_outbox_dispatch on completion.
+    """
+    enc_uuid = _parse_encounter_uuid_or_404(encounter_id, "Encounter")
+    resolved_user, resolved_grant = _extract_actor_and_grant(
+        request=request, actor_user=actor_user, actor_grant=actor_grant
+    )
+    local_sink: dict[str, Any] = {} if denial_sink is None else denial_sink
 
     if actor_role_code and actor_role_code != "R-03":
         if record_denial_audit:
             _record_denial_and_raise(
                 request=request,
-                actor_user=actor_user,
+                actor_user=resolved_user,
                 actor_role_code=actor_role_code,
                 module_code=audit_module_code,
                 resource_type="Encounter",
-                resource_id=encounter_id,
+                resource_id=enc_uuid,
                 reason=f"role_forbidden:{actor_role_code}",
                 message=f"Only authorized clinicians (R-03) may {target_action} encounters.",
             )
         _record_denial_and_raise(
             request=request,
-            actor_user=actor_user,
+            actor_user=resolved_user,
             actor_role_code=actor_role_code,
             module_code=audit_module_code,
             resource_type="Encounter",
-            resource_id=encounter_id,
+            resource_id=enc_uuid,
             reason=f"role_forbidden:{actor_role_code}",
             message=f"Only authorized clinicians (R-03) may {target_action} encounters.",
             record_denial_audit=False,
             denial_sink=local_sink,
         )
 
+    now = timezone.now()
+    corr_id = (getattr(request, "request_id", None) if request is not None else None) or uuid.uuid4()
+
     try:
         with transaction.atomic():
+            # Pre-read appointment_id to maintain strict global lock order:
+            # Appointment -> Encounter -> QueueToken (prevents deadlocks between OPD & Queue paths).
+            appt_ref_id = (
+                Encounter.objects.filter(id=enc_uuid)
+                .values_list("appointment_id", flat=True)
+                .first()
+            )
+            appt: Appointment | None = None
+            if appt_ref_id is not None:
+                appt = (
+                    Appointment.objects.select_for_update(of=("self",))
+                    .filter(id=appt_ref_id)
+                    .first()
+                )
+
             encounter = (
                 Encounter.objects.select_for_update(of=("self",))
-                .select_related("doctor", "doctor__user", "department")
-                .filter(id=encounter_id)
+                .select_related(
+                    "patient",
+                    "appointment",
+                    "doctor",
+                    "doctor__user",
+                    "doctor__default_service",
+                    "department",
+                )
+                .filter(id=enc_uuid)
                 .first()
             )
             if encounter is None:
                 raise NextCareApiError(
                     code="RESOURCE_NOT_FOUND",
-                    message="Linked encounter was not found.",
+                    message=(
+                        "Linked encounter was not found."
+                        if expected_token_id is not None
+                        else "Encounter was not found."
+                    ),
                     status_code=404,
+                )
+
+            if appt is None and encounter.appointment_id is not None:
+                appt = (
+                    Appointment.objects.select_for_update(of=("self",))
+                    .filter(id=encounter.appointment_id)
+                    .first()
+                )
+
+            locked_tokens: list[QueueToken] = []
+            primary_token: QueueToken | None = None
+            if expected_token_id is not None:
+                primary_token = (
+                    QueueToken.objects.select_for_update(of=("self",))
+                    .filter(id=expected_token_id)
+                    .first()
+                )
+                if primary_token is None or primary_token.encounter_id != encounter.id:
+                    raise NextCareApiError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Queue token was not found.",
+                        status_code=404,
+                    )
+                locked_tokens = [primary_token]
+            else:
+                locked_tokens = list(
+                    QueueToken.objects.select_for_update(of=("self",))
+                    .filter(encounter_id=encounter.id)
+                    .exclude(
+                        status__in=(QueueTokenStatus.COMPLETED, QueueTokenStatus.CANCELLED)
+                    )
+                    .order_by("id")
                 )
 
             if (
@@ -629,7 +1022,7 @@ def _run_queue_encounter_transition(
             ):
                 _record_denial_and_raise(
                     request=request,
-                    actor_user=actor_user,
+                    actor_user=resolved_user,
                     actor_role_code=actor_role_code or "R-03",
                     module_code=audit_module_code,
                     resource_type="Encounter",
@@ -640,16 +1033,83 @@ def _run_queue_encounter_transition(
                     denial_sink=local_sink,
                 )
 
-            authorize_doctor_encounter_access(
+            ctx = authorize_doctor_encounter_access(
                 encounter,
                 request=request,
-                actor_user=actor_user,
-                actor_grant=actor_grant,
+                actor_user=resolved_user,
+                actor_grant=resolved_grant,
                 required_permissions=required_permissions,
                 audit_module_code=audit_module_code,
                 record_denial_audit=False,
                 denial_sink=local_sink,
             )
+
+            if primary_token is not None:
+                if primary_token.department_id != ctx.department_id:
+                    _record_denial_and_raise(
+                        request=request,
+                        actor_user=ctx.user,
+                        actor_role_code=ctx.role_code,
+                        module_code=audit_module_code,
+                        resource_type="QueueToken",
+                        resource_id=primary_token.id,
+                        reason=f"cross_department_access:{primary_token.department_id}",
+                        message="Cross-department queue token access is not permitted.",
+                        record_denial_audit=False,
+                        denial_sink=local_sink,
+                    )
+                if primary_token.doctor_id is None:
+                    _record_denial_and_raise(
+                        request=request,
+                        actor_user=ctx.user,
+                        actor_role_code=ctx.role_code,
+                        module_code=audit_module_code,
+                        resource_type="QueueToken",
+                        resource_id=primary_token.id,
+                        reason="unassigned_queue_token",
+                        message="Unassigned queue tokens cannot be started or completed by a doctor.",
+                        record_denial_audit=False,
+                        denial_sink=local_sink,
+                    )
+                if primary_token.doctor_id != ctx.doctor_profile.id:
+                    _record_denial_and_raise(
+                        request=request,
+                        actor_user=ctx.user,
+                        actor_role_code=ctx.role_code,
+                        module_code=audit_module_code,
+                        resource_type="QueueToken",
+                        resource_id=primary_token.id,
+                        reason=f"non_assigned_doctor_access:{primary_token.doctor_id}",
+                        message="Queue token is assigned to a different clinician.",
+                        record_denial_audit=False,
+                        denial_sink=local_sink,
+                    )
+                if (
+                    expected_token_version is not None
+                    and primary_token.version != expected_token_version
+                ):
+                    raise NextCareApiError(
+                        code="VERSION_CONFLICT",
+                        message="Queue token has been modified concurrently.",
+                        status_code=409,
+                    )
+                allowed_token_from = (
+                    (QueueTokenStatus.CALLED, QueueTokenStatus.RECALLED)
+                    if target_action == "start"
+                    else (QueueTokenStatus.IN_SERVICE,)
+                )
+                if primary_token.status not in allowed_token_from:
+                    raise NextCareApiError(
+                        code="QUEUE_INVALID_TRANSITION",
+                        message=(
+                            f"Cannot '{target_action}' token from status "
+                            f"'{primary_token.status}'."
+                        ),
+                        status_code=409,
+                    )
+
+            ws_outbox_events: list[dict[str, Any]] = []
+            charge_outbox: IntegrationOutbox | None = None
 
             if target_action == "start":
                 if encounter.status == EncounterStatus.COMPLETED:
@@ -658,30 +1118,299 @@ def _run_queue_encounter_transition(
                         message="Completed encounter cannot be restarted.",
                         status_code=409,
                     )
+                if encounter.status == EncounterStatus.IN_PROGRESS and strict_direct_start:
+                    raise NextCareApiError(
+                        code="INVALID_ENCOUNTER_STATE",
+                        message="Encounter is already in progress.",
+                        status_code=409,
+                    )
+                before_enc_status = encounter.status
                 if encounter.status == EncounterStatus.DRAFT:
                     encounter.status = EncounterStatus.IN_PROGRESS
-                    encounter.started_at = encounter.started_at or timezone.now()
+                    encounter.started_at = encounter.started_at or now
                     encounter.save(update_fields=["status", "started_at", "updated_at"])
+
+                for tok in locked_tokens:
+                    if tok.status not in (
+                        QueueTokenStatus.WAITING,
+                        QueueTokenStatus.CALLED,
+                        QueueTokenStatus.RECALLED,
+                        QueueTokenStatus.SKIPPED,
+                        QueueTokenStatus.IN_SERVICE,
+                    ):
+                        continue
+                    before_tok_status = tok.status
+                    before_tok_ver = tok.version
+                    if tok.status != QueueTokenStatus.IN_SERVICE:
+                        tok.status = QueueTokenStatus.IN_SERVICE
+                        tok.started_at = tok.started_at or now
+                        tok.version += 1
+                        tok.save(update_fields=["status", "started_at", "version", "updated_at"])
+                        record_audit_event(
+                            request=request,
+                            actor_user=ctx.user,
+                            actor_role_code=ctx.role_code,
+                            action="queue.token.started",
+                            module_code="FR-QUE",
+                            resource_type="QueueToken",
+                            resource_id=tok.id,
+                            outcome=AuditOutcome.SUCCESS,
+                            before_snapshot={"status": before_tok_status, "version": before_tok_ver},
+                            after_snapshot={
+                                "status": tok.status,
+                                "version": tok.version,
+                                "display_token": tok.display_token,
+                                "counter_label": tok.counter_label,
+                            },
+                        )
+                        tok_ws = _build_realtime_envelope(
+                            event_type="queue.token.started",
+                            resource_type="queue_token",
+                            resource_id=tok.id,
+                            version=tok.version,
+                            occurred_at=now,
+                            correlation_id=corr_id,
+                            department_id=tok.department_id,
+                            status_value=tok.status,
+                            display_token=tok.display_token,
+                            counter_label=tok.counter_label or None,
+                        )
+                        ws_outbox_events.append(tok_ws)
+                        _record_realtime_outbox_event(
+                            payload=tok_ws,
+                            aggregate_type="QueueToken",
+                            aggregate_id=tok.id,
+                            occurred_at=now,
+                        )
+
+                if appt is not None and appt.status in (
+                    AppointmentStatus.REQUESTED,
+                    AppointmentStatus.CONFIRMED,
+                    AppointmentStatus.CHECKED_IN,
+                    AppointmentStatus.WAITING,
+                ):
+                    appt.status = AppointmentStatus.IN_CONSULTATION
+                    appt.version += 1
+                    appt.save(update_fields=["status", "version", "updated_at"])
+                    appt_ws = _build_realtime_envelope(
+                        event_type="appointment.status_changed",
+                        resource_type="appointment",
+                        resource_id=appt.id,
+                        version=appt.version,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                        department_id=appt.department_id,
+                        status_value=appt.status,
+                    )
+                    ws_outbox_events.append(appt_ws)
+                    _record_realtime_outbox_event(
+                        payload=appt_ws,
+                        aggregate_type="Appointment",
+                        aggregate_id=appt.id,
+                        occurred_at=now,
+                    )
+
+                record_audit_event(
+                    request=request,
+                    actor_user=ctx.user,
+                    actor_role_code=ctx.role_code,
+                    action="opd.encounter.started",
+                    module_code="FR-OPD",
+                    resource_type="Encounter",
+                    resource_id=encounter.id,
+                    outcome=AuditOutcome.SUCCESS,
+                    before_snapshot={"status": before_enc_status},
+                    after_snapshot={
+                        "status": encounter.status,
+                        "doctor_id": str(encounter.doctor_id),
+                        "department_id": str(encounter.department_id),
+                    },
+                )
             else:
                 if encounter.status != EncounterStatus.IN_PROGRESS:
                     raise NextCareApiError(
                         code="INVALID_ENCOUNTER_STATE",
                         message=(
-                            f"Encounter with status '{encounter.status}' cannot be completed "
-                            "before starting."
+                            f"Encounter with status '{encounter.status}' cannot be completed."
+                            if encounter.status == EncounterStatus.COMPLETED
+                            else f"Encounter with status '{encounter.status}' cannot be completed before starting."
                         ),
                         status_code=409,
                     )
-                now = timezone.now()
+                before_enc_status = encounter.status
                 encounter.status = EncounterStatus.COMPLETED
                 encounter.completed_at = encounter.completed_at or now
                 encounter.save(update_fields=["status", "completed_at", "updated_at"])
 
-            return encounter
+                for tok in locked_tokens:
+                    if tok.status in (QueueTokenStatus.COMPLETED, QueueTokenStatus.CANCELLED):
+                        continue
+                    before_tok_status = tok.status
+                    before_tok_ver = tok.version
+                    tok.status = QueueTokenStatus.COMPLETED
+                    tok.completed_at = tok.completed_at or now
+                    tok.version += 1
+                    tok.save(update_fields=["status", "completed_at", "version", "updated_at"])
+                    record_audit_event(
+                        request=request,
+                        actor_user=ctx.user,
+                        actor_role_code=ctx.role_code,
+                        action="queue.token.completed",
+                        module_code="FR-QUE",
+                        resource_type="QueueToken",
+                        resource_id=tok.id,
+                        outcome=AuditOutcome.SUCCESS,
+                        before_snapshot={"status": before_tok_status, "version": before_tok_ver},
+                        after_snapshot={
+                            "status": tok.status,
+                            "version": tok.version,
+                            "display_token": tok.display_token,
+                            "counter_label": tok.counter_label,
+                        },
+                    )
+                    tok_ws = _build_realtime_envelope(
+                        event_type="queue.token.completed",
+                        resource_type="queue_token",
+                        resource_id=tok.id,
+                        version=tok.version,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                        department_id=tok.department_id,
+                        status_value=tok.status,
+                        display_token=tok.display_token,
+                        counter_label=tok.counter_label or None,
+                    )
+                    ws_outbox_events.append(tok_ws)
+                    _record_realtime_outbox_event(
+                        payload=tok_ws,
+                        aggregate_type="QueueToken",
+                        aggregate_id=tok.id,
+                        occurred_at=now,
+                    )
+
+                if appt is not None and appt.status not in (
+                    AppointmentStatus.CANCELLED,
+                    AppointmentStatus.NO_SHOW,
+                    AppointmentStatus.COMPLETED,
+                ):
+                    appt.status = AppointmentStatus.COMPLETED
+                    appt.version += 1
+                    appt.save(update_fields=["status", "version", "updated_at"])
+                    appt_ws = _build_realtime_envelope(
+                        event_type="appointment.status_changed",
+                        resource_type="appointment",
+                        resource_id=appt.id,
+                        version=appt.version,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                        department_id=appt.department_id,
+                        status_value=appt.status,
+                    )
+                    ws_outbox_events.append(appt_ws)
+                    _record_realtime_outbox_event(
+                        payload=appt_ws,
+                        aggregate_type="Appointment",
+                        aggregate_id=appt.id,
+                        occurred_at=now,
+                    )
+
+                charge_outbox = _create_int02_consultation_outbox(
+                    encounter=encounter,
+                    actor_user=ctx.user,
+                    occurred_at=now,
+                    correlation_id=corr_id,
+                )
+                record_audit_event(
+                    request=request,
+                    actor_user=ctx.user,
+                    actor_role_code=ctx.role_code,
+                    action="opd.encounter.completed",
+                    module_code="FR-OPD",
+                    resource_type="Encounter",
+                    resource_id=encounter.id,
+                    outcome=AuditOutcome.SUCCESS,
+                    before_snapshot={"status": before_enc_status},
+                    after_snapshot={
+                        "status": encounter.status,
+                        "doctor_id": str(encounter.doctor_id),
+                        "department_id": str(encounter.department_id),
+                        "charge_outbox_id": str(charge_outbox.id),
+                    },
+                )
+
+            if ws_outbox_events or charge_outbox is not None:
+                outbox_id_to_dispatch = charge_outbox.id if charge_outbox is not None else None
+                evs_to_emit = list(ws_outbox_events)
+
+                def _post_commit() -> None:
+                    if evs_to_emit:
+                        _safe_emit_realtime_envelopes(evs_to_emit)
+                    if outbox_id_to_dispatch is not None:
+                        schedule_outbox_dispatch(outbox_id_to_dispatch)
+
+                transaction.on_commit(_post_commit)
+
+            return _encounter_detail_queryset().get(id=encounter.id)
     except PermissionDenied:
+        if expected_token_id is not None and audit_module_code == "FR-QUE" and local_sink:
+            local_sink["resource_type"] = "QueueToken"
+            local_sink["resource_id"] = expected_token_id
         if record_denial_audit and local_sink:
             record_audit_event(**local_sink)
         raise
+
+
+def start_consultation(
+    *,
+    encounter_id: uuid.UUID | str,
+    request=None,
+    actor_user=None,
+    actor_grant: WorkspaceGrant | None = None,
+) -> Encounter:
+    """Direct OPD start endpoint service (`POST /api/v1/opd/encounters/{id}/start/`)."""
+    role_code = ""
+    if request is not None:
+        grant = getattr(request, "active_grant", None)
+        if grant is not None and getattr(grant, "user_role", None) is not None:
+            role_code = grant.user_role.role.code
+    return _execute_consultation_transition(
+        target_action="start",
+        encounter_id=encounter_id,
+        actor_user=actor_user,
+        actor_role_code=role_code,
+        actor_grant=actor_grant,
+        request=request,
+        required_permissions=DEFAULT_OPD_TRANSITION_PERMISSIONS,
+        audit_module_code="FR-OPD",
+        record_denial_audit=True,
+        strict_direct_start=True,
+    )
+
+
+def complete_consultation(
+    *,
+    encounter_id: uuid.UUID | str,
+    request=None,
+    actor_user=None,
+    actor_grant: WorkspaceGrant | None = None,
+) -> Encounter:
+    """Direct OPD completion endpoint service (`POST /api/v1/opd/encounters/{id}/complete/`)."""
+    role_code = ""
+    if request is not None:
+        grant = getattr(request, "active_grant", None)
+        if grant is not None and getattr(grant, "user_role", None) is not None:
+            role_code = grant.user_role.role.code
+    return _execute_consultation_transition(
+        target_action="complete",
+        encounter_id=encounter_id,
+        actor_user=actor_user,
+        actor_role_code=role_code,
+        actor_grant=actor_grant,
+        request=request,
+        required_permissions=DEFAULT_OPD_TRANSITION_PERMISSIONS,
+        audit_module_code="FR-OPD",
+        record_denial_audit=True,
+    )
 
 
 def start_encounter_from_queue(
@@ -700,9 +1429,11 @@ def start_encounter_from_queue(
     audit_module_code: str = "FR-OPD",
     record_denial_audit: bool = True,
     denial_sink: dict | None = None,
+    expected_token_id: uuid.UUID | None = None,
+    expected_token_version: int | None = None,
 ) -> Encounter:
-    """Delegate queue 'start' clinical transition to Encounter with assigned-doctor guard."""
-    return _run_queue_encounter_transition(
+    """Delegate queue 'start' clinical transition into canonical consultation start service."""
+    return _execute_consultation_transition(
         target_action="start",
         encounter_id=encounter_id,
         actor_user=actor_user,
@@ -714,6 +1445,8 @@ def start_encounter_from_queue(
         audit_module_code=audit_module_code,
         record_denial_audit=record_denial_audit,
         denial_sink=denial_sink,
+        expected_token_id=expected_token_id,
+        expected_token_version=expected_token_version,
     )
 
 
@@ -733,9 +1466,11 @@ def complete_encounter_from_queue(
     audit_module_code: str = "FR-OPD",
     record_denial_audit: bool = True,
     denial_sink: dict | None = None,
+    expected_token_id: uuid.UUID | None = None,
+    expected_token_version: int | None = None,
 ) -> Encounter:
-    """Delegate queue 'complete' clinical transition to Encounter with assigned-doctor guard."""
-    return _run_queue_encounter_transition(
+    """Delegate queue 'complete' clinical transition into canonical consultation completion service."""
+    return _execute_consultation_transition(
         target_action="complete",
         encounter_id=encounter_id,
         actor_user=actor_user,
@@ -747,4 +1482,6 @@ def complete_encounter_from_queue(
         audit_module_code=audit_module_code,
         record_denial_audit=record_denial_audit,
         denial_sink=denial_sink,
+        expected_token_id=expected_token_id,
+        expected_token_version=expected_token_version,
     )

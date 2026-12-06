@@ -851,6 +851,39 @@ def transition_queue_token(
         )
         raise PermissionDenied("Only authorized clinicians (R-03) may perform this action.")
 
+    if action in ("start", "complete"):
+        token_ref = (
+            QueueToken.objects.filter(id=token_uuid)
+            .values("id", "encounter_id")
+            .first()
+        )
+        if token_ref is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Queue token was not found.",
+                status_code=404,
+            )
+        if token_ref["encounter_id"] is not None:
+            delegate = (
+                start_encounter_from_queue
+                if action == "start"
+                else complete_encounter_from_queue
+            )
+            delegate(
+                encounter_id=token_ref["encounter_id"],
+                actor_user=actor_user,
+                actor_role_code=role_code,
+                grant_department_id=grant_dept_id,
+                actor_grant=actor_grant,
+                request=request,
+                required_permissions=QUEUE_CLINICAL_PERMISSIONS,
+                audit_module_code="FR-QUE",
+                record_denial_audit=True,
+                expected_token_id=token_uuid,
+                expected_token_version=validated_data.get("expected_version"),
+            )
+            return _queue_token_queryset().get(id=token_uuid)
+
     allowed_from: dict[str, tuple[str, ...]] = {
         "call": (QueueTokenStatus.WAITING,),
         "recall": (QueueTokenStatus.CALLED, QueueTokenStatus.SKIPPED),
