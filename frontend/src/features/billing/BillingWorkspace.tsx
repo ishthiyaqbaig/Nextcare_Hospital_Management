@@ -30,6 +30,25 @@ import {
 } from "@/features/administration/api";
 import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
+import {
+  downloadPaymentReceiptPdf,
+  getCollectionsSummary,
+  listPaymentsPage,
+  recordPayment,
+  type CollectionsSummary,
+  type PaymentMethod,
+  type PaymentRecord,
+} from "@/features/payments/api";
+import {
+  PaymentCollectionsSummaryGrid,
+  PaymentHistoryTable,
+} from "@/features/payments/PaymentShared";
+import {
+  isInvoicePayable,
+  PAYMENT_INPUT_CLASS,
+  PAYMENT_SELECT_CLASS,
+  triggerBlobDownload,
+} from "@/features/payments/paymentUtils";
 
 import {
   cancelBillingInvoice,
@@ -169,6 +188,37 @@ export function BillingWorkspace({
   >({});
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
 
+  // Payment collection & history (FR-PAY)
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [paymentsSummary, setPaymentsSummary] = useState<CollectionsSummary | null>(null);
+  const [refreshingPayments, setRefreshingPayments] = useState(false);
+  const [paymentSearch, setPaymentSearch] = useState("");
+  const [debouncedPaymentSearch, setDebouncedPaymentSearch] = useState("");
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState("");
+  const [invoicePayments, setInvoicePayments] = useState<PaymentRecord[]>([]);
+  const [loadingInvoicePayments, setLoadingInvoicePayments] = useState(false);
+  const [pendingPaymentInvoice, setPendingPaymentInvoice] =
+    useState<BillingInvoice | null>(null);
+  const [paymentAmountInput, setPaymentAmountInput] = useState("");
+  const [paymentMethodInput, setPaymentMethodInput] = useState<PaymentMethod>("cash");
+  const [paymentRefInput, setPaymentRefInput] = useState("");
+  const [paymentNotesInput, setPaymentNotesInput] = useState("");
+  const [paymentFormError, setPaymentFormError] = useState<string | null>(null);
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+  const [paymentAttempt, setPaymentAttempt] = useState<{
+    key: string;
+    fingerprint: string;
+  } | null>(null);
+  const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
+  const paymentsReqSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedPaymentSearch(paymentSearch.trim());
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [paymentSearch]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedChargeSearch(chargeSearch);
@@ -276,6 +326,34 @@ export function BillingWorkspace({
     }
   }, []);
 
+  const fetchPaymentsData = useCallback(
+    async (searchValue: string, methodValue: string) => {
+      const seq = ++paymentsReqSeqRef.current;
+      setRefreshingPayments(true);
+      try {
+        const [page, summary] = await Promise.all([
+          listPaymentsPage({
+            search: searchValue || undefined,
+            payment_method: methodValue || undefined,
+            page_size: "50",
+          }),
+          getCollectionsSummary(),
+        ]);
+        if (seq !== paymentsReqSeqRef.current) return;
+        setPayments(page.items);
+        setPaymentsSummary(summary);
+      } catch (err) {
+        if (seq !== paymentsReqSeqRef.current) return;
+        setError(extractApiErrorMessage(err));
+      } finally {
+        if (seq === paymentsReqSeqRef.current) {
+          setRefreshingPayments(false);
+        }
+      }
+    },
+    [],
+  );
+
   const reloadAllBilling = useCallback(async () => {
     await Promise.all([
       fetchSummaryAndCatalog(),
@@ -315,6 +393,12 @@ export function BillingWorkspace({
   useEffect(() => {
     void fetchInvoicesTable(invoiceStatusFilter);
   }, [invoiceStatusFilter, fetchInvoicesTable]);
+
+  useEffect(() => {
+    if (activeTab === "Payments") {
+      void fetchPaymentsData(debouncedPaymentSearch, paymentMethodFilter);
+    }
+  }, [activeTab, debouncedPaymentSearch, paymentMethodFilter, fetchPaymentsData]);
 
   const selectedCharges = useMemo(
     () =>
@@ -522,13 +606,144 @@ export function BillingWorkspace({
     }
   }
 
+  async function fetchPaymentsForInvoice(invoiceId: string) {
+    setLoadingInvoicePayments(true);
+    try {
+      const page = await listPaymentsPage({ invoice_id: invoiceId, page_size: "50" });
+      setInvoicePayments(page.items);
+    } catch (err) {
+      setInvoicePayments([]);
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setLoadingInvoicePayments(false);
+    }
+  }
+
   async function handleInspectInvoice(invoiceId: string) {
     setError(null);
     try {
       const detail = await getBillingInvoiceDetail(invoiceId);
       setSelectedInvoice(detail);
+      if (detail.status !== "draft" && detail.status !== "cancelled") {
+        await fetchPaymentsForInvoice(detail.id);
+      } else {
+        setInvoicePayments([]);
+      }
     } catch (err) {
       setError(extractApiErrorMessage(err));
+    }
+  }
+
+  function openPaymentModal(invoice: BillingInvoice) {
+    setPendingPaymentInvoice(invoice);
+    setPaymentAmountInput(invoice.balance_due);
+    setPaymentMethodInput("cash");
+    setPaymentRefInput("");
+    setPaymentNotesInput("");
+    setPaymentFormError(null);
+    setPaymentAttempt(null);
+  }
+
+  async function handleSubmitPayment(event: FormEvent) {
+    event.preventDefault();
+    if (!pendingPaymentInvoice || submittingPayment) return;
+
+    const parsedAmount = Number(paymentAmountInput.trim());
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setPaymentFormError("Enter a valid payment amount greater than 0.00 INR.");
+      return;
+    }
+    const outstanding = Number(pendingPaymentInvoice.balance_due);
+    if (parsedAmount > outstanding + 1e-9) {
+      setPaymentFormError(
+        `Amount cannot exceed outstanding balance (INR ${pendingPaymentInvoice.balance_due}).`,
+      );
+      return;
+    }
+
+    const trimmedRef = paymentRefInput.trim();
+    if (paymentMethodInput !== "cash") {
+      if (!trimmedRef) {
+        setPaymentFormError(
+          "Transaction reference is required for Card and UPI payments.",
+        );
+        return;
+      }
+      if (/\b\d{13,19}\b/.test(trimmedRef.replace(/[\s-]+/g, ""))) {
+        setPaymentFormError(
+          "Do not enter raw card numbers (PAN) in transaction reference.",
+        );
+        return;
+      }
+      if (/\b(cvv|pin|mpin|password|secret)\b/i.test(trimmedRef)) {
+        setPaymentFormError("Do not enter CVV, PIN, MPIN, or secret values.");
+        return;
+      }
+    }
+
+    const normalizedAmount = parsedAmount.toFixed(2);
+    const fingerprint = JSON.stringify({
+      invoice_id: pendingPaymentInvoice.id,
+      amount: normalizedAmount,
+      payment_method: paymentMethodInput,
+      transaction_reference: paymentMethodInput === "cash" ? "" : trimmedRef,
+      notes: paymentNotesInput.trim(),
+    });
+    const idemKey =
+      paymentAttempt && paymentAttempt.fingerprint === fingerprint
+        ? paymentAttempt.key
+        : generateIdempotencyKey("ui-pay");
+    setPaymentAttempt({ key: idemKey, fingerprint });
+    setPaymentFormError(null);
+    setError(null);
+    setNotice(null);
+    setSubmittingPayment(true);
+
+    try {
+      const created = await recordPayment(
+        {
+          invoice_id: pendingPaymentInvoice.id,
+          amount: normalizedAmount,
+          payment_method: paymentMethodInput,
+          transaction_reference:
+            paymentMethodInput === "cash" ? undefined : trimmedRef,
+          notes: paymentNotesInput.trim() || undefined,
+        },
+        idemKey,
+      );
+      const updatedDetail = await getBillingInvoiceDetail(pendingPaymentInvoice.id);
+      setSelectedInvoice(updatedDetail);
+      await Promise.all([
+        fetchPaymentsForInvoice(updatedDetail.id),
+        reloadAllBilling(),
+        activeTab === "Payments"
+          ? fetchPaymentsData(debouncedPaymentSearch, paymentMethodFilter)
+          : Promise.resolve(),
+      ]);
+      setPendingPaymentInvoice(null);
+      setPaymentAttempt(null);
+      setNotice(
+        `Payment ${created.payment_number} recorded (Receipt ${created.receipt_number}, New balance INR ${updatedDetail.balance_due}).`,
+      );
+    } catch (err) {
+      setPaymentFormError(extractApiErrorMessage(err));
+    } finally {
+      setSubmittingPayment(false);
+    }
+  }
+
+  async function handleDownloadReceiptPdf(payment: PaymentRecord) {
+    if (downloadingReceiptId) return;
+    setError(null);
+    setDownloadingReceiptId(payment.id);
+    try {
+      const blob = await downloadPaymentReceiptPdf(payment.id, true);
+      triggerBlobDownload(blob, `${payment.receipt_number}.pdf`);
+      setNotice(`Receipt PDF generated for ${payment.receipt_number}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setDownloadingReceiptId(null);
     }
   }
 
@@ -643,16 +858,27 @@ export function BillingWorkspace({
   }
 
   useEffect(() => {
-    if (!pendingCancelInvoice) return;
+    if (!pendingCancelInvoice && !pendingPaymentInvoice) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !cancellingInvoiceId) {
-        setPendingCancelInvoice(null);
-        setCancelReasonError(null);
+      if (event.key === "Escape") {
+        if (pendingCancelInvoice && !cancellingInvoiceId) {
+          setPendingCancelInvoice(null);
+          setCancelReasonError(null);
+        }
+        if (pendingPaymentInvoice && !submittingPayment) {
+          setPendingPaymentInvoice(null);
+          setPaymentFormError(null);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pendingCancelInvoice, cancellingInvoiceId]);
+  }, [
+    pendingCancelInvoice,
+    cancellingInvoiceId,
+    pendingPaymentInvoice,
+    submittingPayment,
+  ]);
 
   return (
     <div className="space-y-5">
@@ -1325,6 +1551,14 @@ export function BillingWorkspace({
                           ? "Generating PDF..."
                           : "Download PDF"}
                       </Button>
+                      {isInvoicePayable(selectedInvoice.status, selectedInvoice.balance_due) && (
+                        <Button
+                          type="button"
+                          onClick={() => openPaymentModal(selectedInvoice)}
+                        >
+                          Record Payment
+                        </Button>
+                      )}
                       {selectedInvoice.status === "draft" && (
                         <>
                           <Button
@@ -1423,6 +1657,31 @@ export function BillingWorkspace({
                       rowKey={(it) => it.id}
                     />
                   )}
+                  {(selectedInvoice.status === "final" ||
+                    selectedInvoice.status === "part_paid" ||
+                    selectedInvoice.status === "paid" ||
+                    selectedInvoice.status === "adjusted" ||
+                    invoicePayments.length > 0) && (
+                    <div className="space-y-2 border-t border-line pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h5 className="text-sm font-semibold text-ink">
+                          Payment History &amp; Receipts
+                        </h5>
+                        {loadingInvoicePayments && (
+                          <span className="text-xs text-muted">Loading receipts...</span>
+                        )}
+                      </div>
+                      <PaymentHistoryTable
+                        payments={invoicePayments}
+                        downloadingReceiptId={downloadingReceiptId}
+                        onDownloadReceipt={(p) => void handleDownloadReceiptPdf(p)}
+                        includeInvoiceColumn={false}
+                        includePatientColumn={false}
+                        emptyTitle="No payments recorded yet"
+                        emptyDescription="Use Record Payment to collect Cash, Card, or UPI against this invoice."
+                      />
+                    </div>
+                  )}
                 </Card>
               )}
             </>
@@ -1430,14 +1689,150 @@ export function BillingWorkspace({
         </div>
       )}
 
-      {(activeTab === "Payments" || activeTab === "Refunds") && (
+      {activeTab === "Payments" && (
+        <div className="space-y-4">
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-ink">
+                Today&apos;s Collections (IST)
+              </h3>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={refreshingPayments}
+                onClick={() =>
+                  void Promise.all([
+                    fetchPaymentsData(debouncedPaymentSearch, paymentMethodFilter),
+                    fetchInvoicesTable(invoiceStatusFilter),
+                  ])
+                }
+              >
+                {refreshingPayments ? "Refreshing..." : "Refresh Payments"}
+              </Button>
+            </div>
+            <PaymentCollectionsSummaryGrid
+              summary={paymentsSummary}
+              loading={refreshingPayments && paymentsSummary === null}
+            />
+          </Card>
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-ink">
+                  Payable Finalized Invoices
+                </h3>
+                <p className="text-xs text-muted">
+                  Only finalized or part-paid invoices with positive balance due are eligible for payment collection.
+                </p>
+              </div>
+            </div>
+            {invoices.filter((inv) => isInvoicePayable(inv.status, inv.balance_due)).length ===
+            0 ? (
+              <EmptyState
+                title="No payable finalized invoices"
+                description="Finalize a draft invoice in the Invoices tab to collect payment here."
+              />
+            ) : (
+              <DataTable
+                columns={[
+                  {
+                    key: "invoice_number",
+                    header: "Invoice #",
+                    render: (inv) => (
+                      <span className="font-mono text-xs font-semibold text-ink">
+                        {inv.invoice_number}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "net",
+                    header: "Net Amount",
+                    render: (inv) => <CurrencyDisplay amount={inv.net_amount} />,
+                  },
+                  {
+                    key: "balance",
+                    header: "Balance Due",
+                    render: (inv) => <CurrencyDisplay amount={inv.balance_due} />,
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (inv) => (
+                      <StatusBadge
+                        label={inv.status}
+                        tone={invoiceStatusTone(inv.status)}
+                      />
+                    ),
+                  },
+                  {
+                    key: "collect",
+                    header: "Action",
+                    render: (inv) => (
+                      <Button
+                        type="button"
+                        onClick={() => openPaymentModal(inv)}
+                      >
+                        Record Payment
+                      </Button>
+                    ),
+                  },
+                ]}
+                rows={invoices.filter((inv) =>
+                  isInvoicePayable(inv.status, inv.balance_due),
+                )}
+                rowKey={(inv) => inv.id}
+              />
+            )}
+          </Card>
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-ink">
+                Recorded Payments &amp; Receipts
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchInput
+                  id="billing-payments-search"
+                  value={paymentSearch}
+                  onChange={setPaymentSearch}
+                  placeholder="Search receipt #, payment #, invoice #..."
+                  ariaLabel="Search payments"
+                />
+                <select
+                  id="billing-payment-method-filter"
+                  name="paymentMethodFilter"
+                  aria-label="Filter payments by method"
+                  value={paymentMethodFilter}
+                  onChange={(e) => setPaymentMethodFilter(e.target.value)}
+                  className={PAYMENT_SELECT_CLASS}
+                >
+                  <option value="">All methods</option>
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="upi">UPI</option>
+                </select>
+              </div>
+            </div>
+            <PaymentHistoryTable
+              payments={payments}
+              downloadingReceiptId={downloadingReceiptId}
+              onDownloadReceipt={(p) => void handleDownloadReceiptPdf(p)}
+              emptyTitle="No payments posted yet"
+              emptyDescription="Recorded receipts will appear here immediately with downloadable PDF receipts."
+            />
+          </Card>
+        </div>
+      )}
+
+      {activeTab === "Refunds" && (
         <Card className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">{activeTab}</h2>
-            <StatusBadge label="Planned (Phase 2)" tone="warn" />
+            <h2 className="text-lg font-semibold">Refunds &amp; Adjustments</h2>
+            <StatusBadge label="Planned (A4 / Phase 2)" tone="warn" />
           </div>
           <p className="text-sm text-muted">
-            Payment receipts (FR-PAY) and credit-note adjustments are planned for A3 / Phase 2 and
+            Credit-note adjustments and refund workflows are planned for A4 / Phase 2 and
             are intentionally inactive in this workspace.
           </p>
         </Card>
@@ -1463,6 +1858,140 @@ export function BillingWorkspace({
           if (!finalizingInvoiceId) setPendingFinalizeInvoice(null);
         }}
       />
+
+      {pendingPaymentInvoice && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="record-payment-dialog-title"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <Card className="max-w-lg w-full space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 id="record-payment-dialog-title" className="text-lg font-semibold text-ink">
+                  Record Payment — {pendingPaymentInvoice.invoice_number}
+                </h2>
+                <p className="text-sm text-muted">
+                  Net: <CurrencyDisplay amount={pendingPaymentInvoice.net_amount} /> •
+                  Outstanding: <CurrencyDisplay amount={pendingPaymentInvoice.balance_due} />
+                </p>
+              </div>
+              <StatusBadge
+                label={pendingPaymentInvoice.status}
+                tone={invoiceStatusTone(pendingPaymentInvoice.status)}
+              />
+            </div>
+
+            {paymentFormError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200"
+              >
+                {paymentFormError}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleSubmitPayment(e)} className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label="Amount (INR)" id="payment-amount-input" required>
+                  <input
+                    id="payment-amount-input"
+                    name="amount"
+                    type="text"
+                    inputMode="decimal"
+                    value={paymentAmountInput}
+                    onChange={(e) => {
+                      setPaymentAmountInput(e.target.value);
+                      if (paymentFormError) setPaymentFormError(null);
+                    }}
+                    className={PAYMENT_INPUT_CLASS}
+                    required
+                  />
+                </FormField>
+
+                <FormField label="Payment Method" id="payment-method-select" required>
+                  <select
+                    id="payment-method-select"
+                    name="payment_method"
+                    value={paymentMethodInput}
+                    onChange={(e) => {
+                      const nextMethod = e.target.value as PaymentMethod;
+                      setPaymentMethodInput(nextMethod);
+                      if (nextMethod === "cash") setPaymentRefInput("");
+                      if (paymentFormError) setPaymentFormError(null);
+                    }}
+                    className={PAYMENT_INPUT_CLASS}
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="card">Card</option>
+                    <option value="upi">UPI</option>
+                  </select>
+                </FormField>
+              </div>
+
+              {paymentMethodInput !== "cash" && (
+                <FormField
+                  label="Transaction Reference (UTR / POS Auth ID)"
+                  id="payment-reference-input"
+                  required
+                >
+                  <input
+                    id="payment-reference-input"
+                    name="transaction_reference"
+                    type="text"
+                    maxLength={80}
+                    value={paymentRefInput}
+                    onChange={(e) => {
+                      setPaymentRefInput(e.target.value);
+                      if (paymentFormError) setPaymentFormError(null);
+                    }}
+                    placeholder={
+                      paymentMethodInput === "upi"
+                        ? "e.g. UTR-908877665544"
+                        : "e.g. POS-AUTH-48219"
+                    }
+                    className={PAYMENT_INPUT_CLASS}
+                  />
+                  <p className="mt-1 text-xs text-muted">
+                    Enter POS/UPI transaction reference only. Never enter raw card numbers (PAN), CVV, PIN, or MPIN.
+                  </p>
+                </FormField>
+              )}
+
+              <FormField label="Notes (optional)" id="payment-notes-input">
+                <input
+                  id="payment-notes-input"
+                  name="notes"
+                  type="text"
+                  maxLength={250}
+                  value={paymentNotesInput}
+                  onChange={(e) => setPaymentNotesInput(e.target.value)}
+                  placeholder="Optional counter note..."
+                  className={PAYMENT_INPUT_CLASS}
+                />
+              </FormField>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={submittingPayment}
+                  onClick={() => {
+                    setPendingPaymentInvoice(null);
+                    setPaymentFormError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submittingPayment}>
+                  {submittingPayment ? "Recording Payment..." : "Confirm Payment"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
 
       {pendingCancelInvoice && (
         <div
