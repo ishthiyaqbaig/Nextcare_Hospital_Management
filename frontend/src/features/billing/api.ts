@@ -74,6 +74,7 @@ export interface BillingInvoiceItem {
   tax_amount: string;
   net_amount: string;
   source_event_id: string | null;
+  is_active?: boolean;
 }
 
 export interface BillingInvoice {
@@ -90,6 +91,11 @@ export interface BillingInvoice {
   balance_due: string;
   currency: string;
   status: BillingInvoiceStatus;
+  finalized_at?: string | null;
+  finalized_by_id?: string | null;
+  cancelled_at?: string | null;
+  cancelled_by_id?: string | null;
+  cancel_reason?: string;
   created_at: string;
   items?: BillingInvoiceItem[];
 }
@@ -271,4 +277,55 @@ export async function createDraftBillingInvoice(
     body: JSON.stringify(payload),
   });
   return res.data;
+}
+
+export async function finalizeBillingInvoice(
+  invoiceId: string,
+  idempotencyKey: string,
+): Promise<BillingInvoice> {
+  const res = await apiRequest<BillingInvoice>(
+    `/billing/invoices/${invoiceId}/finalize/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({}),
+    },
+  );
+  return res.data;
+}
+
+export async function cancelBillingInvoice(
+  invoiceId: string,
+  payload: { cancel_reason: string },
+  idempotencyKey: string,
+): Promise<BillingInvoice> {
+  const res = await apiRequest<BillingInvoice>(
+    `/billing/invoices/${invoiceId}/cancel/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.data;
+}
+
+export async function downloadBillingInvoicePdf(
+  invoiceId: string,
+  download = true,
+): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+  const qs = download ? "?download=1" : "";
+  const response = await fetch(`${base}/billing/invoices/${invoiceId}/pdf/${qs}`, {
+    method: "GET",
+    headers: { Accept: "application/pdf" },
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const errPayload = await response.json().catch(() => ({
+      error: { message: `Unable to download invoice PDF (HTTP ${response.status}).` },
+    }));
+    throw errPayload;
+  }
+  return await response.blob();
 }

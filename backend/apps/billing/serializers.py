@@ -139,6 +139,7 @@ class InvoiceItemSerializer(serializers.ModelSerializer):
             "tax_amount",
             "net_amount",
             "source_event_id",
+            "is_active",
         )
 
 
@@ -159,6 +160,11 @@ class InvoiceListSerializer(serializers.ModelSerializer):
             "balance_due",
             "currency",
             "status",
+            "finalized_at",
+            "finalized_by_id",
+            "cancelled_at",
+            "cancelled_by_id",
+            "cancel_reason",
             "created_at",
         )
 
@@ -180,3 +186,15 @@ class InvoiceCreateSerializer(serializers.Serializer):
     )
     encounter_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     admission_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class InvoiceFinalizeSerializer(serializers.Serializer):
+    """Empty payload placeholder for OpenAPI request schema clarity."""
+
+
+class InvoiceCancelSerializer(serializers.Serializer):
+    cancel_reason = serializers.CharField(
+        max_length=300,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
