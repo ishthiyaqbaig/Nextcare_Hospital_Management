@@ -35,6 +35,10 @@ INSTALLED_APPS = [
     "apps.payments",
     # NextCare clinical HMS apps (Developer B)
     "apps.patients",
+    "apps.appointments",
+    "apps.opd",
+    # NextCare clinical prescriptions (A6)
+    "apps.prescriptions",
 ]
 
 MIDDLEWARE = [
@@ -164,6 +168,14 @@ SPECTACULAR_SETTINGS = {
         "PaymentMethodEnum": "apps.payments.models.PaymentMethod",
         "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
         "RefundStatusEnum": "apps.payments.models.RefundStatus",
+        "AppointmentStatusEnum": "apps.appointments.models.AppointmentStatus",
+        "AppointmentVisitTypeEnum": "apps.appointments.models.VisitType",
+        "AppointmentBookingSourceEnum": "apps.appointments.models.BookingSource",
+        "EncounterStatusEnum": "apps.opd.models.EncounterStatus",
+        "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
+        "PrescriptionStatusEnum": "apps.prescriptions.models.PrescriptionStatus",
+        "MedicineDosageFormEnum": "apps.prescriptions.models.MedicineDosageForm",
+        "PrescriptionDurationUnitEnum": "apps.prescriptions.models.PrescriptionDurationUnit",
     },
 }
 
