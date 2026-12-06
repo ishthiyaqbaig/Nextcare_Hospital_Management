@@ -1,4 +1,4 @@
-﻿# Environment and secrets
+# Environment and secrets
 .env
 .env.*
 !.env.example
@@ -23,6 +23,8 @@ media/
 staticfiles/
 logs/
 *.log
+celerybeat-schedule*
+celerybeat.pid
 
 # Node and React
 node_modules/
