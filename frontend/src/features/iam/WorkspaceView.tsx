@@ -12,6 +12,7 @@ import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import type { PreferredLanguage } from "@/features/patients/types";
+import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
@@ -140,6 +141,11 @@ export function WorkspaceView({
         <AppointmentsWorkspace language={language} />
       ) : portal.slug === "reception" && safeActiveTab === "Queue" ? (
         <QueueWorkspace language={language} />
+      ) : portal.slug === "doctor" && safeActiveTab === "Orders" ? (
+        <PrescriptionPanel
+          language={language}
+          roleCode={authorizedGrant.role_code}
+        />
       ) : (
         <Card className="space-y-2">
           <div className="flex items-center justify-between">
