@@ -308,9 +308,26 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
             http_status=400,
             field_errors={"source_module": ["Must be 1..40 chars."]},
         )
+    source_module_clean = source_module.strip()
 
-    service_code = payload["service_code"]
-    if not isinstance(service_code, str) or not service_code.strip() or len(service_code) > 60:
+    raw_service_code = payload["service_code"]
+    if raw_service_code is None:
+        if source_module_clean != "FR-OPD":
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message="service_code cannot be null for this source_module.",
+                http_status=400,
+                field_errors={
+                    "service_code": [
+                        "Null service_code is permitted only for FR-OPD unresolved consultation events."
+                    ]
+                },
+            )
+    elif (
+        not isinstance(raw_service_code, str)
+        or not raw_service_code.strip()
+        or len(raw_service_code) > 60
+    ):
         raise ConsumerRejectionError(
             reason_code="VALIDATION_ERROR",
             message="service_code must be a non-empty string (1..60 chars).",
@@ -387,40 +404,96 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
             field_errors={"idempotency_key": ["Must be 1..120 non-blank characters."]},
         )
 
+    event_uuid = _parse_uuid_str(payload["event_id"], field_name="event_id")
+    source_record_uuid = _parse_uuid_str(
+        payload["source_record_id"], field_name="source_record_id"
+    )
+    patient_uuid = _parse_uuid_str(payload["patient_id"], field_name="patient_id")
+    encounter_uuid = _parse_uuid_str(
+        payload.get("encounter_id"), field_name="encounter_id", required=False
+    )
+    admission_uuid = _parse_uuid_str(
+        payload.get("admission_id"), field_name="admission_id", required=False
+    )
+    performed_dt = _parse_iso_datetime(
+        payload["performed_at"], field_name="performed_at"
+    )
+    ordered_by_uuid = _parse_uuid_str(
+        payload["ordered_by_user_id"], field_name="ordered_by_user_id"
+    )
+    approved_by_uuid = _parse_uuid_str(
+        payload.get("approved_by_user_id"),
+        field_name="approved_by_user_id",
+        required=False,
+    )
+    correlation_uuid = _parse_uuid_str(
+        payload["correlation_id"], field_name="correlation_id"
+    )
+
+    if raw_service_code is None:
+        if charge_key != "opd-consult":
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message="FR-OPD null service_code requires charge_key 'opd-consult'.",
+                http_status=400,
+                field_errors={
+                    "charge_key": [
+                        "Unresolved null service_code is allowed only for charge_key 'opd-consult'."
+                    ]
+                },
+            )
+        if encounter_uuid is None or encounter_uuid != source_record_uuid:
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message="FR-OPD null service_code requires non-null encounter_id matching source_record_id.",
+                http_status=400,
+                field_errors={
+                    "encounter_id": [
+                        "Must match source_record_id UUID for FR-OPD unresolved consultation."
+                    ]
+                },
+            )
+        expected_opd_idem = f"opd-enc-{encounter_uuid}"
+        if normalized_idem != expected_opd_idem:
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message=f"FR-OPD null service_code requires stable idempotency_key '{expected_opd_idem}'.",
+                http_status=400,
+                field_errors={
+                    "idempotency_key": [
+                        f"Must equal '{expected_opd_idem}' for FR-OPD unresolved consultation."
+                    ]
+                },
+            )
+        raise ConsumerRejectionError(
+            reason_code="SERVICE_NOT_CONFIGURED",
+            message="FR-OPD consultation completed without a configured service_code; supply an active override_service_code to replay.",
+            http_status=422,
+            field_errors={
+                "service_code": [
+                    "Service code is null; configure or supply an active override_service_code to replay."
+                ]
+            },
+        )
+
     return {
-        "event_id": _parse_uuid_str(payload["event_id"], field_name="event_id"),
-        "source_module": source_module.strip(),
-        "source_record_id": _parse_uuid_str(
-            payload["source_record_id"], field_name="source_record_id"
-        ),
+        "event_id": event_uuid,
+        "source_module": source_module_clean,
+        "source_record_id": source_record_uuid,
         "charge_key": charge_key,
-        "patient_id": _parse_uuid_str(payload["patient_id"], field_name="patient_id"),
-        "encounter_id": _parse_uuid_str(
-            payload.get("encounter_id"), field_name="encounter_id", required=False
-        ),
-        "admission_id": _parse_uuid_str(
-            payload.get("admission_id"), field_name="admission_id", required=False
-        ),
-        "service_code": service_code.strip(),
+        "patient_id": patient_uuid,
+        "encounter_id": encounter_uuid,
+        "admission_id": admission_uuid,
+        "service_code": raw_service_code.strip(),
         "description": description.strip(),
         "quantity": quantity,
         "discount_amount": discount_amount,
         "tax_code": (tax_code or "").strip(),
-        "performed_at": _parse_iso_datetime(
-            payload["performed_at"], field_name="performed_at"
-        ),
-        "ordered_by_user_id": _parse_uuid_str(
-            payload["ordered_by_user_id"], field_name="ordered_by_user_id"
-        ),
-        "approved_by_user_id": _parse_uuid_str(
-            payload.get("approved_by_user_id"),
-            field_name="approved_by_user_id",
-            required=False,
-        ),
+        "performed_at": performed_dt,
+        "ordered_by_user_id": ordered_by_uuid,
+        "approved_by_user_id": approved_by_uuid,
         "idempotency_key": normalized_idem,
-        "correlation_id": _parse_uuid_str(
-            payload["correlation_id"], field_name="correlation_id"
-        ),
+        "correlation_id": correlation_uuid,
     }
 
 
@@ -1129,8 +1202,20 @@ def replay_rejected_inbox_item(
                 new_event_id = uuid.uuid4()
                 replay_payload = dict(original.payload)
                 replay_payload["event_id"] = str(new_event_id)
-                if override_service_code:
-                    replay_payload["service_code"] = override_service_code.strip()
+                if override_service_code is not None:
+                    cleaned_override = override_service_code.strip()
+                    if not cleaned_override:
+                        raise NextCareApiError(
+                            code="VALIDATION_ERROR",
+                            message="override_service_code cannot be blank.",
+                            status_code=400,
+                            field_errors={
+                                "override_service_code": [
+                                    "Specify a non-blank active service code or omit override_service_code."
+                                ]
+                            },
+                        )
+                    replay_payload["service_code"] = cleaned_override
 
                 result = consume_billing_charge_requested_event(
                     replay_payload,
@@ -1145,6 +1230,12 @@ def replay_rejected_inbox_item(
                             code="DUPLICATE_SOURCE_CHARGE",
                             message=result.failure_reason,
                             status_code=409,
+                        )
+                    if result.reason_code == "SERVICE_NOT_CONFIGURED":
+                        raise NextCareApiError(
+                            code="SERVICE_NOT_CONFIGURED",
+                            message=result.failure_reason,
+                            status_code=422,
                         )
                     if result.reason_code == "INVALID_TARIFF_CONFIG":
                         raise NextCareApiError(
