@@ -19,6 +19,7 @@ import {
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmrClinicalPanel } from "@/features/emr/EmrClinicalPanel";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
 import type { PreferredLanguage } from "@/features/patients/types";
 import type { ApiErrorEnvelope } from "@/lib/api/client";
@@ -638,6 +639,13 @@ export function DoctorWorkspace({
               </div>
             </form>
           </Card>
+
+          <EmrClinicalPanel
+            encounter={selectedEncounter}
+            refreshTrigger={historyRefreshKey}
+            onClinicalUpdated={() => setHistoryRefreshKey((k) => k + 1)}
+            language={language}
+          />
 
           <EncounterHistoryPanel
             patientId={selectedEncounter.patient_id}

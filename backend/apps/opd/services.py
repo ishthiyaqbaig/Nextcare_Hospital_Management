@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.apps import apps as django_apps
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -1436,6 +1437,18 @@ def _execute_consultation_transition(
                 encounter.status = EncounterStatus.COMPLETED
                 encounter.completed_at = encounter.completed_at or now
                 encounter.save(update_fields=["status", "completed_at", "updated_at"])
+
+                if django_apps.is_installed("apps.emr"):
+                    from apps.emr.services import finalize_encounter_draft_notes
+
+                    finalize_encounter_draft_notes(
+                        encounter=encounter,
+                        actor_user=ctx.user,
+                        actor_role_code=ctx.role_code,
+                        now=now,
+                        request=request,
+                        correlation_id=corr_id,
+                    )
 
                 for tok in locked_tokens:
                     if tok.status in (QueueTokenStatus.COMPLETED, QueueTokenStatus.CANCELLED):

@@ -60,6 +60,48 @@ describe("DoctorWorkspace (FR-OPD)", () => {
       encounters: [sampleDraftEncounter],
       totalCount: 1,
     });
+    vi.spyOn(emrApi, "getEmrPatientTimelineApi").mockResolvedValue({
+      totalCount: 1,
+      page: 1,
+      totalPages: 1,
+      timeline: {
+        patient_id: "pat-1",
+        uhid: "NC-2026-001001",
+        patient_name: "Kiran Rao",
+        identity_status: "active",
+        has_active_allergies: false,
+        allergies: [],
+        encounters: [
+          {
+            ...sampleDraftEncounter,
+            diagnoses: [],
+            clinical_notes: [],
+          },
+        ],
+        nursing_integration: {
+          integration_status: "pending_integration",
+          dependency: "PR #19 pending.",
+          items: [],
+        },
+        prescription_integration: {
+          integration_status: "pending_integration",
+          dependency: "PR #20 pending branch sync.",
+          items: [],
+        },
+      },
+    });
+    vi.spyOn(emrApi, "listPatientAllergiesApi").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
+    vi.spyOn(emrApi, "listEncounterDiagnosesApi").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
+    vi.spyOn(emrApi, "listEncounterNotesApi").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
   });
 
   it("renders assigned worklist, saves notes, starts & completes consultation with confirmation, and supports Telugu", async () => {

@@ -37,6 +37,8 @@ INSTALLED_APPS = [
     "apps.patients",
     "apps.appointments",
     "apps.opd",
+    # NextCare clinical EMR (B5)
+    "apps.emr",
     # NextCare clinical nursing (A5)
     "apps.nursing",
     # NextCare clinical prescriptions (A6)
@@ -177,6 +179,12 @@ SPECTACULAR_SETTINGS = {
         "AppointmentBookingSourceEnum": "apps.appointments.models.BookingSource",
         "EncounterStatusEnum": "apps.opd.models.EncounterStatus",
         "ConsultationServiceSnapshotStatusEnum": "apps.opd.models.ConsultationServiceSnapshotStatus",
+        "EmrAllergyStatusEnum": "apps.emr.models.AllergyStatus",
+        "EmrDiagnosisTypeEnum": "apps.emr.models.DiagnosisType",
+        "EmrDiagnosisStatusEnum": "apps.emr.models.DiagnosisStatus",
+        "EmrNoteTypeEnum": "apps.emr.models.NoteType",
+        "EmrNoteStatusEnum": "apps.emr.models.NoteStatus",
+        "EmrNoteVersionApprovalStatusEnum": "apps.emr.models.NoteVersionApprovalStatus",
         "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
         "NursingAssessmentStatusEnum": "apps.nursing.models.NursingAssessmentStatus",
         "NursingAssessmentTypeEnum": "apps.nursing.models.AssessmentType",
