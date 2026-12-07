@@ -157,6 +157,12 @@ export function WorkspaceView({
           language={language}
           roleCode={authorizedGrant.role_code}
         />
+      ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
+        <PrescriptionPanel
+          language={language}
+          roleCode={authorizedGrant.role_code}
+          readOnly
+        />
       ) : (
         <Card className="space-y-2">
           <div className="flex items-center justify-between">
