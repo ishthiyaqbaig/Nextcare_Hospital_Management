@@ -513,7 +513,7 @@ def test_pay_t15_t17_t18_t19_rbac_receipt_pdf_history_and_collections_summary():
     assert s_data["methods"]["upi"]["amount"] == "600.00"
     assert s_data["methods"]["upi"]["count"] == 1
     assert s_data["methods"]["card"]["amount"] == "0.00"
-    assert s_data["refund_adjusted"] is False
+    assert s_data["refund_adjusted"] is True
 
     # Same aggregation helper verifies empty range returns zeros
     empty_sum = compute_collections_summary(
@@ -593,9 +593,11 @@ class ConcurrentPaymentAndRealtimePGTests(TransactionTestCase):
         connections.close_all()
 
         async def _drive():
+            fin_ready = asyncio.Event()
             done_evt = asyncio.Event()
 
             async def _trigger():
+                await asyncio.wait_for(fin_ready.wait(), timeout=10.0)
                 try:
                     resp = await sync_to_async(bil_client.post, thread_sensitive=True)(
                         "/api/v1/payments/",
@@ -617,11 +619,14 @@ class ConcurrentPaymentAndRealtimePGTests(TransactionTestCase):
                     "/ws/v1/workspace/billing/",
                     headers=bil_headers,
                     on_connected=_trigger,
+                    expected_domain_events=1,
                 ),
                 _drive_billing_ws(
                     "/ws/v1/workspace/finance/",
                     headers=fin_headers,
+                    connected_signal=fin_ready,
                     on_connected=done_evt.wait,
+                    expected_domain_events=1,
                 ),
             )
             acc_bil, _, sent_bil = res_bil
