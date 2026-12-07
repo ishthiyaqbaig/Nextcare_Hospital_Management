@@ -35,12 +35,10 @@ def test_bil_charge_ready_and_reconciliation_required_notifications():
     # 1) Valid tariff -> bil.charge_ready
     ready_payload = {
         "event_id": str(uuid.uuid4()),
-        "event_type": "billing.charge_requested.v1",
-        "schema_version": 1,
         "patient_id": str(uuid.uuid4()),
-        "encounter_id": str(uuid.uuid4()),
+        "encounter_id": None,
         "admission_id": None,
-        "source_module": "opd",
+        "source_module": "FR-PAT",
         "source_record_id": str(uuid.uuid4()),
         "charge_key": "cons-opd-gen-ready",
         "service_code": "PAY-PROC-1",
@@ -104,7 +102,7 @@ def test_pay_payment_and_refund_lifecycle_notifications_sod_and_zero_phi():
             "invoice_id": inv["id"],
             "amount": "500.00",
             "payment_method": "upi",
-            "transaction_reference": "SECRET-UPI-TX-998877",
+            "transaction_reference": "PRIVATE-UPI-REF-7788",
         },
         format="json",
         HTTP_IDEMPOTENCY_KEY=f"pay-notif-{uuid.uuid4()}",
@@ -118,7 +116,7 @@ def test_pay_payment_and_refund_lifecycle_notifications_sod_and_zero_phi():
         resource_id=pay_id,
     )
     assert n_pay.workspace_slug == "finance"
-    assert "SECRET-UPI-TX-998877" not in n_pay.title + n_pay.message
+    assert "PRIVATE-UPI-REF-7788" not in n_pay.title + n_pay.message
 
     # Refund 1: request -> approve -> complete
     req1 = bil_client.post(
