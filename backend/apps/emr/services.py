@@ -766,6 +766,59 @@ def create_patient_allergy(
                     transaction.on_commit(
                         lambda ev=envelope: _safe_emit_emr_realtime(ev)
                     )
+                    if django_apps.is_installed("apps.notifications"):
+                        from apps.notifications.services import (
+                            try_notify_scoped_recipients,
+                        )
+
+                        allergy_priority = (
+                            "high" if status_val == AllergyStatus.ACTIVE else "normal"
+                        )
+                        allergy_msg = (
+                            f"Clinical allergy record ({status_val}) updated in EMR."
+                        )
+                        try_notify_scoped_recipients(
+                            workspace_slug="nursing",
+                            department_id=doctor_ctx.department_id,
+                            role_codes=("R-04",),
+                            required_permission=(
+                                "FR-EMR",
+                                "allergy",
+                                PermissionAction.VIEW,
+                            ),
+                            event_type="emr.allergy_changed",
+                            event_key=f"emr-allergy-nur-{allergy.id}",
+                            title="Patient allergy alert updated",
+                            message=allergy_msg,
+                            resource_type="patient_allergy",
+                            resource_id=allergy.id,
+                            module_code="FR-EMR",
+                            priority=allergy_priority,
+                            action_path="/portal/nursing",
+                            correlation_id=corr_id,
+                            created_by=doctor_ctx.user,
+                        )
+                        try_notify_scoped_recipients(
+                            workspace_slug="doctor",
+                            department_id=doctor_ctx.department_id,
+                            role_codes=("R-03",),
+                            required_permission=(
+                                "FR-EMR",
+                                "allergy",
+                                PermissionAction.VIEW,
+                            ),
+                            event_type="emr.allergy_changed",
+                            event_key=f"emr-allergy-doc-{allergy.id}",
+                            title="Patient allergy alert updated",
+                            message=allergy_msg,
+                            resource_type="patient_allergy",
+                            resource_id=allergy.id,
+                            module_code="FR-EMR",
+                            priority=allergy_priority,
+                            action_path="/portal/doctor",
+                            correlation_id=corr_id,
+                            created_by=doctor_ctx.user,
+                        )
                     complete_idempotency_lease(
                         lease_id=lease.lease_id,
                         lease_token=lease.lease_token,
