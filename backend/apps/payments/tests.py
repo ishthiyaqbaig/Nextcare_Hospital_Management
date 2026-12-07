@@ -593,9 +593,11 @@ class ConcurrentPaymentAndRealtimePGTests(TransactionTestCase):
         connections.close_all()
 
         async def _drive():
+            fin_ready = asyncio.Event()
             done_evt = asyncio.Event()
 
             async def _trigger():
+                await asyncio.wait_for(fin_ready.wait(), timeout=10.0)
                 try:
                     resp = await sync_to_async(bil_client.post, thread_sensitive=True)(
                         "/api/v1/payments/",
@@ -617,11 +619,14 @@ class ConcurrentPaymentAndRealtimePGTests(TransactionTestCase):
                     "/ws/v1/workspace/billing/",
                     headers=bil_headers,
                     on_connected=_trigger,
+                    expected_domain_events=1,
                 ),
                 _drive_billing_ws(
                     "/ws/v1/workspace/finance/",
                     headers=fin_headers,
+                    connected_signal=fin_ready,
                     on_connected=done_evt.wait,
+                    expected_domain_events=1,
                 ),
             )
             acc_bil, _, sent_bil = res_bil
