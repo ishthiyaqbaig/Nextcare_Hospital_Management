@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from django.apps import apps as django_apps
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -206,6 +207,58 @@ def _record_outbox_event(
         occurred_at=occurred_at,
         available_at=occurred_at,
         correlation_id=uuid.UUID(payload["correlation_id"]),
+    )
+
+
+def _notify_queue_in_app(
+    *,
+    token: QueueToken,
+    event_type: str,
+    event_key_prefix: str,
+    title: str,
+    message: str,
+    priority: str,
+    correlation_id: uuid.UUID | None,
+    created_by,
+) -> None:
+    if not django_apps.is_installed("apps.notifications"):
+        return
+    from apps.notifications.services import (
+        try_notify_scoped_recipients,
+        try_notify_users,
+    )
+
+    if token.doctor_id and getattr(token.doctor, "user", None) is not None:
+        try_notify_users(
+            recipient_users=[token.doctor.user],
+            event_type=event_type,
+            event_key=f"{event_key_prefix}-doc-{token.id}-v{token.version}",
+            title=title,
+            message=message,
+            resource_type="queue_token",
+            resource_id=token.id,
+            module_code="FR-QUE",
+            workspace_slug="doctor",
+            department_id=token.department_id,
+            priority=priority,
+            action_path="/portal/doctor",
+            correlation_id=correlation_id,
+            created_by=created_by,
+        )
+    try_notify_scoped_recipients(
+        workspace_slug="reception",
+        required_permission=("FR-QUE", "queue_token", PermissionAction.VIEW),
+        event_type=event_type,
+        event_key=f"{event_key_prefix}-rec-{token.id}-v{token.version}",
+        title=title,
+        message=message,
+        resource_type="queue_token",
+        resource_id=token.id,
+        module_code="FR-QUE",
+        priority=priority,
+        action_path="/portal/reception",
+        correlation_id=correlation_id,
+        created_by=created_by,
     )
 
 
@@ -450,6 +503,16 @@ def check_in_appointment(
                 occurred_at=now,
             )
             transaction.on_commit(lambda evs=[appt_ws, token_ws]: _safe_emit_realtime_events(evs))
+            _notify_queue_in_app(
+                token=token,
+                event_type="que.checked_in",
+                event_key_prefix="que-checkin",
+                title=f"Token {token.display_token} checked in",
+                message=f"Patient checked in for {token.department.name}.",
+                priority="normal",
+                correlation_id=corr_id,
+                created_by=actor_user,
+            )
 
             complete_idempotency_lease(
                 lease_id=lease.lease_id,
@@ -658,6 +721,16 @@ def create_queue_token_record(
                 occurred_at=now,
             )
             transaction.on_commit(lambda ev=[ws_payload]: _safe_emit_realtime_events(ev))
+            _notify_queue_in_app(
+                token=token,
+                event_type="que.checked_in",
+                event_key_prefix="que-checkin",
+                title=f"Token {token.display_token} checked in",
+                message=f"Patient checked in for {token.department.name}.",
+                priority="normal",
+                correlation_id=corr_id,
+                created_by=actor_user,
+            )
             complete_idempotency_lease(
                 lease_id=lease.lease_id,
                 lease_token=lease.lease_token,
@@ -1470,6 +1543,18 @@ def transition_queue_token(
                 occurred_at=now,
             )
             transaction.on_commit(lambda evs=outbox_events: _safe_emit_realtime_events(evs))
+            if action in ("call", "recall"):
+                counter = token.counter_label or "consultation counter"
+                _notify_queue_in_app(
+                    token=token,
+                    event_type="que.called",
+                    event_key_prefix="que-called",
+                    title=f"Token {token.display_token} called",
+                    message=f"Token called to {counter}.",
+                    priority="high",
+                    correlation_id=corr_id,
+                    created_by=actor_user,
+                )
     except PermissionDenied:
         if denial_sink:
             record_audit_event(**denial_sink)

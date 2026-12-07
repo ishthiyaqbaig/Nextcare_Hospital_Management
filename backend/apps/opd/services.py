@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.apps import apps as django_apps
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -1532,6 +1533,42 @@ def _execute_consultation_transition(
                         "charge_outbox_id": str(charge_outbox.id),
                     },
                 )
+                if django_apps.is_installed("apps.notifications"):
+                    from apps.notifications.services import try_notify_scoped_recipients
+
+                    notif_title = f"Consultation {encounter.encounter_number} completed"
+                    notif_msg = (
+                        f"OPD consultation completed in {encounter.department.name}."
+                    )
+                    try_notify_scoped_recipients(
+                        workspace_slug="reception",
+                        required_permission=("FR-QUE", "queue_token", PermissionAction.VIEW),
+                        event_type="opd.completed",
+                        event_key=f"opd-complete-rec-{encounter.id}",
+                        title=notif_title,
+                        message=notif_msg,
+                        resource_type="encounter",
+                        resource_id=encounter.id,
+                        module_code="FR-OPD",
+                        action_path="/portal/reception",
+                        correlation_id=corr_id,
+                        created_by=ctx.user,
+                    )
+                    try_notify_scoped_recipients(
+                        workspace_slug="nursing",
+                        department_id=encounter.department_id,
+                        role_codes=("R-04",),
+                        event_type="opd.completed",
+                        event_key=f"opd-complete-nur-{encounter.id}",
+                        title=notif_title,
+                        message=notif_msg,
+                        resource_type="encounter",
+                        resource_id=encounter.id,
+                        module_code="FR-OPD",
+                        action_path="/portal/nursing",
+                        correlation_id=corr_id,
+                        created_by=ctx.user,
+                    )
 
             if ws_outbox_events or charge_outbox is not None:
                 outbox_id_to_dispatch = charge_outbox.id if charge_outbox is not None else None
