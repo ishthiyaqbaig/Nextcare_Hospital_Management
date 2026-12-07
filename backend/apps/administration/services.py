@@ -35,6 +35,7 @@ DEFAULT_SEQUENCE_PREFIXES = {
     "PAYMENT": "PAY",
     "RECEIPT": "RCP",
     "NURSING_ASSESSMENT": "NUR",
+    "REFUND": "RFD",
 }
 
 

@@ -8,7 +8,7 @@ from apps.billing.pdf import (
 )
 from apps.common.pdf import build_hospital_pdf_document, format_ist_datetime
 
-from .models import Payment, PaymentStatus
+from .models import Payment, PaymentStatus, Refund, RefundStatus
 
 
 def _format_inr(amount: Decimal) -> str:
@@ -88,6 +88,94 @@ def render_payment_receipt_pdf(payment: Payment) -> bytes:
         table_headers=table_headers,
         table_rows=table_rows,
         col_widths_mm=[34, 34, 24, 52, 34],
+        summary_rows=summary_rows,
+        notes=notes,
+        watermark_text=watermark_text,
+    )
+
+
+def render_refund_acknowledgement_pdf(refund: Refund) -> bytes:
+    """Render an authorized A4 ReportLab refund acknowledgement record."""
+    hospital_name, hospital_lines = _resolve_hospital_header()
+    patient_name, uhid_label = _resolve_patient_summary(refund.patient_id)
+
+    watermark_text: str | None = None
+    doc_title = "REFUND ACKNOWLEDGEMENT"
+    if refund.status == RefundStatus.REQUESTED:
+        watermark_text = "REQUESTED"
+        doc_title = "REFUND REQUEST ACKNOWLEDGEMENT"
+    elif refund.status == RefundStatus.APPROVED:
+        watermark_text = "APPROVED"
+        doc_title = "APPROVED REFUND ACKNOWLEDGEMENT"
+    elif refund.status == RefundStatus.REJECTED:
+        watermark_text = "REJECTED"
+        doc_title = "REJECTED REFUND RECORD"
+
+    metadata_rows: list[tuple[str, str]] = [
+        ("Refund Reference", escape(refund.refund_number)),
+        ("Refund Status", escape(refund.status.upper())),
+        ("Original Payment #", escape(refund.payment.payment_number)),
+        ("Original Receipt #", escape(refund.payment.receipt_number)),
+        ("Invoice Number", escape(refund.invoice.invoice_number)),
+        ("Patient Name", escape(patient_name)),
+        ("Patient UHID", escape(uhid_label)),
+        ("Requested By", escape(_actor_label(refund.requested_by))),
+        ("Requested At", escape(format_ist_datetime(refund.requested_at))),
+    ]
+    if refund.approved_by_id:
+        metadata_rows.append(("Approved By", escape(_actor_label(refund.approved_by))))
+        if refund.approved_at:
+            metadata_rows.append(("Approved At", escape(format_ist_datetime(refund.approved_at))))
+    if refund.rejected_by_id:
+        metadata_rows.append(("Rejected By", escape(_actor_label(refund.rejected_by))))
+    if refund.completed_by_id:
+        metadata_rows.append(("Completed By", escape(_actor_label(refund.completed_by))))
+        if refund.completed_at:
+            metadata_rows.append(("Completed At", escape(format_ist_datetime(refund.completed_at))))
+
+    table_headers = [
+        "Refund #",
+        "Original Payment #",
+        "Refund Method",
+        "Reference",
+        "Refund Amount (INR)",
+    ]
+    table_rows = [
+        [
+            escape(refund.refund_number),
+            escape(refund.payment.payment_number),
+            escape((refund.refund_method or "Pending").upper()),
+            escape(refund.transaction_reference.strip() or "—"),
+            str(refund.amount.quantize(Decimal("0.01"))),
+        ]
+    ]
+
+    summary_rows = [
+        ("Original Payment Amount", _format_inr(refund.payment.amount)),
+        ("Refund Amount", _format_inr(refund.amount)),
+        ("Invoice Net Total", _format_inr(refund.invoice.net_amount)),
+        ("Current Invoice Balance Due", _format_inr(refund.invoice.balance_due)),
+    ]
+
+    notes = [
+        f"Reason: {escape(refund.reason)}",
+        "Payment refund reopens invoice balance without cancelling or issuing a credit note.",
+        f"Currency: {escape(refund.currency)} • Refund Record ID: {escape(str(refund.id))}",
+    ]
+    if refund.rejection_reason.strip():
+        notes.append(f"Rejection Reason: {escape(refund.rejection_reason.strip())}")
+    if refund.notes.strip():
+        notes.append(f"Notes: {escape(refund.notes.strip())}")
+
+    return build_hospital_pdf_document(
+        hospital_name=hospital_name,
+        hospital_lines=hospital_lines,
+        document_title=doc_title,
+        document_number=refund.refund_number,
+        metadata_rows=metadata_rows,
+        table_headers=table_headers,
+        table_rows=table_rows,
+        col_widths_mm=[34, 38, 28, 44, 34],
         summary_rows=summary_rows,
         notes=notes,
         watermark_text=watermark_text,
