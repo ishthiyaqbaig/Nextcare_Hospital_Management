@@ -1,0 +1,650 @@
+import asyncio
+import json
+import threading
+import uuid
+from datetime import timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+import pytest
+from asgiref.sync import sync_to_async
+from django.conf import settings as django_settings
+from django.core.exceptions import ValidationError
+from django.db import connections
+from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.administration.models import Department, ServiceCatalog, Tariff
+from apps.audit.models import AuditEvent
+from apps.billing.models import Invoice, InvoiceStatus
+from apps.billing.test_a2_invoice_lifecycle import (
+    _create_charge_and_draft,
+    _extract_pdf_text,
+)
+from apps.billing.tests import _drive_billing_ws, _login_client, _seed_dev_users
+from apps.common.realtime import APPROVED_WS_EVENT_TYPES
+from apps.payments.models import Payment, PaymentMethod, PaymentStatus
+from apps.payments.services import compute_collections_summary
+
+
+def _seed_pay_fixtures():
+    from django.conf import settings as ds
+
+    with override_settings(DEBUG=True):
+        password = _seed_dev_users(ds.REPO_ROOT)
+
+    dept_bil = Department.objects.get(code="BIL")
+    svc, _ = ServiceCatalog.objects.get_or_create(
+        service_code="PAY-PROC-1",
+        defaults={
+            "name": "OPD Payment Test Procedure",
+            "service_category": "PROCEDURE",
+            "department": dept_bil,
+            "is_active": True,
+        },
+    )
+    Tariff.objects.get_or_create(
+        service=svc,
+        payer_category="SELF_PAY",
+        defaults={
+            "unit_price": Decimal("500.00"),
+            "effective_from": timezone.now() - timedelta(days=1),
+            "is_active": True,
+        },
+    )
+    free_svc, _ = ServiceCatalog.objects.get_or_create(
+        service_code="PAY-FREE-0",
+        defaults={
+            "name": "Zero Value Procedure",
+            "service_category": "PROCEDURE",
+            "department": dept_bil,
+            "is_active": True,
+        },
+    )
+    Tariff.objects.get_or_create(
+        service=free_svc,
+        payer_category="SELF_PAY",
+        defaults={
+            "unit_price": Decimal("0.00"),
+            "effective_from": timezone.now() - timedelta(days=1),
+            "is_active": True,
+        },
+    )
+    return password
+
+
+def _create_finalized_invoice(
+    bil_client: APIClient, *, service_code: str = "PAY-PROC-1", quantity: str = "1.000"
+):
+    pid = uuid.uuid4()
+    chg = bil_client.post(
+        "/api/v1/billing/charges/",
+        data={
+            "patient_id": str(pid),
+            "source_module": "FR-BIL",
+            "source_record_id": str(uuid.uuid4()),
+            "charge_key": f"pay-{uuid.uuid4().hex[:8]}",
+            "service_code": service_code,
+            "quantity": quantity,
+            "performed_at": timezone.now().isoformat(),
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-chg-{uuid.uuid4()}",
+    )
+    assert chg.status_code == 201, chg.content
+    chg_id = chg.json()["data"]["id"]
+
+    draft = bil_client.post(
+        "/api/v1/billing/invoices/",
+        data={
+            "patient_id": str(pid),
+            "invoice_type": "OPD",
+            "charge_request_ids": [chg_id],
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-draft-{uuid.uuid4()}",
+    )
+    assert draft.status_code == 201, draft.content
+    inv_id = draft.json()["data"]["id"]
+
+    fin = bil_client.post(
+        f"/api/v1/billing/invoices/{inv_id}/finalize/",
+        data={},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-fin-{uuid.uuid4()}",
+    )
+    assert fin.status_code == 200, fin.content
+    return pid, fin.json()["data"], draft.json()["data"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pay_t01_to_t04_t14_t16_full_partial_multi_and_immutability():
+    """PAY-T01..T04, PAY-T14, PAY-T16: Full/partial/multi settlements, numbers, and snapshots."""
+    password = _seed_pay_fixtures()
+    bil_client = _login_client("demo.billing", password, "billing")
+
+    # PAY-T01: Full payment in single settlement (500.00 INR)
+    _, full_inv, _ = _create_finalized_invoice(bil_client, quantity="1.000")
+    full_res = bil_client.post(
+        "/api/v1/payments/",
+        data={
+            "invoice_id": full_inv["id"],
+            "amount": "500.00",
+            "payment_method": "cash",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t01-{uuid.uuid4()}",
+    )
+    assert full_res.status_code == 201, full_res.content
+    full_pay = full_res.json()["data"]
+    assert full_pay["payment_number"].startswith("PAY-")
+    assert full_pay["receipt_number"].startswith("RCP-")
+    assert full_pay["amount"] == "500.00"
+    assert full_pay["invoice_status"] == InvoiceStatus.PAID
+    assert full_pay["invoice_balance_due"] == "0.00"
+    assert full_pay["invoice_balance_after"] == "0.00"
+
+    # PAY-T02..T04 & T16: Multiple partial payments (1000.00 = 300 Cash + 250 UPI + 450 Card)
+    _, multi_inv, _ = _create_finalized_invoice(bil_client, quantity="2.000")
+    assert multi_inv["net_amount"] == "1000.00"
+
+    p1 = bil_client.post(
+        "/api/v1/payments/",
+        data={
+            "invoice_id": multi_inv["id"],
+            "amount": "300.00",
+            "payment_method": "cash",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t02-1-{uuid.uuid4()}",
+    )
+    assert p1.status_code == 201
+    p1_data = p1.json()["data"]
+    assert p1_data["invoice_status"] == InvoiceStatus.PART_PAID
+    assert p1_data["invoice_balance_due"] == "700.00"
+    assert p1_data["invoice_balance_after"] == "700.00"
+
+    p2 = bil_client.post(
+        "/api/v1/payments/",
+        data={
+            "invoice_id": multi_inv["id"],
+            "amount": "250.00",
+            "payment_method": "upi",
+            "transaction_reference": "UPI-4123987654",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t02-2-{uuid.uuid4()}",
+    )
+    assert p2.status_code == 201
+    p2_data = p2.json()["data"]
+    assert p2_data["invoice_status"] == InvoiceStatus.PART_PAID
+    assert p2_data["invoice_balance_due"] == "450.00"
+    assert p2_data["invoice_balance_after"] == "450.00"
+
+    p3 = bil_client.post(
+        "/api/v1/payments/",
+        data={
+            "invoice_id": multi_inv["id"],
+            "amount": "450.00",
+            "payment_method": "card",
+            "transaction_reference": "CARD-AUTH-8921",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t02-3-{uuid.uuid4()}",
+    )
+    assert p3.status_code == 201
+    p3_data = p3.json()["data"]
+    assert p3_data["invoice_status"] == InvoiceStatus.PAID
+    assert p3_data["invoice_balance_due"] == "0.00"
+    assert p3_data["invoice_balance_after"] == "0.00"
+
+    # PAY-T14: Unique numbering & hard delete + immutable financial field protection
+    nums = [
+        full_pay["payment_number"],
+        p1_data["payment_number"],
+        p2_data["payment_number"],
+        p3_data["payment_number"],
+    ]
+    rcps = [
+        full_pay["receipt_number"],
+        p1_data["receipt_number"],
+        p2_data["receipt_number"],
+        p3_data["receipt_number"],
+    ]
+    assert len(set(nums)) == 4
+    assert len(set(rcps)) == 4
+
+    pay_obj = Payment.objects.get(id=p1_data["id"])
+    with pytest.raises(PermissionError):
+        pay_obj.delete()
+    with pytest.raises(PermissionError):
+        Payment.objects.filter(id=pay_obj.id).delete()
+    pay_obj.amount = Decimal("999.00")
+    with pytest.raises(ValidationError):
+        pay_obj.save()
+
+    # PAY-T16: Finalized invoice financial fields and line items preserved untouched
+    inv_obj = Invoice.objects.get(id=multi_inv["id"])
+    assert inv_obj.invoice_number == multi_inv["invoice_number"]
+    assert inv_obj.gross_amount == Decimal("1000.00")
+    assert inv_obj.net_amount == Decimal("1000.00")
+    assert inv_obj.balance_due == Decimal("0.00")
+    assert inv_obj.status == InvoiceStatus.PAID
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pay_t05_to_t11_t13_eligibility_validation_idempotency_and_rollback():
+    """PAY-T05..T11, PAY-T13: Eligibility rejections, validation, idempotency, rollback."""
+    password = _seed_pay_fixtures()
+    bil_client = _login_client("demo.billing", password, "billing")
+
+    # PAY-T05: Draft invoice rejected 409 INVOICE_NOT_FINALIZED
+    _, _, draft = _create_charge_and_draft(bil_client, service_code="PAY-PROC-1")
+    draft_pay = bil_client.post(
+        "/api/v1/payments/",
+        data={"invoice_id": draft["id"], "amount": "100.00", "payment_method": "cash"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t05-{uuid.uuid4()}",
+    )
+    assert draft_pay.status_code == 409
+    assert draft_pay.json()["error"]["code"] == "INVOICE_NOT_FINALIZED"
+
+    # PAY-T06: Cancelled & adjusted invoices rejected
+    assert (
+        bil_client.post(
+            f"/api/v1/billing/invoices/{draft['id']}/cancel/",
+            data={"cancel_reason": "Cancelled before payment"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-t06-can-{uuid.uuid4()}",
+        ).status_code
+        == 200
+    )
+    can_pay = bil_client.post(
+        "/api/v1/payments/",
+        data={"invoice_id": draft["id"], "amount": "100.00", "payment_method": "cash"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t06-{uuid.uuid4()}",
+    )
+    assert can_pay.status_code == 409
+
+    # PAY-T07: Zero-value finalized invoice does not accept zero payment or settle payment
+    _, zero_inv, _ = _create_finalized_invoice(bil_client, service_code="PAY-FREE-0")
+    zero_inv_pay = bil_client.post(
+        "/api/v1/payments/",
+        data={"invoice_id": zero_inv["id"], "amount": "1.00", "payment_method": "cash"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t07-z-{uuid.uuid4()}",
+    )
+    assert zero_inv_pay.status_code == 409
+    assert zero_inv_pay.json()["error"]["code"] == "INVOICE_ZERO_BALANCE"
+
+    # Finalized payable invoice (500.00)
+    pid, inv, _ = _create_finalized_invoice(bil_client, service_code="PAY-PROC-1")
+
+    # PAY-T08: Zero, negative, excessive, cross-patient amounts rejected
+    for bad_amt in ("0.00", "-25.00"):
+        r = bil_client.post(
+            "/api/v1/payments/",
+            data={"invoice_id": inv["id"], "amount": bad_amt, "payment_method": "cash"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-t08-bad-{uuid.uuid4()}",
+        )
+        assert r.status_code == 400
+    over = bil_client.post(
+        "/api/v1/payments/",
+        data={"invoice_id": inv["id"], "amount": "500.01", "payment_method": "cash"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t08-over-{uuid.uuid4()}",
+    )
+    assert over.status_code == 422
+    assert over.json()["error"]["code"] == "PAYMENT_EXCEEDS_OUTSTANDING"
+
+    cross_pat = bil_client.post(
+        "/api/v1/payments/",
+        data={
+            "invoice_id": inv["id"],
+            "patient_id": str(uuid.uuid4()),
+            "amount": "100.00",
+            "payment_method": "cash",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-cross-{uuid.uuid4()}",
+    )
+    assert cross_pat.status_code == 400
+
+    # PAY-T09: Invalid payment method, missing non-cash ref, and PAN/CVV hygiene checks
+    assert (
+        bil_client.post(
+            "/api/v1/payments/",
+            data={"invoice_id": inv["id"], "amount": "100.00", "payment_method": "crypto"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-t09-m-{uuid.uuid4()}",
+        ).status_code
+        == 400
+    )
+    assert (
+        bil_client.post(
+            "/api/v1/payments/",
+            data={"invoice_id": inv["id"], "amount": "100.00", "payment_method": "upi"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-t09-r-{uuid.uuid4()}",
+        ).status_code
+        == 400
+    )
+    assert (
+        bil_client.post(
+            "/api/v1/payments/",
+            data={
+                "invoice_id": inv["id"],
+                "amount": "100.00",
+                "payment_method": "card",
+                "transaction_reference": "4111222233334444",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-t09-pan-{uuid.uuid4()}",
+        ).status_code
+        == 400
+    )
+
+    # PAY-T13: Atomic rollback on simulated failure leaves zero payment or balance change
+    with patch(
+        "apps.payments.services.record_audit_event",
+        side_effect=RuntimeError("simulated audit failure"),
+    ):
+        rb_res = bil_client.post(
+            "/api/v1/payments/",
+            data={"invoice_id": inv["id"], "amount": "100.00", "payment_method": "cash"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-t13-rb-{uuid.uuid4()}",
+        )
+    assert rb_res.status_code == 500
+    inv_obj = Invoice.objects.get(id=inv["id"])
+    assert inv_obj.status == InvoiceStatus.FINAL
+    assert inv_obj.balance_due == Decimal("500.00")
+    assert Payment.objects.filter(invoice_id=inv["id"]).count() == 0
+
+    # PAY-T10 & T11: Idempotent replay & changed-payload conflict
+    idem = f"pay-t10-{uuid.uuid4()}"
+    ok_payload = {"invoice_id": inv["id"], "amount": "200.00", "payment_method": "cash"}
+    with patch("apps.payments.services._safe_emit_payment_realtime") as mock_ws:
+        r1 = bil_client.post(
+            "/api/v1/payments/", data=ok_payload, format="json", HTTP_IDEMPOTENCY_KEY=idem
+        )
+        assert r1.status_code == 201
+        r2 = bil_client.post(
+            "/api/v1/payments/", data=ok_payload, format="json", HTTP_IDEMPOTENCY_KEY=idem
+        )
+        assert r2.status_code == 200
+        assert r2.json()["data"]["payment_number"] == r1.json()["data"]["payment_number"]
+        assert r2.json()["data"]["receipt_number"] == r1.json()["data"]["receipt_number"]
+        assert mock_ws.call_count == 1
+
+    r_conflict = bil_client.post(
+        "/api/v1/payments/",
+        data={"invoice_id": inv["id"], "amount": "250.00", "payment_method": "cash"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=idem,
+    )
+    assert r_conflict.status_code == 409
+    assert r_conflict.json()["error"]["code"] == "IDEMPOTENCY_PAYLOAD_CONFLICT"
+
+    # Settle remaining 300.00 and verify PAY-T07 already-paid rejection
+    assert (
+        bil_client.post(
+            "/api/v1/payments/",
+            data={"invoice_id": inv["id"], "amount": "300.00", "payment_method": "cash"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-settle-{uuid.uuid4()}",
+        ).status_code
+        == 201
+    )
+    already_paid = bil_client.post(
+        "/api/v1/payments/",
+        data={"invoice_id": inv["id"], "amount": "10.00", "payment_method": "cash"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t07-paid-{uuid.uuid4()}",
+    )
+    assert already_paid.status_code == 409
+    assert already_paid.json()["error"]["code"] == "INVOICE_ALREADY_PAID"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pay_t15_t17_t18_t19_rbac_receipt_pdf_history_and_collections_summary():
+    """PAY-T15, T17, T18, T19: RBAC, Receipt PDF snapshots, and IST collections summary."""
+    password = _seed_pay_fixtures()
+    bil_client = _login_client("demo.billing", password, "billing")
+    fin_client = _login_client("demo.finance", password, "finance")
+    rec_client = _login_client("demo.reception", password, "reception")
+    doc_client = _login_client("demo.doctor", password, "doctor")
+    adm_client = _login_client("demo.admin", password, "administration")
+
+    _, inv, _ = _create_finalized_invoice(bil_client, quantity="2.000")  # 1000.00 INR
+    p1 = bil_client.post(
+        "/api/v1/payments/",
+        data={"invoice_id": inv["id"], "amount": "400.00", "payment_method": "cash"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t17-1-{uuid.uuid4()}",
+    ).json()["data"]
+    p2 = bil_client.post(
+        "/api/v1/payments/",
+        data={
+            "invoice_id": inv["id"],
+            "amount": "600.00",
+            "payment_method": "upi",
+            "transaction_reference": "UPI-HIST-991",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-t17-2-{uuid.uuid4()}",
+    ).json()["data"]
+
+    # PAY-T15: Unauthorized roles denied on POST/GET/summary/receipt
+    assert APIClient().get("/api/v1/payments/").status_code == 401
+    for denied_client in (rec_client, doc_client, adm_client, fin_client):
+        assert (
+            denied_client.post(
+                "/api/v1/payments/",
+                data={"invoice_id": inv["id"], "amount": "10.00", "payment_method": "cash"},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"pay-deny-{uuid.uuid4()}",
+            ).status_code
+            == 403
+        )
+    for read_denied in (rec_client, doc_client, adm_client):
+        assert read_denied.get("/api/v1/payments/").status_code == 403
+        assert read_denied.get("/api/v1/payments/collections/summary/").status_code == 403
+        assert (
+            read_denied.get(
+                f"/api/v1/payments/{p1['id']}/receipt/pdf/",
+                HTTP_ACCEPT="application/pdf",
+            ).status_code
+            == 403
+        )
+
+    # PAY-T17 & T18: Receipt #1 PDF keeps historical transaction-time balance (600.00), NOT 0.00
+    rcp1 = fin_client.get(
+        f"/api/v1/payments/{p1['id']}/receipt/pdf/?download=1",
+        HTTP_ACCEPT="application/pdf",
+    )
+    assert rcp1.status_code == 200
+    assert rcp1["Content-Type"] == "application/pdf"
+    assert rcp1.content.startswith(b"%PDF-")
+    rcp1_txt = _extract_pdf_text(rcp1.content)
+    assert p1["receipt_number"] in rcp1_txt
+    assert p1["payment_number"] in rcp1_txt
+    assert inv["invoice_number"] in rcp1_txt
+    assert "400.00" in rcp1_txt
+    assert "INR 600.00" in rcp1_txt  # Balance After This Payment at Receipt #1 time
+
+    rcp2 = bil_client.get(
+        f"/api/v1/payments/{p2['id']}/receipt/pdf/",
+        HTTP_ACCEPT="application/pdf",
+    )
+    assert rcp2.status_code == 200
+    rcp2_txt = _extract_pdf_text(rcp2.content)
+    assert p2["receipt_number"] in rcp2_txt
+    assert "UPI-HIST-991" in rcp2_txt
+    assert "INR 0.00" in rcp2_txt
+    assert (
+        AuditEvent.objects.filter(action="payment.receipt.pdf_viewed").count() >= 2
+    )
+
+    # PAY-T19: Collections summary reflects completed transactions accurately and ignores failed
+    Payment.objects.create(
+        payment_number=f"PAY-FAIL-{uuid.uuid4().hex[:8]}",
+        receipt_number=f"RCP-FAIL-{uuid.uuid4().hex[:8]}",
+        invoice_id=inv["id"],
+        patient_id=uuid.UUID(inv["patient_id"]),
+        payment_method=PaymentMethod.CASH,
+        amount=Decimal("999.00"),
+        status=PaymentStatus.FAILED,
+        invoice_net_amount_snapshot=Decimal("1000.00"),
+        invoice_balance_before=Decimal("1000.00"),
+        invoice_balance_after=Decimal("1000.00"),
+        recorded_by_id=Payment.objects.get(id=p1["id"]).recorded_by_id,
+        paid_at=timezone.now(),
+    )
+    sum_res = fin_client.get("/api/v1/payments/collections/summary/")
+    assert sum_res.status_code == 200
+    s_data = sum_res.json()["data"]
+    assert Decimal(s_data["total_collected"]) >= Decimal("1000.00")
+    assert s_data["methods"]["cash"]["amount"] == "400.00"
+    assert s_data["methods"]["cash"]["count"] == 1
+    assert s_data["methods"]["upi"]["amount"] == "600.00"
+    assert s_data["methods"]["upi"]["count"] == 1
+    assert s_data["methods"]["card"]["amount"] == "0.00"
+    assert s_data["refund_adjusted"] is True
+
+    # Same aggregation helper verifies empty range returns zeros
+    empty_sum = compute_collections_summary(
+        from_date=timezone.now().date() - timedelta(days=30),
+        to_date=timezone.now().date() - timedelta(days=30),
+    )
+    assert empty_sum["total_collected"] == "0.00"
+    assert empty_sum["payment_count"] == 0
+
+
+class ConcurrentPaymentAndRealtimePGTests(TransactionTestCase):
+    """PAY-T12 & PAY-T20: Real PostgreSQL concurrent overpayment guard and WS zero-PHI."""
+
+    def test_pay_t12_concurrent_full_payments_prevent_overpayment(self):
+        try:
+            password = _seed_pay_fixtures()
+            bil = _login_client("demo.billing", password, "billing")
+            _, inv, _ = _create_finalized_invoice(bil, quantity="1.000")
+
+            barrier = threading.Barrier(2)
+            results: list[tuple[int, str]] = []
+            lock = threading.Lock()
+
+            def _worker():
+                c = _login_client("demo.billing", password, "billing")
+                try:
+                    barrier.wait(timeout=10)
+                    r = c.post(
+                        "/api/v1/payments/",
+                        data={
+                            "invoice_id": inv["id"],
+                            "amount": "500.00",
+                            "payment_method": "cash",
+                        },
+                        format="json",
+                        HTTP_IDEMPOTENCY_KEY=f"pay-conc-{uuid.uuid4()}",
+                    )
+                    code = r.json().get("error", {}).get("code", "") if r.status_code != 201 else "CREATED"
+                    with lock:
+                        results.append((r.status_code, code))
+                finally:
+                    connections.close_all()
+
+            t1 = threading.Thread(target=_worker)
+            t2 = threading.Thread(target=_worker)
+            t1.start()
+            t2.start()
+            t1.join(timeout=15)
+            t2.join(timeout=15)
+
+            assert sorted(s for s, _ in results) == [201, 409]
+            assert Payment.objects.filter(invoice_id=inv["id"]).count() == 1
+            inv_obj = Invoice.objects.get(id=inv["id"])
+            assert inv_obj.status == InvoiceStatus.PAID
+            assert inv_obj.balance_due == Decimal("0.00")
+        finally:
+            connections.close_all()
+
+    def test_pay_t20_realtime_payment_recorded_zero_phi_and_scoped(self):
+        assert "payment.recorded" in APPROVED_WS_EVENT_TYPES
+        password = _seed_pay_fixtures()
+        bil_client = _login_client("demo.billing", password, "billing")
+        fin_client = _login_client("demo.finance", password, "finance")
+        cookie_name = django_settings.SESSION_COOKIE_NAME
+
+        _, inv, _ = _create_finalized_invoice(bil_client, quantity="1.000")
+        bil_headers = [
+            (b"host", b"127.0.0.1:8000"),
+            (b"origin", b"http://127.0.0.1:8000"),
+            (b"cookie", f"{cookie_name}={bil_client.cookies[cookie_name].value}".encode("ascii")),
+        ]
+        fin_headers = [
+            (b"host", b"127.0.0.1:8000"),
+            (b"origin", b"http://127.0.0.1:8000"),
+            (b"cookie", f"{cookie_name}={fin_client.cookies[cookie_name].value}".encode("ascii")),
+        ]
+        connections.close_all()
+
+        async def _drive():
+            fin_ready = asyncio.Event()
+            done_evt = asyncio.Event()
+
+            async def _trigger():
+                await asyncio.wait_for(fin_ready.wait(), timeout=10.0)
+                try:
+                    resp = await sync_to_async(bil_client.post, thread_sensitive=True)(
+                        "/api/v1/payments/",
+                        data={
+                            "invoice_id": inv["id"],
+                            "amount": "500.00",
+                            "payment_method": "upi",
+                            "transaction_reference": "PRIVATE-UPI-REF-7788",
+                        },
+                        format="json",
+                        HTTP_IDEMPOTENCY_KEY=f"pay-ws-{uuid.uuid4()}",
+                    )
+                    assert resp.status_code == 201
+                finally:
+                    done_evt.set()
+
+            res_bil, res_fin = await asyncio.gather(
+                _drive_billing_ws(
+                    "/ws/v1/workspace/billing/",
+                    headers=bil_headers,
+                    on_connected=_trigger,
+                    expected_domain_events=1,
+                ),
+                _drive_billing_ws(
+                    "/ws/v1/workspace/finance/",
+                    headers=fin_headers,
+                    connected_signal=fin_ready,
+                    on_connected=done_evt.wait,
+                    expected_domain_events=1,
+                ),
+            )
+            acc_bil, _, sent_bil = res_bil
+            acc_fin, _, sent_fin = res_fin
+            assert acc_bil and acc_fin
+            pay_bil = [e for e in sent_bil if e.get("event_type") == "payment.recorded"]
+            pay_fin = [e for e in sent_fin if e.get("event_type") == "payment.recorded"]
+            assert len(pay_bil) == 1 and len(pay_fin) == 1
+            for ev in (pay_bil[0], pay_fin[0]):
+                assert ev["event_type"] == "payment.recorded"
+                assert ev["resource_type"] == "payment"
+                assert ev["status"] == "completed"
+                raw = json.dumps(ev)
+                assert "PRIVATE-UPI-REF-7788" not in raw
+                assert "uhid" not in raw.lower()
+                assert "amount" not in raw.lower()
+
+        try:
+            asyncio.run(_drive())
+        finally:
+            connections.close_all()

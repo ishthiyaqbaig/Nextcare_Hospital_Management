@@ -1,0 +1,859 @@
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
+
+import { DataTable } from "@/components/shared/DataTable";
+import {
+  CurrencyDisplay,
+  FormField,
+  SearchInput,
+} from "@/components/shared/FormControls";
+import { ConfirmDialog, ErrorState, LoadingState } from "@/components/shared/StateViews";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { extractApiErrorMessage } from "@/features/administration/api";
+import { generateIdempotencyKey } from "@/features/billing/api";
+import { AuthContext } from "@/features/iam/authContextHelpers";
+import { PortalArt } from "@/features/iam/PortalArt";
+import type { V4PortalMeta } from "@/features/iam/portals";
+
+import {
+  approveRefund,
+  downloadPaymentReceiptPdf,
+  downloadRefundAcknowledgementPdf,
+  getCollectionsSummary,
+  listPaymentsPage,
+  listRefundsPage,
+  rejectRefund,
+  type CollectionsSummary,
+  type PaymentMethod,
+  type PaymentRecord,
+  type RefundRecord,
+} from "./api";
+import {
+  PaymentCollectionsSummaryGrid,
+  PaymentHistoryTable,
+  RefundHistoryTable,
+} from "./PaymentShared";
+import {
+  PAYMENT_INPUT_CLASS,
+  PAYMENT_SELECT_CLASS,
+  paymentMethodLabel,
+  triggerBlobDownload,
+} from "./paymentUtils";
+
+interface FinanceWorkspaceProps {
+  portal: V4PortalMeta;
+  activeTab: string;
+}
+
+function getTodayIstDateString(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+export function FinanceWorkspace({ portal, activeTab }: FinanceWorkspaceProps) {
+  const authCtx = useContext(AuthContext);
+  const currentUserId = authCtx?.user?.id ?? null;
+
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const [todaySummary, setTodaySummary] = useState<CollectionsSummary | null>(null);
+  const [recentPayments, setRecentPayments] = useState<PaymentRecord[]>([]);
+  const [pendingRefunds, setPendingRefunds] = useState<RefundRecord[]>([]);
+
+  // Ledger tab filters (Payments + Refunds)
+  const [ledgerPayments, setLedgerPayments] = useState<PaymentRecord[]>([]);
+  const [ledgerCount, setLedgerCount] = useState(0);
+  const [ledgerSearch, setLedgerSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [methodFilter, setMethodFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
+  const [ledgerRefunds, setLedgerRefunds] = useState<RefundRecord[]>([]);
+  const [refundStatusFilter, setRefundStatusFilter] = useState("");
+  const [refundSearch, setRefundSearch] = useState("");
+  const [debouncedRefundSearch, setDebouncedRefundSearch] = useState("");
+
+  // Independent Approve / Reject modals
+  const [pendingApproveRefund, setPendingApproveRefund] = useState<RefundRecord | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [approveAttemptMap, setApproveAttemptMap] = useState<Record<string, string>>({});
+
+  const [pendingRejectRefund, setPendingRejectRefund] = useState<RefundRecord | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectAttemptMap, setRejectAttemptMap] = useState<
+    Record<string, { key: string; reason: string }>
+  >({});
+
+  // Reports tab state
+  const [reportFrom, setReportFrom] = useState(() => getTodayIstDateString());
+  const [reportTo, setReportTo] = useState(() => getTodayIstDateString());
+  const [reportSummary, setReportSummary] = useState<CollectionsSummary | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
+  const [downloadingRefundId, setDownloadingRefundId] = useState<string | null>(null);
+  const ledgerReqSeqRef = useRef(0);
+  const refundsReqSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(ledgerSearch.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [ledgerSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedRefundSearch(refundSearch.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [refundSearch]);
+
+  const fetchOverviewData = useCallback(async () => {
+    setError(null);
+    const [summaryRes, recentRes, pendingRefRes] = await Promise.all([
+      getCollectionsSummary(),
+      listPaymentsPage({ page_size: "10" }),
+      listRefundsPage({ status: "requested", page_size: "50" }),
+    ]);
+    setTodaySummary(summaryRes);
+    setRecentPayments(recentRes.items);
+    setPendingRefunds(pendingRefRes.items);
+  }, []);
+
+  const fetchLedgerData = useCallback(async () => {
+    const seq = ++ledgerReqSeqRef.current;
+    setRefreshing(true);
+    setError(null);
+    try {
+      const page = await listPaymentsPage({
+        search: debouncedSearch || undefined,
+        payment_method: methodFilter || undefined,
+        status: statusFilter || undefined,
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        page_size: "50",
+      });
+      if (seq !== ledgerReqSeqRef.current) return;
+      setLedgerPayments(page.items);
+      setLedgerCount(page.totalCount);
+    } catch (err) {
+      if (seq !== ledgerReqSeqRef.current) return;
+      setError(extractApiErrorMessage(err));
+    } finally {
+      if (seq === ledgerReqSeqRef.current) {
+        setRefreshing(false);
+      }
+    }
+  }, [debouncedSearch, fromDate, methodFilter, statusFilter, toDate]);
+
+  const fetchLedgerRefunds = useCallback(async () => {
+    const seq = ++refundsReqSeqRef.current;
+    try {
+      const page = await listRefundsPage({
+        status: refundStatusFilter || undefined,
+        search: debouncedRefundSearch || undefined,
+        page_size: "50",
+      });
+      if (seq !== refundsReqSeqRef.current) return;
+      setLedgerRefunds(page.items);
+    } catch (err) {
+      if (seq !== refundsReqSeqRef.current) return;
+      setError(extractApiErrorMessage(err));
+    }
+  }, [debouncedRefundSearch, refundStatusFilter]);
+
+  const fetchReportRange = useCallback(async (fromVal: string, toVal: string) => {
+    setReportLoading(true);
+    setError(null);
+    try {
+      const summary = await getCollectionsSummary({
+        from: fromVal || undefined,
+        to: toVal || undefined,
+      });
+      setReportSummary(summary);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setReportLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchOverviewData()
+      .catch((err) => {
+        if (active) setError(extractApiErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setInitialLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchOverviewData]);
+
+  useEffect(() => {
+    void fetchLedgerData();
+  }, [fetchLedgerData]);
+
+  useEffect(() => {
+    void fetchLedgerRefunds();
+  }, [fetchLedgerRefunds]);
+
+  useEffect(() => {
+    if (activeTab === "Reports" && !reportSummary && !reportLoading) {
+      void fetchReportRange(reportFrom, reportTo);
+    }
+  }, [activeTab, fetchReportRange, reportFrom, reportLoading, reportSummary, reportTo]);
+
+  useEffect(() => {
+    if (!pendingRejectRefund) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !rejectingId) {
+        setPendingRejectRefund(null);
+        setRejectError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingRejectRefund, rejectingId]);
+
+  const handleDownloadReceipt = useCallback(async (payment: PaymentRecord) => {
+    setDownloadingReceiptId(payment.id);
+    setError(null);
+    try {
+      const blob = await downloadPaymentReceiptPdf(payment.id, true);
+      triggerBlobDownload(blob, `${payment.receipt_number}.pdf`);
+      setSuccessMsg(`Downloaded receipt ${payment.receipt_number}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setDownloadingReceiptId(null);
+    }
+  }, []);
+
+  const handleDownloadRefundPdf = useCallback(async (refund: RefundRecord) => {
+    setDownloadingRefundId(refund.id);
+    setError(null);
+    try {
+      const blob = await downloadRefundAcknowledgementPdf(refund.id, true);
+      triggerBlobDownload(blob, `${refund.refund_number}.pdf`);
+      setSuccessMsg(`Downloaded refund acknowledgement ${refund.refund_number}.`);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setDownloadingRefundId(null);
+    }
+  }, []);
+
+  const handleRefreshAll = useCallback(async () => {
+    setRefreshing(true);
+    setError(null);
+    try {
+      await Promise.all([
+        fetchOverviewData(),
+        fetchLedgerData(),
+        fetchLedgerRefunds(),
+        activeTab === "Reports" ? fetchReportRange(reportFrom, reportTo) : Promise.resolve(),
+      ]);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [
+    activeTab,
+    fetchLedgerData,
+    fetchLedgerRefunds,
+    fetchOverviewData,
+    fetchReportRange,
+    reportFrom,
+    reportTo,
+  ]);
+
+  async function handleConfirmApprove() {
+    if (!pendingApproveRefund || approvingId) return;
+    const target = pendingApproveRefund;
+    setApprovingId(target.id);
+    setError(null);
+    setSuccessMsg(null);
+    const idemKey = approveAttemptMap[target.id] ?? generateIdempotencyKey("ui-ref-app");
+    setApproveAttemptMap((prev) => ({ ...prev, [target.id]: idemKey }));
+
+    try {
+      const updated = await approveRefund(target.id, {}, idemKey);
+      setPendingApproveRefund(null);
+      setApproveAttemptMap((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setSuccessMsg(
+        `Approved refund ${updated.refund_number} (INR ${updated.amount}) for Billing manual completion.`,
+      );
+      await handleRefreshAll();
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+      setPendingApproveRefund(null);
+    } finally {
+      setApprovingId(null);
+    }
+  }
+
+  async function handleConfirmReject(event: FormEvent) {
+    event.preventDefault();
+    if (!pendingRejectRefund || rejectingId) return;
+    const cleaned = rejectionReason.trim();
+    if (!cleaned) {
+      setRejectError("Rejection reason is required.");
+      return;
+    }
+    const target = pendingRejectRefund;
+    setRejectingId(target.id);
+    setRejectError(null);
+    setError(null);
+    setSuccessMsg(null);
+
+    const prevAttempt = rejectAttemptMap[target.id];
+    const idemKey =
+      prevAttempt && prevAttempt.reason === cleaned
+        ? prevAttempt.key
+        : generateIdempotencyKey("ui-ref-rej");
+    setRejectAttemptMap((prev) => ({
+      ...prev,
+      [target.id]: { key: idemKey, reason: cleaned },
+    }));
+
+    try {
+      const updated = await rejectRefund(target.id, { rejection_reason: cleaned }, idemKey);
+      setPendingRejectRefund(null);
+      setRejectionReason("");
+      setRejectAttemptMap((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setSuccessMsg(
+        `Rejected refund ${updated.refund_number}; reserved payment balance released.`,
+      );
+      await handleRefreshAll();
+    } catch (err) {
+      setRejectError(extractApiErrorMessage(err));
+    } finally {
+      setRejectingId(null);
+    }
+  }
+
+  function renderRefundDecisionActions(refund: RefundRecord) {
+    if (refund.status !== "requested") return null;
+    const isSelfRequester =
+      currentUserId !== null && refund.requested_by_id === currentUserId;
+    if (isSelfRequester) {
+      return (
+        <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+          Self-approval blocked
+        </span>
+      );
+    }
+    return (
+      <>
+        <Button
+          type="button"
+          onClick={() => setPendingApproveRefund(refund)}
+        >
+          Approve
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          onClick={() => {
+            setPendingRejectRefund(refund);
+            setRejectionReason("");
+            setRejectError(null);
+          }}
+        >
+          Reject
+        </Button>
+      </>
+    );
+  }
+
+  if (initialLoading) {
+    return <LoadingState message="Loading finance collections and refund queue..." />;
+  }
+
+  const effectiveSummary = reportSummary ?? todaySummary;
+  const methodRows: {
+    method: PaymentMethod;
+    gross: string;
+    refunded: string;
+    net: string;
+    count: number;
+  }[] = [
+    {
+      method: "cash",
+      gross: effectiveSummary?.methods?.cash?.amount ?? "0.00",
+      refunded: effectiveSummary?.refund_methods?.cash?.amount ?? "0.00",
+      net:
+        effectiveSummary?.net_methods?.cash?.amount ??
+        effectiveSummary?.methods?.cash?.amount ??
+        "0.00",
+      count: effectiveSummary?.net_methods?.cash?.count ?? effectiveSummary?.methods?.cash?.count ?? 0,
+    },
+    {
+      method: "card",
+      gross: effectiveSummary?.methods?.card?.amount ?? "0.00",
+      refunded: effectiveSummary?.refund_methods?.card?.amount ?? "0.00",
+      net:
+        effectiveSummary?.net_methods?.card?.amount ??
+        effectiveSummary?.methods?.card?.amount ??
+        "0.00",
+      count: effectiveSummary?.net_methods?.card?.count ?? effectiveSummary?.methods?.card?.count ?? 0,
+    },
+    {
+      method: "upi",
+      gross: effectiveSummary?.methods?.upi?.amount ?? "0.00",
+      refunded: effectiveSummary?.refund_methods?.upi?.amount ?? "0.00",
+      net:
+        effectiveSummary?.net_methods?.upi?.amount ??
+        effectiveSummary?.methods?.upi?.amount ??
+        "0.00",
+      count: effectiveSummary?.net_methods?.upi?.count ?? effectiveSummary?.methods?.upi?.count ?? 0,
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <section
+        className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
+        style={{ "--nc-accent": portal.accent } as CSSProperties}
+      >
+        <div>
+          <small className="text-xs font-semibold uppercase tracking-wider text-indigo-100">
+            REVENUE CYCLE • FR-PAY COLLECTIONS &amp; APPROVALS
+          </small>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <h2 className="text-2xl md:text-3xl font-bold">{portal.name} workspace</h2>
+            <StatusBadge label="IST Net Collections" tone="ok" />
+          </div>
+          <p className="mt-2 text-sm text-indigo-50">
+            Gross collections, completed refunds, net IST collections, and independent refund approval queue.
+          </p>
+          <div className="mt-4">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={refreshing}
+              onClick={() => void handleRefreshAll()}
+            >
+              {refreshing ? "Refreshing..." : "Refresh"}
+            </Button>
+          </div>
+        </div>
+        <PortalArt portal={portal} />
+      </section>
+
+      {error && <ErrorState message={error} />}
+
+      {successMsg && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+        >
+          {successMsg}
+        </div>
+      )}
+
+      {activeTab === "Overview" && (
+        <div className="space-y-4">
+          <Card className="space-y-3">
+            <h3 className="text-base font-semibold text-ink">
+              Today&apos;s Collections (IST)
+            </h3>
+            <PaymentCollectionsSummaryGrid summary={todaySummary} />
+          </Card>
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-ink">
+                  Pending Refund Approval Queue
+                </h3>
+                <p className="text-xs text-muted">
+                  Independent Accountant authorization (maker-checker enforced; self-approval rejected).
+                </p>
+              </div>
+              <StatusBadge
+                label={`${pendingRefunds.length} pending`}
+                tone={pendingRefunds.length > 0 ? "warn" : "ok"}
+              />
+            </div>
+            <RefundHistoryTable
+              refunds={pendingRefunds}
+              downloadingRefundId={downloadingRefundId}
+              onDownloadAcknowledgement={(r) => void handleDownloadRefundPdf(r)}
+              renderActions={renderRefundDecisionActions}
+              emptyTitle="No pending refund approvals"
+              emptyDescription="Requested refunds from Billing awaiting independent Finance review appear here."
+            />
+          </Card>
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-ink">
+                Recent Posted Receipts
+              </h3>
+              <span className="text-xs text-muted">
+                Showing latest {recentPayments.length} receipts
+              </span>
+            </div>
+            <PaymentHistoryTable
+              payments={recentPayments}
+              downloadingReceiptId={downloadingReceiptId}
+              onDownloadReceipt={(p) => void handleDownloadReceipt(p)}
+              emptyTitle="No collections posted yet"
+              emptyDescription="Recorded payments from Billing appear immediately in Finance collections."
+            />
+          </Card>
+        </div>
+      )}
+
+      {activeTab === "Ledger" && (
+        <div className="space-y-4">
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-ink">
+                Payments &amp; Receipts Ledger
+              </h3>
+              <span className="text-xs text-muted">
+                {ledgerCount} matching record{ledgerCount === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+              <div className="md:col-span-2">
+                <FormField label="Search ledger" id="finance-ledger-search">
+                  <SearchInput
+                    id="finance-ledger-search"
+                    value={ledgerSearch}
+                    onChange={setLedgerSearch}
+                    placeholder="Search receipt #, payment #, invoice #, reference..."
+                    ariaLabel="Search ledger"
+                  />
+                </FormField>
+              </div>
+              <FormField label="Method" id="finance-method-filter">
+                <select
+                  id="finance-method-filter"
+                  value={methodFilter}
+                  onChange={(e) => setMethodFilter(e.target.value)}
+                  className={PAYMENT_SELECT_CLASS}
+                >
+                  <option value="">All methods</option>
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="upi">UPI</option>
+                </select>
+              </FormField>
+              <FormField label="Status" id="finance-status-filter">
+                <select
+                  id="finance-status-filter"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className={PAYMENT_SELECT_CLASS}
+                >
+                  <option value="">All statuses</option>
+                  <option value="completed">Completed</option>
+                  <option value="refunded">Refunded</option>
+                  <option value="reversed">Reversed</option>
+                </select>
+              </FormField>
+              <FormField label="From Date (IST)" id="finance-from-date">
+                <input
+                  id="finance-from-date"
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className={PAYMENT_INPUT_CLASS}
+                />
+              </FormField>
+              <FormField label="To Date (IST)" id="finance-to-date">
+                <input
+                  id="finance-to-date"
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className={PAYMENT_INPUT_CLASS}
+                />
+              </FormField>
+            </div>
+
+            {(ledgerSearch || methodFilter || statusFilter || fromDate || toDate) && (
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setLedgerSearch("");
+                    setMethodFilter("");
+                    setStatusFilter("");
+                    setFromDate("");
+                    setToDate("");
+                  }}
+                >
+                  Clear Ledger Filters
+                </Button>
+              </div>
+            )}
+
+            <PaymentHistoryTable
+              payments={ledgerPayments}
+              downloadingReceiptId={downloadingReceiptId}
+              onDownloadReceipt={(p) => void handleDownloadReceipt(p)}
+              emptyTitle="No matching receipts"
+              emptyDescription="Adjust the search or IST date range filters to inspect posted payments."
+            />
+          </Card>
+
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-ink">
+                Refund Approvals &amp; Completed Refund Ledger
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchInput
+                  id="finance-refunds-search"
+                  value={refundSearch}
+                  onChange={setRefundSearch}
+                  placeholder="Search refund #, payment #, invoice #, reason..."
+                  ariaLabel="Search refunds ledger"
+                />
+                <select
+                  id="finance-refund-status-filter"
+                  name="refundStatusFilter"
+                  aria-label="Filter refunds by status"
+                  value={refundStatusFilter}
+                  onChange={(e) => setRefundStatusFilter(e.target.value)}
+                  className={PAYMENT_SELECT_CLASS}
+                >
+                  <option value="">All statuses</option>
+                  <option value="requested">Requested</option>
+                  <option value="approved">Approved</option>
+                  <option value="completed">Completed</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+            </div>
+            <RefundHistoryTable
+              refunds={ledgerRefunds}
+              downloadingRefundId={downloadingRefundId}
+              onDownloadAcknowledgement={(r) => void handleDownloadRefundPdf(r)}
+              renderActions={renderRefundDecisionActions}
+              emptyTitle="No refund records"
+              emptyDescription="Refund requests and audit decisions appear here."
+            />
+          </Card>
+        </div>
+      )}
+
+      {activeTab === "Reports" && (
+        <div className="space-y-4">
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-ink">
+                  Collections Breakdown Report (IST)
+                </h3>
+                <p className="text-xs text-muted">
+                  Inspect gross collections by payment time, completed refunds by completion time, and net totals.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <FormField label="From (IST)" id="report-from-date">
+                  <input
+                    id="report-from-date"
+                    type="date"
+                    value={reportFrom}
+                    onChange={(e) => setReportFrom(e.target.value)}
+                    className={PAYMENT_INPUT_CLASS}
+                  />
+                </FormField>
+                <FormField label="To (IST)" id="report-to-date">
+                  <input
+                    id="report-to-date"
+                    type="date"
+                    value={reportTo}
+                    onChange={(e) => setReportTo(e.target.value)}
+                    className={PAYMENT_INPUT_CLASS}
+                  />
+                </FormField>
+                <Button
+                  type="button"
+                  disabled={reportLoading}
+                  onClick={() => void fetchReportRange(reportFrom, reportTo)}
+                >
+                  {reportLoading ? "Running..." : "Apply Date Range"}
+                </Button>
+              </div>
+            </div>
+
+            <PaymentCollectionsSummaryGrid
+              summary={effectiveSummary}
+              loading={reportLoading}
+            />
+
+            <DataTable
+              columns={[
+                {
+                  key: "method",
+                  header: "Method",
+                  render: (row) => (
+                    <span className="font-medium text-ink">
+                      {paymentMethodLabel(row.method)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "count",
+                  header: "Tx Count",
+                  render: (row) => row.count,
+                },
+                {
+                  key: "gross",
+                  header: "Gross Collected (INR)",
+                  render: (row) => <CurrencyDisplay amount={row.gross} />,
+                },
+                {
+                  key: "refunded",
+                  header: "Completed Refunds (INR)",
+                  render: (row) => <CurrencyDisplay amount={row.refunded} />,
+                },
+                {
+                  key: "net",
+                  header: "Net Collected (INR)",
+                  render: (row) => <CurrencyDisplay amount={row.net} />,
+                },
+              ]}
+              rows={methodRows}
+              rowKey={(row) => row.method}
+            />
+          </Card>
+        </div>
+      )}
+
+      {activeTab === "Expenses" && (
+        <Card className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold">Expenses &amp; Disbursements</h3>
+            <StatusBadge label="Planned (Phase 2+)" tone="warn" />
+          </div>
+          <p className="text-sm text-muted">
+            Hospital expense vouchers, vendor payouts, and general ledger accounting are planned
+            for subsequent phases and are intentionally inactive here.
+          </p>
+        </Card>
+      )}
+
+      <ConfirmDialog
+        open={pendingApproveRefund !== null}
+        title={
+          pendingApproveRefund
+            ? `Approve Refund ${pendingApproveRefund.refund_number}?`
+            : "Approve Refund"
+        }
+        message={
+          pendingApproveRefund
+            ? `Approve refund of INR ${pendingApproveRefund.amount} against Payment ${pendingApproveRefund.payment_number} (Invoice ${pendingApproveRefund.invoice_number}). Reason: "${pendingApproveRefund.reason}". Invoice balance stays unchanged until Billing records manual refund completion.`
+            : ""
+        }
+        confirmLabel={approvingId ? "Approving..." : "Confirm Approve Refund"}
+        onConfirm={() => void handleConfirmApprove()}
+        onCancel={() => {
+          if (!approvingId) setPendingApproveRefund(null);
+        }}
+      />
+
+      {pendingRejectRefund && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-refund-dialog-title"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <Card className="max-w-md w-full space-y-4">
+            <h2 id="reject-refund-dialog-title" className="text-lg font-semibold text-ink">
+              Reject Refund {pendingRejectRefund.refund_number}
+            </h2>
+            <p className="text-sm text-muted">
+              Rejecting releases the INR {pendingRejectRefund.amount} reservation on{" "}
+              {pendingRejectRefund.payment_number} without affecting invoice balance or collections.
+            </p>
+            <form onSubmit={(e) => void handleConfirmReject(e)} className="space-y-3">
+              <FormField
+                label="Rejection Reason"
+                id="reject-refund-reason"
+                required
+                error={rejectError ?? undefined}
+              >
+                <textarea
+                  id="reject-refund-reason"
+                  name="rejection_reason"
+                  rows={3}
+                  maxLength={300}
+                  value={rejectionReason}
+                  onChange={(e) => {
+                    setRejectionReason(e.target.value);
+                    if (rejectError) setRejectError(null);
+                  }}
+                  placeholder="Enter mandatory rejection reason..."
+                  className={PAYMENT_INPUT_CLASS}
+                />
+              </FormField>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={rejectingId !== null}
+                  onClick={() => {
+                    setPendingRejectRefund(null);
+                    setRejectError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="danger"
+                  disabled={rejectingId !== null}
+                >
+                  {rejectingId ? "Rejecting..." : "Confirm Reject Refund"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

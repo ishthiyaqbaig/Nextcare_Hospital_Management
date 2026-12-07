@@ -1,0 +1,1820 @@
+import hashlib
+import json
+import logging
+import re
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from django.apps import apps as django_apps
+from django.db import IntegrityError, OperationalError, connection, transaction
+from django.db.models import Exists, OuterRef, Q
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from redis.exceptions import RedisError
+
+from apps.administration.models import Department
+from apps.administration.services import (
+    allocate_sequence_number,
+    resolve_active_tariff,
+)
+from apps.audit.models import AuditOutcome
+from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
+from apps.common.realtime import emit_workspace_event
+from apps.iam.models import PermissionAction
+from apps.integration.models import InboxStatus, IntegrationInbox
+
+from .models import (
+    BillingChargeRequest,
+    BillingChargeStatus,
+    Invoice,
+    InvoiceItem,
+    InvoiceStatus,
+    InvoiceType,
+)
+
+logger = logging.getLogger("nextcare.billing")
+
+STRICT_CHARGE_KEY_RE = re.compile(r"\A[a-z0-9][a-z0-9._:-]*\Z")
+QUANTITY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,3})?\Z")
+MONEY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,2})?\Z")
+
+BILLING_CONSUMER_NAME = "FR-BIL"
+TRANSIENT_PG_SQLSTATES = frozenset({"40001", "40P01"})
+MAX_SERIALIZATION_RETRIES = 3
+MAX_INBOX_ACQUIRE_ATTEMPTS = 3
+INBOX_RACE_CONSTRAINT_NAMES = frozenset(
+    {
+        "uq_inbox_consumer_event",
+        "uq_inbox_consumer_active_idempotency",
+    }
+)
+
+# Explicitly inactive legacy charge_key fallback policy:
+# Zero legacy billing producers exist before Sprint 1; missing charge_key NEVER
+# infers legacy status and legacy compatibility stays disabled.
+LEGACY_CHARGE_KEY_COMPATIBILITY = {
+    "enabled": False,
+    "allowed_legacy_producers": frozenset(),
+}
+
+BILLING_EVENT_ALLOWED_KEYS = frozenset(
+    {
+        "event_id",
+        "source_module",
+        "source_record_id",
+        "charge_key",
+        "patient_id",
+        "encounter_id",
+        "admission_id",
+        "service_code",
+        "description",
+        "quantity",
+        "unit_price",
+        "discount_amount",
+        "tax_code",
+        "performed_at",
+        "ordered_by_user_id",
+        "approved_by_user_id",
+        "idempotency_key",
+        "correlation_id",
+    }
+)
+
+BILLING_EVENT_REQUIRED_KEYS = (
+    "event_id",
+    "source_module",
+    "source_record_id",
+    "charge_key",
+    "patient_id",
+    "service_code",
+    "description",
+    "quantity",
+    "discount_amount",
+    "performed_at",
+    "ordered_by_user_id",
+    "idempotency_key",
+    "correlation_id",
+)
+
+_MISSING = object()
+
+
+class ConsumerRejectionError(Exception):
+    """Permanent business/schema/tariff rejection routed to IntegrationInbox(rejected)."""
+
+    def __init__(
+        self,
+        *,
+        reason_code: str,
+        message: str,
+        http_status: int = 422,
+        field_errors: dict[str, list[str]] | None = None,
+    ):
+        self.reason_code = reason_code
+        self.message = message
+        self.http_status = http_status
+        self.field_errors = field_errors or {}
+        super().__init__(f"{reason_code}: {message}")
+
+
+@dataclass(frozen=True)
+class ChargeConsumeResult:
+    """Structured result returned by consume_billing_charge_requested_event."""
+
+    status: str  # "processed" | "idempotent" | "rejected"
+    inbox: IntegrationInbox
+    charge_request: BillingChargeRequest | None = None
+    reason_code: str = ""
+    failure_reason: str = ""
+    deduplicated_by: str = ""
+
+
+def _pgcode_from_exc(exc: BaseException) -> str | None:
+    cause = getattr(exc, "__cause__", None) or exc
+    return getattr(cause, "pgcode", None)
+
+
+def _is_transient_pg_error(exc: OperationalError) -> bool:
+    return _pgcode_from_exc(exc) in TRANSIENT_PG_SQLSTATES
+
+
+def _canonical_json_default(value: Any) -> Any:
+    if isinstance(value, (Decimal, uuid.UUID, datetime)):
+        return str(value)
+    return str(value)
+
+
+def compute_charge_event_sha256(payload: Any) -> str:
+    """Hash semantic charge event fields while excluding volatile transport event_id."""
+    if isinstance(payload, dict):
+        semantic = {k: v for k, v in payload.items() if k != "event_id"}
+    else:
+        semantic = payload
+    encoded = json.dumps(
+        semantic,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=_canonical_json_default,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def validate_canonical_charge_key(raw_value: Any) -> str:
+    """Strictly validate canonical charge_key without silent repair or defaults."""
+    if raw_value is _MISSING:
+        raise ConsumerRejectionError(
+            reason_code="INVALID_CHARGE_KEY",
+            message="charge_key is required and cannot be omitted.",
+            http_status=400,
+            field_errors={"charge_key": ["charge_key is required."]},
+        )
+    if raw_value is None or not isinstance(raw_value, str):
+        raise ConsumerRejectionError(
+            reason_code="INVALID_CHARGE_KEY",
+            message="charge_key must be a non-null canonical ASCII string.",
+            http_status=400,
+            field_errors={"charge_key": ["charge_key must be a non-null string."]},
+        )
+    if not raw_value or len(raw_value) > 80 or not STRICT_CHARGE_KEY_RE.fullmatch(raw_value):
+        raise ConsumerRejectionError(
+            reason_code="INVALID_CHARGE_KEY",
+            message=(
+                "charge_key must match ^[a-z0-9][a-z0-9._:-]*$ (1..80 lowercase chars, "
+                "no whitespace or silent normalization)."
+            ),
+            http_status=400,
+            field_errors={
+                "charge_key": [
+                    "Must be 1..80 chars matching ^[a-z0-9][a-z0-9._:-]*$ without spaces or uppercase."
+                ]
+            },
+        )
+    return raw_value
+
+
+def _parse_uuid_str(value: Any, *, field_name: str, required: bool = True) -> uuid.UUID | None:
+    if value is None:
+        if required:
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message=f"{field_name} is required and must be a UUID.",
+                http_status=400,
+                field_errors={field_name: ["Must be a valid UUID."]},
+            )
+        return None
+    if isinstance(value, uuid.UUID):
+        return value
+    if not isinstance(value, str):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} must be a UUID string.",
+            http_status=400,
+            field_errors={field_name: ["Must be a UUID string."]},
+        )
+    try:
+        return uuid.UUID(value)
+    except ValueError as exc:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} is not a valid UUID.",
+            http_status=400,
+            field_errors={field_name: ["Invalid UUID."]},
+        ) from exc
+
+
+def _parse_money_str(
+    value: Any, *, field_name: str, required: bool = True, allow_none: bool = False
+) -> Decimal | None:
+    if value is None:
+        if allow_none and not required:
+            return None
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} must be a decimal string.",
+            http_status=400,
+            field_errors={field_name: ["Must be a valid non-negative decimal string."]},
+        )
+    if not isinstance(value, str) or not MONEY_STR_RE.fullmatch(value):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} must match decimal format ^[0-9]+(\\.[0-9]{{1,2}})?$.",
+            http_status=400,
+            field_errors={field_name: ["Invalid monetary string format."]},
+        )
+    return Decimal(value).quantize(Decimal("0.01"))
+
+
+def _parse_iso_datetime(value: Any, *, field_name: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} must be an ISO-8601 datetime string.",
+            http_status=400,
+            field_errors={field_name: ["Must be an ISO-8601 datetime string."]},
+        )
+    parsed = parse_datetime(value)
+    if parsed is None:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} is not a valid ISO-8601 datetime.",
+            http_status=400,
+            field_errors={field_name: ["Invalid ISO-8601 datetime."]},
+        )
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.utc)
+    return parsed
+
+
+def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
+    """Validate incoming billing.charge_requested.v1 payload against schema contract."""
+    if not isinstance(payload, dict):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="Event payload must be a JSON object.",
+            http_status=400,
+        )
+
+    unknown_keys = sorted(set(payload.keys()) - BILLING_EVENT_ALLOWED_KEYS)
+    if unknown_keys:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"Unexpected payload properties: {', '.join(unknown_keys)}.",
+            http_status=400,
+            field_errors={k: ["Additional property is not permitted."] for k in unknown_keys},
+        )
+
+    # Validate strict charge_key first (missing, null, blank, whitespace, uppercase, >80, bad chars)
+    charge_key = validate_canonical_charge_key(payload.get("charge_key", _MISSING))
+
+    missing_required = [
+        key for key in BILLING_EVENT_REQUIRED_KEYS if key not in payload
+    ]
+    if missing_required:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"Missing required properties: {', '.join(missing_required)}.",
+            http_status=400,
+            field_errors={k: ["This field is required."] for k in missing_required},
+        )
+
+    source_module = payload["source_module"]
+    if not isinstance(source_module, str) or not source_module.strip() or len(source_module) > 40:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="source_module must be a non-empty string (1..40 chars).",
+            http_status=400,
+            field_errors={"source_module": ["Must be 1..40 chars."]},
+        )
+    source_module_clean = source_module.strip()
+
+    raw_service_code = payload["service_code"]
+    if raw_service_code is None:
+        if source_module_clean != "FR-OPD":
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message="service_code cannot be null for this source_module.",
+                http_status=400,
+                field_errors={
+                    "service_code": [
+                        "Null service_code is permitted only for FR-OPD unresolved consultation events."
+                    ]
+                },
+            )
+    elif (
+        not isinstance(raw_service_code, str)
+        or not raw_service_code.strip()
+        or len(raw_service_code) > 60
+    ):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="service_code must be a non-empty string (1..60 chars).",
+            http_status=400,
+            field_errors={"service_code": ["Must be 1..60 chars."]},
+        )
+
+    description = payload["description"]
+    if not isinstance(description, str) or not description.strip() or len(description) > 240:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="description must be a non-empty string (1..240 chars).",
+            http_status=400,
+            field_errors={"description": ["Must be 1..240 chars."]},
+        )
+
+    raw_qty = payload["quantity"]
+    if not isinstance(raw_qty, str) or not QUANTITY_STR_RE.fullmatch(raw_qty):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="quantity must match decimal string format ^[0-9]+(\\.[0-9]{1,3})?$.",
+            http_status=400,
+            field_errors={"quantity": ["Invalid decimal string format."]},
+        )
+    quantity = Decimal(raw_qty).quantize(Decimal("0.001"))
+    if quantity <= Decimal("0.000"):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="quantity must be greater than zero.",
+            http_status=400,
+            field_errors={"quantity": ["Must be greater than 0."]},
+        )
+
+    # Producer unit_price is optional/nullable and strictly ignored for authoritative pricing;
+    # still enforce schema syntax so malformed types fail cleanly.
+    if "unit_price" in payload:
+        _parse_money_str(
+            payload["unit_price"],
+            field_name="unit_price",
+            required=False,
+            allow_none=True,
+        )
+
+    discount_amount = _parse_money_str(
+        payload["discount_amount"],
+        field_name="discount_amount",
+        required=True,
+        allow_none=False,
+    )
+
+    tax_code = payload.get("tax_code")
+    if tax_code is not None and (not isinstance(tax_code, str) or len(tax_code) > 40):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="tax_code must be null or a string <= 40 chars.",
+            http_status=400,
+            field_errors={"tax_code": ["Must be null or string <= 40 chars."]},
+        )
+
+    raw_idempotency_key = payload["idempotency_key"]
+    if not isinstance(raw_idempotency_key, str):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="idempotency_key must be a non-empty string <= 120 chars.",
+            http_status=400,
+            field_errors={"idempotency_key": ["Must be a non-empty string."]},
+        )
+    normalized_idem = IntegrationInbox.normalize_idempotency_key(raw_idempotency_key)
+    if not normalized_idem or len(normalized_idem) > 120:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="idempotency_key must be non-blank and <= 120 chars.",
+            http_status=400,
+            field_errors={"idempotency_key": ["Must be 1..120 non-blank characters."]},
+        )
+
+    event_uuid = _parse_uuid_str(payload["event_id"], field_name="event_id")
+    source_record_uuid = _parse_uuid_str(
+        payload["source_record_id"], field_name="source_record_id"
+    )
+    patient_uuid = _parse_uuid_str(payload["patient_id"], field_name="patient_id")
+    encounter_uuid = _parse_uuid_str(
+        payload.get("encounter_id"), field_name="encounter_id", required=False
+    )
+    admission_uuid = _parse_uuid_str(
+        payload.get("admission_id"), field_name="admission_id", required=False
+    )
+    performed_dt = _parse_iso_datetime(
+        payload["performed_at"], field_name="performed_at"
+    )
+    ordered_by_uuid = _parse_uuid_str(
+        payload["ordered_by_user_id"], field_name="ordered_by_user_id"
+    )
+    approved_by_uuid = _parse_uuid_str(
+        payload.get("approved_by_user_id"),
+        field_name="approved_by_user_id",
+        required=False,
+    )
+    correlation_uuid = _parse_uuid_str(
+        payload["correlation_id"], field_name="correlation_id"
+    )
+
+    if raw_service_code is None:
+        if charge_key != "opd-consult":
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message="FR-OPD null service_code requires charge_key 'opd-consult'.",
+                http_status=400,
+                field_errors={
+                    "charge_key": [
+                        "Unresolved null service_code is allowed only for charge_key 'opd-consult'."
+                    ]
+                },
+            )
+        if encounter_uuid is None or encounter_uuid != source_record_uuid:
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message="FR-OPD null service_code requires non-null encounter_id matching source_record_id.",
+                http_status=400,
+                field_errors={
+                    "encounter_id": [
+                        "Must match source_record_id UUID for FR-OPD unresolved consultation."
+                    ]
+                },
+            )
+        expected_opd_idem = f"opd-enc-{encounter_uuid}"
+        if normalized_idem != expected_opd_idem:
+            raise ConsumerRejectionError(
+                reason_code="VALIDATION_ERROR",
+                message=f"FR-OPD null service_code requires stable idempotency_key '{expected_opd_idem}'.",
+                http_status=400,
+                field_errors={
+                    "idempotency_key": [
+                        f"Must equal '{expected_opd_idem}' for FR-OPD unresolved consultation."
+                    ]
+                },
+            )
+        raise ConsumerRejectionError(
+            reason_code="SERVICE_NOT_CONFIGURED",
+            message="FR-OPD consultation completed without a configured service_code; supply an active override_service_code to replay.",
+            http_status=422,
+            field_errors={
+                "service_code": [
+                    "Service code is null; configure or supply an active override_service_code to replay."
+                ]
+            },
+        )
+
+    return {
+        "event_id": event_uuid,
+        "source_module": source_module_clean,
+        "source_record_id": source_record_uuid,
+        "charge_key": charge_key,
+        "patient_id": patient_uuid,
+        "encounter_id": encounter_uuid,
+        "admission_id": admission_uuid,
+        "service_code": raw_service_code.strip(),
+        "description": description.strip(),
+        "quantity": quantity,
+        "discount_amount": discount_amount,
+        "tax_code": (tax_code or "").strip(),
+        "performed_at": performed_dt,
+        "ordered_by_user_id": ordered_by_uuid,
+        "approved_by_user_id": approved_by_uuid,
+        "idempotency_key": normalized_idem,
+        "correlation_id": correlation_uuid,
+    }
+
+
+def _resolve_billing_department_id() -> str | None:
+    dept = (
+        Department.objects.filter(code="BIL", is_active=True)
+        .values_list("id", flat=True)
+        .first()
+    )
+    return str(dept) if dept else None
+
+
+def _safe_emit_billing_realtime(
+    *,
+    event_type: str,
+    resource_id: str,
+    status: str,
+    resource_type: str = "billing_charge_request",
+    version: int = 1,
+    correlation_id: str | None = None,
+) -> None:
+    """Emit zero-PHI billing notification after commit via approved Channels group.
+
+    Catches genuine Redis/transport failures cleanly so committed REST/DB work
+    never fails due to broker downtime, while leaving programming or contract
+    validation defects unmasked.
+    """
+    dept_id = _resolve_billing_department_id()
+    payload: dict[str, Any] = {
+        "event_id": str(uuid.uuid4()),
+        "event_type": event_type,
+        "schema_version": 1,
+        "resource_type": resource_type,
+        "resource_id": str(resource_id),
+        "version": max(int(version), 1),
+        "occurred_at": timezone.now().astimezone(UTC).isoformat(),
+        "correlation_id": str(correlation_id or uuid.uuid4()),
+        "status": status,
+    }
+    if dept_id is not None:
+        payload["department_id"] = dept_id
+
+    try:
+        emit_workspace_event("workspace_billing", payload)
+    except (OSError, ConnectionError, TimeoutError, RedisError):
+        logger.warning(
+            "Unable to dispatch realtime billing notification due to transport failure",
+            extra={"event_type": event_type, "resource_id": resource_id},
+            exc_info=True,
+        )
+
+
+def _extract_envelope_metadata(payload: Any) -> tuple[uuid.UUID, str | None, uuid.UUID | None]:
+    raw_event_id = payload.get("event_id") if isinstance(payload, dict) else None
+    try:
+        event_id = (
+            raw_event_id
+            if isinstance(raw_event_id, uuid.UUID)
+            else uuid.UUID(str(raw_event_id))
+        )
+    except (TypeError, ValueError):
+        event_id = uuid.uuid4()
+
+    raw_corr = payload.get("correlation_id") if isinstance(payload, dict) else None
+    try:
+        correlation_id = (
+            raw_corr
+            if isinstance(raw_corr, uuid.UUID)
+            else (uuid.UUID(str(raw_corr)) if raw_corr is not None else None)
+        )
+    except (TypeError, ValueError):
+        correlation_id = None
+
+    raw_idem = payload.get("idempotency_key") if isinstance(payload, dict) else None
+    normalized_idem = (
+        IntegrationInbox.normalize_idempotency_key(raw_idem)
+        if isinstance(raw_idem, str)
+        else None
+    )
+    if normalized_idem and len(normalized_idem) > 120:
+        normalized_idem = normalized_idem[:120]
+
+    return event_id, normalized_idem, correlation_id
+
+
+def _resolve_authoritative_tariff(*, service_code: str, at: datetime):
+    try:
+        tariff = resolve_active_tariff(
+            service_code=service_code,
+            payer_category="SELF_PAY",
+            at=at,
+        )
+    except NextCareApiError as exc:
+        if exc.code == "INVALID_TARIFF_CONFIG":
+            raise ConsumerRejectionError(
+                reason_code="INVALID_TARIFF_CONFIG",
+                message=exc.message,
+                http_status=422,
+                field_errors={"service_code": [exc.message]},
+            ) from exc
+        raise ConsumerRejectionError(
+            reason_code="TARIFF_NOT_CONFIGURED",
+            message=exc.message,
+            http_status=422,
+            field_errors={"service_code": [exc.message]},
+        ) from exc
+
+    if tariff.unit_price is None or tariff.unit_price < Decimal("0.00"):
+        raise ConsumerRejectionError(
+            reason_code="INVALID_TARIFF_CONFIG",
+            message="Resolved tariff has an invalid negative or missing unit_price.",
+            http_status=422,
+        )
+    return tariff
+
+
+def _compute_amounts(
+    *, quantity: Decimal, unit_price: Decimal, discount_amount: Decimal
+) -> tuple[Decimal, Decimal]:
+    gross = (quantity * unit_price).quantize(Decimal("0.01"))
+    if discount_amount > gross:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="discount_amount cannot exceed gross charge amount.",
+            http_status=400,
+            field_errors={
+                "discount_amount": ["Discount cannot exceed quantity * tariff unit_price."]
+            },
+        )
+    net = (gross - discount_amount).quantize(Decimal("0.01"))
+    return gross, net
+
+
+def _pg_constraint_name_from_exc(exc: BaseException) -> str | None:
+    cause = getattr(exc, "__cause__", None) or exc
+    diag = getattr(cause, "diag", None)
+    return getattr(diag, "constraint_name", None) if diag is not None else None
+
+
+def _is_expected_inbox_unique_race(exc: IntegrityError) -> bool:
+    """Return True only for expected inbox uniqueness races (or mocks without pgcode)."""
+    pgcode = _pgcode_from_exc(exc)
+    if pgcode is not None:
+        if pgcode != "23505":
+            return False
+        constraint_name = _pg_constraint_name_from_exc(exc)
+        if constraint_name is not None:
+            return constraint_name in INBOX_RACE_CONSTRAINT_NAMES
+        return True
+    return True
+
+
+def _acquire_inbox_row(
+    *,
+    consumer_name: str,
+    event_id: uuid.UUID,
+    event_type: str,
+    idempotency_key: str | None,
+    payload_sha256: str,
+    raw_payload: Any,
+    correlation_id: uuid.UUID | None,
+    replayed_from_inbox: IntegrationInbox | None,
+) -> tuple[IntegrationInbox, str | None]:
+    """Acquire or deduplicate an IntegrationInbox row under bounded retry and PG locks."""
+    now = timezone.now()
+
+    for attempt in range(1, MAX_INBOX_ACQUIRE_ATTEMPTS + 1):
+        existing_by_event = (
+            IntegrationInbox.objects.select_for_update()
+            .filter(consumer_name=consumer_name, event_id=event_id)
+            .first()
+        )
+        if existing_by_event is not None:
+            if (
+                existing_by_event.payload_sha256
+                and existing_by_event.payload_sha256 != payload_sha256
+            ):
+                existing_by_event.attempt_count += 1
+                existing_by_event.last_attempt_at = now
+                existing_by_event.status = InboxStatus.REJECTED
+                existing_by_event.reason_code = "IDEMPOTENCY_PAYLOAD_CONFLICT"
+                existing_by_event.failure_reason = (
+                    "Event replay has conflicting payload for existing event_id."
+                )
+                existing_by_event.processed_at = None
+                existing_by_event.save(
+                    update_fields=[
+                        "attempt_count",
+                        "last_attempt_at",
+                        "status",
+                        "reason_code",
+                        "failure_reason",
+                        "processed_at",
+                    ]
+                )
+                return existing_by_event, "payload_conflict"
+
+            existing_by_event.attempt_count += 1
+            existing_by_event.last_attempt_at = now
+            existing_by_event.save(update_fields=["attempt_count", "last_attempt_at"])
+            if existing_by_event.status == InboxStatus.PROCESSED:
+                return existing_by_event, "event_id"
+            if existing_by_event.status == InboxStatus.REJECTED:
+                return existing_by_event, "already_rejected"
+            return existing_by_event, None
+
+        if idempotency_key is not None:
+            active_by_key = (
+                IntegrationInbox.objects.select_for_update()
+                .filter(consumer_name=consumer_name, idempotency_key=idempotency_key)
+                .exclude(status=InboxStatus.REJECTED)
+                .first()
+            )
+            if active_by_key is not None:
+                if (
+                    active_by_key.payload_sha256
+                    and active_by_key.payload_sha256 != payload_sha256
+                ):
+                    # Partial unique index allows rejected rows sharing idempotency_key.
+                    conflict_inbox = IntegrationInbox.objects.create(
+                        consumer_name=consumer_name,
+                        event_id=event_id,
+                        event_type=event_type,
+                        idempotency_key=idempotency_key,
+                        payload_sha256=payload_sha256,
+                        payload=(
+                            raw_payload
+                            if isinstance(raw_payload, dict)
+                            else {"raw": raw_payload}
+                        ),
+                        replayed_from_inbox=replayed_from_inbox,
+                        attempt_count=1,
+                        last_attempt_at=now,
+                        status=InboxStatus.REJECTED,
+                        reason_code="IDEMPOTENCY_PAYLOAD_CONFLICT",
+                        failure_reason=(
+                            "Active idempotency_key already exists with conflicting payload."
+                        ),
+                        correlation_id=correlation_id,
+                    )
+                    return conflict_inbox, "payload_conflict"
+
+                active_by_key.attempt_count += 1
+                active_by_key.last_attempt_at = now
+                active_by_key.save(update_fields=["attempt_count", "last_attempt_at"])
+                if active_by_key.status == InboxStatus.PROCESSED:
+                    return active_by_key, "idempotency_key"
+                return active_by_key, None
+
+        try:
+            with transaction.atomic():
+                created = IntegrationInbox.objects.create(
+                    consumer_name=consumer_name,
+                    event_id=event_id,
+                    event_type=event_type,
+                    idempotency_key=idempotency_key,
+                    payload_sha256=payload_sha256,
+                    payload=(
+                        raw_payload
+                        if isinstance(raw_payload, dict)
+                        else {"raw": raw_payload}
+                    ),
+                    replayed_from_inbox=replayed_from_inbox,
+                    attempt_count=1,
+                    last_attempt_at=now,
+                    status=InboxStatus.RECEIVED,
+                    correlation_id=correlation_id,
+                )
+                return created, None
+        except IntegrityError as exc:
+            if not _is_expected_inbox_unique_race(exc) or attempt >= MAX_INBOX_ACQUIRE_ATTEMPTS:
+                raise
+            # Expected concurrent insert race won; loop up to bound to lock committed row.
+
+    raise RuntimeError("Exceeded bounded attempts acquiring IntegrationInbox row.")
+
+
+def consume_billing_charge_requested_event(
+    payload: Any,
+    *,
+    consumer_name: str = BILLING_CONSUMER_NAME,
+    event_type: str = "billing.charge_requested.v1",
+    replayed_from_inbox: IntegrationInbox | None = None,
+    simulated_transient_hook=None,
+) -> ChargeConsumeResult:
+    """Consume billing.charge_requested.v1 with SCH-01 deduplication and ACID savepoints."""
+    payload_sha256 = compute_charge_event_sha256(payload)
+    event_id, idempotency_key, correlation_id = _extract_envelope_metadata(payload)
+
+    for attempt in range(1, MAX_SERIALIZATION_RETRIES + 1):
+        try:
+            with transaction.atomic():
+                inbox, dedup_reason = _acquire_inbox_row(
+                    consumer_name=consumer_name,
+                    event_id=event_id,
+                    event_type=event_type,
+                    idempotency_key=idempotency_key,
+                    payload_sha256=payload_sha256,
+                    raw_payload=payload,
+                    correlation_id=correlation_id,
+                    replayed_from_inbox=replayed_from_inbox,
+                )
+
+                if dedup_reason in ("event_id", "idempotency_key"):
+                    existing_charge = BillingChargeRequest.objects.filter(
+                        inbox_record=inbox
+                    ).first()
+                    return ChargeConsumeResult(
+                        status="idempotent",
+                        inbox=inbox,
+                        charge_request=existing_charge,
+                        deduplicated_by=dedup_reason,
+                    )
+
+                if dedup_reason == "payload_conflict":
+                    return ChargeConsumeResult(
+                        status="rejected",
+                        inbox=inbox,
+                        reason_code="IDEMPOTENCY_PAYLOAD_CONFLICT",
+                        failure_reason=inbox.failure_reason,
+                    )
+
+                if dedup_reason == "already_rejected":
+                    return ChargeConsumeResult(
+                        status="rejected",
+                        inbox=inbox,
+                        reason_code=inbox.reason_code or "REJECTED",
+                        failure_reason=inbox.failure_reason,
+                    )
+
+                pending_transient_exc: Exception | None = None
+                try:
+                    with transaction.atomic():
+                        cleaned = validate_charge_requested_payload(payload)
+                        tariff = _resolve_authoritative_tariff(
+                            service_code=cleaned["service_code"],
+                            at=cleaned["performed_at"],
+                        )
+                        _, net_amount = _compute_amounts(
+                            quantity=cleaned["quantity"],
+                            unit_price=tariff.unit_price,
+                            discount_amount=cleaned["discount_amount"],
+                        )
+
+                        try:
+                            with transaction.atomic():
+                                charge = BillingChargeRequest.objects.create(
+                                    patient_id=cleaned["patient_id"],
+                                    encounter_id=cleaned["encounter_id"],
+                                    admission_id=cleaned["admission_id"],
+                                    source_module=cleaned["source_module"],
+                                    source_record_id=cleaned["source_record_id"],
+                                    charge_key=cleaned["charge_key"],
+                                    service=tariff.service,
+                                    service_code=tariff.service.service_code,
+                                    tariff=tariff,
+                                    inbox_record=inbox,
+                                    payer_category=tariff.payer_category,
+                                    description=cleaned["description"],
+                                    quantity=cleaned["quantity"],
+                                    unit_price=tariff.unit_price,
+                                    discount_amount=cleaned["discount_amount"],
+                                    tax_code=cleaned["tax_code"] or tariff.service.tax_code,
+                                    tax_amount=Decimal("0.00"),
+                                    net_amount=net_amount,
+                                    currency="INR",
+                                    status=BillingChargeStatus.PENDING,
+                                    performed_at=cleaned["performed_at"],
+                                    ordered_by_user_id=cleaned["ordered_by_user_id"],
+                                    approved_by_user_id=cleaned["approved_by_user_id"],
+                                    correlation_id=cleaned["correlation_id"],
+                                    is_reversed=False,
+                                )
+                        except IntegrityError as exc:
+                            raise ConsumerRejectionError(
+                                reason_code="DUPLICATE_SOURCE_CHARGE",
+                                message=(
+                                    f"Active charge already exists for ({cleaned['source_module']}, "
+                                    f"{cleaned['source_record_id']}, {cleaned['charge_key']})."
+                                ),
+                                http_status=409,
+                            ) from exc
+
+                        if callable(simulated_transient_hook):
+                            simulated_transient_hook(inbox, charge)
+
+                        inbox.status = InboxStatus.PROCESSED
+                        inbox.processed_at = timezone.now()
+                        inbox.reason_code = ""
+                        inbox.failure_reason = ""
+                        inbox.save(
+                            update_fields=[
+                                "status",
+                                "processed_at",
+                                "reason_code",
+                                "failure_reason",
+                            ]
+                        )
+
+                        transaction.on_commit(
+                            lambda ch=charge, cid=str(cleaned["correlation_id"]): _safe_emit_billing_realtime(
+                                event_type="billing.charge.accepted",
+                                resource_id=str(ch.id),
+                                status=ch.status,
+                                correlation_id=cid,
+                            )
+                        )
+                        if django_apps.is_installed("apps.notifications"):
+                            from apps.notifications.services import (
+                                try_notify_scoped_recipients,
+                            )
+
+                            dept_id = _resolve_billing_department_id()
+                            try_notify_scoped_recipients(
+                                workspace_slug="billing",
+                                department_id=dept_id,
+                                required_permission=("FR-BIL", "invoice", PermissionAction.VIEW),
+                                event_type="bil.charge_ready",
+                                event_key=f"bil-chg-ready-{charge.id}",
+                                title="New billable charge ready",
+                                message="A charge request was accepted and is ready for invoice assembly.",
+                                resource_type="billing_charge_request",
+                                resource_id=charge.id,
+                                module_code="FR-BIL",
+                                action_path="/portal/billing",
+                                correlation_id=str(cleaned["correlation_id"]),
+                                created_by=None,
+                            )
+                        return ChargeConsumeResult(
+                            status="processed",
+                            inbox=inbox,
+                            charge_request=charge,
+                        )
+                except ConsumerRejectionError as exc:
+                    inbox.status = InboxStatus.REJECTED
+                    inbox.processed_at = None
+                    inbox.reason_code = exc.reason_code
+                    inbox.failure_reason = exc.message
+                    inbox.last_attempt_at = timezone.now()
+                    inbox.save(
+                        update_fields=[
+                            "status",
+                            "processed_at",
+                            "reason_code",
+                            "failure_reason",
+                            "last_attempt_at",
+                        ]
+                    )
+                    transaction.on_commit(
+                        lambda iid=str(inbox.id), ver=inbox.attempt_count, cid=(
+                            str(inbox.correlation_id) if inbox.correlation_id else None
+                        ): _safe_emit_billing_realtime(
+                            event_type="billing.charge.reconciliation_required",
+                            resource_id=iid,
+                            status=BillingChargeStatus.ON_HOLD_TARIFF,
+                            version=ver,
+                            correlation_id=cid,
+                        )
+                    )
+                    if django_apps.is_installed("apps.notifications"):
+                        from apps.notifications.services import (
+                            try_notify_scoped_recipients,
+                        )
+
+                        dept_id = _resolve_billing_department_id()
+                        try_notify_scoped_recipients(
+                            workspace_slug="billing",
+                            department_id=dept_id,
+                            required_permission=(
+                                "FR-BIL",
+                                "reconciliation",
+                                PermissionAction.UPDATE,
+                            ),
+                            event_type="bil.charge_reconciliation_required",
+                            event_key=f"bil-recon-req-{inbox.id}-{inbox.attempt_count}",
+                            title="Charge requires tariff reconciliation",
+                            message="An incoming charge could not resolve an active tariff and is queued for reconciliation.",
+                            resource_type="billing_charge_request",
+                            resource_id=inbox.id,
+                            module_code="FR-BIL",
+                            priority="high",
+                            action_path="/portal/billing",
+                            correlation_id=str(inbox.correlation_id) if inbox.correlation_id else None,
+                            created_by=None,
+                        )
+                    return ChargeConsumeResult(
+                        status="rejected",
+                        inbox=inbox,
+                        reason_code=exc.reason_code,
+                        failure_reason=exc.message,
+                    )
+                except Exception as exc:
+                    if isinstance(exc, OperationalError) and _is_transient_pg_error(exc):
+                        raise
+                    inbox.status = InboxStatus.RECEIVED
+                    inbox.failure_reason = f"TRANSIENT_FAILURE: {exc}"
+                    inbox.last_attempt_at = timezone.now()
+                    inbox.save(
+                        update_fields=["status", "failure_reason", "last_attempt_at"]
+                    )
+                    pending_transient_exc = exc
+
+            if pending_transient_exc is not None:
+                raise pending_transient_exc
+        except OperationalError as exc:
+            if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES:
+                time.sleep(0.02 * attempt)
+                continue
+            raise
+
+    raise RuntimeError("Exceeded bounded retries consuming billing charge event.")
+
+
+def create_manual_charge(
+    *,
+    validated_data: dict[str, Any],
+    actor_user,
+    request=None,
+) -> BillingChargeRequest:
+    """Create a BillingChargeRequest via direct R-10 API using authoritative FR-ADM tariff."""
+    raw_charge_key = validated_data.get("charge_key", _MISSING)
+    try:
+        charge_key = validate_canonical_charge_key(raw_charge_key)
+    except ConsumerRejectionError as exc:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=exc.message,
+            status_code=400,
+            details={"reason_code": exc.reason_code},
+            field_errors=exc.field_errors,
+        ) from exc
+
+    performed_at = validated_data["performed_at"]
+    service_code = validated_data["service_code"].strip()
+    quantity = validated_data["quantity"]
+    discount_amount = validated_data.get("discount_amount", Decimal("0.00"))
+    payer_category = validated_data.get("payer_category", "SELF_PAY") or "SELF_PAY"
+
+    tariff = resolve_active_tariff(
+        service_code=service_code,
+        payer_category=payer_category,
+        at=performed_at,
+    )
+    if tariff.unit_price < Decimal("0.00"):
+        raise NextCareApiError(
+            code="INVALID_TARIFF_CONFIG",
+            message="Tariff unit_price cannot be negative.",
+            status_code=422,
+        )
+
+    try:
+        _, net_amount = _compute_amounts(
+            quantity=quantity,
+            unit_price=tariff.unit_price,
+            discount_amount=discount_amount,
+        )
+    except ConsumerRejectionError as exc:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message=exc.message,
+            status_code=400,
+            field_errors=exc.field_errors,
+        ) from exc
+
+    description = (validated_data.get("description") or tariff.service.name)[:240]
+    correlation_id = getattr(request, "request_id", None) or uuid.uuid4()
+
+    try:
+        with transaction.atomic():
+            charge = BillingChargeRequest.objects.create(
+                patient_id=validated_data["patient_id"],
+                encounter_id=validated_data.get("encounter_id"),
+                admission_id=validated_data.get("admission_id"),
+                source_module=validated_data["source_module"].strip(),
+                source_record_id=validated_data["source_record_id"],
+                charge_key=charge_key,
+                service=tariff.service,
+                service_code=tariff.service.service_code,
+                tariff=tariff,
+                payer_category=tariff.payer_category,
+                description=description,
+                quantity=quantity,
+                unit_price=tariff.unit_price,
+                discount_amount=discount_amount,
+                tax_code=tariff.service.tax_code,
+                tax_amount=Decimal("0.00"),
+                net_amount=net_amount,
+                currency="INR",
+                status=BillingChargeStatus.PENDING,
+                performed_at=performed_at,
+                ordered_by_user_id=actor_user.id,
+                approved_by_user_id=None,
+                correlation_id=correlation_id,
+                is_reversed=False,
+            )
+            record_audit_event(
+                request=request,
+                actor_user=actor_user,
+                action="billing.charge.created",
+                module_code="FR-BIL",
+                resource_type="BillingChargeRequest",
+                resource_id=charge.id,
+                outcome=AuditOutcome.SUCCESS,
+                after_snapshot={
+                    "source_module": charge.source_module,
+                    "source_record_id": str(charge.source_record_id),
+                    "charge_key": charge.charge_key,
+                    "service_code": charge.service_code,
+                    "unit_price": str(charge.unit_price),
+                    "net_amount": str(charge.net_amount),
+                },
+            )
+            transaction.on_commit(
+                lambda ch=charge, cid=str(correlation_id): _safe_emit_billing_realtime(
+                    event_type="billing.charge.accepted",
+                    resource_id=str(ch.id),
+                    status=ch.status,
+                    correlation_id=cid,
+                )
+            )
+            return charge
+    except IntegrityError as exc:
+        raise NextCareApiError(
+            code="DUPLICATE_SOURCE_CHARGE",
+            message=(
+                f"Active charge already exists for ({validated_data['source_module']}, "
+                f"{validated_data['source_record_id']}, {charge_key})."
+            ),
+            status_code=409,
+        ) from exc
+
+
+def _resolved_lineage_inbox_ids() -> set[uuid.UUID]:
+    """Return all inbox IDs in any replay lineage tree that contains a PROCESSED node."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            WITH RECURSIVE ancestors AS (
+                SELECT id, replayed_from_inbox_id
+                FROM integration_inbox
+                WHERE status = %s AND replayed_from_inbox_id IS NOT NULL
+                UNION
+                SELECT parent.id, parent.replayed_from_inbox_id
+                FROM integration_inbox parent
+                JOIN ancestors child ON child.replayed_from_inbox_id = parent.id
+            ),
+            roots AS (
+                SELECT id
+                FROM ancestors
+                WHERE replayed_from_inbox_id IS NULL
+            ),
+            lineage AS (
+                SELECT id FROM roots
+                UNION
+                SELECT child.id
+                FROM integration_inbox child
+                JOIN lineage parent ON child.replayed_from_inbox_id = parent.id
+            )
+            SELECT id FROM lineage
+            """,
+            [InboxStatus.PROCESSED],
+        )
+        return {
+            row[0] if isinstance(row[0], uuid.UUID) else uuid.UUID(str(row[0]))
+            for row in cursor.fetchall()
+        }
+
+
+def get_unresolved_rejected_inbox_queryset():
+    """Return historical REJECTED inbox rows not yet resolved by replay or idempotency."""
+    resolved_lineage_ids = _resolved_lineage_inbox_ids()
+    resolved_same_key = IntegrationInbox.objects.filter(
+        consumer_name=OuterRef("consumer_name"),
+        idempotency_key=OuterRef("idempotency_key"),
+        payload_sha256=OuterRef("payload_sha256"),
+        status=InboxStatus.PROCESSED,
+    )
+    qs = IntegrationInbox.objects.filter(status=InboxStatus.REJECTED)
+    if resolved_lineage_ids:
+        qs = qs.exclude(id__in=resolved_lineage_ids)
+    return qs.exclude(
+        ~Q(reason_code="IDEMPOTENCY_PAYLOAD_CONFLICT")
+        & Q(idempotency_key__isnull=False)
+        & Q(payload_sha256__isnull=False)
+        & Exists(resolved_same_key)
+    )
+
+
+def _is_inbox_row_resolved(inbox_row: IntegrationInbox) -> bool:
+    """Return True if an inbox row is resolved via replay lineage or same-payload delivery."""
+    if inbox_row.id in _resolved_lineage_inbox_ids():
+        return True
+    if (
+        inbox_row.reason_code != "IDEMPOTENCY_PAYLOAD_CONFLICT"
+        and inbox_row.idempotency_key is not None
+        and inbox_row.payload_sha256 is not None
+    ):
+        return IntegrationInbox.objects.filter(
+            consumer_name=inbox_row.consumer_name,
+            idempotency_key=inbox_row.idempotency_key,
+            payload_sha256=inbox_row.payload_sha256,
+            status=InboxStatus.PROCESSED,
+        ).exists()
+    return False
+
+
+def replay_rejected_inbox_item(
+    *,
+    inbox_id: uuid.UUID,
+    override_service_code: str | None,
+    actor_user,
+    request=None,
+) -> dict[str, Any]:
+    """Authorized replay of a rejected IntegrationInbox row under row lock (RC-05)."""
+    for attempt in range(1, MAX_SERIALIZATION_RETRIES + 1):
+        try:
+            with transaction.atomic():
+                original = (
+                    IntegrationInbox.objects.select_for_update()
+                    .filter(id=inbox_id)
+                    .first()
+                )
+                if original is None:
+                    raise NextCareApiError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Inbox reconciliation record was not found.",
+                        status_code=404,
+                    )
+                if original.status != InboxStatus.REJECTED:
+                    raise NextCareApiError(
+                        code="INVALID_REPLAY_STATE",
+                        message=(
+                            f"Inbox row '{original.id}' has status '{original.status}' "
+                            "and cannot be replayed."
+                        ),
+                        status_code=409,
+                    )
+                if _is_inbox_row_resolved(original):
+                    raise NextCareApiError(
+                        code="INVALID_REPLAY_STATE",
+                        message=(
+                            f"Inbox row '{original.id}' was already successfully replayed."
+                        ),
+                        status_code=409,
+                    )
+                if not isinstance(original.payload, dict):
+                    raise NextCareApiError(
+                        code="INVALID_REPLAY_STATE",
+                        message="Inbox row has no replayable event payload.",
+                        status_code=409,
+                    )
+
+                new_event_id = uuid.uuid4()
+                replay_payload = dict(original.payload)
+                replay_payload["event_id"] = str(new_event_id)
+                if override_service_code is not None:
+                    cleaned_override = override_service_code.strip()
+                    if not cleaned_override:
+                        raise NextCareApiError(
+                            code="VALIDATION_ERROR",
+                            message="override_service_code cannot be blank.",
+                            status_code=400,
+                            field_errors={
+                                "override_service_code": [
+                                    "Specify a non-blank active service code or omit override_service_code."
+                                ]
+                            },
+                        )
+                    replay_payload["service_code"] = cleaned_override
+
+                result = consume_billing_charge_requested_event(
+                    replay_payload,
+                    consumer_name=original.consumer_name,
+                    event_type=original.event_type,
+                    replayed_from_inbox=original,
+                )
+
+                if result.status == "rejected":
+                    if result.reason_code == "DUPLICATE_SOURCE_CHARGE":
+                        raise NextCareApiError(
+                            code="DUPLICATE_SOURCE_CHARGE",
+                            message=result.failure_reason,
+                            status_code=409,
+                        )
+                    if result.reason_code == "SERVICE_NOT_CONFIGURED":
+                        raise NextCareApiError(
+                            code="SERVICE_NOT_CONFIGURED",
+                            message=result.failure_reason,
+                            status_code=422,
+                        )
+                    if result.reason_code == "INVALID_TARIFF_CONFIG":
+                        raise NextCareApiError(
+                            code="INVALID_TARIFF_CONFIG",
+                            message=result.failure_reason,
+                            status_code=422,
+                        )
+                    if result.reason_code == "TARIFF_NOT_CONFIGURED":
+                        raise NextCareApiError(
+                            code="TARIFF_NOT_CONFIGURED",
+                            message=result.failure_reason,
+                            status_code=422,
+                        )
+                    raise NextCareApiError(
+                        code="VALIDATION_ERROR",
+                        message=result.failure_reason or "Replay validation failed.",
+                        status_code=400,
+                        details={"reason_code": result.reason_code},
+                    )
+
+                record_audit_event(
+                    request=request,
+                    actor_user=actor_user,
+                    action="billing.reconciliation.replayed",
+                    module_code="FR-BIL",
+                    resource_type="IntegrationInbox",
+                    resource_id=result.inbox.id,
+                    outcome=AuditOutcome.SUCCESS,
+                    before_snapshot={
+                        "original_inbox_id": str(original.id),
+                        "original_status": original.status,
+                        "original_reason_code": original.reason_code,
+                    },
+                    after_snapshot={
+                        "replayed_inbox_id": str(result.inbox.id),
+                        "new_event_id": str(new_event_id),
+                        "replayed_from_inbox_id": str(original.id),
+                        "charge_request_id": (
+                            str(result.charge_request.id) if result.charge_request else None
+                        ),
+                    },
+                )
+
+                return {
+                    "replayed_inbox_id": result.inbox.id,
+                    "new_event_id": new_event_id,
+                    "replayed_from_inbox_id": original.id,
+                    "charge_request": result.charge_request,
+                }
+        except OperationalError as exc:
+            if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES:
+                time.sleep(0.02 * attempt)
+                continue
+            raise
+
+    raise RuntimeError("Exceeded bounded retries during inbox replay.")
+
+
+def create_draft_invoice(
+    *,
+    patient_id: uuid.UUID,
+    invoice_type: str,
+    charge_request_ids: list[uuid.UUID],
+    actor_user,
+    encounter_id: uuid.UUID | None = None,
+    admission_id: uuid.UUID | None = None,
+    request=None,
+) -> Invoice:
+    """Assemble selected pending BillingChargeRequest rows into a draft Invoice."""
+    ordered_unique_ids = sorted(dict.fromkeys(charge_request_ids), key=lambda x: str(x))
+    if not ordered_unique_ids:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message="At least one charge_request_id is required.",
+            status_code=400,
+            field_errors={"charge_request_ids": ["Must select at least 1 charge."]},
+        )
+
+    with transaction.atomic():
+        locked_charges = list(
+            BillingChargeRequest.objects.select_for_update(of=("self",))
+            .select_related("service", "inbox_record")
+            .filter(id__in=ordered_unique_ids)
+            .order_by("id")
+        )
+        found_ids = {c.id for c in locked_charges}
+        missing = [str(cid) for cid in ordered_unique_ids if cid not in found_ids]
+        if missing:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="One or more requested charge records do not exist.",
+                status_code=404,
+                details={"missing_charge_request_ids": missing},
+            )
+
+        for charge in locked_charges:
+            if charge.patient_id != patient_id:
+                raise NextCareApiError(
+                    code="VALIDATION_ERROR",
+                    message="All selected charges must belong to the target patient_id.",
+                    status_code=400,
+                    field_errors={
+                        "charge_request_ids": [
+                            f"Charge {charge.id} belongs to a different patient."
+                        ]
+                    },
+                )
+            if charge.status == BillingChargeStatus.INVOICED or InvoiceItem.objects.filter(
+                charge_request=charge, is_active=True
+            ).exists():
+                raise NextCareApiError(
+                    code="CHARGE_ALREADY_INVOICED",
+                    message=f"Charge '{charge.id}' is already assigned to an invoice.",
+                    status_code=409,
+                    details={"charge_request_id": str(charge.id)},
+                )
+            if charge.status != BillingChargeStatus.PENDING or charge.is_reversed:
+                raise NextCareApiError(
+                    code="VALIDATION_ERROR",
+                    message=(
+                        f"Charge '{charge.id}' has status '{charge.status}' and cannot "
+                        "be invoiced."
+                    ),
+                    status_code=400,
+                )
+
+        invoice_number, _, _ = allocate_sequence_number(
+            "INVOICE",
+            default_prefix="INV",
+            default_padding=6,
+        )
+
+        # Preserve request selection ordering for deterministic line numbers
+        charges_by_id = {c.id: c for c in locked_charges}
+        ordered_charges = [charges_by_id[cid] for cid in dict.fromkeys(charge_request_ids)]
+
+        gross_total = Decimal("0.00")
+        discount_total = Decimal("0.00")
+        tax_total = Decimal("0.00")
+        net_total = Decimal("0.00")
+
+        invoice = Invoice.objects.create(
+            invoice_number=invoice_number,
+            patient_id=patient_id,
+            encounter_id=encounter_id,
+            admission_id=admission_id,
+            invoice_type=invoice_type or InvoiceType.OPD,
+            status=InvoiceStatus.DRAFT,
+            currency="INR",
+            created_by=actor_user,
+        )
+
+        for idx, charge in enumerate(ordered_charges, start=1):
+            line_gross = (charge.quantity * charge.unit_price).quantize(Decimal("0.01"))
+            InvoiceItem.objects.create(
+                invoice=invoice,
+                line_number=idx,
+                charge_request=charge,
+                service=charge.service,
+                service_code=charge.service_code,
+                description=charge.description,
+                quantity=charge.quantity,
+                unit_price=charge.unit_price,
+                discount_amount=charge.discount_amount,
+                tax_amount=charge.tax_amount,
+                net_amount=charge.net_amount,
+                source_event_id=(
+                    charge.inbox_record.event_id if charge.inbox_record else None
+                ),
+            )
+            charge.status = BillingChargeStatus.INVOICED
+            charge.save(update_fields=["status", "updated_at"])
+
+            gross_total += line_gross
+            discount_total += charge.discount_amount
+            tax_total += charge.tax_amount
+            net_total += charge.net_amount
+
+        invoice.gross_amount = gross_total.quantize(Decimal("0.01"))
+        invoice.discount_amount = discount_total.quantize(Decimal("0.01"))
+        invoice.tax_amount = tax_total.quantize(Decimal("0.01"))
+        invoice.net_amount = net_total.quantize(Decimal("0.01"))
+        invoice.balance_due = net_total.quantize(Decimal("0.01"))
+        invoice.save(
+            update_fields=[
+                "gross_amount",
+                "discount_amount",
+                "tax_amount",
+                "net_amount",
+                "balance_due",
+                "updated_at",
+            ]
+        )
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            action="billing.invoice.created",
+            module_code="FR-BIL",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "invoice_number": invoice.invoice_number,
+                "patient_id": str(invoice.patient_id),
+                "status": invoice.status,
+                "net_amount": str(invoice.net_amount),
+                "item_count": len(ordered_charges),
+            },
+        )
+        return Invoice.objects.prefetch_related("items").get(id=invoice.id)
+
+
+def finalize_invoice(
+    *,
+    invoice_id: uuid.UUID,
+    actor_user,
+    request=None,
+) -> Invoice:
+    """Lock and finalize a draft Invoice using server-authoritative decimal totals."""
+    corr_uuid = getattr(request, "request_id", None) if request is not None else None
+    corr_str = str(corr_uuid) if corr_uuid else None
+
+    with transaction.atomic():
+        invoice = (
+            Invoice.objects.select_for_update(of=("self",))
+            .filter(id=invoice_id)
+            .first()
+        )
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+        if invoice.status != InvoiceStatus.DRAFT:
+            raise NextCareApiError(
+                code="INVOICE_INVALID_TRANSITION",
+                message=f"Only draft invoices can be finalized (current status: '{invoice.status}').",
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+
+        items = list(
+            InvoiceItem.objects.select_for_update(of=("self",))
+            .filter(invoice=invoice, is_active=True)
+            .order_by("line_number", "id")
+        )
+        if not items:
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message="Cannot finalize an invoice with zero active line items.",
+                status_code=422,
+            )
+
+        charge_ids = sorted(
+            {item.charge_request_id for item in items if item.charge_request_id is not None},
+            key=str,
+        )
+        locked_charges = {
+            c.id: c
+            for c in BillingChargeRequest.objects.select_for_update(of=("self",))
+            .filter(id__in=charge_ids)
+            .order_by("id")
+        }
+
+        gross_total = Decimal("0.00")
+        discount_total = Decimal("0.00")
+        tax_total = Decimal("0.00")
+        net_total = Decimal("0.00")
+
+        for item in items:
+            if item.charge_request_id is not None:
+                charge = locked_charges.get(item.charge_request_id)
+                if charge is None or charge.patient_id != invoice.patient_id:
+                    raise NextCareApiError(
+                        code="VALIDATION_ERROR",
+                        message="Invoice line items must reference valid same-patient charges.",
+                        status_code=422,
+                    )
+                if charge.status != BillingChargeStatus.INVOICED or charge.is_reversed:
+                    raise NextCareApiError(
+                        code="INVOICE_INVALID_TRANSITION",
+                        message=f"Charge '{charge.id}' is not active on this invoice.",
+                        status_code=409,
+                    )
+
+            line_gross = (item.quantity * item.unit_price).quantize(Decimal("0.01"))
+            expected_net = (line_gross - item.discount_amount + item.tax_amount).quantize(
+                Decimal("0.01")
+            )
+            if item.net_amount != expected_net:
+                raise NextCareApiError(
+                    code="VALIDATION_ERROR",
+                    message=f"Invoice line {item.line_number} monetary values are inconsistent.",
+                    status_code=422,
+                )
+            gross_total += line_gross
+            discount_total += item.discount_amount
+            tax_total += item.tax_amount
+            net_total += item.net_amount
+
+        gross_total = gross_total.quantize(Decimal("0.01"))
+        discount_total = discount_total.quantize(Decimal("0.01"))
+        tax_total = tax_total.quantize(Decimal("0.01"))
+        net_total = net_total.quantize(Decimal("0.01"))
+
+        before_snapshot = {
+            "status": invoice.status,
+            "net_amount": str(invoice.net_amount),
+            "balance_due": str(invoice.balance_due),
+        }
+        now = timezone.now()
+        invoice.gross_amount = gross_total
+        invoice.discount_amount = discount_total
+        invoice.tax_amount = tax_total
+        invoice.net_amount = net_total
+        invoice.balance_due = net_total
+        invoice.status = InvoiceStatus.FINAL
+        invoice.finalized_by = actor_user
+        invoice.finalized_at = now
+        invoice.save(
+            update_fields=[
+                "gross_amount",
+                "discount_amount",
+                "tax_amount",
+                "net_amount",
+                "balance_due",
+                "status",
+                "finalized_by",
+                "finalized_at",
+                "updated_at",
+            ]
+        )
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            action="billing.invoice.finalized",
+            module_code="FR-BIL",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            outcome=AuditOutcome.SUCCESS,
+            before_snapshot=before_snapshot,
+            after_snapshot={
+                "invoice_number": invoice.invoice_number,
+                "status": invoice.status,
+                "net_amount": str(invoice.net_amount),
+                "balance_due": str(invoice.balance_due),
+                "finalized_by_id": str(actor_user.id),
+                "finalized_at": now.isoformat(),
+            },
+        )
+        transaction.on_commit(
+            lambda inv_id=str(invoice.id), corr=corr_str: _safe_emit_billing_realtime(
+                event_type="billing.invoice.finalized",
+                resource_type="invoice",
+                resource_id=inv_id,
+                status=InvoiceStatus.FINAL,
+                correlation_id=corr,
+            )
+        )
+        if django_apps.is_installed("apps.notifications"):
+            from apps.notifications.services import try_notify_scoped_recipients
+
+            dept_id = _resolve_billing_department_id()
+            try_notify_scoped_recipients(
+                workspace_slug="billing",
+                department_id=dept_id,
+                required_permission=("FR-BIL", "invoice", PermissionAction.VIEW),
+                event_type="bil.invoice_finalized",
+                event_key=f"bil-inv-final-{invoice.id}",
+                title=f"Invoice {invoice.invoice_number} finalized",
+                message="Finalized invoice is ready for collection and PDF download.",
+                resource_type="invoice",
+                resource_id=invoice.id,
+                module_code="FR-BIL",
+                action_path="/portal/billing",
+                correlation_id=corr_str,
+                created_by=actor_user,
+            )
+        return (
+            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            .prefetch_related("items")
+            .get(id=invoice.id)
+        )
+
+
+def cancel_invoice(
+    *,
+    invoice_id: uuid.UUID,
+    cancel_reason: str,
+    actor_user,
+    request=None,
+) -> Invoice:
+    """Controlled cancellation for unfinalized draft invoices without hard deletion."""
+    normalized_reason = (cancel_reason or "").strip()
+    if not normalized_reason:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message="A cancellation reason is required.",
+            status_code=400,
+            field_errors={"cancel_reason": ["Cancellation reason cannot be blank."]},
+        )
+
+    corr_uuid = getattr(request, "request_id", None) if request is not None else None
+    corr_str = str(corr_uuid) if corr_uuid else None
+
+    with transaction.atomic():
+        invoice = (
+            Invoice.objects.select_for_update(of=("self",))
+            .filter(id=invoice_id)
+            .first()
+        )
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+
+        if invoice.status in (InvoiceStatus.PART_PAID, InvoiceStatus.PAID):
+            raise NextCareApiError(
+                code="INVOICE_CANCELLATION_NOT_ALLOWED",
+                message=(
+                    "Paid or partially paid invoices cannot be cancelled without the "
+                    "approved payment/refund and credit-note workflow."
+                ),
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+        if invoice.status in (InvoiceStatus.FINAL, InvoiceStatus.ADJUSTED):
+            raise NextCareApiError(
+                code="INVOICE_CANCELLATION_REQUIRES_CREDIT_NOTE",
+                message=(
+                    "Finalized invoices are financially immutable; cancellation requires "
+                    "an approved credit-note adjustment workflow outside A2 scope."
+                ),
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+        if invoice.status != InvoiceStatus.DRAFT:
+            raise NextCareApiError(
+                code="INVOICE_INVALID_TRANSITION",
+                message=f"Invoice cannot be cancelled from status '{invoice.status}'.",
+                status_code=409,
+                details={"current_status": invoice.status},
+            )
+
+        items = list(
+            InvoiceItem.objects.select_for_update(of=("self",))
+            .filter(invoice=invoice, is_active=True)
+            .order_by("line_number", "id")
+        )
+        charge_ids = sorted(
+            {item.charge_request_id for item in items if item.charge_request_id is not None},
+            key=str,
+        )
+        locked_charges = list(
+            BillingChargeRequest.objects.select_for_update(of=("self",))
+            .filter(id__in=charge_ids)
+            .order_by("id")
+        )
+
+        released_charge_ids: list[str] = []
+        for item in items:
+            item.is_active = False
+            item.save(update_fields=["is_active", "updated_at"])
+
+        for charge in locked_charges:
+            if (
+                charge.status == BillingChargeStatus.INVOICED
+                and not charge.is_reversed
+            ):
+                charge.status = BillingChargeStatus.PENDING
+                charge.save(update_fields=["status", "updated_at"])
+                released_charge_ids.append(str(charge.id))
+
+        before_snapshot = {
+            "status": invoice.status,
+            "balance_due": str(invoice.balance_due),
+        }
+        now = timezone.now()
+        invoice.status = InvoiceStatus.CANCELLED
+        invoice.balance_due = Decimal("0.00")
+        invoice.cancelled_by = actor_user
+        invoice.cancelled_at = now
+        invoice.cancel_reason = normalized_reason[:300]
+        invoice.save(
+            update_fields=[
+                "status",
+                "balance_due",
+                "cancelled_by",
+                "cancelled_at",
+                "cancel_reason",
+                "updated_at",
+            ]
+        )
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            action="billing.invoice.cancelled",
+            module_code="FR-BIL",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            outcome=AuditOutcome.SUCCESS,
+            before_snapshot=before_snapshot,
+            after_snapshot={
+                "invoice_number": invoice.invoice_number,
+                "status": invoice.status,
+                "net_amount": str(invoice.net_amount),
+                "balance_due": str(invoice.balance_due),
+                "released_charge_count": len(released_charge_ids),
+                "cancelled_by_id": str(actor_user.id),
+                "cancelled_at": now.isoformat(),
+                "cancel_reason": invoice.cancel_reason,
+            },
+        )
+        transaction.on_commit(
+            lambda inv_id=str(invoice.id), corr=corr_str: _safe_emit_billing_realtime(
+                event_type="billing.invoice.cancelled",
+                resource_type="invoice",
+                resource_id=inv_id,
+                status=InvoiceStatus.CANCELLED,
+                correlation_id=corr,
+            )
+        )
+        return (
+            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            .prefetch_related("items")
+            .get(id=invoice.id)
+        )

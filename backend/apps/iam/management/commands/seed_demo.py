@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from apps.administration.models import (
     SystemConfiguration,
     Tariff,
 )
+from apps.appointments.models import DoctorProfile, DoctorSchedule
 from apps.iam.constants import BASELINE_ROLES, V4_PORTALS
 from apps.iam.models import (
     AccountState,
@@ -84,10 +86,14 @@ class Command(BaseCommand):
             ("UHID", "NC"),
             ("APPOINTMENT", "APT"),
             ("QUEUE_TOKEN", "Q"),
+            ("ENCOUNTER", "ENC"),
             ("LAB_ORDER", "LAB"),
             ("PRESCRIPTION", "RX"),
             ("INVOICE", "INV"),
             ("PAYMENT", "PAY"),
+            ("RECEIPT", "RCP"),
+            ("NURSING_ASSESSMENT", "NUR"),
+            ("REFUND", "RFD"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
                 document_type=doc_type,
@@ -119,7 +125,7 @@ class Command(BaseCommand):
             )
             departments[code] = dept
 
-        Specialization.objects.get_or_create(
+        gen_med_spec, _ = Specialization.objects.get_or_create(
             code="GEN-MED", defaults={"name": "General Medicine", "is_active": True}
         )
 
@@ -155,19 +161,69 @@ class Command(BaseCommand):
 
         # 6. Explicit Permissions & RolePermission Bindings
         perm_defs = [
+            ("FR-ADM", "master_data", PermissionAction.VIEW),
             ("FR-ADM", "master_data", PermissionAction.CONFIGURE),
+            ("FR-ADM", "departments", PermissionAction.VIEW),
+            ("FR-ADM", "specializations", PermissionAction.VIEW),
+            ("FR-ADM", "service_catalog", PermissionAction.VIEW),
+            ("FR-ADM", "tariff", PermissionAction.VIEW),
+            ("FR-ADM", "tariff_resolve", PermissionAction.VIEW),
+            ("FR-ADM", "tariff", PermissionAction.CONFIGURE),
+            ("FR-ADM", "document_sequences", PermissionAction.VIEW),
+            ("FR-ADM", "document_sequences", PermissionAction.CONFIGURE),
+            ("FR-IAM", "roles", PermissionAction.VIEW),
+            ("FR-IAM", "permissions", PermissionAction.VIEW),
             ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS),
             ("FR-PAT", "patient", PermissionAction.CREATE),
             ("FR-PAT", "patient", PermissionAction.VIEW),
+            ("FR-PAT", "patient", PermissionAction.UPDATE),
+            ("FR-APT", "appointment", PermissionAction.VIEW),
             ("FR-APT", "appointment", PermissionAction.CREATE),
+            ("FR-APT", "appointment", PermissionAction.UPDATE),
+            ("FR-APT", "appointment", PermissionAction.CANCEL),
+            ("FR-QUE", "queue_token", PermissionAction.VIEW),
             ("FR-QUE", "queue_token", PermissionAction.CREATE),
+            ("FR-QUE", "queue_token", PermissionAction.UPDATE),
+            ("FR-QUE", "queue_token", PermissionAction.CANCEL),
+            ("FR-OPD", "encounter", PermissionAction.VIEW),
             ("FR-OPD", "encounter", PermissionAction.CREATE),
+            ("FR-OPD", "encounter", PermissionAction.UPDATE),
+            ("FR-EMR", "patient_timeline", PermissionAction.VIEW),
+            ("FR-EMR", "allergy", PermissionAction.VIEW),
+            ("FR-EMR", "allergy", PermissionAction.CREATE),
+            ("FR-EMR", "diagnosis", PermissionAction.VIEW),
+            ("FR-EMR", "diagnosis", PermissionAction.CREATE),
+            ("FR-EMR", "clinical_note", PermissionAction.VIEW),
+            ("FR-EMR", "clinical_note", PermissionAction.CREATE),
+            ("FR-EMR", "clinical_note", PermissionAction.UPDATE),
+            ("FR-NUR", "worklist", PermissionAction.VIEW),
+            ("FR-NUR", "assessment", PermissionAction.VIEW),
+            ("FR-NUR", "assessment", PermissionAction.CREATE),
+            ("FR-NUR", "assessment", PermissionAction.UPDATE),
+            ("FR-RX", "medicine", PermissionAction.VIEW),
+            ("FR-RX", "medicine", PermissionAction.CONFIGURE),
+            ("FR-RX", "prescription", PermissionAction.VIEW),
             ("FR-RX", "prescription", PermissionAction.CREATE),
+            ("FR-RX", "prescription", PermissionAction.UPDATE),
+            ("FR-RX", "prescription", PermissionAction.APPROVE),
+            ("FR-RX", "prescription", PermissionAction.CANCEL),
             ("FR-LAB", "lab_result", PermissionAction.CREATE),
             ("FR-LAB", "lab_result", PermissionAction.RELEASE),
             ("FR-PHM", "dispensation", PermissionAction.DISPENSE),
+            ("FR-BIL", "charge", PermissionAction.VIEW),
+            ("FR-BIL", "charge", PermissionAction.CREATE),
+            ("FR-BIL", "reconciliation", PermissionAction.VIEW),
+            ("FR-BIL", "reconciliation", PermissionAction.UPDATE),
+            ("FR-BIL", "invoice", PermissionAction.VIEW),
             ("FR-BIL", "invoice", PermissionAction.CREATE),
+            ("FR-BIL", "invoice", PermissionAction.UPDATE),
+            ("FR-PAY", "payment", PermissionAction.VIEW),
             ("FR-PAY", "payment", PermissionAction.CREATE),
+            ("FR-PAY", "refund", PermissionAction.VIEW),
+            ("FR-PAY", "refund", PermissionAction.CREATE),
+            ("FR-PAY", "refund", PermissionAction.UPDATE),
+            ("FR-PAY", "refund", PermissionAction.APPROVE),
+            ("FR-PAY", "refund", PermissionAction.REJECT),
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
@@ -178,23 +234,130 @@ class Command(BaseCommand):
             )
             perms[(mod, res, act)] = p
 
+        # Remove legacy DEPARTMENT-scoped bindings for R-05 on front-office/admin-read modules (CR-05)
+        RolePermission.objects.filter(
+            role=roles["R-05"],
+            permission__module_code__in=["FR-PAT", "FR-APT", "FR-QUE", "FR-ADM"],
+            scope_type=ScopeType.DEPARTMENT,
+        ).delete()
+
         role_perm_matrix = [
+            ("R-01", ("FR-ADM", "master_data", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-01", ("FR-ADM", "master_data", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "specializations", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "service_catalog", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "tariff_resolve", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "tariff", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "document_sequences", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ADM", "document_sequences", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-IAM", "permissions", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-01", ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BIL", "reconciliation", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BIL", "reconciliation", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-RX", "medicine", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-RX", "medicine", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
             ("R-01", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
-            ("R-05", ("FR-PAT", "patient", PermissionAction.CREATE), ScopeType.DEPARTMENT),
-            ("R-05", ("FR-PAT", "patient", PermissionAction.VIEW), ScopeType.DEPARTMENT),
-            ("R-05", ("FR-APT", "appointment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
-            ("R-05", ("FR-QUE", "queue_token", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            # R-16 IT Admin (hospital-wide admin/master-data + IAM catalog)
+            ("R-16", ("FR-ADM", "master_data", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-ADM", "master_data", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-16", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-ADM", "specializations", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-ADM", "service_catalog", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-ADM", "document_sequences", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-ADM", "document_sequences", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-16", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-IAM", "permissions", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            # R-05 Receptionist: HOSPITAL scope strictly on FR-PAT / FR-APT / FR-QUE / FR-ADM:view (OD-05)
+            ("R-05", ("FR-PAT", "patient", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-PAT", "patient", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-PAT", "patient", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-APT", "appointment", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-APT", "appointment", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-APT", "appointment", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-APT", "appointment", PermissionAction.CANCEL), ScopeType.HOSPITAL),
+            ("R-05", ("FR-QUE", "queue_token", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-QUE", "queue_token", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-QUE", "queue_token", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-QUE", "queue_token", PermissionAction.CANCEL), ScopeType.HOSPITAL),
+            ("R-05", ("FR-ADM", "master_data", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-ADM", "specializations", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-ADM", "service_catalog", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            # R-03 Doctor: remains strictly DEPARTMENT scoped
             ("R-03", ("FR-PAT", "patient", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-APT", "appointment", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-QUE", "queue_token", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-QUE", "queue_token", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OPD", "encounter", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-OPD", "encounter", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OPD", "encounter", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "patient_timeline", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "allergy", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "allergy", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "diagnosis", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "diagnosis", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "clinical_note", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "clinical_note", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-EMR", "clinical_note", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-EMR", "patient_timeline", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-EMR", "allergy", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-EMR", "diagnosis", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-EMR", "clinical_note", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-NUR", "assessment", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "worklist", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "assessment", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "assessment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "assessment", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "medicine", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-RX", "prescription", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.APPROVE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-RX", "prescription", PermissionAction.CANCEL), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ADM", "specializations", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ADM", "service_catalog", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-07", ("FR-LAB", "lab_result", PermissionAction.CREATE), ScopeType.DEPARTMENT),
             ("R-08", ("FR-LAB", "lab_result", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
             ("R-06", ("FR-PHM", "dispensation", PermissionAction.DISPENSE), ScopeType.DEPARTMENT),
+            ("R-06", ("FR-RX", "medicine", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-06", ("FR-RX", "prescription", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-ADM", "service_catalog", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-ADM", "tariff_resolve", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-BIL", "charge", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-BIL", "charge", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-10", ("FR-BIL", "reconciliation", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-BIL", "reconciliation", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-10", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-10", ("FR-BIL", "invoice", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-BIL", "invoice", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-10", ("FR-PAY", "payment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-PAY", "refund", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-PAY", "refund", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-PAY", "refund", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-11", ("FR-ADM", "tariff", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-ADM", "tariff_resolve", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-BIL", "charge", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-PAY", "refund", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-PAY", "refund", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-11", ("FR-PAY", "refund", PermissionAction.REJECT), ScopeType.HOSPITAL),
+            ("R-12", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-14", ("FR-POR", "own_records", PermissionAction.VIEW), ScopeType.SELF),
+            ("R-15", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-IAM", "permissions", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-BIL", "charge", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-PAY", "refund", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
@@ -210,6 +373,7 @@ class Command(BaseCommand):
             ("LAB-CBC", "Complete Blood Count (CBC)", "LABORATORY", "LAB", Decimal("350.00")),
             ("LAB-LFT", "Liver Function Test (LFT)", "LABORATORY", "LAB", Decimal("750.00")),
         ]
+        services_by_code: dict[str, ServiceCatalog] = {}
         for svc_code, svc_name, cat, dept_code, price in services_data:
             svc, _ = ServiceCatalog.objects.get_or_create(
                 service_code=svc_code,
@@ -220,6 +384,7 @@ class Command(BaseCommand):
                     "is_active": True,
                 },
             )
+            services_by_code[svc_code] = svc
             Tariff.objects.get_or_create(
                 service=svc,
                 payer_category="SELF_PAY",
@@ -236,6 +401,46 @@ class Command(BaseCommand):
             defaults={
                 "config_value": {"currency": "INR", "timezone": "Asia/Kolkata", "synthetic_demo": True},
                 "description": "Single-hospital locale settings",
+                "effective_from": now,
+                "is_active": True,
+            },
+        )
+        SystemConfiguration.objects.get_or_create(
+            config_key="sys.idempotency_lease_seconds",
+            defaults={
+                "config_value": {"seconds": 30},
+                "description": "Development request idempotency lease TTL in seconds (POL-13)",
+                "effective_from": now,
+                "is_active": True,
+            },
+        )
+        SystemConfiguration.objects.get_or_create(
+            config_key="sys.idempotency_retention_days",
+            defaults={
+                "config_value": {"days": 30},
+                "description": "Request idempotency retention period in days (POL-13)",
+                "effective_from": now,
+                "is_active": True,
+            },
+        )
+        SystemConfiguration.objects.get_or_create(
+            config_key="queue.approved_counters",
+            defaults={
+                "config_value": {
+                    "OPD-GEN": ["OPD Room 1", "Counter 1"],
+                    "REC": ["Reception Desk 1"],
+                    "synthetic_demo": True,
+                },
+                "description": "Development-only approved counter/room allow-list (POL-08; not production policy)",
+                "effective_from": now,
+                "is_active": True,
+            },
+        )
+        SystemConfiguration.objects.get_or_create(
+            config_key="billing.registration_fee_enabled",
+            defaults={
+                "config_value": {"enabled": False, "service_code": "REG-OPD-CARD"},
+                "description": "Development-only optional registration fee policy (POL-02; disabled by default)",
                 "effective_from": now,
                 "is_active": True,
             },
@@ -279,6 +484,14 @@ class Command(BaseCommand):
             is_staff=True,
         )
 
+        demo_doctor_user = _ensure_user(
+            username="demo.doctor",
+            first_name="Demo",
+            last_name="Clinician",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+        )
         staff_accounts = [
             (admin_user, "R-01", None, ["administration"]),
             (
@@ -295,17 +508,23 @@ class Command(BaseCommand):
                 ["reception"],
             ),
             (
+                demo_doctor_user,
+                "R-03",
+                departments["OPD-GEN"],
+                ["doctor", "emergency"],
+            ),
+            (
                 _ensure_user(
-                    username="demo.doctor",
+                    username="demo.nurse",
                     first_name="Demo",
-                    last_name="Clinician",
+                    last_name="Nurse",
                     identity_type=IdentityType.STAFF,
                     account_state=AccountState.ACTIVE,
                     is_active=True,
                 ),
-                "R-03",
+                "R-04",
                 departments["OPD-GEN"],
-                ["doctor", "emergency"],
+                ["nursing"],
             ),
             (
                 _ensure_user(
@@ -361,6 +580,19 @@ class Command(BaseCommand):
             ),
             (
                 _ensure_user(
+                    username="demo.finance",
+                    first_name="Demo",
+                    last_name="Accountant",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-11",
+                departments["BIL"],
+                ["finance"],
+            ),
+            (
+                _ensure_user(
                     username="demo.patient",
                     first_name="Demo",
                     last_name="Patient",
@@ -400,6 +632,109 @@ class Command(BaseCommand):
                         approved_by=admin_user,
                     )
 
+        # 10. Synthetic Demo DoctorProfile & Monday-Saturday Fixed Schedules (SR-06)
+        demo_doctor_profile, _ = DoctorProfile.objects.get_or_create(
+            user=demo_doctor_user,
+            defaults={
+                "registration_number": "LKSH-DEMO-DOC-001",
+                "department": departments["OPD-GEN"],
+                "specialization": gen_med_spec,
+                "default_service": services_by_code["CONS-OPD-GEN"],
+                "consultation_duration_minutes": 15,
+                "consultation_room_label": "OPD Room 1",
+                "is_available_for_booking": True,
+            },
+        )
+        demo_schedule_effective_from = date(2026, 12, 1)
+        for weekday in range(1, 7):  # Monday (1) through Saturday (6); Sunday excluded
+            if not DoctorSchedule.objects.filter(
+                doctor=demo_doctor_profile,
+                department=departments["OPD-GEN"],
+                weekday=weekday,
+            ).exists():
+                DoctorSchedule.objects.create(
+                    doctor=demo_doctor_profile,
+                    department=departments["OPD-GEN"],
+                    weekday=weekday,
+                    start_time=time(9, 0),
+                    end_time=time(17, 0),
+                    slot_duration_minutes=15,
+                    effective_from=demo_schedule_effective_from,
+                    effective_to=None,
+                    is_active=True,
+                )
+
+        # 11. Synthetic Demo Medicine Master (FR-RX / A6)
+        from apps.prescriptions.models import Medicine, MedicineDosageForm
+
+        demo_medicines = [
+            {
+                "medicine_code": "MED-PARA-500",
+                "generic_name": "Paracetamol",
+                "brand_name": "Calpol Demo 500",
+                "strength": "500 mg",
+                "dosage_form": MedicineDosageForm.TABLET,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "OTC",
+            },
+            {
+                "medicine_code": "MED-AMOX-500",
+                "generic_name": "Amoxicillin",
+                "brand_name": "MoxDemo 500",
+                "strength": "500 mg",
+                "dosage_form": MedicineDosageForm.CAPSULE,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+            {
+                "medicine_code": "MED-CETZ-10",
+                "generic_name": "Cetirizine",
+                "brand_name": "CetzDemo 10",
+                "strength": "10 mg",
+                "dosage_form": MedicineDosageForm.TABLET,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+            {
+                "medicine_code": "MED-PANT-40",
+                "generic_name": "Pantoprazole",
+                "brand_name": "PanDemo 40",
+                "strength": "40 mg",
+                "dosage_form": MedicineDosageForm.TABLET,
+                "applicable_routes": ["oral"],
+                "default_route": "oral",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+            {
+                "medicine_code": "MED-SALB-100",
+                "generic_name": "Salbutamol",
+                "brand_name": "AsthaDemo Inhaler",
+                "strength": "100 mcg/puff",
+                "dosage_form": MedicineDosageForm.INHALER,
+                "applicable_routes": ["inhalation"],
+                "default_route": "inhalation",
+                "manufacturer": "Synthetic Demo Pharma",
+                "schedule_category": "H",
+            },
+        ]
+        for med_spec in demo_medicines:
+            Medicine.objects.get_or_create(
+                medicine_code=med_spec["medicine_code"],
+                defaults={
+                    **med_spec,
+                    "is_active": True,
+                    "created_by": admin_user,
+                    "updated_by": admin_user,
+                },
+            )
+
         self.stdout.write(
             self.style.SUCCESS(
                 "seed_demo completed: "
@@ -407,6 +742,8 @@ class Command(BaseCommand):
                 f"workspaces={Workspace.objects.count()}, "
                 f"departments={Department.objects.count()}, "
                 f"users={User.objects.count()}, "
-                f"grants={WorkspaceGrant.objects.filter(revoked_at__isnull=True).count()}"
+                f"grants={WorkspaceGrant.objects.filter(revoked_at__isnull=True).count()}, "
+                f"doctor_profiles={DoctorProfile.objects.count()}, "
+                f"doctor_schedules={DoctorSchedule.objects.count()}"
             )
         )

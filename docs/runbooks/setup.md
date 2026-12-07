@@ -114,11 +114,15 @@ Under **Domain-Based Full-Stack Development (`Task 03E-R` / `Task 04A.1`)**, Dev
 ## 3. Running the Application Locally (Hybrid Mode)
 
 1. **Redis:** Ensure `nextcare-redis` is running on `127.0.0.1:6379` (`docker exec nextcare-redis redis-cli ping` → `PONG`).
-2. **Linux Celery worker (containerized):**
+2. **Linux Celery worker & Beat scheduler (containerized, queue-isolated):**
    ```powershell
-   docker compose --profile hybrid up --build -d celery-hybrid
+   docker compose --profile hybrid up --build -d celery-hybrid celery-beat-hybrid
    docker logs --tail 20 nextcare-celery-hybrid-1
+   docker logs --tail 20 nextcare-celery-beat-hybrid-1
    ```
+   - `celery-hybrid` consumes only `${CELERY_TASK_DEFAULT_QUEUE:-celery}` (`-Q "$${CELERY_TASK_DEFAULT_QUEUE:-celery}"`).
+   - `celery-beat-hybrid` runs as a separate scheduler process (never embedded via `worker -B`, using `CELERY_BEAT_SCHEDULE_FILENAME` e.g. `/tmp/celerybeat-schedule` inside containers) to trigger `recover-pending-billing-charge-outbox` every `NEXTCARE_OUTBOX_RECOVERY_INTERVAL_SECONDS` (default `30`s, batch size `NEXTCARE_OUTBOX_RECOVERY_BATCH_SIZE=50`).
+   - Stop cleanly when switching workspaces (without `-v`): `docker stop nextcare-celery-beat-hybrid-1 nextcare-celery-hybrid-1 nextcare-redis`.
 3. **Backend ASGI server (Terminal 1):**
    ```powershell
    cd backend
@@ -131,13 +135,17 @@ Under **Domain-Based Full-Stack Development (`Task 03E-R` / `Task 04A.1`)**, Dev
    ```
 5. Open `http://127.0.0.1:5173/` (Vite proxies `/api` and `/ws` to `127.0.0.1:8000`).
 
+### Outbox Dispatch & Broker Outage Recovery Semantics (`IM-01`)
+- Producer modules enqueue `billing.charge_requested.v1` inside the domain transaction (`IntegrationOutbox`, `PENDING`) and call `apps.integration.services.schedule_outbox_dispatch(outbox_id)` inside `transaction.on_commit(...)`.
+- Immediate dispatch routes exclusively to `CELERY_TASK_DEFAULT_QUEUE` (`retry=False, ignore_result=True`). Expected broker/transport failures log a zero-PHI warning (`outbox_id`, `event_type`, `correlation_id`, `queue`, error class) and return `False` without rolling back or failing the committed HTTP response; durable `PENDING` rows are picked up automatically by Beat + `consume_pending_charge_outbox` (`select_for_update(skip_locked=True)`) once the broker recovers.
+
 ### Isolated Full Docker Mode (Optional / CI Parity)
 To run a completely isolated stack without touching local PostgreSQL (`5432`) or `nextcare-redis` (`6379`):
 ```powershell
 docker compose config --quiet
 docker compose up --build -d
 ```
-Nginx listens on `http://127.0.0.1:8080`, isolated PostgreSQL on `127.0.0.1:5433`, and isolated Redis on `127.0.0.1:6380`. Never run `docker compose down -v` unless intentionally discarding synthetic data.
+Nginx listens on `http://127.0.0.1:8080`, isolated PostgreSQL on `127.0.0.1:5433`, and isolated Redis on `127.0.0.1:6380` (with dedicated `celery-worker` and `celery-beat` containers). Never run `docker compose down -v` unless intentionally discarding synthetic data.
 
 ---
 

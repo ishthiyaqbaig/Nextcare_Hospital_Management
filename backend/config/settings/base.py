@@ -31,6 +31,20 @@ INSTALLED_APPS = [
     "apps.iam",
     "apps.audit",
     "apps.integration",
+    "apps.billing",
+    "apps.payments",
+    # NextCare clinical HMS apps (Developer B)
+    "apps.patients",
+    "apps.appointments",
+    "apps.opd",
+    # NextCare clinical EMR (B5)
+    "apps.emr",
+    # NextCare clinical nursing (A5)
+    "apps.nursing",
+    # NextCare clinical prescriptions (A6)
+    "apps.prescriptions",
+    # NextCare persistent notifications (V3 shared backend)
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -154,6 +168,31 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "BillingChargeStatusEnum": "apps.billing.models.BillingChargeStatus",
+        "BillingInvoiceStatusEnum": "apps.billing.models.InvoiceStatus",
+        "PaymentMethodEnum": "apps.payments.models.PaymentMethod",
+        "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
+        "RefundStatusEnum": "apps.payments.models.RefundStatus",
+        "AppointmentStatusEnum": "apps.appointments.models.AppointmentStatus",
+        "AppointmentVisitTypeEnum": "apps.appointments.models.VisitType",
+        "AppointmentBookingSourceEnum": "apps.appointments.models.BookingSource",
+        "EncounterStatusEnum": "apps.opd.models.EncounterStatus",
+        "ConsultationServiceSnapshotStatusEnum": "apps.opd.models.ConsultationServiceSnapshotStatus",
+        "EmrAllergyStatusEnum": "apps.emr.models.AllergyStatus",
+        "EmrDiagnosisTypeEnum": "apps.emr.models.DiagnosisType",
+        "EmrDiagnosisStatusEnum": "apps.emr.models.DiagnosisStatus",
+        "EmrNoteTypeEnum": "apps.emr.models.NoteType",
+        "EmrNoteStatusEnum": "apps.emr.models.NoteStatus",
+        "EmrNoteVersionApprovalStatusEnum": "apps.emr.models.NoteVersionApprovalStatus",
+        "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
+        "NursingAssessmentStatusEnum": "apps.nursing.models.NursingAssessmentStatus",
+        "NursingAssessmentTypeEnum": "apps.nursing.models.AssessmentType",
+        "PrescriptionStatusEnum": "apps.prescriptions.models.PrescriptionStatus",
+        "MedicineDosageFormEnum": "apps.prescriptions.models.MedicineDosageForm",
+        "PrescriptionDurationUnitEnum": "apps.prescriptions.models.PrescriptionDurationUnit",
+        "NotificationPriorityEnum": "apps.notifications.models.NotificationPriority",
+    },
 }
 
 # Redis, Channels & Celery
@@ -178,9 +217,55 @@ CHANNEL_LAYERS = {
 
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://127.0.0.1:6379/1")
 CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://127.0.0.1:6379/2")
+CELERY_TASK_DEFAULT_QUEUE = (
+    os.environ.get("CELERY_TASK_DEFAULT_QUEUE", "celery").strip() or "celery"
+)
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_ENABLE_UTC = True
 CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TASK_TRACK_STARTED = True
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1,
+    "socket_timeout": 2,
+}
+CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1,
+    "socket_timeout": 2,
+}
+
+
+def _positive_int_env(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        parsed = int(raw)
+        return parsed if parsed >= 1 else default
+    except ValueError:
+        return default
+
+
+OUTBOX_RECOVERY_INTERVAL_SECONDS = _positive_int_env(
+    "NEXTCARE_OUTBOX_RECOVERY_INTERVAL_SECONDS", 30
+)
+OUTBOX_RECOVERY_BATCH_SIZE = _positive_int_env(
+    "NEXTCARE_OUTBOX_RECOVERY_BATCH_SIZE", 50
+)
+CELERY_BEAT_SCHEDULE_FILENAME = (
+    os.environ.get("CELERY_BEAT_SCHEDULE_FILENAME", "").strip()
+    or str(BASE_DIR / "celerybeat-schedule")
+)
+CELERY_TASK_ROUTES = {
+    "apps.billing.tasks.*": {"queue": CELERY_TASK_DEFAULT_QUEUE},
+}
+CELERY_BEAT_SCHEDULE = {
+    "recover-pending-billing-charge-outbox": {
+        "task": "apps.billing.tasks.consume_pending_charge_outbox",
+        "schedule": float(OUTBOX_RECOVERY_INTERVAL_SECONDS),
+        "kwargs": {"limit": OUTBOX_RECOVERY_BATCH_SIZE},
+        "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
+    },
+}

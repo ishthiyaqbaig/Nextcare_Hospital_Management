@@ -2,22 +2,37 @@ import { useState, type CSSProperties } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/shared/AppShell";
-import { DataTable } from "@/components/shared/DataTable";
-import { CurrencyDisplay } from "@/components/shared/FormControls";
 import { LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
+import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
+import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
+import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
+import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
+import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
+import type { PreferredLanguage } from "@/features/patients/types";
+import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
+import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
+import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
 
-export function WorkspaceView() {
+export function WorkspaceView({
+  language = "en",
+}: {
+  language?: PreferredLanguage;
+} = {}) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
   const portal = findPortalBySlug(slug);
   const [activeTab, setActiveTab] = useState("Overview");
+  const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
   if (!portal) {
     return <Navigate to="/" replace />;
@@ -60,13 +75,37 @@ export function WorkspaceView() {
       portal={portal}
       userName={user.full_name}
       roleCode={authorizedGrant.role_code}
+      departmentId={authorizedGrant.department_id}
+      language={language}
+      onNavigatePath={(targetPath) => navigate(targetPath)}
       activeTab={safeActiveTab}
       onSelectTab={setActiveTab}
       grants={grants}
       activeGrantId={authorizedGrant.grant_id}
       onSwitchGrant={handleSwitchGrant}
     >
-      {safeActiveTab === "Overview" ? (
+      {portal.slug === "administration" ? (
+        <AdministrationWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "billing" ? (
+        <BillingWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "finance" ? (
+        <FinanceWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "doctor" &&
+        (safeActiveTab === "Overview" ||
+          safeActiveTab === "Consultations" ||
+          safeActiveTab === "Patients") ? (
+        <DoctorWorkspace
+          language={language}
+          defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
+        />
+      ) : portal.slug === "nursing" ? (
+        <NursingWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          roleCode={authorizedGrant.role_code}
+        />
+      ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
             className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
@@ -105,34 +144,37 @@ export function WorkspaceView() {
                 ? "This V4 workspace is preserved in the 44-module register as a P2 visual preview and is not implemented for transaction processing."
                 : "Centralized Django IAM, RBAC, and session tracking are active. Domain module workflows start in Phase 1+ of the Option B roadmap."}
             </p>
-            {portal.slug === "billing" && (
-              <div className="pt-2">
-                <p className="text-xs text-muted mb-2">
-                  Synthetic development foundation sample (not live billing data):
-                </p>
-                <DataTable
-                  columns={[
-                    { key: "code", header: "Service", render: (r) => r.code },
-                    { key: "name", header: "Description", render: (r) => r.name },
-                    {
-                      key: "tariff",
-                      header: "Sample Tariff (INR)",
-                      render: (r) => <CurrencyDisplay amount={r.tariff} />,
-                    },
-                  ]}
-                  rows={[
-                    {
-                      code: "CONS-OPD-GEN",
-                      name: "General Medicine OPD Consultation (Synthetic)",
-                      tariff: "500.00",
-                    },
-                  ]}
-                  rowKey={(r) => r.code}
-                />
-              </div>
-            )}
           </Card>
         </div>
+      ) : portal.slug === "reception" && safeActiveTab === "Patients" ? (
+        <div className="space-y-6">
+          <PatientRegistrationForm
+            language={language}
+            onRegistered={() => setDirectoryRefreshKey((k) => k + 1)}
+            onOpenPatient={(patientId) => setSelectedPatientId(patientId)}
+          />
+          <PatientDirectoryPanel
+            language={language}
+            refreshTrigger={directoryRefreshKey}
+            externalPatientId={selectedPatientId}
+            onClearExternalPatient={() => setSelectedPatientId(null)}
+          />
+        </div>
+      ) : portal.slug === "reception" && safeActiveTab === "Appointments" ? (
+        <AppointmentsWorkspace language={language} />
+      ) : portal.slug === "reception" && safeActiveTab === "Queue" ? (
+        <QueueWorkspace language={language} />
+      ) : portal.slug === "doctor" && safeActiveTab === "Orders" ? (
+        <PrescriptionPanel
+          language={language}
+          roleCode={authorizedGrant.role_code}
+        />
+      ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
+        <PrescriptionPanel
+          language={language}
+          roleCode={authorizedGrant.role_code}
+          readOnly
+        />
       ) : (
         <Card className="space-y-2">
           <div className="flex items-center justify-between">

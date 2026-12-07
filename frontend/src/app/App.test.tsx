@@ -176,6 +176,9 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
           links: null,
         });
       }
+      if (url.includes("/billing/") || url.includes("/admin/service-catalog/")) {
+        return mockJsonResponse({ data: [], meta: { request_id: "4b" }, links: null });
+      }
       return mockJsonResponse({ data: {}, meta: { request_id: "5" }, links: null });
     });
 
@@ -196,7 +199,7 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
       "page",
     );
     expect(
-      screen.getByText(/Synthetic development foundation sample \(not live billing data\)/i),
+      await screen.findByText(/REVENUE CYCLE • FR-BIL LIVE WORKSPACE/i),
     ).toBeInTheDocument();
   });
 
@@ -213,5 +216,166 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     );
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("mounts read-only PrescriptionPanel under Pharmacy Prescriptions while keeping Stock planned", async () => {
+    window.history.pushState({}, "", "/portal/pharmacy");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/auth/portals/")) {
+        return mockJsonResponse({ data: [], meta: { request_id: "1" }, links: null });
+      }
+      if (url.includes("/auth/me/")) {
+        return mockJsonResponse({
+          data: {
+            id: "u-phm",
+            username: "demo.pharmacist",
+            full_name: "Demo Pharmacist",
+            identity_type: "staff",
+            active_workspace: {
+              grant_id: "g-phm",
+              slug: "pharmacy",
+              name: "Pharmacy",
+              portal_index: 13,
+              audience: "staff",
+              role_code: "R-06",
+              department_id: "dept-phm",
+            },
+          },
+          meta: { request_id: "2" },
+          links: null,
+        });
+      }
+      if (url.includes("/auth/workspaces/")) {
+        return mockJsonResponse({
+          data: [
+            {
+              grant_id: "g-phm",
+              workspace_slug: "pharmacy",
+              workspace_name: "Pharmacy",
+              portal_index: 13,
+              role_code: "R-06",
+              department_id: "dept-phm",
+            },
+          ],
+          meta: { request_id: "3" },
+          links: null,
+        });
+      }
+      if (url.includes("/prescriptions/medicines/")) {
+        return mockJsonResponse({
+          data: [
+            {
+              id: "med-1",
+              medicine_code: "MED-PARA-500",
+              generic_name: "Paracetamol",
+              brand_name: "Dolo-500",
+              strength: "500 mg",
+              dosage_form: "tablet",
+              applicable_routes: ["oral"],
+              default_route: "oral",
+              manufacturer: "Acme Pharma",
+              schedule_category: "OTC",
+              is_active: true,
+              created_at: "2026-12-06T09:00:00+05:30",
+              updated_at: "2026-12-06T09:00:00+05:30",
+            },
+          ],
+          meta: { request_id: "4", pagination: { total_count: 1 } },
+          links: null,
+        });
+      }
+      if (url.includes("/prescriptions/")) {
+        return mockJsonResponse({
+          data: [
+            {
+              id: "rx-phm-1",
+              prescription_number: "RX-2026-001001",
+              encounter_id: "enc-1",
+              encounter_number: "ENC-2026-001001",
+              encounter_status: "in_progress",
+              patient_id: "pat-1",
+              patient_uhid: "NC-2026-000010",
+              patient_name: "Asha Kumari",
+              patient_date_of_birth: null,
+              patient_approximate_age: 34,
+              patient_sex: "female",
+              doctor_id: "doc-1",
+              department_id: "dept-opd",
+              department_code: "OPD-GEN",
+              department_name_snapshot: "General Medicine",
+              prescribed_by_id: "u-doc",
+              prescribed_by_name: "Dr. Test",
+              prescriber_name_snapshot: "Dr. Test",
+              prescriber_registration_number_snapshot: "KMC-1001",
+              status: "finalized",
+              clinical_instructions: "Take after food",
+              valid_until: null,
+              finalized_by_id: "u-doc",
+              finalized_by_name: "Dr. Test",
+              finalized_at: "2026-12-06T10:00:00+05:30",
+              cancelled_by_id: null,
+              cancelled_by_name: null,
+              cancelled_at: null,
+              cancellation_reason: "",
+              version: 2,
+              items: [
+                {
+                  id: "rxi-1",
+                  line_number: 1,
+                  medicine_id: "med-1",
+                  medicine_code_snapshot: "MED-PARA-500",
+                  medicine_name_snapshot: "Paracetamol (Dolo-500)",
+                  generic_name_snapshot: "Paracetamol",
+                  brand_name_snapshot: "Dolo-500",
+                  strength_snapshot: "500 mg",
+                  dosage_form_snapshot: "tablet",
+                  dose: "500",
+                  dose_unit: "mg",
+                  route: "oral",
+                  frequency: "TID",
+                  duration: 3,
+                  duration_unit: "days",
+                  quantity: "9",
+                  instructions: "After food",
+                  substitution_allowed: true,
+                  created_at: "2026-12-06T09:55:00+05:30",
+                  updated_at: "2026-12-06T09:55:00+05:30",
+                },
+              ],
+              created_at: "2026-12-06T09:55:00+05:30",
+              updated_at: "2026-12-06T10:00:00+05:30",
+            },
+          ],
+          meta: { request_id: "5", pagination: { total_count: 1 } },
+          links: null,
+        });
+      }
+      return mockJsonResponse({ data: {}, meta: { request_id: "6" }, links: null });
+    });
+
+    render(<App />);
+
+    const rxTab = await screen.findByRole("button", { name: "Prescriptions" });
+    fireEvent.click(rxTab);
+
+    const rxMatches = await screen.findAllByText("RX-2026-001001");
+    expect(rxMatches.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Read-only clinical view/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save Draft" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Finalize Prescription" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel Prescription" }),
+    ).not.toBeInTheDocument();
+
+    const stockTab = screen.getByRole("button", { name: "Stock" });
+    fireEvent.click(stockTab);
+    expect(
+      await screen.findByText(/Module layout preview for/i),
+    ).toBeInTheDocument();
   });
 });

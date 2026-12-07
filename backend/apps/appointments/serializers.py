@@ -1,0 +1,186 @@
+from rest_framework import serializers
+
+from .models import (
+    Appointment,
+    BookingSource,
+    DoctorProfile,
+    DoctorSchedule,
+    VisitType,
+)
+
+
+class DoctorScheduleSummarySerializer(serializers.ModelSerializer):
+    department_id = serializers.UUIDField(read_only=True)
+    start_time = serializers.TimeField(format="%H:%M", read_only=True)
+    end_time = serializers.TimeField(format="%H:%M", read_only=True)
+
+    class Meta:
+        model = DoctorSchedule
+        fields = [
+            "id",
+            "department_id",
+            "weekday",
+            "start_time",
+            "end_time",
+            "slot_duration_minutes",
+            "effective_from",
+            "effective_to",
+            "is_active",
+        ]
+
+
+class DoctorProfileSerializer(serializers.ModelSerializer):
+    display_name = serializers.CharField(read_only=True)
+    department_id = serializers.UUIDField(read_only=True)
+    department_code = serializers.CharField(source="department.code", read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True)
+    specialization_id = serializers.UUIDField(read_only=True)
+    specialization_name = serializers.SerializerMethodField()
+    default_service_code = serializers.SerializerMethodField()
+    schedules = DoctorScheduleSummarySerializer(many=True, read_only=True)
+
+    class Meta:
+        model = DoctorProfile
+        fields = [
+            "id",
+            "user_id",
+            "display_name",
+            "registration_number",
+            "department_id",
+            "department_code",
+            "department_name",
+            "specialization_id",
+            "specialization_name",
+            "consultation_duration_minutes",
+            "consultation_room_label",
+            "default_service_code",
+            "is_available_for_booking",
+            "schedules",
+        ]
+
+    def get_specialization_name(self, obj: DoctorProfile) -> str | None:
+        return obj.specialization.name if obj.specialization_id else None
+
+    def get_default_service_code(self, obj: DoctorProfile) -> str | None:
+        return obj.default_service.service_code if obj.default_service_id else None
+
+
+class AppointmentBookingRequestSerializer(serializers.Serializer):
+    patient_id = serializers.UUIDField()
+    doctor_id = serializers.UUIDField()
+    department_id = serializers.UUIDField()
+    start_at = serializers.DateTimeField()
+    end_at = serializers.DateTimeField(required=False, allow_null=True)
+    visit_type = serializers.ChoiceField(
+        choices=VisitType.choices, required=False, default=VisitType.NEW
+    )
+    appointment_type = serializers.ChoiceField(
+        choices=VisitType.choices, required=False, write_only=True
+    )
+    booking_source = serializers.ChoiceField(
+        choices=BookingSource.choices, required=False, default=BookingSource.COUNTER
+    )
+    booking_channel = serializers.ChoiceField(
+        choices=BookingSource.choices, required=False, write_only=True
+    )
+    remarks = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default=""
+    )
+    reason = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, write_only=True
+    )
+    service_code = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
+
+    def validate(self, attrs):
+        if "appointment_type" in attrs and "visit_type" not in self.initial_data:
+            attrs["visit_type"] = attrs["appointment_type"]
+        if "booking_channel" in attrs and "booking_source" not in self.initial_data:
+            attrs["booking_source"] = attrs["booking_channel"]
+        if "reason" in attrs and "remarks" not in self.initial_data:
+            attrs["remarks"] = attrs["reason"]
+        attrs["remarks"] = (attrs.get("remarks") or "").strip()
+        attrs["service_code"] = (attrs.get("service_code") or "").strip()
+        return attrs
+
+
+class AppointmentRescheduleRequestSerializer(serializers.Serializer):
+    new_doctor_id = serializers.UUIDField(required=False, allow_null=True)
+    new_department_id = serializers.UUIDField(required=False, allow_null=True)
+    new_start_at = serializers.DateTimeField()
+    new_end_at = serializers.DateTimeField(required=False, allow_null=True)
+    reason = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default=""
+    )
+    service_code = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
+
+    def validate_reason(self, value: str) -> str:
+        return (value or "").strip()
+
+    def validate_service_code(self, value: str) -> str:
+        return (value or "").strip()
+
+
+class AppointmentCancelRequestSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, allow_blank=False, trim_whitespace=True)
+
+
+class AppointmentDetailSerializer(serializers.ModelSerializer):
+    patient_id = serializers.UUIDField(read_only=True)
+    uhid = serializers.CharField(source="patient.uhid", read_only=True)
+    patient_name = serializers.SerializerMethodField()
+    doctor_id = serializers.UUIDField(read_only=True)
+    doctor_name = serializers.CharField(source="doctor.display_name", read_only=True)
+    doctor_registration_number = serializers.CharField(
+        source="doctor.registration_number", read_only=True
+    )
+    consultation_room_label = serializers.CharField(
+        source="doctor.consultation_room_label", read_only=True
+    )
+    department_id = serializers.UUIDField(read_only=True)
+    department_code = serializers.CharField(source="department.code", read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True)
+    service_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Appointment
+        fields = [
+            "id",
+            "appointment_number",
+            "patient_id",
+            "uhid",
+            "patient_name",
+            "doctor_id",
+            "doctor_name",
+            "doctor_registration_number",
+            "consultation_room_label",
+            "department_id",
+            "department_code",
+            "department_name",
+            "schedule_id",
+            "service_code",
+            "service_name",
+            "appointment_date",
+            "start_at",
+            "end_at",
+            "visit_type",
+            "booking_source",
+            "status",
+            "remarks",
+            "booked_by_id",
+            "cancelled_by_id",
+            "cancelled_at",
+            "cancel_reason",
+            "version",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_patient_name(self, obj: Appointment) -> str:
+        return obj.patient.full_name
+
+    def get_service_name(self, obj: Appointment) -> str | None:
+        return obj.service.name if obj.service_id else None

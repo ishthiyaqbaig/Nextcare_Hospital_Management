@@ -1,0 +1,305 @@
+import { apiRequest, type ApiErrorEnvelope } from "@/lib/api/client";
+
+export interface AdminSpecialization {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+
+export interface AdminDepartment {
+  id: string;
+  code: string;
+  name: string;
+  is_clinical: boolean;
+  allows_appointments: boolean;
+  specializations: AdminSpecialization[];
+  is_active: boolean;
+}
+
+export interface AdminServiceCatalogItem {
+  id: string;
+  service_code: string;
+  name: string;
+  service_category: string;
+  department_id: string | null;
+  department_name?: string | null;
+  tax_code: string;
+  is_active: boolean;
+}
+
+export interface AdminTariff {
+  id: string;
+  service_id: string;
+  service_code: string;
+  service_name?: string;
+  payer_category: string;
+  unit_price: string;
+  currency: string;
+  effective_from: string;
+  effective_to: string | null;
+  is_active: boolean;
+}
+
+export interface ResolvedTariff {
+  tariff_id: string;
+  service_id: string;
+  service_code: string;
+  payer_category: string;
+  unit_price: string;
+  currency: string;
+  effective_from: string;
+  effective_to: string | null;
+}
+
+export interface AdminDocumentSequence {
+  id: string;
+  document_type: string;
+  prefix: string;
+  financial_year: string;
+  current_value: number;
+  padding_length: number;
+}
+
+export interface IamRoleCatalogItem {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  is_active: boolean;
+}
+
+export interface IamPermissionCatalogItem {
+  id: string;
+  module_code: string;
+  resource_code: string;
+  action: string;
+  description: string;
+}
+
+export function extractApiErrorMessage(err: unknown): string {
+  if (err && typeof err === "object" && "error" in err) {
+    const apiErr = err as ApiErrorEnvelope;
+    const base = `${apiErr.error.code}: ${apiErr.error.message}`;
+    const fields = apiErr.error.field_errors;
+    if (fields && typeof fields === "object") {
+      const firstField = Object.entries(fields)
+        .map(([k, msgs]) => `${k}: ${Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}`)
+        .join("; ");
+      if (firstField) {
+        return `${base} (${firstField})`;
+      }
+    }
+    return base;
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return "Request could not be completed.";
+}
+
+function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+function withQuery(path: string, params: Record<string, string | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v && v.trim() !== "") {
+      sp.set(k, v.trim());
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+export async function listDepartments(search?: string): Promise<AdminDepartment[]> {
+  const res = await apiRequest<AdminDepartment[]>(
+    withQuery("/admin/departments/", { search, page_size: "100" }),
+  );
+  return asArray<AdminDepartment>(res.data);
+}
+
+export async function createDepartment(payload: {
+  code: string;
+  name: string;
+  is_clinical: boolean;
+  allows_appointments: boolean;
+  specialization_ids?: string[];
+}): Promise<AdminDepartment> {
+  const res = await apiRequest<AdminDepartment>("/admin/departments/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function patchDepartment(
+  id: string,
+  payload: {
+    name?: string;
+    is_clinical?: boolean;
+    allows_appointments?: boolean;
+    is_active?: boolean;
+  },
+): Promise<AdminDepartment> {
+  const res = await apiRequest<AdminDepartment>(`/admin/departments/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function listSpecializations(
+  search?: string,
+): Promise<AdminSpecialization[]> {
+  const res = await apiRequest<AdminSpecialization[]>(
+    withQuery("/admin/specializations/", { search, page_size: "100" }),
+  );
+  return asArray<AdminSpecialization>(res.data);
+}
+
+export async function createSpecialization(payload: {
+  code: string;
+  name: string;
+}): Promise<AdminSpecialization> {
+  const res = await apiRequest<AdminSpecialization>("/admin/specializations/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function listServiceCatalog(
+  search?: string,
+): Promise<AdminServiceCatalogItem[]> {
+  const res = await apiRequest<AdminServiceCatalogItem[]>(
+    withQuery("/admin/service-catalog/", { search, page_size: "100" }),
+  );
+  return asArray<AdminServiceCatalogItem>(res.data);
+}
+
+export async function createServiceCatalogItem(payload: {
+  service_code: string;
+  name: string;
+  service_category: string;
+  department_id?: string | null;
+  tax_code?: string;
+}): Promise<AdminServiceCatalogItem> {
+  const res = await apiRequest<AdminServiceCatalogItem>("/admin/service-catalog/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function patchServiceCatalogItem(
+  id: string,
+  payload: {
+    name?: string;
+    service_category?: string;
+    tax_code?: string;
+    is_active?: boolean;
+  },
+): Promise<AdminServiceCatalogItem> {
+  const res = await apiRequest<AdminServiceCatalogItem>(`/admin/service-catalog/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function listTariffs(search?: string): Promise<AdminTariff[]> {
+  const res = await apiRequest<AdminTariff[]>(
+    withQuery("/admin/tariffs/", { search, page_size: "100" }),
+  );
+  return asArray<AdminTariff>(res.data);
+}
+
+export async function createTariff(payload: {
+  service_id: string;
+  payer_category: string;
+  unit_price: string;
+  effective_from: string;
+}): Promise<AdminTariff> {
+  const res = await apiRequest<AdminTariff>("/admin/tariffs/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function patchTariff(
+  id: string,
+  payload: { unit_price?: string; is_active?: boolean },
+): Promise<AdminTariff> {
+  const res = await apiRequest<AdminTariff>(`/admin/tariffs/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function resolveTariff(
+  serviceCode: string,
+  payerCategory = "SELF_PAY",
+): Promise<ResolvedTariff> {
+  const res = await apiRequest<ResolvedTariff>(
+    withQuery("/admin/tariffs/resolve/", {
+      service_code: serviceCode,
+      payer_category: payerCategory,
+    }),
+  );
+  return res.data;
+}
+
+export async function listDocumentSequences(): Promise<AdminDocumentSequence[]> {
+  const res = await apiRequest<AdminDocumentSequence[]>(
+    "/admin/document-sequences/?page_size=100",
+  );
+  return asArray<AdminDocumentSequence>(res.data);
+}
+
+export async function createDocumentSequence(payload: {
+  document_type: string;
+  prefix: string;
+  financial_year: string;
+  current_value: number;
+  padding_length: number;
+}): Promise<AdminDocumentSequence> {
+  const res = await apiRequest<AdminDocumentSequence>("/admin/document-sequences/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function patchDocumentSequence(
+  id: string,
+  payload: { prefix?: string; padding_length?: number },
+): Promise<AdminDocumentSequence> {
+  const res = await apiRequest<AdminDocumentSequence>(
+    `/admin/document-sequences/${id}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.data;
+}
+
+export async function listIamRoles(search?: string): Promise<IamRoleCatalogItem[]> {
+  const res = await apiRequest<IamRoleCatalogItem[]>(
+    withQuery("/iam/roles/", { search, page_size: "100" }),
+  );
+  return asArray<IamRoleCatalogItem>(res.data);
+}
+
+export async function listIamPermissions(
+  moduleCode?: string,
+): Promise<IamPermissionCatalogItem[]> {
+  const res = await apiRequest<IamPermissionCatalogItem[]>(
+    withQuery("/iam/permissions/", { module_code: moduleCode, page_size: "100" }),
+  );
+  return asArray<IamPermissionCatalogItem>(res.data);
+}
