@@ -512,7 +512,7 @@ def test_websocket_queue_scoping_zero_phi_and_rest_resync():
             )()
             ci_result["res"] = res
 
-        # Reception WS receives appointment.status_changed + queue.token.created without PHI
+        # Reception WS receives appointment.status_changed + queue.token.created (+ notification.created wakeup) without PHI
         acc_rec, _, rec_msgs = await _drive_ws(
             "/ws/v1/workspace/reception/",
             headers=rec_headers,
@@ -525,9 +525,14 @@ def test_websocket_queue_scoping_zero_phi_and_rest_resync():
         domain_msgs = [
             m for m in rec_msgs if m.get("event_type") != "workspace.ws.connected"
         ]
-        assert {m["event_type"] for m in domain_msgs} == {
+        domain_events = {m["event_type"] for m in domain_msgs}
+        assert {"appointment.status_changed", "queue.token.created"}.issubset(
+            domain_events
+        )
+        assert domain_events <= {
             "appointment.status_changed",
             "queue.token.created",
+            "notification.created",
         }
         for m in domain_msgs:
             await validate_realtime_envelope_async(m)

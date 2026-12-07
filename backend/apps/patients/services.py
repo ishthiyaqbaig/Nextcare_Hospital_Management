@@ -2,6 +2,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from django.apps import apps as django_apps
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Prefetch, Q
@@ -360,6 +361,24 @@ def register_patient(
                     actor_user_id=actor_user_id,
                     correlation_id=getattr(request, "request_id", None),
                     occurred_at=now,
+                )
+
+            if django_apps.is_installed("apps.notifications"):
+                from apps.notifications.services import try_notify_scoped_recipients
+
+                try_notify_scoped_recipients(
+                    workspace_slug="reception",
+                    required_permission=("FR-PAT", "patient", PermissionAction.VIEW),
+                    event_type="pat.registered",
+                    event_key=f"pat-reg-{patient.id}",
+                    title=f"Patient {patient.uhid} registered",
+                    message="Patient registration completed and UHID assigned.",
+                    resource_type="patient",
+                    resource_id=patient.id,
+                    module_code="FR-PAT",
+                    action_path="/portal/reception",
+                    correlation_id=getattr(request, "request_id", None),
+                    created_by=actor_user,
                 )
 
             coordinator.complete_in_tx(

@@ -6,6 +6,7 @@ from datetime import time as dt_time
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.apps import apps as django_apps
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -25,7 +26,7 @@ from apps.common.idempotency import (
     validate_idempotency_key,
 )
 from apps.common.queries import parse_bool_param, parse_ordering_param
-from apps.iam.models import AccountState
+from apps.iam.models import AccountState, PermissionAction
 from apps.integration.models import IntegrationOutbox
 from apps.patients.models import IdentityStatus, Patient
 
@@ -472,6 +473,64 @@ def _emit_appointment_notification_outbox(
         available_at=occurred_at,
         correlation_id=corr_uuid,
     )
+    if django_apps.is_installed("apps.notifications") and template_code in (
+        "apt_confirmed",
+        "apt_cancelled",
+    ):
+        from apps.notifications.services import (
+            try_notify_scoped_recipients,
+            try_notify_users,
+        )
+
+        is_cancelled = template_code == "apt_cancelled"
+        event_type = "apt.cancelled" if is_cancelled else "apt.confirmed"
+        title = (
+            f"Appointment {appointment.appointment_number} cancelled"
+            if is_cancelled
+            else f"Appointment {appointment.appointment_number} confirmed"
+        )
+        message = (
+            "Scheduled appointment was cancelled."
+            if is_cancelled
+            else (
+                f"Confirmed for {start_ist.date().isoformat()} "
+                f"{start_ist.strftime('%H:%M')} IST ({appointment.department.name})."
+            )
+        )
+        priority = "high" if is_cancelled else "normal"
+        actor = appointment.cancelled_by if is_cancelled else appointment.booked_by
+        if appointment.doctor_id and getattr(appointment.doctor, "user", None) is not None:
+            try_notify_users(
+                recipient_users=[appointment.doctor.user],
+                event_type=event_type,
+                event_key=f"apt-{template_code}-doc-{appointment.id}-v{appointment.version}",
+                title=title,
+                message=message,
+                resource_type="appointment",
+                resource_id=appointment.id,
+                module_code="FR-APT",
+                workspace_slug="doctor",
+                department_id=appointment.department_id,
+                priority=priority,
+                action_path="/portal/doctor",
+                correlation_id=corr_uuid,
+                created_by=actor,
+            )
+        try_notify_scoped_recipients(
+            workspace_slug="reception",
+            required_permission=("FR-APT", "appointment", PermissionAction.VIEW),
+            event_type=event_type,
+            event_key=f"apt-{template_code}-rec-{appointment.id}-v{appointment.version}",
+            title=title,
+            message=message,
+            resource_type="appointment",
+            resource_id=appointment.id,
+            module_code="FR-APT",
+            priority=priority,
+            action_path="/portal/reception",
+            correlation_id=corr_uuid,
+            created_by=actor,
+        )
 
 
 def _appointment_detail_queryset():
