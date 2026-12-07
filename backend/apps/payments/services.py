@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.apps import apps as django_apps
 from django.db import OperationalError, connection, transaction
 from django.db.models import Count, DecimalField, Q, Sum
 from django.db.models.functions import Coalesce
@@ -21,6 +22,7 @@ from apps.billing.models import Invoice, InvoiceStatus
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
 from apps.common.realtime import emit_workspace_event
+from apps.iam.models import PermissionAction
 
 from .models import (
     RESERVED_REFUND_STATUSES,
@@ -124,6 +126,54 @@ def _safe_emit_refund_realtime(
         status=status,
         version=version,
         correlation_id=correlation_id,
+    )
+
+
+def _billing_department_id():
+    return (
+        Department.objects.filter(code="BIL", is_active=True)
+        .values_list("id", flat=True)
+        .first()
+    )
+
+
+def _notify_financial_workspace(
+    *,
+    workspace_slug: str,
+    required_permission: tuple[str, str, str],
+    event_type: str,
+    event_key: str,
+    title: str,
+    message: str,
+    resource_type: str,
+    resource_id,
+    correlation_id: str | None,
+    created_by,
+    department_id=None,
+    exclude_user_ids=None,
+    priority: str = "normal",
+) -> None:
+    """Persist savepoint-isolated financial notifications when apps.notifications is enabled."""
+    if not django_apps.is_installed("apps.notifications"):
+        return
+    from apps.notifications.services import try_notify_scoped_recipients
+
+    try_notify_scoped_recipients(
+        workspace_slug=workspace_slug,
+        department_id=department_id,
+        required_permission=required_permission,
+        exclude_user_ids=exclude_user_ids,
+        event_type=event_type,
+        event_key=event_key,
+        title=title,
+        message=message,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        module_code="FR-PAY",
+        priority=priority,
+        action_path=f"/portal/{workspace_slug}",
+        correlation_id=correlation_id,
+        created_by=created_by,
     )
 
 
@@ -419,6 +469,18 @@ def record_payment(
                         correlation_id=corr,
                     )
                 )
+                _notify_financial_workspace(
+                    workspace_slug="finance",
+                    required_permission=("FR-PAY", "payment", PermissionAction.VIEW),
+                    event_type="pay.payment_recorded",
+                    event_key=f"pay-rec-{payment.id}",
+                    title=f"Payment {payment.receipt_number} recorded",
+                    message="Payment receipt was recorded and ledger totals are updated.",
+                    resource_type="payment",
+                    resource_id=payment.id,
+                    correlation_id=corr_str,
+                    created_by=actor_user,
+                )
                 return (
                     Payment.objects.select_related("invoice", "recorded_by")
                     .prefetch_related("refunds")
@@ -573,6 +635,20 @@ def request_refund(
                         correlation_id=corr,
                     )
                 )
+                _notify_financial_workspace(
+                    workspace_slug="finance",
+                    required_permission=("FR-PAY", "refund", PermissionAction.APPROVE),
+                    exclude_user_ids=[actor_user.id] if actor_user is not None else None,
+                    event_type="pay.refund_requested",
+                    event_key=f"pay-ref-req-{refund.id}",
+                    title=f"Refund {refund.refund_number} awaiting approval",
+                    message="A billing refund request requires independent Finance review.",
+                    resource_type="refund",
+                    resource_id=refund.id,
+                    priority="high",
+                    correlation_id=corr_str,
+                    created_by=actor_user,
+                )
                 return Refund.objects.select_related(
                     "payment",
                     "invoice",
@@ -711,6 +787,19 @@ def approve_refund(
                         correlation_id=corr,
                     )
                 )
+                _notify_financial_workspace(
+                    workspace_slug="billing",
+                    department_id=_billing_department_id(),
+                    required_permission=("FR-PAY", "refund", PermissionAction.UPDATE),
+                    event_type="pay.refund_approved",
+                    event_key=f"pay-ref-app-{refund.id}",
+                    title=f"Refund {refund.refund_number} approved",
+                    message="Approved refund is ready for manual payout completion in Billing.",
+                    resource_type="refund",
+                    resource_id=refund.id,
+                    correlation_id=corr_str,
+                    created_by=actor_user,
+                )
                 return Refund.objects.select_related(
                     "payment",
                     "invoice",
@@ -831,6 +920,27 @@ def reject_refund(
                         correlation_id=corr,
                     )
                 )
+                if (
+                    django_apps.is_installed("apps.notifications")
+                    and refund.requested_by is not None
+                ):
+                    from apps.notifications.services import try_notify_users
+
+                    try_notify_users(
+                        recipient_users=[refund.requested_by],
+                        workspace_slug="billing",
+                        department_id=_billing_department_id(),
+                        event_type="pay.refund_rejected",
+                        event_key=f"pay-ref-rej-{refund.id}",
+                        title=f"Refund {refund.refund_number} rejected",
+                        message="Finance rejected this refund request; review status in Billing.",
+                        resource_type="refund",
+                        resource_id=refund.id,
+                        module_code="FR-PAY",
+                        action_path="/portal/billing",
+                        correlation_id=corr_str,
+                        created_by=actor_user,
+                    )
                 return Refund.objects.select_related(
                     "payment",
                     "invoice",
@@ -1041,6 +1151,18 @@ def complete_refund(
                         version=3,
                         correlation_id=corr,
                     )
+                )
+                _notify_financial_workspace(
+                    workspace_slug="finance",
+                    required_permission=("FR-PAY", "payment", PermissionAction.VIEW),
+                    event_type="pay.refund_completed",
+                    event_key=f"pay-ref-comp-{refund.id}",
+                    title=f"Refund {refund.refund_number} completed",
+                    message="Refund payout completed and ledger totals were reconciled.",
+                    resource_type="refund",
+                    resource_id=refund.id,
+                    correlation_id=corr_str,
+                    created_by=actor_user,
                 )
                 return Refund.objects.select_related(
                     "payment",

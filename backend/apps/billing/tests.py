@@ -700,7 +700,11 @@ async def _drive_billing_ws(
             sent.append(parsed)
             if parsed.get("event_type") == "workspace.ws.connected":
                 handshake_ev.set()
-            elif expected_domain_events and expected_domain_events > 0:
+            elif (
+                parsed.get("event_type") != "notification.created"
+                and expected_domain_events
+                and expected_domain_events > 0
+            ):
                 domain_count += 1
                 if domain_count >= expected_domain_events:
                     domain_ev.set()
@@ -904,7 +908,9 @@ def test_billing_realtime_events_on_commit_scope_zero_phi_and_no_duplicates(sett
         assert acc_bil is True
         # Expected messages: handshake + 1 accepted + 1 reconciliation_required (NO duplicates, NO rollback)
         domain_msgs = [
-            m for m in bil_msgs if m.get("event_type") != "workspace.ws.connected"
+            m
+            for m in bil_msgs
+            if m.get("event_type") not in ("workspace.ws.connected", "notification.created")
         ]
         assert [m["event_type"] for m in domain_msgs] == [
             "billing.charge.accepted",

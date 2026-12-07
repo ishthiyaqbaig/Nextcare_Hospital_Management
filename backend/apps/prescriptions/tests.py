@@ -906,7 +906,7 @@ def test_rx_finalized_zero_phi_post_commit_realtime():
                 sent.append(parsed)
                 if parsed.get("event_type") == "workspace.ws.connected":
                     connected_ev.set()
-                else:
+                elif parsed.get("event_type") != "notification.created":
                     domain_ev.set()
 
         scope = {
@@ -978,9 +978,21 @@ def test_rx_finalized_zero_phi_post_commit_realtime():
         )
 
         assert acc1 and acc_phm and acc2
-        doc1_evs = [m for m in doc1_msgs if m.get("event_type") != "workspace.ws.connected"]
-        phm_evs = [m for m in phm_msgs if m.get("event_type") != "workspace.ws.connected"]
-        doc2_evs = [m for m in doc2_msgs if m.get("event_type") != "workspace.ws.connected"]
+        doc1_evs = [
+            m
+            for m in doc1_msgs
+            if m.get("event_type") not in ("workspace.ws.connected", "notification.created")
+        ]
+        phm_evs = [
+            m
+            for m in phm_msgs
+            if m.get("event_type") not in ("workspace.ws.connected", "notification.created")
+        ]
+        doc2_evs = [
+            m
+            for m in doc2_msgs
+            if m.get("event_type") not in ("workspace.ws.connected", "notification.created")
+        ]
 
         assert any(m["event_type"] == "prescription.finalized" for m in doc1_evs)
         assert any(m["event_type"] == "prescription.finalized" for m in phm_evs)
