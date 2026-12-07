@@ -72,6 +72,16 @@ function isSafeInternalPath(path: string): boolean {
   return Boolean(path && path.startsWith("/") && !path.startsWith("//"));
 }
 
+function formatNotificationTime(iso: string): string {
+  return (
+    new Date(iso).toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      dateStyle: "medium",
+      timeStyle: "short",
+    }) + " IST"
+  );
+}
+
 export function NotificationBell({
   workspaceSlug,
   departmentId = null,
@@ -134,6 +144,8 @@ export function NotificationBell({
   useEffect(() => {
     setOpen(false);
     setPage(1);
+    setItems([]);
+    setError(null);
     void fetchUnreadCount();
   }, [workspaceSlug, fetchUnreadCount]);
 
@@ -369,7 +381,7 @@ export function NotificationBell({
                       </div>
                       <p className="mt-1 text-muted">{item.message}</p>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                        <span>{new Date(item.created_at).toLocaleString()}</span>
+                        <span>{formatNotificationTime(item.created_at)}</span>
                         <div className="flex items-center gap-2">
                           {canOpen ? (
                             <button

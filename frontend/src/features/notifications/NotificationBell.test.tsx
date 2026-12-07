@@ -221,4 +221,35 @@ describe("NotificationBell (Shared V4 Notifications UI)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("formats timestamps in IST and clears stale items and errors on workspace change", async () => {
+    vi.spyOn(notifApi, "getNotificationUnreadCountApi").mockResolvedValue({
+      data: { unread_count: 1, workspace_slug: "billing" },
+      meta: { request_id: "1", timestamp: "", pagination: null },
+      links: null,
+    });
+    const listSpy = vi
+      .spyOn(notifApi, "listNotificationsApi")
+      .mockResolvedValueOnce({
+        items: [unreadNotification],
+        totalCount: 1,
+        page: 1,
+        totalPages: 1,
+      })
+      .mockImplementationOnce(() => new Promise(() => undefined));
+
+    const { rerender } = render(<NotificationBell workspaceSlug="billing" language="en" />);
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/i }));
+
+    expect(await screen.findByText("Invoice INV-2026-001003 finalized")).toBeInTheDocument();
+    expect(screen.getByText(/IST$/)).toBeInTheDocument();
+
+    // Switch workspace -> closes popover, clears stale items before next workspace fetch settles
+    rerender(<NotificationBell workspaceSlug="doctor" language="en" />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/i }));
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Invoice INV-2026-001003 finalized")).not.toBeInTheDocument();
+  });
 });
