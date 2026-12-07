@@ -71,6 +71,8 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "Tariff": "tariff",
     "document_sequence": "document_sequence",
     "DocumentNumberSequence": "document_sequence",
+    "nursing_assessment": "nursing_assessment",
+    "NursingAssessment": "nursing_assessment",
     "prescription": "prescription",
     "Prescription": "prescription",
     "medicine": "medicine",
@@ -97,6 +99,8 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "administration.master.updated": frozenset(
         {"department", "service_catalog", "tariff", "document_sequence"}
     ),
+    "nursing.assessment.updated": frozenset({"nursing_assessment"}),
+    "nursing.assessment.completed": frozenset({"nursing_assessment"}),
     "prescription.created": frozenset({"prescription"}),
     "prescription.updated": frozenset({"prescription"}),
     "prescription.finalized": frozenset({"prescription"}),
@@ -147,6 +151,7 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     "service_catalog": frozenset({"active", "inactive"}),
     "tariff": frozenset({"active", "inactive"}),
     "document_sequence": frozenset({"active", "inactive"}),
+    "nursing_assessment": frozenset({"draft", "completed"}),
     "prescription": frozenset({"draft", "finalized", "cancelled"}),
     "medicine": frozenset({"active", "inactive"}),
 }
