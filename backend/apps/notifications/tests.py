@@ -40,6 +40,7 @@ from apps.notifications.services import (
     create_notifications_for_users,
     notify_scoped_recipients,
     resolve_scoped_recipients,
+    try_notify_scoped_recipients,
 )
 from config.asgi import application
 
@@ -658,3 +659,73 @@ class NotificationRealtimeAndProducerPGTests(TransactionTestCase):
         assert adm_rest.json()["data"][0]["priority"] == "high"
         assert adm_rest.json()["data"][0]["deep_link_allowed"] is True
         connections.close_all()
+
+
+@override_settings(DEBUG=True)
+@pytest.mark.django_db(transaction=True)
+def test_try_notify_savepoint_preserves_outer_financial_transaction_on_db_error(settings):
+    _seed_dev_users(settings.REPO_ROOT)
+    dept_bil = Department.objects.get(code="BIL")
+    svc_code = f"SP-{uuid.uuid4().hex[:8]}"
+
+    def _failing_resolver(**_kwargs):
+        with connections["default"].cursor() as cur:
+            cur.execute("SELECT 1 / 0")
+        return []
+
+    with (
+        patch(
+            "apps.notifications.services.resolve_scoped_recipients",
+            side_effect=_failing_resolver,
+        ),
+        transaction.atomic(),
+    ):
+        svc = ServiceCatalog.objects.create(
+            service_code=svc_code,
+            name="Savepoint Outer Commit Service",
+            service_category="PROCEDURE",
+            department=dept_bil,
+            is_active=True,
+        )
+        rows = try_notify_scoped_recipients(
+            workspace_slug="billing",
+            event_type="bil.invoice_finalized",
+            event_key=f"sp-fail-{uuid.uuid4()}",
+            title="Should isolate DB error",
+            message="Outer financial/master transaction must survive savepoint rollback.",
+            resource_type="service_catalog",
+            resource_id=svc.id,
+        )
+        assert rows == []
+
+    assert ServiceCatalog.objects.filter(service_code=svc_code).exists()
+
+
+@override_settings(DEBUG=True)
+@pytest.mark.django_db
+def test_adm_master_changed_notification_producer_and_workspace_isolation(settings):
+    password = _seed_dev_users(settings.REPO_ROOT)
+    admin_client = _login_client("demo.admin", password, "administration")
+    rec_client = _login_client("demo.reception", password, "reception")
+    bil_client = _login_client("demo.billing", password, "billing")
+
+    dept_res = _json_post(
+        admin_client,
+        "/api/v1/admin/departments/",
+        {
+            "code": f"ADM-{uuid.uuid4().hex[:5].upper()}",
+            "name": "Telemetry Admin Unit",
+            "is_clinical": False,
+            "allows_appointments": False,
+        },
+        idempotency_key=f"adm-dept-{uuid.uuid4()}",
+    )
+    assert dept_res.status_code == 201
+    dept_id = dept_res.json()["data"]["id"]
+
+    adm_list = admin_client.get("/api/v1/notifications/?event_type=adm.master_changed")
+    assert adm_list.status_code == 200
+    rows = adm_list.json()["data"]
+    assert any(r["resource_id"] == dept_id and r["deep_link_allowed"] is True for r in rows)
+    assert rec_client.get("/api/v1/notifications/?event_type=adm.master_changed").json()["data"] == []
+    assert bil_client.get("/api/v1/notifications/?event_type=adm.master_changed").json()["data"] == []

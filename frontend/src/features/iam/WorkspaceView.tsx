@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import type { PreferredLanguage } from "@/features/patients/types";
@@ -88,6 +89,13 @@ export function WorkspaceView({
         <BillingWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "finance" ? (
         <FinanceWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "nursing" ? (
+        <NursingWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          roleCode={authorizedGrant.role_code}
+        />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
@@ -151,6 +159,12 @@ export function WorkspaceView({
         <PrescriptionPanel
           language={language}
           roleCode={authorizedGrant.role_code}
+        />
+      ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
+        <PrescriptionPanel
+          language={language}
+          roleCode={authorizedGrant.role_code}
+          readOnly
         />
       ) : (
         <Card className="space-y-2">
