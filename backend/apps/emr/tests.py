@@ -1229,6 +1229,30 @@ def test_emr_allergy_changed_scoping_replay_rollback_and_failure_isolation():
     _grant_emr_permissions()
     nurse_opd, _ = _create_nurse_user(fx)
     nurse_cardio, _ = _create_department_nurse(fx, fx["cardio_dept"])
+    peer_doc_user, _, _, peer_doc_profile = _create_same_department_peer_doctor(fx)
+    ungranted_doc_user, _, ungranted_doc_grant, ungranted_doc_profile = (
+        _create_same_department_peer_doctor(fx)
+    )
+    ungranted_doc_grant.revoked_at = timezone.now()
+    ungranted_doc_grant.save(update_fields=["revoked_at"])
+
+    # Historical completed encounter in OPD for a third doctor must NOT receive future alerts
+    hist_doc_user, _, _, hist_profile = _create_same_department_peer_doctor(fx)
+    _create_encounter(
+        patient=fx["patient_1"],
+        doctor=hist_profile,
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+        status=EncounterStatus.COMPLETED,
+    )
+    # Patient has an active OPD encounter with ungranted_doc_profile (revoked grant -> excluded)
+    _create_encounter(
+        patient=fx["patient_1"],
+        doctor=ungranted_doc_profile,
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+        status=EncounterStatus.IN_PROGRESS,
+    )
 
     enc = _create_encounter(
         patient=fx["patient_1"],
@@ -1241,8 +1265,9 @@ def test_emr_allergy_changed_scoping_replay_rollback_and_failure_isolation():
     doc_client = APIClient()
     _attach_session(doc_client, fx["doc_user_1"], fx["doc1_grant"])
 
-    # 1. Scoped delivery excludes cross-department clinicians/nurses and non-clinical roles;
-    #    HTTP Idempotency-Key replay & duplicate event_key keep single notification per recipient.
+    # 1. Assigned Doctor & department Nursing receive alert; unassigned same-dept,
+    #    historical completed-encounter doctor, ungranted active doctor, cross-dept,
+    #    and unrelated roles receive zero notifications.
     idem_key = f"emr-allergy-replay-{uuid.uuid4().hex}"
     allergy_payload = {
         "encounter_id": str(enc.id),
@@ -1269,12 +1294,56 @@ def test_emr_allergy_changed_scoping_replay_rollback_and_failure_isolation():
     assert r2.status_code == 200
     assert uuid.UUID(r2.json()["data"]["id"]) == allergy_id
 
-    for unauth_user in (nurse_cardio, fx["doc_user_2"], fx["bil_user"], fx["rec_user"]):
+    for excluded_user in (
+        peer_doc_user,
+        hist_doc_user,
+        ungranted_doc_user,
+        nurse_cardio,
+        fx["doc_user_2"],
+        fx["bil_user"],
+        fx["rec_user"],
+    ):
         assert not Notification.objects.filter(
-            recipient_user=unauth_user,
+            recipient_user=excluded_user,
             event_type="emr.allergy_changed",
             resource_id=allergy_id,
         ).exists()
+
+    assert Notification.objects.filter(
+        recipient_user=fx["doc_user_1"],
+        workspace_slug="doctor",
+        event_type="emr.allergy_changed",
+        resource_id=allergy_id,
+    ).count() == 1
+
+    # Also test patient-level allergy post without encounter_id:
+    # notifies active assigned doctor (doc_user_1) ONLY, excludes unassigned peer,
+    # historical completed-encounter doctor (hist_doc_user), and revoked-grant doctor!
+    r_no_enc = doc_client.post(
+        f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+        {"substance": "SecretPatientLevel", "status": "active"},
+        format="json",
+        **_emr_headers(),
+    )
+    assert r_no_enc.status_code == 201
+    no_enc_id = uuid.UUID(r_no_enc.json()["data"]["id"])
+    assert Notification.objects.filter(
+        recipient_user=fx["doc_user_1"],
+        event_type="emr.allergy_changed",
+        resource_id=no_enc_id,
+    ).count() == 1
+    assert Notification.objects.filter(
+        recipient_user=nurse_opd,
+        event_type="emr.allergy_changed",
+        resource_id=no_enc_id,
+    ).count() == 1
+    for excluded_user in (peer_doc_user, hist_doc_user, ungranted_doc_user, fx["doc_user_2"]):
+        assert not Notification.objects.filter(
+            recipient_user=excluded_user,
+            event_type="emr.allergy_changed",
+            resource_id=no_enc_id,
+        ).exists()
+    _ = peer_doc_profile
 
     assert Notification.objects.filter(
         recipient_user=nurse_opd,
