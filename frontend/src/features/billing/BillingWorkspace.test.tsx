@@ -21,6 +21,10 @@ const mockApi = vi.hoisted(() => ({
   recordPayment: vi.fn(),
   getCollectionsSummary: vi.fn(),
   downloadPaymentReceiptPdf: vi.fn(),
+  listRefundsPage: vi.fn(),
+  requestRefund: vi.fn(),
+  completeRefund: vi.fn(),
+  downloadRefundAcknowledgementPdf: vi.fn(),
 }));
 
 vi.mock("./api", async () => {
@@ -60,6 +64,10 @@ vi.mock("@/features/payments/api", async () => {
     recordPayment: mockApi.recordPayment,
     getCollectionsSummary: mockApi.getCollectionsSummary,
     downloadPaymentReceiptPdf: mockApi.downloadPaymentReceiptPdf,
+    listRefundsPage: mockApi.listRefundsPage,
+    requestRefund: mockApi.requestRefund,
+    completeRefund: mockApi.completeRefund,
+    downloadRefundAcknowledgementPdf: mockApi.downloadRefundAcknowledgementPdf,
   };
 });
 
@@ -153,17 +161,38 @@ describe("BillingWorkspace (Portal 14)", () => {
       to_date: "2026-12-06",
       timezone: "Asia/Kolkata",
       currency: "INR",
-      refund_adjusted: false,
-      note: "Gross posted receipts only.",
+      refund_adjusted: true,
+      note: "Gross valid payments less completed refunds.",
+      gross_collected: "0.00",
+      refunded_total: "0.00",
+      net_collected: "0.00",
       total_collected: "0.00",
       payment_count: 0,
+      refund_count: 0,
       methods: {
+        cash: { amount: "0.00", count: 0 },
+        card: { amount: "0.00", count: 0 },
+        upi: { amount: "0.00", count: 0 },
+      },
+      refund_methods: {
+        cash: { amount: "0.00", count: 0 },
+        card: { amount: "0.00", count: 0 },
+        upi: { amount: "0.00", count: 0 },
+      },
+      net_methods: {
         cash: { amount: "0.00", count: 0 },
         card: { amount: "0.00", count: 0 },
         upi: { amount: "0.00", count: 0 },
       },
     });
     mockApi.downloadPaymentReceiptPdf.mockResolvedValue(
+      new Blob(["%PDF-1.4\n"], { type: "application/pdf" }),
+    );
+    mockApi.listRefundsPage.mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
+    mockApi.downloadRefundAcknowledgementPdf.mockResolvedValue(
       new Blob(["%PDF-1.4\n"], { type: "application/pdf" }),
     );
   });
@@ -524,7 +553,7 @@ describe("BillingWorkspace (Portal 14)", () => {
     );
   });
 
-  it("renders live Payments workspace and keeps Refunds inactive as Planned (A4 / Phase 2) without literal backticks (DEF-A1-08)", async () => {
+  it("renders live Payments and Refunds workspaces without unauthorized controls or backticks (DEF-A1-08 / A4)", async () => {
     const { rerender } = render(
       <BillingWorkspace portal={billingPortal} activeTab="Payments" />,
     );
@@ -534,9 +563,11 @@ describe("BillingWorkspace (Portal 14)", () => {
     expect(screen.queryByText("Planned (Phase 2)")).not.toBeInTheDocument();
 
     rerender(<BillingWorkspace portal={billingPortal} activeTab="Refunds" />);
-    expect(await screen.findByText("Planned (A4 / Phase 2)")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Refund Requests & Completions \(FR-PAY\)/i),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/`FR-PAY`|`A-CP03`/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /refund/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /approve|reject/i })).not.toBeInTheDocument();
   });
 
   it("removes resolved items from Unresolved Reconciliation KPI/worklist after replay and hides Replay for resolved items (FIX-RV01)", async () => {
@@ -755,6 +786,9 @@ describe("BillingWorkspace (Portal 14)", () => {
       invoice_net_amount_snapshot: "500.00",
       invoice_balance_before: "500.00",
       invoice_balance_after: "300.00",
+      refunded_amount: "0.00",
+      pending_refund_amount: "0.00",
+      refundable_remaining: "200.00",
       created_at: "2026-12-06T05:10:00Z",
     };
     const rec2 = {
@@ -769,6 +803,7 @@ describe("BillingWorkspace (Portal 14)", () => {
       transaction_reference: "UTR-90887766",
       invoice_balance_before: "300.00",
       invoice_balance_after: "0.00",
+      refundable_remaining: "300.00",
     };
 
     mockApi.listBillingInvoicesPage.mockResolvedValue({
@@ -872,12 +907,229 @@ describe("BillingWorkspace (Portal 14)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Record Payment" })).not.toBeInTheDocument();
 
-    // Payments tab displays live ledger & collections summary; Refunds tab stays Planned (A4 / Phase 2)
+    // Payments tab displays live ledger & collections summary; Refunds tab shows live refund ledger
     rerender(<BillingWorkspace portal={billingPortal} activeTab="Payments" />);
     expect(await screen.findByText("RCP-2026-000102")).toBeInTheDocument();
 
     rerender(<BillingWorkspace portal={billingPortal} activeTab="Refunds" />);
-    expect(await screen.findByText("Planned (A4 / Phase 2)")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Refund Requests & Completions \(FR-PAY\)/i),
+    ).toBeInTheDocument();
+  });
+
+  it("validates refund request, prevents duplicate submit, completes approved refund, downloads acknowledgement, and updates invoice balance (A4)", async () => {
+    const paidInv = {
+      id: "inv-ref-1",
+      invoice_number: "INV-2026-001200",
+      patient_id: sampleCharge.patient_id,
+      encounter_id: null,
+      admission_id: null,
+      invoice_type: "OPD" as const,
+      gross_amount: "500.00",
+      discount_amount: "0.00",
+      tax_amount: "0.00",
+      net_amount: "500.00",
+      balance_due: "0.00",
+      currency: "INR",
+      status: "paid" as const,
+      created_at: "2026-12-06T05:00:00Z",
+      items: [],
+    };
+    const reopenedInv = {
+      ...paidInv,
+      status: "part_paid" as const,
+      balance_due: "200.00",
+    };
+    const eligiblePay = {
+      id: "pay-elig-1",
+      payment_number: "PAY-2026-001200",
+      receipt_number: "RCP-2026-001200",
+      invoice_id: paidInv.id,
+      invoice_number: paidInv.invoice_number,
+      invoice_status: "paid",
+      invoice_balance_due: "0.00",
+      patient_id: paidInv.patient_id,
+      uhid_label: "LKSH-000001",
+      amount: "500.00",
+      currency: "INR",
+      payment_method: "cash" as const,
+      transaction_reference: "",
+      status: "completed" as const,
+      paid_at: "2026-12-06T05:10:00Z",
+      recorded_by_id: "usr-bil",
+      recorded_by_name: "Demo Billing",
+      notes: "",
+      invoice_net_amount_snapshot: "500.00",
+      invoice_balance_before: "500.00",
+      invoice_balance_after: "0.00",
+      refunded_amount: "100.00",
+      pending_refund_amount: "0.00",
+      refundable_remaining: "400.00",
+      created_at: "2026-12-06T05:10:00Z",
+    };
+    const requestedRefund = {
+      id: "ref-new-1",
+      refund_number: "RFD-2026-001200",
+      payment_id: eligiblePay.id,
+      payment_number: eligiblePay.payment_number,
+      receipt_number: eligiblePay.receipt_number,
+      payment_amount: "500.00",
+      payment_method: "cash" as const,
+      payment_status: "completed" as const,
+      invoice_id: paidInv.id,
+      invoice_number: paidInv.invoice_number,
+      invoice_status: "paid",
+      invoice_balance_due: "0.00",
+      patient_id: paidInv.patient_id,
+      uhid_label: "LKSH-000001",
+      amount: "200.00",
+      currency: "INR",
+      reason: "Duplicate billing adjustment",
+      status: "requested" as const,
+      requested_by_id: "usr-bil",
+      requested_by_name: "Demo Billing",
+      requested_at: "2026-12-06T05:20:00Z",
+      approved_by_id: null,
+      approved_by_name: "",
+      approved_at: null,
+      rejected_by_id: null,
+      rejected_by_name: "",
+      rejected_at: null,
+      rejection_reason: "",
+      completed_by_id: null,
+      completed_by_name: "",
+      completed_at: null,
+      refund_method: "" as const,
+      transaction_reference: "",
+      completion_confirmed: false,
+      notes: "",
+      created_at: "2026-12-06T05:20:00Z",
+    };
+    const approvedRefund = {
+      ...requestedRefund,
+      status: "approved" as const,
+      approved_by_id: "usr-fin",
+      approved_by_name: "Demo Accountant",
+      approved_at: "2026-12-06T05:25:00Z",
+    };
+    const completedRefund = {
+      ...approvedRefund,
+      status: "completed" as const,
+      completed_by_id: "usr-bil",
+      completed_by_name: "Demo Billing",
+      completed_at: "2026-12-06T05:30:00Z",
+      refund_method: "cash" as const,
+      completion_confirmed: true,
+      invoice_status: "part_paid",
+      invoice_balance_due: "200.00",
+    };
+
+    mockApi.listBillingInvoicesPage.mockResolvedValue({
+      items: [paidInv],
+      totalCount: 1,
+    });
+    mockApi.getBillingInvoiceDetail.mockResolvedValue(paidInv);
+    mockApi.listPaymentsPage.mockResolvedValue({
+      items: [eligiblePay],
+      totalCount: 1,
+    });
+
+    const { rerender } = render(
+      <BillingWorkspace portal={billingPortal} activeTab="Invoices" />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "INV-2026-001200" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Request Refund" }));
+
+    const refAmount = await screen.findByLabelText(/Refund Amount \(INR\)/i);
+    expect(refAmount).toHaveValue("400.00");
+
+    // Validates excessive amount & blank reason
+    fireEvent.change(refAmount, { target: { value: "400.01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Refund Request" }));
+    expect(
+      await screen.findByText(/cannot exceed remaining refundable balance/i),
+    ).toBeInTheDocument();
+
+    fireEvent.change(refAmount, { target: { value: "200.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Refund Request" }));
+    expect(await screen.findByText("Refund reason is required.")).toBeInTheDocument();
+    expect(mockApi.requestRefund).not.toHaveBeenCalled();
+
+    let resolveReq: ((val: typeof requestedRefund) => void) | null = null;
+    mockApi.requestRefund.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveReq = resolve;
+        }),
+    );
+    fireEvent.change(screen.getByLabelText(/Refund Reason/i), {
+      target: { value: "Duplicate billing adjustment" },
+    });
+    const reqSubmit = screen.getByRole("button", { name: "Confirm Refund Request" });
+    fireEvent.click(reqSubmit);
+    fireEvent.click(reqSubmit);
+    expect(mockApi.requestRefund).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveReq!(requestedRefund);
+    });
+    expect(
+      await screen.findByText(/Refund request RFD-2026-001200 \(INR 200\.00\) submitted/i),
+    ).toBeInTheDocument();
+
+    // Refunds tab: requested hides Record Completion; approved shows Record Completion; never Approve/Reject
+    mockApi.listRefundsPage.mockResolvedValue({
+      items: [requestedRefund],
+      totalCount: 1,
+    });
+    rerender(<BillingWorkspace portal={billingPortal} activeTab="Refunds" />);
+    expect(await screen.findByText("RFD-2026-001200")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Record Completion" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve|Reject/i })).not.toBeInTheDocument();
+
+    // Approved refund shows Record Completion and enforces confirmation checkbox
+    mockApi.listRefundsPage.mockResolvedValue({
+      items: [approvedRefund],
+      totalCount: 1,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Refunds" }));
+    const compBtn = await screen.findByRole("button", { name: "Record Completion" });
+    fireEvent.click(compBtn);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm Refund Completion" }));
+    expect(
+      await screen.findByText(/Confirm that manual refund payout has been performed/i),
+    ).toBeInTheDocument();
+    expect(mockApi.completeRefund).not.toHaveBeenCalled();
+
+    mockApi.completeRefund.mockResolvedValueOnce(completedRefund);
+    mockApi.getBillingInvoiceDetail.mockResolvedValueOnce(reopenedInv);
+    mockApi.listRefundsPage.mockResolvedValue({
+      items: [completedRefund],
+      totalCount: 1,
+    });
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Refund Completion" }));
+    await waitFor(() => {
+      expect(mockApi.completeRefund).toHaveBeenCalledWith(
+        "ref-new-1",
+        expect.objectContaining({
+          completion_confirmed: true,
+          refund_method: "cash",
+        }),
+        expect.stringMatching(/^ui-ref-comp-/),
+      );
+    });
+    expect(
+      await screen.findByText(/Refund RFD-2026-001200 completed\. Invoice INV-2026-001200 balance updated to INR 200\.00\./i),
+    ).toBeInTheDocument();
+
+    // Download Refund Acknowledgement PDF
+    fireEvent.click(screen.getByRole("button", { name: "Refund PDF" }));
+    await waitFor(() => {
+      expect(mockApi.downloadRefundAcknowledgementPdf).toHaveBeenCalledWith("ref-new-1", true);
+    });
   });
 
   it("surfaces API error inside payment modal when backend rejects payment submission", async () => {
