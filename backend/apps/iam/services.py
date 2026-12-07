@@ -7,6 +7,7 @@ from channels.layers import get_channel_layer
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -439,3 +440,242 @@ def select_workspace_grant(request, *, grant_id) -> WorkspaceGrant:
         outcome=AuditOutcome.SUCCESS,
     )
     return grant
+
+
+IAM_ADMIN_ROLE_CODES: tuple[str, ...] = ("R-01",)
+
+
+def _assert_iam_admin_actor(
+    actor_user: User | None, *, active_grant: WorkspaceGrant | None = None
+) -> str:
+    """Enforce least-privilege IAM administer_access authorization before grant/state mutation."""
+    if (
+        not actor_user
+        or not actor_user.is_authenticated
+        or not actor_user.is_active
+        or actor_user.account_state != AccountState.ACTIVE
+    ):
+        raise PermissionDenied("Authorized active IAM administrator required.")
+
+    if actor_user.is_superuser:
+        if active_grant is not None and active_grant.user_role.user_id == actor_user.id:
+            return active_grant.user_role.role.code
+        return "R-16"
+
+    if active_grant is not None:
+        if (
+            active_grant.user_role.user_id == actor_user.id
+            and active_grant.workspace.slug == "administration"
+            and active_grant.user_role.role.code in IAM_ADMIN_ROLE_CODES
+            and has_scoped_permission(
+                actor_user,
+                active_grant,
+                module_code="FR-IAM",
+                resource_code="users",
+                action=PermissionAction.ADMINISTER_ACCESS,
+            )
+        ):
+            return active_grant.user_role.role.code
+        raise PermissionDenied("FR-IAM:users:administer_access permission required.")
+
+    if actor_user.is_staff:
+        for staff_grant in active_grants_for_user(actor_user).filter(
+            workspace__slug="administration",
+            user_role__role__code__in=IAM_ADMIN_ROLE_CODES,
+        ):
+            if has_scoped_permission(
+                actor_user,
+                staff_grant,
+                module_code="FR-IAM",
+                resource_code="users",
+                action=PermissionAction.ADMINISTER_ACCESS,
+            ):
+                return staff_grant.user_role.role.code
+
+    raise PermissionDenied("FR-IAM:users:administer_access permission required.")
+
+
+def _emit_iam_grant_changed(
+    *,
+    affected_user: User,
+    event_key: str,
+    resource_type: str,
+    resource_id: uuid.UUID,
+    message: str,
+    actor_user: User,
+    request=None,
+) -> None:
+    """Dispatch strictly zero-secret user-scoped `iam.grant_changed` notification."""
+    from apps.notifications.services import try_notify_users
+
+    try_notify_users(
+        recipient_users=[affected_user],
+        event_type="iam.grant_changed",
+        event_key=event_key,
+        title="Workspace access updated",
+        message=message,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        module_code="FR-IAM",
+        workspace_slug="",
+        correlation_id=(getattr(request, "request_id", None) if request is not None else None),
+        created_by=actor_user,
+    )
+
+
+def _revoke_grant_sessions(grant: WorkspaceGrant, *, reason: str) -> None:
+    now = timezone.now()
+    sessions = list(
+        UserSession.objects.filter(active_grant=grant, revoked_at__isnull=True).values_list(
+            "session_hash", flat=True
+        )
+    )
+    if not sessions:
+        return
+    UserSession.objects.filter(active_grant=grant, revoked_at__isnull=True).update(
+        revoked_at=now, revoked_reason=reason
+    )
+    try:
+        channel_layer = get_channel_layer()
+        if channel_layer is not None:
+            for session_hash in sessions:
+                async_to_sync(channel_layer.group_send)(
+                    f"session_{session_hash[:24]}",
+                    {"type": "force_disconnect", "code": 4403},
+                )
+    except Exception:
+        # Session rows are already revoked in DB; realtime disconnect failure is non-fatal.
+        pass
+
+
+def admin_save_workspace_grant(
+    *,
+    actor_user: User | None,
+    grant: WorkspaceGrant,
+    change: bool = True,
+    revoke: bool = False,
+    active_grant: WorkspaceGrant | None = None,
+    request=None,
+    version_key: str | None = None,
+) -> WorkspaceGrant:
+    """Create, update, or revoke a WorkspaceGrant with audit trail and user notification."""
+    actor_role_code = _assert_iam_admin_actor(actor_user, active_grant=active_grant)
+    assert actor_user is not None
+
+    if revoke and grant.revoked_at is None:
+        grant.revoked_at = timezone.now()
+    action = "revoked" if grant.revoked_at is not None else ("updated" if change else "granted")
+    ver = version_key or getattr(request, "request_id", None) or uuid.uuid4().hex[:12]
+
+    with transaction.atomic():
+        grant.save()
+        if action == "revoked":
+            _revoke_grant_sessions(grant, reason="grant_revoked")
+        _record_audit(
+            request,
+            actor_user=actor_user,
+            actor_role_code=actor_role_code,
+            action=f"iam.grant_{action}",
+            resource_type="WorkspaceGrant",
+            resource_id=grant.id,
+            outcome=AuditOutcome.SUCCESS,
+            reason=f"workspace:{grant.workspace.slug}",
+        )
+        _emit_iam_grant_changed(
+            affected_user=grant.user_role.user,
+            event_key=f"iam-grant-{grant.id}-{action}-{ver}",
+            resource_type="workspace_grant",
+            resource_id=grant.id,
+            message="Workspace portal access permissions were updated by an administrator.",
+            actor_user=actor_user,
+            request=request,
+        )
+    return grant
+
+
+def admin_delete_workspace_grant(
+    *,
+    actor_user: User | None,
+    grant: WorkspaceGrant,
+    active_grant: WorkspaceGrant | None = None,
+    request=None,
+    version_key: str | None = None,
+) -> None:
+    """Delete a WorkspaceGrant through authorized IAM admin path with audit & notification."""
+    actor_role_code = _assert_iam_admin_actor(actor_user, active_grant=active_grant)
+    assert actor_user is not None
+    grant_id = grant.id
+    affected_user = grant.user_role.user
+    workspace_slug = grant.workspace.slug
+    ver = version_key or getattr(request, "request_id", None) or uuid.uuid4().hex[:12]
+
+    with transaction.atomic():
+        _revoke_grant_sessions(grant, reason="grant_deleted")
+        grant.delete()
+        _record_audit(
+            request,
+            actor_user=actor_user,
+            actor_role_code=actor_role_code,
+            action="iam.grant_deleted",
+            resource_type="WorkspaceGrant",
+            resource_id=grant_id,
+            outcome=AuditOutcome.SUCCESS,
+            reason=f"workspace:{workspace_slug}",
+        )
+        _emit_iam_grant_changed(
+            affected_user=affected_user,
+            event_key=f"iam-grant-{grant_id}-deleted-{ver}",
+            resource_type="workspace_grant",
+            resource_id=grant_id,
+            message="Workspace portal access permissions were removed by an administrator.",
+            actor_user=actor_user,
+            request=request,
+        )
+
+
+def admin_save_user_state(
+    *,
+    actor_user: User | None,
+    target_user: User,
+    previous_state: str | None = None,
+    previous_is_active: bool | None = None,
+    change: bool = True,
+    active_grant: WorkspaceGrant | None = None,
+    request=None,
+    version_key: str | None = None,
+) -> User:
+    """Persist authorized User account/state mutation with audit trail and notification."""
+    actor_role_code = _assert_iam_admin_actor(actor_user, active_grant=active_grant)
+    assert actor_user is not None
+    ver = version_key or getattr(request, "request_id", None) or uuid.uuid4().hex[:12]
+
+    with transaction.atomic():
+        target_user.clean()
+        target_user.save()
+        state_changed = (
+            not change
+            or previous_state != target_user.account_state
+            or previous_is_active != target_user.is_active
+        )
+        _record_audit(
+            request,
+            actor_user=actor_user,
+            actor_role_code=actor_role_code,
+            action="iam.user_state_changed" if state_changed else "iam.user_updated",
+            resource_type="User",
+            resource_id=target_user.id,
+            outcome=AuditOutcome.SUCCESS,
+            reason=f"account_state:{target_user.account_state}",
+        )
+        if state_changed:
+            action = "created" if not change else f"state_{target_user.account_state}"
+            _emit_iam_grant_changed(
+                affected_user=target_user,
+                event_key=f"iam-user-{target_user.id}-{action}-{ver}",
+                resource_type="user",
+                resource_id=target_user.id,
+                message="Your workspace account access state was updated by an administrator.",
+                actor_user=actor_user,
+                request=request,
+            )
+    return target_user

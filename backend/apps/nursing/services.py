@@ -7,6 +7,7 @@ from datetime import time as dt_time
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.apps import apps as django_apps
 from django.db import OperationalError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -1228,6 +1229,29 @@ def complete_nursing_assessment(
                             correlation_id=c,
                         )
                     )
+                    if (
+                        django_apps.is_installed("apps.notifications")
+                        and assessment.encounter.doctor_id
+                        and assessment.encounter.doctor.user_id
+                    ):
+                        from apps.notifications.services import try_notify_users
+
+                        try_notify_users(
+                            recipient_users=[assessment.encounter.doctor.user],
+                            workspace_slug="doctor",
+                            department_id=assessment.department_id,
+                            event_type="nur.completed",
+                            event_key=f"nur-comp-{assessment.id}",
+                            title=f"Vitals completed ({assessment.assessment_number})",
+                            message="Outpatient nursing assessment and doctor handoff completed.",
+                            resource_type="nursing_assessment",
+                            resource_id=assessment.id,
+                            module_code="FR-NUR",
+                            priority="high" if assessment.escalation_flag else "normal",
+                            action_path="/portal/doctor",
+                            correlation_id=corr_id,
+                            created_by=nurse_ctx.user,
+                        )
                     complete_idempotency_lease(
                         lease_id=lease.lease_id,
                         lease_token=lease.lease_token,

@@ -778,7 +778,7 @@ def test_nursing_completion_zero_phi_post_commit_realtime_scoped():
                 sent.append(parsed)
                 if parsed.get("event_type") == "workspace.ws.connected":
                     connected_event.set()
-                else:
+                elif parsed.get("event_type") != "notification.created":
                     domain_event.set()
 
         scope = {
@@ -850,9 +850,21 @@ def test_nursing_completion_zero_phi_post_commit_realtime_scoped():
         )
 
         assert acc_nur and acc_doc1 and acc_doc2
-        nur_events = [m for m in nur_msgs if m.get("event_type") != "workspace.ws.connected"]
-        doc1_events = [m for m in doc1_msgs if m.get("event_type") != "workspace.ws.connected"]
-        doc2_events = [m for m in doc2_msgs if m.get("event_type") != "workspace.ws.connected"]
+        nur_events = [
+            m
+            for m in nur_msgs
+            if m.get("event_type") not in ("workspace.ws.connected", "notification.created")
+        ]
+        doc1_events = [
+            m
+            for m in doc1_msgs
+            if m.get("event_type") not in ("workspace.ws.connected", "notification.created")
+        ]
+        doc2_events = [
+            m
+            for m in doc2_msgs
+            if m.get("event_type") not in ("workspace.ws.connected", "notification.created")
+        ]
 
         assert any(m["event_type"] == "nursing.assessment.completed" for m in nur_events)
         assert any(m["event_type"] == "nursing.assessment.completed" for m in doc1_events)

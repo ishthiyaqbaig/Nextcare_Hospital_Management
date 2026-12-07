@@ -903,6 +903,27 @@ def consume_billing_charge_requested_event(
                                 correlation_id=cid,
                             )
                         )
+                        if django_apps.is_installed("apps.notifications"):
+                            from apps.notifications.services import (
+                                try_notify_scoped_recipients,
+                            )
+
+                            dept_id = _resolve_billing_department_id()
+                            try_notify_scoped_recipients(
+                                workspace_slug="billing",
+                                department_id=dept_id,
+                                required_permission=("FR-BIL", "invoice", PermissionAction.VIEW),
+                                event_type="bil.charge_ready",
+                                event_key=f"bil-chg-ready-{charge.id}",
+                                title="New billable charge ready",
+                                message="A charge request was accepted and is ready for invoice assembly.",
+                                resource_type="billing_charge_request",
+                                resource_id=charge.id,
+                                module_code="FR-BIL",
+                                action_path="/portal/billing",
+                                correlation_id=str(cleaned["correlation_id"]),
+                                created_by=None,
+                            )
                         return ChargeConsumeResult(
                             status="processed",
                             inbox=inbox,
@@ -934,6 +955,32 @@ def consume_billing_charge_requested_event(
                             correlation_id=cid,
                         )
                     )
+                    if django_apps.is_installed("apps.notifications"):
+                        from apps.notifications.services import (
+                            try_notify_scoped_recipients,
+                        )
+
+                        dept_id = _resolve_billing_department_id()
+                        try_notify_scoped_recipients(
+                            workspace_slug="billing",
+                            department_id=dept_id,
+                            required_permission=(
+                                "FR-BIL",
+                                "reconciliation",
+                                PermissionAction.UPDATE,
+                            ),
+                            event_type="bil.charge_reconciliation_required",
+                            event_key=f"bil-recon-req-{inbox.id}-{inbox.attempt_count}",
+                            title="Charge requires tariff reconciliation",
+                            message="An incoming charge could not resolve an active tariff and is queued for reconciliation.",
+                            resource_type="billing_charge_request",
+                            resource_id=inbox.id,
+                            module_code="FR-BIL",
+                            priority="high",
+                            action_path="/portal/billing",
+                            correlation_id=str(inbox.correlation_id) if inbox.correlation_id else None,
+                            created_by=None,
+                        )
                     return ChargeConsumeResult(
                         status="rejected",
                         inbox=inbox,

@@ -7,6 +7,7 @@ from datetime import time as dt_time
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.apps import apps as django_apps
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -1413,6 +1414,29 @@ def finalize_prescription(
                             correlation_id=c,
                         )
                     )
+                    if django_apps.is_installed("apps.notifications"):
+                        from apps.notifications.services import (
+                            try_notify_scoped_recipients,
+                        )
+
+                        try_notify_scoped_recipients(
+                            workspace_slug="pharmacy",
+                            required_permission=(
+                                "FR-RX",
+                                "prescription",
+                                PermissionAction.VIEW,
+                            ),
+                            event_type="rx.finalized",
+                            event_key=f"rx-fin-{prescription.id}",
+                            title=f"Prescription {prescription.prescription_number} finalized",
+                            message="A finalized outpatient prescription is ready for pharmacy view and print.",
+                            resource_type="prescription",
+                            resource_id=prescription.id,
+                            module_code="FR-RX",
+                            action_path="/portal/pharmacy",
+                            correlation_id=corr_id,
+                            created_by=doctor_ctx.user,
+                        )
                     complete_idempotency_lease(
                         lease_id=lease.lease_id,
                         lease_token=lease.lease_token,
