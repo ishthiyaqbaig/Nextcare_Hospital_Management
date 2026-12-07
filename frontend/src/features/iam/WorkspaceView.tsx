@@ -10,6 +10,7 @@ import { AdministrationWorkspace } from "@/features/administration/Administratio
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
+import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import type { PreferredLanguage } from "@/features/patients/types";
@@ -94,6 +95,13 @@ export function WorkspaceView({
           language={language}
           defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
         />
+      ) : portal.slug === "nursing" ? (
+        <NursingWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          roleCode={authorizedGrant.role_code}
+        />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
@@ -157,6 +165,12 @@ export function WorkspaceView({
         <PrescriptionPanel
           language={language}
           roleCode={authorizedGrant.role_code}
+        />
+      ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
+        <PrescriptionPanel
+          language={language}
+          roleCode={authorizedGrant.role_code}
+          readOnly
         />
       ) : (
         <Card className="space-y-2">

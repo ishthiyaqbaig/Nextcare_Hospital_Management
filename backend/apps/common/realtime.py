@@ -61,6 +61,8 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "Invoice": "invoice",
     "payment": "payment",
     "Payment": "payment",
+    "refund": "refund",
+    "Refund": "refund",
     "department": "department",
     "Department": "department",
     "service_catalog": "service_catalog",
@@ -69,10 +71,14 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "Tariff": "tariff",
     "document_sequence": "document_sequence",
     "DocumentNumberSequence": "document_sequence",
+    "nursing_assessment": "nursing_assessment",
+    "NursingAssessment": "nursing_assessment",
     "prescription": "prescription",
     "Prescription": "prescription",
     "medicine": "medicine",
     "Medicine": "medicine",
+    "notification": "notification",
+    "Notification": "notification",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -91,13 +97,17 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "billing.invoice.finalized": frozenset({"invoice"}),
     "billing.invoice.cancelled": frozenset({"invoice"}),
     "payment.recorded": frozenset({"payment"}),
+    "refund.status_changed": frozenset({"refund"}),
     "administration.master.updated": frozenset(
         {"department", "service_catalog", "tariff", "document_sequence"}
     ),
+    "nursing.assessment.updated": frozenset({"nursing_assessment"}),
+    "nursing.assessment.completed": frozenset({"nursing_assessment"}),
     "prescription.created": frozenset({"prescription"}),
     "prescription.updated": frozenset({"prescription"}),
     "prescription.finalized": frozenset({"prescription"}),
     "prescription.cancelled": frozenset({"prescription"}),
+    "notification.created": frozenset({"notification"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -139,12 +149,15 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
         {"draft", "final", "part_paid", "paid", "cancelled", "adjusted"}
     ),
     "payment": frozenset({"pending", "completed", "reversed", "refunded", "failed"}),
+    "refund": frozenset({"requested", "approved", "rejected", "completed"}),
     "department": frozenset({"active", "inactive"}),
     "service_catalog": frozenset({"active", "inactive"}),
     "tariff": frozenset({"active", "inactive"}),
     "document_sequence": frozenset({"active", "inactive"}),
+    "nursing_assessment": frozenset({"draft", "completed"}),
     "prescription": frozenset({"draft", "finalized", "cancelled"}),
     "medicine": frozenset({"active", "inactive"}),
+    "notification": frozenset({"unread", "read"}),
 }
 
 

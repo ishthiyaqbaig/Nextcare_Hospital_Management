@@ -126,12 +126,18 @@ class WorkspaceNotificationConsumer(AsyncWebsocketConsumer):
         self.workspace_slug = workspace_slug
         self.requested_department_id = requested_dept_id
         self.group_name = f"workspace_{workspace_slug}"
+        self.user_group_name = f"user_{user.id}"
+        self.user_workspace_group_name = f"user_{user.id}_ws_{workspace_slug}"
         self.session_group_name = f"session_{session_hash[:24]}"
         self.department_group_name = (
             f"department_{authorized_dept_id}" if authorized_dept_id else None
         )
 
         await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.channel_layer.group_add(self.user_group_name, self.channel_name)
+        await self.channel_layer.group_add(
+            self.user_workspace_group_name, self.channel_name
+        )
         await self.channel_layer.group_add(self.session_group_name, self.channel_name)
         if self.department_group_name:
             await self.channel_layer.group_add(
@@ -152,6 +158,14 @@ class WorkspaceNotificationConsumer(AsyncWebsocketConsumer):
     async def disconnect(self, close_code):
         if hasattr(self, "group_name"):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        if hasattr(self, "user_group_name"):
+            await self.channel_layer.group_discard(
+                self.user_group_name, self.channel_name
+            )
+        if hasattr(self, "user_workspace_group_name"):
+            await self.channel_layer.group_discard(
+                self.user_workspace_group_name, self.channel_name
+            )
         if hasattr(self, "session_group_name"):
             await self.channel_layer.group_discard(
                 self.session_group_name, self.channel_name
