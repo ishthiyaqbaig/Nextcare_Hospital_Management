@@ -2,7 +2,9 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from django.test import override_settings
+from django.contrib import admin as django_admin
+from django.core.exceptions import PermissionDenied
+from django.test import RequestFactory, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -11,10 +13,19 @@ from apps.appointments.test_queue_checkin import (
     _seed_approved_counters,
 )
 from apps.appointments.tests import _attach_session, seed_appointment_fixtures
+from apps.audit.models import AuditEvent
 from apps.billing.models import Invoice
 from apps.billing.services import consume_billing_charge_requested_event
 from apps.billing.tests import _login_client
-from apps.iam.models import Role, User, Workspace
+from apps.iam.models import (
+    AccountState,
+    Role,
+    User,
+    UserRole,
+    Workspace,
+    WorkspaceGrant,
+)
+from apps.iam.services import admin_save_workspace_grant
 from apps.notifications.models import Notification
 from apps.nursing.tests import (
     _checked_in_encounter as _checked_in_nursing_encounter,
@@ -324,4 +335,105 @@ def test_nur_completed_notification_targets_assigned_doctor_zero_phi():
         recipient_user=fx["doc_user_2"],
         event_type="nur.completed",
         resource_id=assmt_id,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_iam_grant_changed_authorized_admin_mutation_and_zero_secret_copy():
+    fx = seed_appointment_fixtures()
+    admin_user = User.objects.create_superuser(
+        username="iam.admin.test",
+        password="TestPassword123!",
+        first_name="IAM",
+        last_name="Admin",
+    )
+    phm_ws, _ = Workspace.objects.get_or_create(
+        slug="pharmacy",
+        defaults={"portal_index": 8, "name": "Pharmacy", "audience": "staff", "requires_grant": True},
+    )
+    doc_role = Role.objects.get(code="R-03")
+    doc_ur = UserRole.objects.filter(user=fx["doc_user_1"], role=doc_role, is_active=True).first()
+    assert doc_ur is not None
+
+    new_grant = WorkspaceGrant(
+        user_role=doc_ur,
+        workspace=phm_ws,
+        valid_from=timezone.now(),
+        approved_by=admin_user,
+    )
+
+    # Unauthorized non-admin staff cannot invoke authorized IAM mutation path
+    with pytest.raises(PermissionDenied):
+        admin_save_workspace_grant(
+            actor_user=fx["doc_user_1"],
+            grant=new_grant,
+            change=False,
+            active_grant=fx["doc1_grant"],
+        )
+    assert not WorkspaceGrant.objects.filter(user_role=doc_ur, workspace=phm_ws).exists()
+
+    # Authorized Django ModelAdmin save_model creates grant -> emits iam.grant_changed (workspace_slug="")
+    rf = RequestFactory()
+    admin_req = rf.post("/admin/iam/workspacegrant/add/")
+    admin_req.user = admin_user
+    admin_req.META["HTTP_USER_AGENT"] = "pytest"
+    grant_admin = django_admin.site._registry[WorkspaceGrant]
+    grant_admin.save_model(admin_req, new_grant, form=None, change=False)
+
+    created_notif = Notification.objects.get(
+        recipient_user=fx["doc_user_1"],
+        event_type="iam.grant_changed",
+        resource_id=new_grant.id,
+    )
+    assert created_notif.workspace_slug == ""
+    assert created_notif.title == "Workspace access updated"
+    lowered = f"{created_notif.title} {created_notif.message}".lower()
+    for secret_word in ("password", "secret", "csrf", "nc_session_token"):
+        assert secret_word not in lowered
+    assert AuditEvent.objects.filter(
+        action="iam.grant_granted",
+        resource_type="WorkspaceGrant",
+        resource_id=new_grant.id,
+    ).exists()
+
+    # Revoking the secondary grant while doctor stays ACTIVE emits revocation notification
+    admin_save_workspace_grant(
+        actor_user=admin_user,
+        grant=new_grant,
+        change=True,
+        revoke=True,
+        version_key="revoke-v1",
+    )
+    assert Notification.objects.filter(
+        recipient_user=fx["doc_user_1"],
+        event_type="iam.grant_changed",
+        resource_id=new_grant.id,
+    ).count() == 2
+
+    # Replay with exact same version_key stays idempotent
+    admin_save_workspace_grant(
+        actor_user=admin_user,
+        grant=new_grant,
+        change=True,
+        revoke=True,
+        version_key="revoke-v1",
+    )
+    assert Notification.objects.filter(
+        recipient_user=fx["doc_user_1"],
+        event_type="iam.grant_changed",
+        resource_id=new_grant.id,
+    ).count() == 2
+
+    # UserAdmin state transition safely audits and skips delivery when account becomes SUSPENDED
+    user_admin = django_admin.site._registry[User]
+    fx["doc_user_2"].account_state = AccountState.SUSPENDED
+    user_admin.save_model(admin_req, fx["doc_user_2"], form=None, change=True)
+    assert AuditEvent.objects.filter(
+        action="iam.user_state_changed",
+        resource_type="User",
+        resource_id=fx["doc_user_2"].id,
+    ).exists()
+    assert not Notification.objects.filter(
+        recipient_user=fx["doc_user_2"],
+        event_type="iam.grant_changed",
     ).exists()
