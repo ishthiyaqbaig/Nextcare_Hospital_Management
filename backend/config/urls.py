@@ -22,4 +22,5 @@ urlpatterns = [
     path("api/v1/queue/", include("apps.appointments.queue_urls")),
     path("api/v1/nursing/", include("apps.nursing.urls")),
     path("api/v1/prescriptions/", include("apps.prescriptions.urls")),
+    path("api/v1/notifications/", include("apps.notifications.urls")),
 ]
