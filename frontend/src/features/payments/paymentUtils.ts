@@ -1,4 +1,9 @@
-import type { PaymentMethod, PaymentStatus } from "./api";
+import type {
+  PaymentMethod,
+  PaymentRecord,
+  PaymentStatus,
+  RefundStatus,
+} from "./api";
 
 export const PAYMENT_SELECT_CLASS =
   "min-h-11 rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none";
@@ -8,6 +13,29 @@ export const PAYMENT_INPUT_CLASS =
 
 export function isInvoicePayable(status: string, balanceDue: string | number): boolean {
   return (status === "final" || status === "part_paid") && Number(balanceDue) > 0;
+}
+
+export function isPaymentRefundable(payment: PaymentRecord): boolean {
+  return payment.status === "completed" && Number(payment.refundable_remaining) > 0;
+}
+
+export function validateReferenceSafety(
+  method: PaymentMethod,
+  rawRef: string,
+): string | null {
+  const trimmedRef = rawRef.trim();
+  if (method !== "cash") {
+    if (!trimmedRef) {
+      return "Transaction reference is required for Card and UPI transactions.";
+    }
+    if (/\b\d{13,19}\b/.test(trimmedRef.replace(/[\s-]+/g, ""))) {
+      return "Do not enter raw card numbers (PAN) in transaction reference.";
+    }
+    if (/\b(cvv|pin|mpin|password|secret)\b/i.test(trimmedRef)) {
+      return "Do not enter CVV, PIN, MPIN, or secret values.";
+    }
+  }
+  return null;
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -38,10 +66,20 @@ export function paymentStatusTone(
   return "neutral";
 }
 
-export function paymentMethodLabel(method: PaymentMethod): string {
+export function refundStatusTone(
+  status: RefundStatus,
+): "ok" | "warn" | "error" | "neutral" {
+  if (status === "completed") return "ok";
+  if (status === "requested" || status === "approved") return "warn";
+  if (status === "rejected") return "error";
+  return "neutral";
+}
+
+export function paymentMethodLabel(method: PaymentMethod | "" | null | undefined): string {
   if (method === "upi") return "UPI";
   if (method === "card") return "Card";
-  return "Cash";
+  if (method === "cash") return "Cash";
+  return "Pending";
 }
 
 export function formatIstDateTime(iso: string | null | undefined): string {

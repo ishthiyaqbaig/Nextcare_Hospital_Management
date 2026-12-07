@@ -61,6 +61,8 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "Invoice": "invoice",
     "payment": "payment",
     "Payment": "payment",
+    "refund": "refund",
+    "Refund": "refund",
     "department": "department",
     "Department": "department",
     "service_catalog": "service_catalog",
@@ -91,6 +93,7 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "billing.invoice.finalized": frozenset({"invoice"}),
     "billing.invoice.cancelled": frozenset({"invoice"}),
     "payment.recorded": frozenset({"payment"}),
+    "refund.status_changed": frozenset({"refund"}),
     "administration.master.updated": frozenset(
         {"department", "service_catalog", "tariff", "document_sequence"}
     ),
@@ -139,6 +142,7 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
         {"draft", "final", "part_paid", "paid", "cancelled", "adjusted"}
     ),
     "payment": frozenset({"pending", "completed", "reversed", "refunded", "failed"}),
+    "refund": frozenset({"requested", "approved", "rejected", "completed"}),
     "department": frozenset({"active", "inactive"}),
     "service_catalog": frozenset({"active", "inactive"}),
     "tariff": frozenset({"active", "inactive"}),
