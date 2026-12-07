@@ -4,6 +4,7 @@ import importlib
 import logging
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -30,7 +31,8 @@ from apps.common.realtime import (
     RealtimePayloadError,
     emit_workspace_event,
 )
-from apps.iam.models import PermissionAction, WorkspaceGrant
+from apps.iam.models import AccountState, PermissionAction, WorkspaceGrant
+from apps.iam.services import active_grants_for_user, has_scoped_permission
 from apps.opd.models import Encounter, EncounterStatus
 from apps.opd.services import (
     DEFAULT_OPD_READ_PERMISSIONS,
@@ -180,6 +182,246 @@ def assert_encounter_write_boundary(
     )
 
 
+@dataclass(frozen=True)
+class AuthorizedNursingContext:
+    user: Any
+    grant: WorkspaceGrant
+    department_id: uuid.UUID
+    role_code: str = "R-04"
+
+
+def _caller_role_and_grant(
+    request, actor_grant: WorkspaceGrant | None = None
+) -> tuple[str, WorkspaceGrant | None]:
+    grant = actor_grant or getattr(request, "active_grant", None)
+    if grant is None and request is not None:
+        user = getattr(request, "user", None)
+        session = getattr(request, "auth", None)
+        grant_id = getattr(session, "active_grant_id", None) if session else None
+        if user is not None and getattr(user, "is_authenticated", False) and grant_id:
+            grant = active_grants_for_user(user).filter(id=grant_id).first()
+    if grant is None or getattr(grant, "user_role", None) is None:
+        return "", None
+    return grant.user_role.role.code, grant
+
+
+def _resolve_active_r04_nursing_context(
+    *,
+    request,
+    required_permissions: tuple[tuple[str, str, str], ...],
+    actor_grant: WorkspaceGrant | None = None,
+    target_resource_id=None,
+    target_department_id: uuid.UUID | None = None,
+    audit_resource_type: str = "Patient",
+    record_denial_audit: bool = True,
+    denial_sink: dict[str, Any] | None = None,
+) -> AuthorizedNursingContext:
+    user = getattr(request, "user", None)
+    role_code, grant = _caller_role_and_grant(request, actor_grant=actor_grant)
+    if (
+        not user
+        or not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+        or getattr(user, "account_state", None) != AccountState.ACTIVE
+        or grant is None
+    ):
+        _record_emr_denial_and_raise(
+            request=request,
+            actor_user=user,
+            actor_role_code=role_code or "R-04",
+            resource_type=audit_resource_type,
+            resource_id=target_resource_id,
+            reason="inactive_or_unauthenticated_actor",
+            message="Authenticated active nursing session and grant are required.",
+            record_denial_audit=record_denial_audit,
+            denial_sink=denial_sink,
+        )
+
+    active_grant = (
+        active_grants_for_user(user)
+        .select_related("workspace", "user_role__role", "user_role__department")
+        .filter(
+            id=grant.id,
+            workspace__slug="nursing",
+            user_role__role__code="R-04",
+        )
+        .first()
+    )
+    if active_grant is None:
+        _record_emr_denial_and_raise(
+            request=request,
+            actor_user=user,
+            actor_role_code=role_code or "R-04",
+            resource_type=audit_resource_type,
+            resource_id=target_resource_id,
+            reason="inactive_revoked_or_mismatched_nursing_grant",
+            message="Active departmental Nursing workspace grant is required.",
+            record_denial_audit=record_denial_audit,
+            denial_sink=denial_sink,
+        )
+
+    dept = active_grant.user_role.department
+    if dept is None or not dept.is_active or not dept.is_clinical:
+        _record_emr_denial_and_raise(
+            request=request,
+            actor_user=user,
+            actor_role_code="R-04",
+            resource_type=audit_resource_type,
+            resource_id=target_resource_id,
+            reason="missing_or_inactive_nursing_department",
+            message="Active clinical department assignment is required for Nursing EMR read access.",
+            record_denial_audit=record_denial_audit,
+            denial_sink=denial_sink,
+        )
+
+    if target_department_id is not None and dept.id != target_department_id:
+        _record_emr_denial_and_raise(
+            request=request,
+            actor_user=user,
+            actor_role_code="R-04",
+            resource_type=audit_resource_type,
+            resource_id=target_resource_id,
+            reason=f"cross_department_nursing_access:{target_department_id}",
+            message="Cross-department Nursing EMR access is not permitted.",
+            record_denial_audit=record_denial_audit,
+            denial_sink=denial_sink,
+        )
+
+    if required_permissions:
+        check_dept_id = target_department_id or dept.id
+        authorized = any(
+            has_scoped_permission(
+                user,
+                active_grant,
+                module_code=mod,
+                resource_code=res,
+                action=act,
+                department_id=check_dept_id,
+            )
+            for mod, res, act in required_permissions
+        )
+        if not authorized:
+            perms_label = ",".join(
+                f"{m}:{r}:{a}" for m, r, a in required_permissions
+            )
+            _record_emr_denial_and_raise(
+                request=request,
+                actor_user=user,
+                actor_role_code="R-04",
+                resource_type=audit_resource_type,
+                resource_id=target_resource_id,
+                reason=f"missing_permission:{perms_label}",
+                message="Required FR-EMR read permission is not granted for Nursing.",
+                record_denial_audit=record_denial_audit,
+                denial_sink=denial_sink,
+            )
+
+    return AuthorizedNursingContext(
+        user=user,
+        grant=active_grant,
+        department_id=dept.id,
+        role_code="R-04",
+    )
+
+
+def _authorize_emr_viewer_for_patient(
+    *,
+    patient_id_raw: uuid.UUID | str,
+    required_permissions: tuple[tuple[str, str, str], ...],
+    request=None,
+    actor_user=None,
+    actor_grant: WorkspaceGrant | None = None,
+) -> tuple[Patient, AuthorizedDoctorContext | AuthorizedNursingContext]:
+    role_code, grant = _caller_role_and_grant(request, actor_grant=actor_grant)
+    if role_code == "R-04" and grant is not None and grant.workspace.slug == "nursing":
+        pat_uuid = _parse_uuid_or_404(patient_id_raw, "Patient")
+        nurse_ctx = _resolve_active_r04_nursing_context(
+            request=request,
+            required_permissions=required_permissions,
+            actor_grant=grant,
+            target_resource_id=pat_uuid,
+            audit_resource_type="Patient",
+        )
+        patient = Patient.objects.filter(id=pat_uuid).first()
+        if patient is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Patient was not found.",
+                status_code=404,
+            )
+        has_dept_encounter = Encounter.objects.filter(
+            patient_id=patient.id,
+            department_id=nurse_ctx.department_id,
+        ).exists()
+        if not has_dept_encounter:
+            _record_emr_denial_and_raise(
+                request=request,
+                actor_user=nurse_ctx.user,
+                actor_role_code="R-04",
+                resource_type="Patient",
+                resource_id=patient.id,
+                reason=f"no_department_encounter_for_patient:{patient.id}",
+                message="Nursing EMR read access is restricted to patients with encounters in your department.",
+            )
+        return patient, nurse_ctx
+
+    return _authorize_doctor_for_patient(
+        patient_id_raw=patient_id_raw,
+        required_permissions=required_permissions,
+        request=request,
+        actor_user=actor_user,
+        actor_grant=actor_grant,
+    )
+
+
+def _get_authorized_emr_encounter_for_read(
+    request,
+    encounter_id_raw: str,
+    *,
+    required_permissions: tuple[tuple[str, str, str], ...],
+) -> tuple[Encounter, AuthorizedDoctorContext | AuthorizedNursingContext]:
+    role_code, grant = _caller_role_and_grant(request)
+    if role_code == "R-04" and grant is not None and grant.workspace.slug == "nursing":
+        enc_uuid = _parse_uuid_or_404(encounter_id_raw, "Encounter")
+        nurse_ctx = _resolve_active_r04_nursing_context(
+            request=request,
+            required_permissions=required_permissions,
+            actor_grant=grant,
+            target_resource_id=enc_uuid,
+            audit_resource_type="Encounter",
+        )
+        encounter = (
+            Encounter.objects.select_related(
+                "patient", "department", "doctor", "doctor__user"
+            )
+            .filter(id=enc_uuid)
+            .first()
+        )
+        if encounter is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Encounter was not found.",
+                status_code=404,
+            )
+        if encounter.department_id != nurse_ctx.department_id:
+            _record_emr_denial_and_raise(
+                request=request,
+                actor_user=nurse_ctx.user,
+                actor_role_code="R-04",
+                resource_type="Encounter",
+                resource_id=encounter.id,
+                reason=f"cross_department_nursing_access:{encounter.department_id}",
+                message="Cross-department Nursing EMR read access is not permitted.",
+            )
+        return encounter, nurse_ctx
+
+    return get_authorized_encounter_for_doctor(
+        encounter_id_raw,
+        request=request,
+        required_permissions=required_permissions,
+    )
+
+
 def _authorize_doctor_for_patient(
     *,
     patient_id_raw: uuid.UUID | str,
@@ -323,7 +565,7 @@ def _safe_emit_emr_realtime(envelope: dict[str, Any]) -> None:
 def list_patient_allergies(request, patient_id_raw: str):
     from .models import AllergyStatus, PatientAllergy
 
-    patient, doctor_ctx = _authorize_doctor_for_patient(
+    patient, actor_ctx = _authorize_emr_viewer_for_patient(
         patient_id_raw=patient_id_raw,
         required_permissions=EMR_ALLERGY_VIEW_PERMS,
         request=request,
@@ -345,8 +587,8 @@ def list_patient_allergies(request, patient_id_raw: str):
 
     record_audit_event(
         request=request,
-        actor_user=doctor_ctx.user,
-        actor_role_code=doctor_ctx.role_code,
+        actor_user=actor_ctx.user,
+        actor_role_code=actor_ctx.role_code,
         action="emr.allergy.viewed",
         module_code="FR-EMR",
         resource_type="Patient",
@@ -564,15 +806,15 @@ def create_patient_allergy(
 def list_encounter_diagnoses(request, encounter_id_raw: str):
     from .models import ClinicalDiagnosis
 
-    encounter, doctor_ctx = get_authorized_encounter_for_doctor(
+    encounter, actor_ctx = _get_authorized_emr_encounter_for_read(
+        request,
         encounter_id_raw,
-        request=request,
         required_permissions=EMR_DIAGNOSIS_VIEW_PERMS,
     )
     record_audit_event(
         request=request,
-        actor_user=doctor_ctx.user,
-        actor_role_code=doctor_ctx.role_code,
+        actor_user=actor_ctx.user,
+        actor_role_code=actor_ctx.role_code,
         action="emr.diagnosis.viewed",
         module_code="FR-EMR",
         resource_type="Encounter",
@@ -783,15 +1025,15 @@ def _note_queryset():
 
 
 def list_encounter_clinical_notes(request, encounter_id_raw: str):
-    encounter, doctor_ctx = get_authorized_encounter_for_doctor(
+    encounter, actor_ctx = _get_authorized_emr_encounter_for_read(
+        request,
         encounter_id_raw,
-        request=request,
         required_permissions=EMR_NOTE_VIEW_PERMS,
     )
     record_audit_event(
         request=request,
-        actor_user=doctor_ctx.user,
-        actor_role_code=doctor_ctx.role_code,
+        actor_user=actor_ctx.user,
+        actor_role_code=actor_ctx.role_code,
         action="emr.clinical_note.viewed",
         module_code="FR-EMR",
         resource_type="Encounter",
@@ -1253,6 +1495,102 @@ def amend_clinical_note(
     return 200, payload
 
 
+def finalize_encounter_draft_notes(
+    *,
+    encounter: Encounter,
+    actor_user,
+    actor_role_code: str = "R-03",
+    now: datetime | None = None,
+    request=None,
+    correlation_id: uuid.UUID | None = None,
+) -> list[Any]:
+    """Promote all draft ClinicalNotes on an Encounter to finalized status on consultation completion."""
+    from .models import (
+        ClinicalNote,
+        ClinicalNoteVersion,
+        NoteStatus,
+        NoteVersionApprovalStatus,
+    )
+
+    ts = now or timezone.now()
+    corr_id = correlation_id or getattr(request, "request_id", None) or uuid.uuid4()
+    draft_notes = list(
+        ClinicalNote.objects.select_for_update(of=("self",))
+        .filter(encounter_id=encounter.id, note_status=NoteStatus.DRAFT)
+        .order_by("created_at", "id")
+    )
+    if not draft_notes:
+        return []
+
+    finalized: list[ClinicalNote] = []
+    for note in draft_notes:
+        draft_versions = list(
+            ClinicalNoteVersion.objects.select_for_update(of=("self",))
+            .filter(
+                clinical_note_id=note.id,
+                approval_status=NoteVersionApprovalStatus.DRAFT,
+            )
+            .order_by("version_number", "id")
+        )
+        for ver in draft_versions:
+            ver.approval_status = NoteVersionApprovalStatus.FINAL
+            ver.save(update_fields=["approval_status"])
+
+        before_status = note.note_status
+        before_version = note.version
+        note.note_status = NoteStatus.FINAL
+        note.finalized_by = actor_user
+        note.finalized_at = note.finalized_at or ts
+        note.version += 1
+        note.save(
+            update_fields=[
+                "note_status",
+                "finalized_by",
+                "finalized_at",
+                "version",
+                "updated_at",
+            ]
+        )
+        finalized.append(note)
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            actor_role_code=actor_role_code,
+            action="emr.clinical_note.finalized",
+            module_code="FR-EMR",
+            resource_type="ClinicalNote",
+            resource_id=note.id,
+            outcome=AuditOutcome.SUCCESS,
+            before_snapshot={
+                "note_status": before_status,
+                "version": before_version,
+            },
+            after_snapshot={
+                "encounter_id": str(encounter.id),
+                "patient_id": str(note.patient_id),
+                "note_type": note.note_type,
+                "note_status": note.note_status,
+                "current_version": note.current_version,
+                "version": note.version,
+                "finalized_on_consultation_completion": True,
+            },
+        )
+        envelope = _build_emr_realtime_envelope(
+            event_type="emr.clinical_note.recorded",
+            resource_type="clinical_note",
+            resource_id=note.id,
+            version=note.version,
+            department_id=encounter.department_id,
+            status_value=note.note_status,
+            occurred_at=ts,
+            correlation_id=corr_id,
+        )
+        transaction.on_commit(lambda ev=envelope: _safe_emit_emr_realtime(ev))
+
+    return finalized
+
+
 def _read_canonical_nursing_integration(
     request, *, patient: Patient, encounter_ids: list[uuid.UUID]
 ) -> dict[str, Any]:
@@ -1332,7 +1670,7 @@ def build_patient_timeline_response_data(
     request,
     *,
     patient: Patient,
-    doctor_ctx: AuthorizedDoctorContext,
+    doctor_ctx: AuthorizedDoctorContext | AuthorizedNursingContext,
     page_encounters: list[Encounter],
 ) -> dict[str, Any]:
     """Assemble strictly authorized longitudinal timeline payload for paginated Encounters."""
@@ -1428,18 +1766,27 @@ def build_patient_timeline_response_data(
 
 
 def prepare_patient_timeline_queryset(request, patient_id_raw: str):
-    """Authorize doctor and return ordered assigned-doctor Encounter queryset for timeline."""
-    patient, doctor_ctx = _authorize_doctor_for_patient(
+    """Authorize doctor or scoped nurse and return ordered Encounter queryset for timeline."""
+    patient, actor_ctx = _authorize_emr_viewer_for_patient(
         patient_id_raw=patient_id_raw,
         required_permissions=EMR_TIMELINE_VIEW_PERMS,
         request=request,
     )
-    qs = (
-        filter_encounters_for_doctor(
-            request=request,
-            required_permissions=EMR_TIMELINE_VIEW_PERMS,
+    if isinstance(actor_ctx, AuthorizedNursingContext):
+        qs = (
+            Encounter.objects.select_related(
+                "patient", "department", "doctor", "doctor__user"
+            )
+            .filter(patient_id=patient.id, department_id=actor_ctx.department_id)
+            .order_by("-created_at", "id")
         )
-        .filter(patient_id=patient.id)
-        .order_by("-created_at", "id")
-    )
-    return patient, doctor_ctx, qs
+    else:
+        qs = (
+            filter_encounters_for_doctor(
+                request=request,
+                required_permissions=EMR_TIMELINE_VIEW_PERMS,
+            )
+            .filter(patient_id=patient.id)
+            .order_by("-created_at", "id")
+        )
+    return patient, actor_ctx, qs

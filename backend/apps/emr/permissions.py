@@ -2,11 +2,12 @@ from apps.iam.permissions import PortalPermission
 
 
 class EmrPortalPermission(PortalPermission):
-    """Centralized IAM PortalPermission configured for FR-EMR Doctor workflows.
+    """Centralized IAM PortalPermission configured for FR-EMR Doctor & Nurse workflows.
 
-    Restricts HTTP entry to active `R-03` clinicians inside the `doctor` workspace
-    with exact `FR-EMR` permissions. Service-layer checks additionally enforce
-    assigned-doctor Encounter and assigned-patient clinical isolation.
+    Views specify per-method `allowed_workspaces` / `allowed_workspaces_map` and
+    `allowed_role_codes` / `allowed_role_codes_map`:
+    - `R-03` (`doctor` workspace): scoped read/write clinical EMR workflows.
+    - `R-04` (`nursing` workspace): strictly scoped read-only `GET` access.
     """
 
     allowed_workspaces = ("doctor",)

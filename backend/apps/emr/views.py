@@ -31,17 +31,17 @@ from .services import (
 
 
 class EmrPatientTimelineView(APIView):
-    """Longitudinal assigned-doctor patient clinical timeline (`GET /api/v1/emr/patients/{id}/timeline/`)."""
+    """Longitudinal scoped patient clinical timeline (`GET /api/v1/emr/patients/{id}/timeline/`)."""
 
     permission_classes = [EmrPortalPermission]
     audit_module_code = "FR-EMR"
     audit_resource_type = "Patient"
     required_permissions = [("FR-EMR", "patient_timeline", PermissionAction.VIEW)]
-    allowed_workspaces = ("doctor",)
-    allowed_role_codes = ("R-03",)
+    allowed_workspaces = ("doctor", "nursing")
+    allowed_role_codes = ("R-03", "R-04")
 
     @extend_schema(
-        summary="Get longitudinal clinical timeline for an assigned patient",
+        summary="Get longitudinal clinical timeline for an authorized patient",
         parameters=[
             OpenApiParameter(name="page", required=False, type=int),
             OpenApiParameter(name="page_size", required=False, type=int),
@@ -50,7 +50,7 @@ class EmrPatientTimelineView(APIView):
         tags=["EMR"],
     )
     def get(self, request, patient_id: str):
-        patient, doctor_ctx, enc_qs = prepare_patient_timeline_queryset(
+        patient, actor_ctx, enc_qs = prepare_patient_timeline_queryset(
             request, patient_id
         )
         paginator = NextCarePageNumberPagination()
@@ -58,7 +58,7 @@ class EmrPatientTimelineView(APIView):
         payload = build_patient_timeline_response_data(
             request,
             patient=patient,
-            doctor_ctx=doctor_ctx,
+            doctor_ctx=actor_ctx,
             page_encounters=page_encounters,
         )
         serialized = EmrPatientTimelineSerializer(payload).data
@@ -66,7 +66,7 @@ class EmrPatientTimelineView(APIView):
 
 
 class EmrPatientAllergyCollectionView(APIView):
-    """List or record patient allergies (`GET/POST /api/v1/emr/patients/{id}/allergies/`)."""
+    """List (`R-03`/`R-04`) or record (`R-03` only) patient allergies."""
 
     permission_classes = [EmrPortalPermission]
     audit_module_code = "FR-EMR"
@@ -74,6 +74,14 @@ class EmrPatientAllergyCollectionView(APIView):
     permission_map = {
         "GET": [("FR-EMR", "allergy", PermissionAction.VIEW)],
         "POST": [("FR-EMR", "allergy", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": ("doctor", "nursing"),
+        "POST": ("doctor",),
+    }
+    allowed_role_codes_map = {
+        "GET": ("R-03", "R-04"),
+        "POST": ("R-03",),
     }
     allowed_workspaces = ("doctor",)
     allowed_role_codes = ("R-03",)
@@ -115,7 +123,7 @@ class EmrPatientAllergyCollectionView(APIView):
 
 
 class EmrEncounterDiagnosisCollectionView(APIView):
-    """List or record encounter clinical diagnoses (`GET/POST /api/v1/emr/encounters/{id}/diagnoses/`)."""
+    """List (`R-03`/`R-04`) or record (`R-03` only) encounter diagnoses."""
 
     permission_classes = [EmrPortalPermission]
     audit_module_code = "FR-EMR"
@@ -123,6 +131,14 @@ class EmrEncounterDiagnosisCollectionView(APIView):
     permission_map = {
         "GET": [("FR-EMR", "diagnosis", PermissionAction.VIEW)],
         "POST": [("FR-EMR", "diagnosis", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": ("doctor", "nursing"),
+        "POST": ("doctor",),
+    }
+    allowed_role_codes_map = {
+        "GET": ("R-03", "R-04"),
+        "POST": ("R-03",),
     }
     allowed_workspaces = ("doctor",)
     allowed_role_codes = ("R-03",)
@@ -163,7 +179,7 @@ class EmrEncounterDiagnosisCollectionView(APIView):
 
 
 class EmrEncounterNoteCollectionView(APIView):
-    """List or create encounter clinical notes (`GET/POST /api/v1/emr/encounters/{id}/notes/`)."""
+    """List (`R-03`/`R-04`) or create (`R-03` only) encounter clinical notes."""
 
     permission_classes = [EmrPortalPermission]
     audit_module_code = "FR-EMR"
@@ -171,6 +187,14 @@ class EmrEncounterNoteCollectionView(APIView):
     permission_map = {
         "GET": [("FR-EMR", "clinical_note", PermissionAction.VIEW)],
         "POST": [("FR-EMR", "clinical_note", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": ("doctor", "nursing"),
+        "POST": ("doctor",),
+    }
+    allowed_role_codes_map = {
+        "GET": ("R-03", "R-04"),
+        "POST": ("R-03",),
     }
     allowed_workspaces = ("doctor",)
     allowed_role_codes = ("R-03",)

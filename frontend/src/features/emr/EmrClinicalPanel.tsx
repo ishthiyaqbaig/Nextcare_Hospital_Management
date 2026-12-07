@@ -69,6 +69,7 @@ const LABELS = {
     encounterLockedNotice:
       "This encounter is closed; new diagnoses and new notes are locked. You may still append a reasoned amendment to finalized clinical notes.",
     amendButton: "Append amendment",
+    draftFinalizesHint: "Draft — finalizes automatically when consultation is completed.",
     amendHeading: "Controlled Clinical Note Amendment",
     amendmentReasonLabel: "Amendment Reason (Mandatory)",
     submitAmendment: "Submit amendment",
@@ -114,6 +115,7 @@ const LABELS = {
     encounterLockedNotice:
       "ఈ ఎన్కౌంటర్ పూర్తయింది; కొత్త నిర్ధారణలు మరియు కొత్త నోట్లు నిరోధించబడ్డాయి. ఖరారు చేసిన నోట్లపై కారణంతో సవరణ జోడించవచ్చు.",
     amendButton: "సవరణ జోడించండి",
+    draftFinalizesHint: "డ్రాఫ్ట్ — సంప్రదింపు పూర్తయినప్పుడు ఆటోమేటిక్‌గా ఖరారు అవుతుంది.",
     amendHeading: "నియంత్రిత క్లినికల్ నోట్ సవరణ",
     amendmentReasonLabel: "సవరణ కారణం (తప్పనిసరి)",
     submitAmendment: "సవరణ సమర్పించండి",
@@ -358,7 +360,7 @@ export function EmrClinicalPanel({
 
   function openAmendForm(note: ClinicalNoteItem) {
     setAmendingNoteId(note.id);
-    setAmendingExpectedVersion(note.current_version);
+    setAmendingExpectedVersion(note.version);
     setAmendSubjective(stringValue(note.latest_content, "subjective"));
     setAmendAssessment(stringValue(note.latest_content, "assessment"));
     setAmendPlan(stringValue(note.latest_content, "plan"));
@@ -725,6 +727,8 @@ export function EmrClinicalPanel({
                             <FilePlus2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                             {t.amendButton}
                           </Button>
+                        ) : note.note_status === "draft" ? (
+                          <span className="text-[11px] text-amber-800">{t.draftFinalizesHint}</span>
                         ) : null}
                       </div>
 

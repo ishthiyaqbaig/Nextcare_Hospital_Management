@@ -58,6 +58,10 @@ SKIP_UNREGISTERED_REASON = (
 
 def _grant_emr_permissions():
     r03 = Role.objects.get(code="R-03")
+    r04, _ = Role.objects.get_or_create(
+        code="R-04",
+        defaults={"name": "Nurse", "is_system_role": True},
+    )
     for resource_code, actions in (
         ("patient_timeline", (PermissionAction.VIEW,)),
         ("allergy", (PermissionAction.VIEW, PermissionAction.CREATE)),
@@ -71,6 +75,10 @@ def _grant_emr_permissions():
             RolePermission.objects.get_or_create(
                 role=r03, permission=perm, scope_type=ScopeType.DEPARTMENT
             )
+            if act == PermissionAction.VIEW:
+                RolePermission.objects.get_or_create(
+                    role=r04, permission=perm, scope_type=ScopeType.DEPARTMENT
+                )
 
 
 def _create_nurse_user(fx):
@@ -363,10 +371,16 @@ def test_emr_end_to_end_allergies_diagnoses_notes_amendment_and_timeline():
     assert len(tl1_body["data"]["encounters"]) == 1
     assert tl1_body["data"]["encounters"][0]["id"] == str(enc_active.id)
     assert tl1_body["data"]["nursing_integration"]["integration_status"] == "pending_integration"
-    assert (
-        tl1_body["data"]["prescription_integration"]["integration_status"]
-        == "pending_integration"
-    )
+    if apps.is_installed("apps.prescriptions"):
+        assert (
+            tl1_body["data"]["prescription_integration"]["integration_status"]
+            == "integrated"
+        )
+    else:
+        assert (
+            tl1_body["data"]["prescription_integration"]["integration_status"]
+            == "pending_integration"
+        )
 
     tl_page2 = client.get(
         f"/api/v1/emr/patients/{fx['patient_1'].id}/timeline/?page=2&page_size=1"
@@ -408,11 +422,10 @@ def test_emr_rbac_isolation_and_denial_audit():
     assert created_note.status_code == 201
     note_id = created_note.json()["data"]["id"]
 
-    # Unauthorized actors: Reception, Billing, Nurse, Same-Dept Peer Doctor, Cross-Dept Doctor
+    # Unauthorized actors: Reception, Billing, Same-Dept Peer Doctor, Cross-Dept Doctor
     denied_actors = [
         ("rec", fx["rec_user"], fx["rec_grant"]),
         ("bil", fx["bil_user"], fx["bil_grant"]),
-        ("nurse", nurse_user, nurse_grant),
         ("peer_doc", peer_user, peer_grant),
         ("cross_dept_doc", fx["doc_user_2"], fx["doc2_grant"]),
     ]
@@ -798,3 +811,260 @@ def test_emr_audit_realtime_zero_phi_and_canonical_integration_adapters():
         _safe_emit_emr_realtime(envelope)
         # Since common/realtime.py isn't updated yet (A-owned), safe skip must avoid failing writes
         mocked_emit.assert_not_called()
+
+
+@pytest.mark.skipif(not EMR_INSTALLED, reason=SKIP_UNREGISTERED_REASON)
+@pytest.mark.django_db
+@override_settings(ROOT_URLCONF="apps.emr.testing_urls")
+def test_emr_r04_nursing_scoped_readonly_and_write_denials():
+    fx = seed_appointment_fixtures()
+    _grant_opd_permissions()
+    _grant_emr_permissions()
+    nurse_user, nurse_grant = _create_nurse_user(fx)
+
+    # Same-dept encounter for patient_1 + cross-dept encounter for patient_1 and patient_2
+    enc_dept1 = _create_encounter(
+        patient=fx["patient_1"],
+        doctor=fx["doc_profile_1"],
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+    )
+    enc_dept2_p1 = _create_encounter(
+        patient=fx["patient_1"],
+        doctor=fx["doc_profile_2"],
+        department=fx["cardio_dept"],
+        created_by=fx["rec_user"],
+    )
+    enc_dept2_p2 = _create_encounter(
+        patient=fx["patient_2"],
+        doctor=fx["doc_profile_2"],
+        department=fx["cardio_dept"],
+        created_by=fx["rec_user"],
+    )
+
+    doc_client = APIClient()
+    _attach_session(doc_client, fx["doc_user_1"], fx["doc1_grant"])
+    assert (
+        doc_client.post(
+            f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+            {"substance": "Penicillin", "severity": "moderate"},
+            format="json",
+            **_emr_headers(),
+        ).status_code
+        == 201
+    )
+    assert (
+        doc_client.post(
+            f"/api/v1/emr/encounters/{enc_dept1.id}/diagnoses/",
+            {"diagnosis_text": "Acute viral fever", "is_primary": True},
+            format="json",
+            **_emr_headers(),
+        ).status_code
+        == 201
+    )
+    note_resp = doc_client.post(
+        f"/api/v1/emr/encounters/{enc_dept1.id}/notes/",
+        {"note_status": "final", "content": {"assessment": "Hydration advised"}},
+        format="json",
+        **_emr_headers(),
+    )
+    assert note_resp.status_code == 201
+    note_id = note_resp.json()["data"]["id"]
+
+    nurse_client = APIClient()
+    _attach_session(nurse_client, nurse_user, nurse_grant)
+
+    # Scoped GET succeeds in Nurse's department; timeline excludes cross-dept encounters
+    r_tl = nurse_client.get(f"/api/v1/emr/patients/{fx['patient_1'].id}/timeline/")
+    assert r_tl.status_code == 200
+    tl_enc_ids = [item["id"] for item in r_tl.json()["data"]["encounters"]]
+    assert str(enc_dept1.id) in tl_enc_ids
+    assert str(enc_dept2_p1.id) not in tl_enc_ids
+
+    r_alg = nurse_client.get(f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/")
+    assert r_alg.status_code == 200
+    assert len(r_alg.json()["data"]) == 1
+
+    r_diag = nurse_client.get(f"/api/v1/emr/encounters/{enc_dept1.id}/diagnoses/")
+    assert r_diag.status_code == 200
+    assert len(r_diag.json()["data"]) == 1
+
+    r_notes = nurse_client.get(f"/api/v1/emr/encounters/{enc_dept1.id}/notes/")
+    assert r_notes.status_code == 200
+    assert len(r_notes.json()["data"]) == 1
+
+    # Cross-department encounter and unassigned-department patient reads -> 403 + AuditEvent
+    before_denied = AuditEvent.objects.filter(
+        actor_user=nurse_user, outcome=AuditOutcome.DENIED
+    ).count()
+    assert (
+        nurse_client.get(
+            f"/api/v1/emr/patients/{fx['patient_2'].id}/timeline/"
+        ).status_code
+        == 403
+    )
+    assert (
+        nurse_client.get(
+            f"/api/v1/emr/patients/{fx['patient_2'].id}/allergies/"
+        ).status_code
+        == 403
+    )
+    assert (
+        nurse_client.get(
+            f"/api/v1/emr/encounters/{enc_dept2_p2.id}/diagnoses/"
+        ).status_code
+        == 403
+    )
+    assert (
+        nurse_client.get(
+            f"/api/v1/emr/encounters/{enc_dept2_p2.id}/notes/"
+        ).status_code
+        == 403
+    )
+
+    # All R-04 write operations (even in same department) -> strict 403
+    assert (
+        nurse_client.post(
+            f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+            {"substance": "Sulfa"},
+            format="json",
+            **_emr_headers(),
+        ).status_code
+        == 403
+    )
+    assert (
+        nurse_client.post(
+            f"/api/v1/emr/encounters/{enc_dept1.id}/diagnoses/",
+            {"diagnosis_text": "Nurse unauthorized dx"},
+            format="json",
+            **_emr_headers(),
+        ).status_code
+        == 403
+    )
+    assert (
+        nurse_client.post(
+            f"/api/v1/emr/encounters/{enc_dept1.id}/notes/",
+            {"note_status": "final", "content": {"assessment": "Nurse unauthorized"}},
+            format="json",
+            **_emr_headers(),
+        ).status_code
+        == 403
+    )
+    assert (
+        nurse_client.post(
+            f"/api/v1/emr/notes/{note_id}/amend/",
+            {"content": {"assessment": "Tamper"}, "amendment_reason": "Nurse write"},
+            format="json",
+            **_emr_headers(),
+        ).status_code
+        == 403
+    )
+    assert (
+        nurse_client.patch(
+            f"/api/v1/emr/encounters/{enc_dept1.id}/notes/",
+            {},
+            format="json",
+        ).status_code
+        == 403
+    )
+    after_denied = AuditEvent.objects.filter(
+        actor_user=nurse_user, outcome=AuditOutcome.DENIED
+    ).count()
+    assert after_denied >= before_denied + 9
+
+
+@pytest.mark.skipif(not EMR_INSTALLED, reason=SKIP_UNREGISTERED_REASON)
+@pytest.mark.django_db
+@override_settings(ROOT_URLCONF="apps.emr.testing_urls")
+def test_emr_draft_note_finalized_on_opd_consultation_completion():
+    from apps.emr.models import (
+        ClinicalNote,
+        ClinicalNoteVersion,
+        NoteStatus,
+        NoteVersionApprovalStatus,
+    )
+    from apps.opd.services import complete_consultation
+
+    fx = seed_appointment_fixtures()
+    _grant_opd_permissions()
+    _grant_emr_permissions()
+
+    enc = _create_encounter(
+        patient=fx["patient_1"],
+        doctor=fx["doc_profile_1"],
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+        status=EncounterStatus.IN_PROGRESS,
+    )
+
+    doc_client = APIClient()
+    _attach_session(doc_client, fx["doc_user_1"], fx["doc1_grant"])
+
+    draft_resp = doc_client.post(
+        f"/api/v1/emr/encounters/{enc.id}/notes/",
+        {
+            "note_type": "consultation",
+            "note_status": "draft",
+            "content": {"subjective": "Mild headache", "plan": "Observe"},
+        },
+        format="json",
+        **_emr_headers(),
+    )
+    assert draft_resp.status_code == 201
+    draft_id = uuid.UUID(draft_resp.json()["data"]["id"])
+
+    # Draft cannot be amended prior to finalization
+    assert (
+        doc_client.post(
+            f"/api/v1/emr/notes/{draft_id}/amend/",
+            {"content": {"subjective": "Update"}, "amendment_reason": "Too early"},
+            format="json",
+            **_emr_headers(),
+        ).status_code
+        == 409
+    )
+
+    # Complete OPD consultation -> draft note must finalize cleanly with actor & immutable v1
+    completed_enc = complete_consultation(
+        encounter_id=enc.id,
+        actor_user=fx["doc_user_1"],
+        actor_grant=fx["doc1_grant"],
+    )
+    assert completed_enc.status == EncounterStatus.COMPLETED
+
+    note_obj = ClinicalNote.objects.get(id=draft_id)
+    assert note_obj.note_status == NoteStatus.FINAL
+    assert note_obj.finalized_by_id == fx["doc_user_1"].id
+    assert note_obj.finalized_at is not None
+    assert note_obj.version == 2
+    assert note_obj.current_version == 1
+
+    ver_1 = ClinicalNoteVersion.objects.get(clinical_note=note_obj, version_number=1)
+    assert ver_1.approval_status == NoteVersionApprovalStatus.FINAL
+    with pytest.raises(PermissionError):
+        ver_1.content = {"subjective": "Mutate"}
+        ver_1.save()
+
+    assert AuditEvent.objects.filter(
+        actor_user=fx["doc_user_1"],
+        module_code="FR-EMR",
+        action="emr.clinical_note.finalized",
+        resource_type="ClinicalNote",
+        resource_id=note_obj.id,
+        outcome=AuditOutcome.SUCCESS,
+    ).exists()
+
+    # After completion, the auto-finalized note supports controlled reasoned amendments cleanly
+    amend_resp = doc_client.post(
+        f"/api/v1/emr/notes/{draft_id}/amend/",
+        {
+            "content": {"subjective": "Mild headache", "plan": "Hydration + Paracetamol PRN"},
+            "amendment_reason": "Post-completion clinical addendum",
+            "expected_version": note_obj.version,
+        },
+        format="json",
+        **_emr_headers(),
+    )
+    assert amend_resp.status_code == 200
+    assert amend_resp.json()["data"]["note_status"] == NoteStatus.AMENDED
+    assert amend_resp.json()["data"]["current_version"] == 2

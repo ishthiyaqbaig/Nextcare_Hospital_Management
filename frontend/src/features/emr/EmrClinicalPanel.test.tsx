@@ -253,4 +253,33 @@ describe("EmrClinicalPanel (B5 EMR)", () => {
       }),
     );
   });
+
+  it("shows auto-finalization hint for draft clinical notes", async () => {
+    vi.spyOn(emrApi, "listPatientAllergiesApi").mockResolvedValueOnce({
+      items: [],
+      totalCount: 0,
+    });
+    vi.spyOn(emrApi, "listEncounterDiagnosesApi").mockResolvedValueOnce({
+      items: [],
+      totalCount: 0,
+    });
+    vi.spyOn(emrApi, "listEncounterNotesApi").mockResolvedValueOnce({
+      items: [
+        {
+          ...finalizedNote,
+          id: "note-draft-1",
+          note_status: "draft",
+          finalized_by_id: null,
+          finalized_by_name: null,
+          finalized_at: null,
+        },
+      ],
+      totalCount: 1,
+    });
+
+    render(<EmrClinicalPanel encounter={activeEncounter} />);
+    expect(
+      await screen.findByText(/Draft — finalizes automatically when consultation is completed/i),
+    ).toBeInTheDocument();
+  });
 });
