@@ -440,13 +440,13 @@ def select_workspace_grant(request, *, grant_id) -> WorkspaceGrant:
     return grant
 
 
-IAM_ADMIN_ROLE_CODES: tuple[str, ...] = ("R-01", "R-16")
+IAM_ADMIN_ROLE_CODES: tuple[str, ...] = ("R-01",)
 
 
 def _assert_iam_admin_actor(
     actor_user: User | None, *, active_grant: WorkspaceGrant | None = None
 ) -> str:
-    """Enforce centralized IAM admin authorization before grant or account-state mutation."""
+    """Enforce least-privilege IAM administer_access authorization before grant/state mutation."""
     if (
         not actor_user
         or not actor_user.is_authenticated
@@ -463,34 +463,34 @@ def _assert_iam_admin_actor(
     if active_grant is not None:
         if (
             active_grant.user_role.user_id == actor_user.id
+            and active_grant.workspace.slug == "administration"
             and active_grant.user_role.role.code in IAM_ADMIN_ROLE_CODES
             and has_scoped_permission(
                 actor_user,
                 active_grant,
                 module_code="FR-IAM",
-                resource_code="roles",
-                action=PermissionAction.VIEW,
+                resource_code="users",
+                action=PermissionAction.ADMINISTER_ACCESS,
             )
         ):
             return active_grant.user_role.role.code
-        raise PermissionDenied("Authorized IAM administrator workspace grant required.")
+        raise PermissionDenied("FR-IAM:users:administer_access permission required.")
 
     if actor_user.is_staff:
-        staff_admin_grant = (
-            active_grants_for_user(actor_user)
-            .filter(user_role__role__code__in=IAM_ADMIN_ROLE_CODES)
-            .first()
-        )
-        if staff_admin_grant is not None and has_scoped_permission(
-            actor_user,
-            staff_admin_grant,
-            module_code="FR-IAM",
-            resource_code="roles",
-            action=PermissionAction.VIEW,
+        for staff_grant in active_grants_for_user(actor_user).filter(
+            workspace__slug="administration",
+            user_role__role__code__in=IAM_ADMIN_ROLE_CODES,
         ):
-            return staff_admin_grant.user_role.role.code
+            if has_scoped_permission(
+                actor_user,
+                staff_grant,
+                module_code="FR-IAM",
+                resource_code="users",
+                action=PermissionAction.ADMINISTER_ACCESS,
+            ):
+                return staff_grant.user_role.role.code
 
-    raise PermissionDenied("Authorized IAM administrator access required.")
+    raise PermissionDenied("FR-IAM:users:administer_access permission required.")
 
 
 def _emit_iam_grant_changed(

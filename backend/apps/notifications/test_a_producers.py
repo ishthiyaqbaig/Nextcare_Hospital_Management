@@ -19,7 +19,11 @@ from apps.billing.services import consume_billing_charge_requested_event
 from apps.billing.tests import _login_client
 from apps.iam.models import (
     AccountState,
+    Permission,
+    PermissionAction,
     Role,
+    RolePermission,
+    ScopeType,
     User,
     UserRole,
     Workspace,
@@ -370,7 +374,120 @@ def test_iam_grant_changed_authorized_admin_mutation_and_zero_secret_copy():
             change=False,
             active_grant=fx["doc1_grant"],
         )
+
+    # Read-only IAM catalog viewer (R-16 holding FR-IAM:roles:VIEW only) MUST be rejected
+    r16_role, _ = Role.objects.get_or_create(
+        code="R-16",
+        defaults={"name": "IT Administrator"},
+    )
+    perm_roles_view, _ = Permission.objects.get_or_create(
+        module_code="FR-IAM",
+        resource_code="roles",
+        action=PermissionAction.VIEW,
+    )
+    RolePermission.objects.get_or_create(
+        role=r16_role,
+        permission=perm_roles_view,
+        scope_type=ScopeType.HOSPITAL,
+    )
+    adm_ws, _ = Workspace.objects.get_or_create(
+        slug="administration",
+        defaults={
+            "portal_index": 0,
+            "name": "Administration",
+            "audience": "staff",
+            "requires_grant": True,
+        },
+    )
+    it_user = User.objects.create_user(
+        username="iam.it.readonly",
+        password="TestPassword123!",
+        first_name="IT",
+        last_name="ReadOnly",
+        account_state=AccountState.ACTIVE,
+        is_active=True,
+        is_staff=True,
+    )
+    it_ur = UserRole.objects.create(
+        user=it_user,
+        role=r16_role,
+        department=None,
+        valid_from=timezone.now(),
+        assigned_by=admin_user,
+        is_active=True,
+    )
+    it_grant = WorkspaceGrant.objects.create(
+        user_role=it_ur,
+        workspace=adm_ws,
+        valid_from=timezone.now(),
+        approved_by=admin_user,
+    )
+    with pytest.raises(PermissionDenied):
+        admin_save_workspace_grant(
+            actor_user=it_user,
+            grant=new_grant,
+            change=False,
+            active_grant=it_grant,
+        )
     assert not WorkspaceGrant.objects.filter(user_role=doc_ur, workspace=phm_ws).exists()
+
+    # Non-superuser R-01 holding FR-IAM:users:ADMINISTER_ACCESS can authorize mutations
+    r01_role, _ = Role.objects.get_or_create(
+        code="R-01",
+        defaults={"name": "Hospital Administrator"},
+    )
+    perm_admin_access, _ = Permission.objects.get_or_create(
+        module_code="FR-IAM",
+        resource_code="users",
+        action=PermissionAction.ADMINISTER_ACCESS,
+    )
+    RolePermission.objects.get_or_create(
+        role=r01_role,
+        permission=perm_admin_access,
+        scope_type=ScopeType.HOSPITAL,
+    )
+    r01_user = User.objects.create_user(
+        username="iam.r01.delegated",
+        password="TestPassword123!",
+        first_name="Hospital",
+        last_name="Admin",
+        account_state=AccountState.ACTIVE,
+        is_active=True,
+        is_staff=True,
+    )
+    r01_ur = UserRole.objects.create(
+        user=r01_user,
+        role=r01_role,
+        department=None,
+        valid_from=timezone.now(),
+        assigned_by=admin_user,
+        is_active=True,
+    )
+    r01_grant = WorkspaceGrant.objects.create(
+        user_role=r01_ur,
+        workspace=adm_ws,
+        valid_from=timezone.now(),
+        approved_by=admin_user,
+    )
+    doc2_ur = UserRole.objects.filter(user=fx["doc_user_2"], role=doc_role, is_active=True).first()
+    assert doc2_ur is not None
+    r01_created_grant = admin_save_workspace_grant(
+        actor_user=r01_user,
+        grant=WorkspaceGrant(
+            user_role=doc2_ur,
+            workspace=phm_ws,
+            valid_from=timezone.now(),
+            approved_by=r01_user,
+        ),
+        change=False,
+        active_grant=r01_grant,
+        version_key="r01-create-1",
+    )
+    assert Notification.objects.filter(
+        recipient_user=fx["doc_user_2"],
+        event_type="iam.grant_changed",
+        resource_id=r01_created_grant.id,
+    ).exists()
 
     # Authorized Django ModelAdmin save_model creates grant -> emits iam.grant_changed (workspace_slug="")
     rf = RequestFactory()
@@ -436,4 +553,5 @@ def test_iam_grant_changed_authorized_admin_mutation_and_zero_secret_copy():
     assert not Notification.objects.filter(
         recipient_user=fx["doc_user_2"],
         event_type="iam.grant_changed",
+        resource_id=fx["doc_user_2"].id,
     ).exists()
