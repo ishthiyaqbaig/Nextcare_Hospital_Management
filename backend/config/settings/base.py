@@ -37,6 +37,8 @@ INSTALLED_APPS = [
     "apps.patients",
     "apps.appointments",
     "apps.opd",
+    # NextCare clinical nursing (A5)
+    "apps.nursing",
     # NextCare clinical prescriptions (A6)
     "apps.prescriptions",
     # NextCare persistent notifications (V3 shared backend)
@@ -175,6 +177,8 @@ SPECTACULAR_SETTINGS = {
         "AppointmentBookingSourceEnum": "apps.appointments.models.BookingSource",
         "EncounterStatusEnum": "apps.opd.models.EncounterStatus",
         "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
+        "NursingAssessmentStatusEnum": "apps.nursing.models.NursingAssessmentStatus",
+        "NursingAssessmentTypeEnum": "apps.nursing.models.AssessmentType",
         "PrescriptionStatusEnum": "apps.prescriptions.models.PrescriptionStatus",
         "MedicineDosageFormEnum": "apps.prescriptions.models.MedicineDosageForm",
         "PrescriptionDurationUnitEnum": "apps.prescriptions.models.PrescriptionDurationUnit",

@@ -92,6 +92,7 @@ class Command(BaseCommand):
             ("INVOICE", "INV"),
             ("PAYMENT", "PAY"),
             ("RECEIPT", "RCP"),
+            ("NURSING_ASSESSMENT", "NUR"),
             ("REFUND", "RFD"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
@@ -185,6 +186,10 @@ class Command(BaseCommand):
             ("FR-QUE", "queue_token", PermissionAction.UPDATE),
             ("FR-QUE", "queue_token", PermissionAction.CANCEL),
             ("FR-OPD", "encounter", PermissionAction.CREATE),
+            ("FR-NUR", "worklist", PermissionAction.VIEW),
+            ("FR-NUR", "assessment", PermissionAction.VIEW),
+            ("FR-NUR", "assessment", PermissionAction.CREATE),
+            ("FR-NUR", "assessment", PermissionAction.UPDATE),
             ("FR-RX", "medicine", PermissionAction.VIEW),
             ("FR-RX", "medicine", PermissionAction.CONFIGURE),
             ("FR-RX", "prescription", PermissionAction.VIEW),
@@ -278,6 +283,11 @@ class Command(BaseCommand):
             ("R-03", ("FR-QUE", "queue_token", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-QUE", "queue_token", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
             ("R-03", ("FR-OPD", "encounter", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-NUR", "assessment", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "worklist", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "assessment", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "assessment", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-NUR", "assessment", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
             ("R-03", ("FR-RX", "medicine", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-RX", "prescription", PermissionAction.VIEW), ScopeType.DEPARTMENT),
             ("R-03", ("FR-RX", "prescription", PermissionAction.CREATE), ScopeType.DEPARTMENT),
@@ -478,6 +488,19 @@ class Command(BaseCommand):
                 "R-03",
                 departments["OPD-GEN"],
                 ["doctor", "emergency"],
+            ),
+            (
+                _ensure_user(
+                    username="demo.nurse",
+                    first_name="Demo",
+                    last_name="Nurse",
+                    identity_type=IdentityType.STAFF,
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                ),
+                "R-04",
+                departments["OPD-GEN"],
+                ["nursing"],
             ),
             (
                 _ensure_user(

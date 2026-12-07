@@ -16,6 +16,10 @@ from apps.billing.services import consume_billing_charge_requested_event
 from apps.billing.tests import _login_client
 from apps.iam.models import Role, User, Workspace
 from apps.notifications.models import Notification
+from apps.nursing.tests import (
+    _checked_in_encounter as _checked_in_nursing_encounter,
+)
+from apps.nursing.tests import _seed_nursing_staff
 from apps.payments.tests import _create_finalized_invoice, _seed_pay_fixtures
 from apps.prescriptions.tests import _checked_in_encounter, _seed_rx_fixtures
 
@@ -263,4 +267,61 @@ def test_rx_finalized_notification_targets_pharmacy_zero_phi():
         recipient_user=fx["doc_user_1"],
         event_type="rx.finalized",
         resource_id=rx_id,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_nur_completed_notification_targets_assigned_doctor_zero_phi():
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+    staff = _seed_nursing_staff(fx)
+    _, enc, _ = _checked_in_nursing_encounter(fx, hour=11, minute=15, key_suffix="nur-notif")
+
+    nurse_opd = APIClient()
+    _attach_session(nurse_opd, staff["nurse_opd_user"], staff["grant_opd"])
+    draft = nurse_opd.post(
+        "/api/v1/nursing/assessments/",
+        data={
+            "encounter_id": str(enc.id),
+            "temperature_c": "38.20",
+            "pulse_bpm": 102,
+            "escalation_flag": True,
+            "observations": "Confidential patient allergy & fever history",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"nur-notif-draft-{uuid.uuid4()}",
+    )
+    assert draft.status_code == 201
+    assmt_id = uuid.UUID(draft.json()["data"]["id"])
+
+    comp = nurse_opd.post(
+        f"/api/v1/nursing/assessments/{assmt_id}/complete/",
+        data={"handoff_confirmed": True, "handoff_note": "Confidential doctor handoff PHI"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"nur-notif-comp-{uuid.uuid4()}",
+    )
+    assert comp.status_code == 200
+
+    n_nur = Notification.objects.get(
+        recipient_user=fx["doc_user_1"],
+        event_type="nur.completed",
+        resource_id=assmt_id,
+    )
+    assert n_nur.workspace_slug == "doctor"
+    assert n_nur.priority == "high"
+    combined = f"{n_nur.title} {n_nur.message}"
+    assert fx["patient_1"].first_name not in combined
+    assert fx["patient_1"].uhid not in combined
+    assert "38.20" not in combined
+    assert "Confidential" not in combined
+    assert not Notification.objects.filter(
+        recipient_user=staff["peer_doc_user"],
+        event_type="nur.completed",
+        resource_id=assmt_id,
+    ).exists()
+    assert not Notification.objects.filter(
+        recipient_user=fx["doc_user_2"],
+        event_type="nur.completed",
+        resource_id=assmt_id,
     ).exists()
