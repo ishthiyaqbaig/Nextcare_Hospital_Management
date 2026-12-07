@@ -381,12 +381,27 @@ def notify_scoped_recipients(
 
 
 def try_notify_scoped_recipients(**kwargs) -> list[Notification]:
-    """Best-effort wrapper ensuring notification errors cannot break committed domain actions."""
+    """Best-effort savepoint-isolated wrapper preserving outer transactions on failure."""
     try:
-        return notify_scoped_recipients(**kwargs)
+        with transaction.atomic():
+            return notify_scoped_recipients(**kwargs)
     except Exception:
         logger.warning(
             "Persistent notification creation deferred after non-fatal error",
+            extra={"event_type": kwargs.get("event_type"), "event_key": kwargs.get("event_key")},
+            exc_info=True,
+        )
+        return []
+
+
+def try_notify_users(**kwargs) -> list[Notification]:
+    """Best-effort savepoint-isolated wrapper for explicit recipient-list notifications."""
+    try:
+        with transaction.atomic():
+            return create_notifications_for_users(**kwargs)
+    except Exception:
+        logger.warning(
+            "Persistent user notification creation deferred after non-fatal error",
             extra={"event_type": kwargs.get("event_type"), "event_key": kwargs.get("event_key")},
             exc_info=True,
         )

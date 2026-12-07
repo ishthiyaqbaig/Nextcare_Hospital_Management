@@ -1,5 +1,6 @@
 import uuid
 
+from django.apps import apps as django_apps
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -68,6 +69,35 @@ def _get_object_or_404(model, pk, *, resource_name: str):
     return instance
 
 
+def _notify_adm_master_changed(
+    request,
+    *,
+    resource_type: str,
+    resource_id,
+    label: str,
+    operation: str,
+) -> None:
+    if not django_apps.is_installed("apps.notifications"):
+        return
+    from apps.notifications.services import try_notify_scoped_recipients
+
+    req_id = getattr(request, "request_id", None)
+    try_notify_scoped_recipients(
+        workspace_slug="administration",
+        required_permission=("FR-ADM", "master_data", PermissionAction.VIEW),
+        event_type="adm.master_changed",
+        event_key=f"adm-{resource_type}-{resource_id}-{operation}-{req_id or uuid.uuid4()}",
+        title=f"{label} {operation}",
+        message="Administration master configuration was updated.",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        module_code="FR-ADM",
+        action_path="/portal/administration",
+        correlation_id=req_id,
+        created_by=getattr(request, "user", None),
+    )
+
+
 class DepartmentListCreateView(APIView):
     permission_classes = [PortalPermission]
     permission_map = {
@@ -132,6 +162,13 @@ class DepartmentListCreateView(APIView):
         dept = create_department(
             request=request, validated_data=dict(serializer.validated_data)
         )
+        _notify_adm_master_changed(
+            request,
+            resource_type="department",
+            resource_id=dept.id,
+            label=f"Department {dept.code}",
+            operation="created",
+        )
         return api_success(
             DepartmentSerializer(dept).data,
             request=request,
@@ -160,6 +197,13 @@ class DepartmentDetailPatchView(APIView):
             request=request,
             dept=dept,
             validated_data=dict(serializer.validated_data),
+        )
+        _notify_adm_master_changed(
+            request,
+            resource_type="department",
+            resource_id=updated.id,
+            label=f"Department {updated.code}",
+            operation="updated",
         )
         return api_success(DepartmentSerializer(updated).data, request=request)
 
@@ -212,6 +256,13 @@ class SpecializationListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         spec = create_specialization(
             request=request, validated_data=dict(serializer.validated_data)
+        )
+        _notify_adm_master_changed(
+            request,
+            resource_type="specialization",
+            resource_id=spec.id,
+            label=f"Specialization {spec.code}",
+            operation="created",
         )
         return api_success(
             SpecializationSerializer(spec).data,
@@ -282,6 +333,13 @@ class ServiceCatalogListCreateView(APIView):
         svc = create_service(
             request=request, validated_data=dict(serializer.validated_data)
         )
+        _notify_adm_master_changed(
+            request,
+            resource_type="service_catalog",
+            resource_id=svc.id,
+            label=f"Service {svc.service_code}",
+            operation="created",
+        )
         return api_success(
             ServiceCatalogSerializer(svc).data,
             request=request,
@@ -310,6 +368,13 @@ class ServiceCatalogDetailPatchView(APIView):
             request=request,
             svc=svc,
             validated_data=dict(serializer.validated_data),
+        )
+        _notify_adm_master_changed(
+            request,
+            resource_type="service_catalog",
+            resource_id=updated.id,
+            label=f"Service {updated.service_code}",
+            operation="updated",
         )
         return api_success(ServiceCatalogSerializer(updated).data, request=request)
 
@@ -365,6 +430,13 @@ class TariffListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         tariff = create_tariff(
             request=request, validated_data=dict(serializer.validated_data)
+        )
+        _notify_adm_master_changed(
+            request,
+            resource_type="tariff",
+            resource_id=tariff.id,
+            label=f"Tariff {tariff.service.service_code}",
+            operation="created",
         )
         return api_success(
             TariffSerializer(tariff).data,
@@ -439,6 +511,13 @@ class TariffDetailPatchView(APIView):
             tariff=tariff,
             validated_data=dict(serializer.validated_data),
         )
+        _notify_adm_master_changed(
+            request,
+            resource_type="tariff",
+            resource_id=updated.id,
+            label=f"Tariff {updated.service.service_code}",
+            operation="updated",
+        )
         return api_success(TariffSerializer(updated).data, request=request)
 
 
@@ -488,6 +567,13 @@ class DocumentSequenceListCreateView(APIView):
         seq = create_document_sequence(
             request=request, validated_data=dict(serializer.validated_data)
         )
+        _notify_adm_master_changed(
+            request,
+            resource_type="document_sequence",
+            resource_id=seq.id,
+            label=f"Sequence {seq.document_type}",
+            operation="created",
+        )
         return api_success(
             DocumentNumberSequenceSerializer(seq).data,
             request=request,
@@ -528,6 +614,13 @@ class DocumentSequenceDetailPatchView(APIView):
             request=request,
             seq=seq,
             validated_data=dict(serializer.validated_data),
+        )
+        _notify_adm_master_changed(
+            request,
+            resource_type="document_sequence",
+            resource_id=updated.id,
+            label=f"Sequence {updated.document_type}",
+            operation="updated",
         )
         return api_success(
             DocumentNumberSequenceSerializer(updated).data, request=request
