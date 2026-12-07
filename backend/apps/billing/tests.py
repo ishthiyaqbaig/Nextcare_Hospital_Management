@@ -670,25 +670,40 @@ async def _drive_billing_ws(
     headers: list[tuple[bytes, bytes]],
     query_string: bytes = b"",
     on_connected=None,
+    connected_signal: asyncio.Event | None = None,
+    expected_domain_events: int | None = None,
+    handshake_timeout: float = 10.0,
+    event_timeout: float = 10.0,
 ) -> tuple[bool, int | None, list[dict]]:
     incoming: asyncio.Queue = asyncio.Queue()
     await incoming.put({"type": "websocket.connect"})
     sent: list[dict] = []
     accepted = False
     close_code: int | None = None
+    handshake_ev = asyncio.Event()
+    domain_ev = asyncio.Event()
+    domain_count = 0
 
     async def receive():
         return await incoming.get()
 
     async def send(message: dict):
-        nonlocal accepted, close_code
+        nonlocal accepted, close_code, domain_count
         msg_type = message["type"]
         if msg_type == "websocket.accept":
             accepted = True
         elif msg_type == "websocket.close":
             close_code = message.get("code")
+            handshake_ev.set()
         elif msg_type == "websocket.send":
-            sent.append(json.loads(message["text"]))
+            parsed = json.loads(message["text"])
+            sent.append(parsed)
+            if parsed.get("event_type") == "workspace.ws.connected":
+                handshake_ev.set()
+            elif expected_domain_events and expected_domain_events > 0:
+                domain_count += 1
+                if domain_count >= expected_domain_events:
+                    domain_ev.set()
 
     scope = {
         "type": "websocket",
@@ -704,13 +719,27 @@ async def _drive_billing_ws(
         "subprotocols": [],
     }
     task = asyncio.create_task(application(scope, receive, send))
-    await asyncio.sleep(0.15)
-    if on_connected is not None and accepted:
-        await on_connected()
-        await asyncio.sleep(0.25)
+    try:
+        await asyncio.wait_for(handshake_ev.wait(), timeout=handshake_timeout)
+    except TimeoutError:
+        task.cancel()
+        raise
+
+    if connected_signal is not None and accepted:
+        connected_signal.set()
+
+    if accepted:
+        if on_connected is not None:
+            await on_connected()
+        if expected_domain_events is not None and expected_domain_events > 0:
+            if domain_count < expected_domain_events:
+                await asyncio.wait_for(domain_ev.wait(), timeout=event_timeout)
+        elif on_connected is not None:
+            await asyncio.sleep(0.25)
+
     await incoming.put({"type": "websocket.disconnect", "code": 1000})
     try:
-        await asyncio.wait_for(task, timeout=2.5)
+        await asyncio.wait_for(task, timeout=handshake_timeout)
     except TimeoutError:
         task.cancel()
     return accepted, close_code, sent
@@ -870,6 +899,7 @@ def test_billing_realtime_events_on_commit_scope_zero_phi_and_no_duplicates(sett
             headers=bil_headers,
             query_string=f"department_id={dept_bil.id}".encode("ascii"),
             on_connected=_trigger_billing_actions,
+            expected_domain_events=2,
         )
         assert acc_bil is True
         # Expected messages: handshake + 1 accepted + 1 reconciliation_required (NO duplicates, NO rollback)

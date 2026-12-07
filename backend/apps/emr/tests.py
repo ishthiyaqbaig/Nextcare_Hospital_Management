@@ -96,6 +96,21 @@ def _grant_r03_rx_view_permission():
     )
 
 
+def _grant_r03_nur_view_permission():
+    """Mirror seed_demo R-03 DEPARTMENT FR-NUR:assessment:view grant when apps.nursing is active."""
+    r03 = Role.objects.get(code="R-03")
+    perm, _ = Permission.objects.get_or_create(
+        module_code="FR-NUR",
+        resource_code="assessment",
+        action=PermissionAction.VIEW,
+    )
+    RolePermission.objects.get_or_create(
+        role=r03,
+        permission=perm,
+        scope_type=ScopeType.DEPARTMENT,
+    )
+
+
 def _create_nurse_user(fx):
     now = timezone.now()
     admin_actor = fx["doc1_grant"].approved_by
@@ -223,6 +238,8 @@ def test_emr_end_to_end_allergies_diagnoses_notes_amendment_and_timeline():
     fx = seed_appointment_fixtures()
     _grant_opd_permissions()
     _grant_emr_permissions()
+    if apps.is_installed("apps.nursing"):
+        _grant_r03_nur_view_permission()
     if apps.is_installed("apps.prescriptions"):
         _grant_r03_rx_view_permission()
     peer_user, _, peer_grant, peer_profile = _create_same_department_peer_doctor(fx)
@@ -387,7 +404,16 @@ def test_emr_end_to_end_allergies_diagnoses_notes_amendment_and_timeline():
     assert tl1_body["data"]["has_active_allergies"] is True
     assert len(tl1_body["data"]["encounters"]) == 1
     assert tl1_body["data"]["encounters"][0]["id"] == str(enc_active.id)
-    assert tl1_body["data"]["nursing_integration"]["integration_status"] == "pending_integration"
+    if apps.is_installed("apps.nursing"):
+        assert (
+            tl1_body["data"]["nursing_integration"]["integration_status"]
+            == "integrated"
+        )
+    else:
+        assert (
+            tl1_body["data"]["nursing_integration"]["integration_status"]
+            == "pending_integration"
+        )
     if apps.is_installed("apps.prescriptions"):
         assert (
             tl1_body["data"]["prescription_integration"]["integration_status"]
@@ -824,10 +850,15 @@ def test_emr_audit_realtime_zero_phi_and_canonical_integration_adapters():
     assert envelope["event_type"] in EMR_REALTIME_APPROVED_EVENTS
     assert envelope["status"] in EMR_REALTIME_APPROVED_STATUSES["clinical_note"]
 
+    from apps.common.realtime import APPROVED_WS_EVENT_TYPES
+
+    assert "emr.clinical_note.finalized" in APPROVED_WS_EVENT_TYPES
     with patch("apps.emr.services.emit_workspace_event") as mocked_emit:
         _safe_emit_emr_realtime(envelope)
-        # Since common/realtime.py isn't updated yet (A-owned), safe skip must avoid failing writes
-        mocked_emit.assert_not_called()
+        if "emr.clinical_note.recorded" in APPROVED_WS_EVENT_TYPES:
+            mocked_emit.assert_called_once_with("workspace_doctor", envelope)
+        else:
+            mocked_emit.assert_not_called()
 
 
 @pytest.mark.skipif(not EMR_INSTALLED, reason=SKIP_UNREGISTERED_REASON)

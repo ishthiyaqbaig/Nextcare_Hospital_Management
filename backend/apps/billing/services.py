@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from django.apps import apps as django_apps
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
@@ -24,6 +25,7 @@ from apps.audit.models import AuditOutcome
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
 from apps.common.realtime import emit_workspace_event
+from apps.iam.models import PermissionAction
 from apps.integration.models import InboxStatus, IntegrationInbox
 
 from .models import (
@@ -1598,6 +1600,25 @@ def finalize_invoice(
                 correlation_id=corr,
             )
         )
+        if django_apps.is_installed("apps.notifications"):
+            from apps.notifications.services import try_notify_scoped_recipients
+
+            dept_id = _resolve_billing_department_id()
+            try_notify_scoped_recipients(
+                workspace_slug="billing",
+                department_id=dept_id,
+                required_permission=("FR-BIL", "invoice", PermissionAction.VIEW),
+                event_type="bil.invoice_finalized",
+                event_key=f"bil-inv-final-{invoice.id}",
+                title=f"Invoice {invoice.invoice_number} finalized",
+                message="Finalized invoice is ready for collection and PDF download.",
+                resource_type="invoice",
+                resource_id=invoice.id,
+                module_code="FR-BIL",
+                action_path="/portal/billing",
+                correlation_id=corr_str,
+                created_by=actor_user,
+            )
         return (
             Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
             .prefetch_related("items")
