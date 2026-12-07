@@ -9,6 +9,7 @@ from django.apps import apps
 from django.db import connections
 from django.test import override_settings
 from django.utils import timezone
+from redis.exceptions import ConnectionError as RedisConnectionError
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
 
@@ -1116,3 +1117,335 @@ def test_emr_draft_note_finalized_on_opd_consultation_completion():
     assert amend_resp.status_code == 200
     assert amend_resp.json()["data"]["note_status"] == NoteStatus.AMENDED
     assert amend_resp.json()["data"]["current_version"] == 2
+
+
+@pytest.mark.skipif(
+    not (EMR_INSTALLED and apps.is_installed("apps.notifications")),
+    reason="Requires both apps.emr and apps.notifications installed.",
+)
+@pytest.mark.django_db
+@override_settings(ROOT_URLCONF="apps.emr.testing_urls")
+def test_emr_allergy_changed_notification_producer_zero_phi():
+    from apps.notifications.models import Notification, NotificationPriority
+
+    fx = seed_appointment_fixtures()
+    _grant_opd_permissions()
+    _grant_emr_permissions()
+    nurse_user, nurse_grant = _create_nurse_user(fx)
+
+    enc = _create_encounter(
+        patient=fx["patient_1"],
+        doctor=fx["doc_profile_1"],
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+        status=EncounterStatus.IN_PROGRESS,
+    )
+
+    doc_client = APIClient()
+    _attach_session(doc_client, fx["doc_user_1"], fx["doc1_grant"])
+    allergy_resp = doc_client.post(
+        f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+        {
+            "encounter_id": str(enc.id),
+            "substance": "SecretSulfaCompound",
+            "reaction": "Anaphylaxis",
+            "severity": "severe",
+            "status": "active",
+        },
+        format="json",
+        **_emr_headers(),
+    )
+    assert allergy_resp.status_code == 201
+    allergy_id = uuid.UUID(allergy_resp.json()["data"]["id"])
+
+    nur_notifs = Notification.objects.filter(
+        recipient_user=nurse_user,
+        workspace_slug="nursing",
+        event_type="emr.allergy_changed",
+        resource_id=allergy_id,
+    )
+    doc_notifs = Notification.objects.filter(
+        recipient_user=fx["doc_user_1"],
+        workspace_slug="doctor",
+        event_type="emr.allergy_changed",
+        resource_id=allergy_id,
+    )
+    assert nur_notifs.count() == 1
+    assert doc_notifs.count() == 1
+    n_row = nur_notifs.first()
+    assert n_row is not None
+    assert n_row.priority == NotificationPriority.HIGH
+    assert n_row.department_id == fx["opd_dept"].id
+    assert "SecretSulfaCompound" not in n_row.title + n_row.message
+    assert "Anaphylaxis" not in n_row.title + n_row.message
+    assert fx["patient_1"].first_name not in n_row.title + n_row.message
+    _ = nurse_grant
+
+
+def _create_department_nurse(fx, department):
+    now = timezone.now()
+    admin_actor = fx["doc1_grant"].approved_by
+    r04 = Role.objects.get(code="R-04")
+    ws_nurse = Workspace.objects.get(slug="nursing")
+    user = User.objects.create_user(
+        username=f"emr_nurse_{uuid.uuid4().hex[:6]}",
+        password="synthetic-dev-password-only",
+        first_name="Meera",
+        last_name="Nurse",
+        identity_type=IdentityType.STAFF,
+        account_state=AccountState.ACTIVE,
+        is_active=True,
+    )
+    ur = UserRole.objects.create(
+        user=user,
+        role=r04,
+        department=department,
+        valid_from=now - timedelta(hours=1),
+        assigned_by=admin_actor,
+        is_active=True,
+    )
+    grant = WorkspaceGrant.objects.create(
+        user_role=ur,
+        workspace=ws_nurse,
+        valid_from=now - timedelta(hours=1),
+        approved_by=admin_actor,
+    )
+    return user, grant
+
+
+@pytest.mark.skipif(
+    not (EMR_INSTALLED and apps.is_installed("apps.notifications")),
+    reason="Requires both apps.emr and apps.notifications installed.",
+)
+@pytest.mark.django_db(transaction=True)
+@override_settings(ROOT_URLCONF="apps.emr.testing_urls")
+def test_emr_allergy_changed_scoping_replay_rollback_and_failure_isolation():
+    from apps.emr.models import PatientAllergy
+    from apps.notifications.models import Notification
+    from apps.notifications.services import try_notify_scoped_recipients
+
+    fx = seed_appointment_fixtures()
+    _grant_opd_permissions()
+    _grant_emr_permissions()
+    nurse_opd, _ = _create_nurse_user(fx)
+    nurse_cardio, _ = _create_department_nurse(fx, fx["cardio_dept"])
+    peer_doc_user, _, _, peer_doc_profile = _create_same_department_peer_doctor(fx)
+    ungranted_doc_user, _, ungranted_doc_grant, ungranted_doc_profile = (
+        _create_same_department_peer_doctor(fx)
+    )
+    ungranted_doc_grant.revoked_at = timezone.now()
+    ungranted_doc_grant.save(update_fields=["revoked_at"])
+
+    # Historical completed encounter in OPD for a third doctor must NOT receive future alerts
+    hist_doc_user, _, _, hist_profile = _create_same_department_peer_doctor(fx)
+    _create_encounter(
+        patient=fx["patient_1"],
+        doctor=hist_profile,
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+        status=EncounterStatus.COMPLETED,
+    )
+    # Patient has an active OPD encounter with ungranted_doc_profile (revoked grant -> excluded)
+    _create_encounter(
+        patient=fx["patient_1"],
+        doctor=ungranted_doc_profile,
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+        status=EncounterStatus.IN_PROGRESS,
+    )
+
+    enc = _create_encounter(
+        patient=fx["patient_1"],
+        doctor=fx["doc_profile_1"],
+        department=fx["opd_dept"],
+        created_by=fx["rec_user"],
+        status=EncounterStatus.IN_PROGRESS,
+    )
+
+    doc_client = APIClient()
+    _attach_session(doc_client, fx["doc_user_1"], fx["doc1_grant"])
+
+    # 1. Assigned Doctor & department Nursing receive alert; unassigned same-dept,
+    #    historical completed-encounter doctor, ungranted active doctor, cross-dept,
+    #    and unrelated roles receive zero notifications.
+    idem_key = f"emr-allergy-replay-{uuid.uuid4().hex}"
+    allergy_payload = {
+        "encounter_id": str(enc.id),
+        "substance": "SecretLatexCompound",
+        "reaction": "Urticaria",
+        "severity": "moderate",
+        "status": "active",
+    }
+    r1 = doc_client.post(
+        f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+        allergy_payload,
+        format="json",
+        **_emr_headers(idem_key),
+    )
+    assert r1.status_code == 201
+    allergy_id = uuid.UUID(r1.json()["data"]["id"])
+
+    r2 = doc_client.post(
+        f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+        allergy_payload,
+        format="json",
+        **_emr_headers(idem_key),
+    )
+    assert r2.status_code == 200
+    assert uuid.UUID(r2.json()["data"]["id"]) == allergy_id
+
+    for excluded_user in (
+        peer_doc_user,
+        hist_doc_user,
+        ungranted_doc_user,
+        nurse_cardio,
+        fx["doc_user_2"],
+        fx["bil_user"],
+        fx["rec_user"],
+    ):
+        assert not Notification.objects.filter(
+            recipient_user=excluded_user,
+            event_type="emr.allergy_changed",
+            resource_id=allergy_id,
+        ).exists()
+
+    assert Notification.objects.filter(
+        recipient_user=fx["doc_user_1"],
+        workspace_slug="doctor",
+        event_type="emr.allergy_changed",
+        resource_id=allergy_id,
+    ).count() == 1
+
+    # Also test patient-level allergy post without encounter_id:
+    # notifies active assigned doctor (doc_user_1) ONLY, excludes unassigned peer,
+    # historical completed-encounter doctor (hist_doc_user), and revoked-grant doctor!
+    r_no_enc = doc_client.post(
+        f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+        {"substance": "SecretPatientLevel", "status": "active"},
+        format="json",
+        **_emr_headers(),
+    )
+    assert r_no_enc.status_code == 201
+    no_enc_id = uuid.UUID(r_no_enc.json()["data"]["id"])
+    assert Notification.objects.filter(
+        recipient_user=fx["doc_user_1"],
+        event_type="emr.allergy_changed",
+        resource_id=no_enc_id,
+    ).count() == 1
+    assert Notification.objects.filter(
+        recipient_user=nurse_opd,
+        event_type="emr.allergy_changed",
+        resource_id=no_enc_id,
+    ).count() == 1
+    for excluded_user in (peer_doc_user, hist_doc_user, ungranted_doc_user, fx["doc_user_2"]):
+        assert not Notification.objects.filter(
+            recipient_user=excluded_user,
+            event_type="emr.allergy_changed",
+            resource_id=no_enc_id,
+        ).exists()
+    _ = peer_doc_profile
+
+    assert Notification.objects.filter(
+        recipient_user=nurse_opd,
+        event_type="emr.allergy_changed",
+        resource_id=allergy_id,
+    ).count() == 1
+    first_nur_notif = Notification.objects.get(
+        recipient_user=nurse_opd,
+        event_type="emr.allergy_changed",
+        resource_id=allergy_id,
+    )
+    dup_rows = try_notify_scoped_recipients(
+        workspace_slug="nursing",
+        department_id=fx["opd_dept"].id,
+        role_codes=("R-04",),
+        required_permission=("FR-EMR", "allergy", PermissionAction.VIEW),
+        event_type="emr.allergy_changed",
+        event_key=f"emr-allergy-nur-{allergy_id}",
+        title="Duplicate replay",
+        message="Must preserve original row.",
+        resource_type="patient_allergy",
+        resource_id=allergy_id,
+        module_code="FR-EMR",
+        action_path="/portal/nursing",
+    )
+    assert len(dup_rows) == 1
+    assert dup_rows[0].id == first_nur_notif.id
+
+    # 2. Unregistered apps.notifications guard keeps allergy persistence working
+    orig_is_installed = apps.is_installed
+    with patch(
+        "apps.emr.services.django_apps.is_installed",
+        side_effect=lambda app_label: False if app_label == "apps.notifications" else orig_is_installed(app_label),
+    ):
+        r_unreg = doc_client.post(
+            f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+            {"encounter_id": str(enc.id), "substance": "UnregAllergy", "status": "active"},
+            format="json",
+            **_emr_headers(),
+        )
+    assert r_unreg.status_code == 201
+    unreg_id = uuid.UUID(r_unreg.json()["data"]["id"])
+    assert PatientAllergy.objects.filter(id=unreg_id).exists()
+    assert not Notification.objects.filter(resource_id=unreg_id).exists()
+
+    # 3. Outer TX rollback leaves zero allergy rows, zero notifications, zero WS events
+    before_allergies = PatientAllergy.objects.count()
+    before_notifs = Notification.objects.count()
+    with (
+        patch("apps.notifications.services.emit_workspace_event") as mocked_ws,
+        patch(
+            "apps.emr.services.complete_idempotency_lease",
+            side_effect=RuntimeError("abort_after_allergy_notify"),
+        ),
+    ):
+        r_rb = doc_client.post(
+            f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+            {"encounter_id": str(enc.id), "substance": "RollbackAllergy", "status": "active"},
+            format="json",
+            **_emr_headers(),
+        )
+    assert r_rb.status_code == 500
+    assert PatientAllergy.objects.count() == before_allergies
+    assert Notification.objects.count() == before_notifs
+    assert mocked_ws.call_count == 0
+
+    # 4. Savepoint failure isolation preserves primary allergy commit when notification lookup errors
+    def _failing_resolver(**_kwargs):
+        with connections["default"].cursor() as cur:
+            cur.execute("SELECT 1 / 0")
+        return []
+
+    with patch(
+        "apps.notifications.services.resolve_scoped_recipients",
+        side_effect=_failing_resolver,
+    ):
+        r_sp = doc_client.post(
+            f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+            {"encounter_id": str(enc.id), "substance": "SavepointAllergy", "status": "active"},
+            format="json",
+            **_emr_headers(),
+        )
+    assert r_sp.status_code == 201
+    sp_id = uuid.UUID(r_sp.json()["data"]["id"])
+    assert PatientAllergy.objects.filter(id=sp_id).exists()
+    assert not Notification.objects.filter(resource_id=sp_id).exists()
+
+    # 5. Post-commit Redis WS failure preserves allergy & durable notification rows
+    with patch(
+        "apps.notifications.services.emit_workspace_event",
+        side_effect=RedisConnectionError("redis down"),
+    ):
+        r_ws_err = doc_client.post(
+            f"/api/v1/emr/patients/{fx['patient_1'].id}/allergies/",
+            {"encounter_id": str(enc.id), "substance": "WsDownAllergy", "status": "active"},
+            format="json",
+            **_emr_headers(),
+        )
+    assert r_ws_err.status_code == 201
+    ws_down_id = uuid.UUID(r_ws_err.json()["data"]["id"])
+    assert PatientAllergy.objects.filter(id=ws_down_id).exists()
+    assert Notification.objects.filter(
+        recipient_user=nurse_opd,
+        event_key=f"emr-allergy-nur-{ws_down_id}",
+    ).exists()

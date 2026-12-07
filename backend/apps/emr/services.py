@@ -599,6 +599,47 @@ def list_patient_allergies(request, patient_id_raw: str):
     return qs.order_by("-created_at", "id")
 
 
+def _resolve_assigned_emr_allergy_doctor_recipients(
+    *,
+    patient: Patient,
+    department_id: uuid.UUID,
+    encounter: Encounter | None,
+) -> list[Any]:
+    """Select active, authorized R-03 Doctor users assigned to current patient care in the department."""
+    from apps.notifications.services import resolve_scoped_recipients
+
+    if encounter is not None:
+        if (
+            encounter.patient_id != patient.id
+            or encounter.department_id != department_id
+            or not encounter.doctor_id
+            or not getattr(encounter.doctor, "user_id", None)
+        ):
+            return []
+        assigned_user_ids = {encounter.doctor.user_id}
+    else:
+        assigned_user_ids = set(
+            Encounter.objects.filter(
+                patient_id=patient.id,
+                department_id=department_id,
+                status__in=(EncounterStatus.DRAFT, EncounterStatus.IN_PROGRESS),
+                doctor__isnull=False,
+                doctor__user__isnull=False,
+            ).values_list("doctor__user_id", flat=True)
+        )
+
+    if not assigned_user_ids:
+        return []
+
+    scoped_doctors = resolve_scoped_recipients(
+        workspace_slug="doctor",
+        department_id=department_id,
+        role_codes=("R-03",),
+        required_permission=EMR_ALLERGY_VIEW_PERMS[0],
+    )
+    return [doc_user for doc_user in scoped_doctors if doc_user.id in assigned_user_ids]
+
+
 def create_patient_allergy(
     request,
     patient_id_raw: str,
@@ -766,6 +807,72 @@ def create_patient_allergy(
                     transaction.on_commit(
                         lambda ev=envelope: _safe_emit_emr_realtime(ev)
                     )
+                    if django_apps.is_installed("apps.notifications"):
+                        from apps.notifications.services import (
+                            try_notify_scoped_recipients,
+                            try_notify_users,
+                        )
+
+                        allergy_priority = (
+                            "high" if status_val == AllergyStatus.ACTIVE else "normal"
+                        )
+                        allergy_msg = (
+                            f"Clinical allergy record ({status_val}) updated in EMR."
+                        )
+                        try_notify_scoped_recipients(
+                            workspace_slug="nursing",
+                            department_id=doctor_ctx.department_id,
+                            role_codes=("R-04",),
+                            required_permission=(
+                                "FR-EMR",
+                                "allergy",
+                                PermissionAction.VIEW,
+                            ),
+                            event_type="emr.allergy_changed",
+                            event_key=f"emr-allergy-nur-{allergy.id}",
+                            title="Patient allergy alert updated",
+                            message=allergy_msg,
+                            resource_type="patient_allergy",
+                            resource_id=allergy.id,
+                            module_code="FR-EMR",
+                            priority=allergy_priority,
+                            action_path="/portal/nursing",
+                            correlation_id=corr_id,
+                            created_by=doctor_ctx.user,
+                        )
+                        try:
+                            with transaction.atomic():
+                                assigned_doctor_users = (
+                                    _resolve_assigned_emr_allergy_doctor_recipients(
+                                        patient=patient,
+                                        department_id=doctor_ctx.department_id,
+                                        encounter=locked_enc,
+                                    )
+                                )
+                        except Exception:
+                            logger.warning(
+                                "emr_allergy_assigned_doctor_resolution_failed",
+                                extra={"allergy_id": str(allergy.id)},
+                                exc_info=True,
+                            )
+                            assigned_doctor_users = []
+                        if assigned_doctor_users:
+                            try_notify_users(
+                                recipient_users=assigned_doctor_users,
+                                event_type="emr.allergy_changed",
+                                event_key=f"emr-allergy-doc-{allergy.id}",
+                                title="Patient allergy alert updated",
+                                message=allergy_msg,
+                                resource_type="patient_allergy",
+                                resource_id=allergy.id,
+                                module_code="FR-EMR",
+                                workspace_slug="doctor",
+                                department_id=doctor_ctx.department_id,
+                                priority=allergy_priority,
+                                action_path="/portal/doctor",
+                                correlation_id=corr_id,
+                                created_by=doctor_ctx.user,
+                            )
                     complete_idempotency_lease(
                         lease_id=lease.lease_id,
                         lease_token=lease.lease_token,
