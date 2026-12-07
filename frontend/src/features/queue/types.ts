@@ -60,3 +60,13 @@ export interface AppointmentCheckInResponse {
   token_id: string;
   display_token: string;
 }
+
+export interface EnsureWalkInEncounterResponse {
+  queue_token: QueueTokenItem;
+  encounter_id: string;
+  encounter_number: string;
+  encounter_created: boolean;
+  doctor_id: string;
+  department_id: string;
+  visit_type: string;
+}

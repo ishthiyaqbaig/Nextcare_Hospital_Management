@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.appointments.models import QueueToken
+from apps.appointments.models import QueueToken, VisitType
 from apps.opd.models import Encounter
 
 
@@ -111,4 +111,17 @@ class QueueTokenSkipSerializer(serializers.Serializer):
 
 
 class QueueTokenVersionSerializer(serializers.Serializer):
+    expected_version = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
+class QueueTokenEnsureEncounterSerializer(serializers.Serializer):
+    """Reception-only request to create/link canonical Encounter for a walk-in QueueToken."""
+
+    doctor_id = serializers.UUIDField(required=False, allow_null=True)
+    visit_type = serializers.ChoiceField(
+        choices=VisitType.choices, required=False, default=VisitType.NEW
+    )
+    reason = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
     expected_version = serializers.IntegerField(min_value=1, required=False, allow_null=True)

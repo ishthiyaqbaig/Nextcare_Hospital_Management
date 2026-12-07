@@ -10,6 +10,7 @@ from .queue_serializers import (
     AppointmentCheckInRequestSerializer,
     QueueTokenCallSerializer,
     QueueTokenCreateSerializer,
+    QueueTokenEnsureEncounterSerializer,
     QueueTokenSerializer,
     QueueTokenSkipSerializer,
     QueueTokenVersionSerializer,
@@ -17,6 +18,7 @@ from .queue_serializers import (
 from .queue_services import (
     check_in_appointment,
     create_queue_token_record,
+    ensure_walkin_encounter_for_queue_token,
     get_queue_display_board,
     get_queue_token_or_404,
     list_queue_tokens_queryset,
@@ -240,6 +242,42 @@ class QueueTokenCompleteView(_QueueTransitionBaseView):
     )
     def post(self, request, token_id: str):
         return self._handle_transition(request, token_id)
+
+
+class QueueTokenEnsureEncounterView(APIView):
+    """Reception-only (`R-05`) walk-in canonical Encounter creation/linkage (`FR-QUE`)."""
+
+    permission_classes = [AppointmentPortalPermission]
+    audit_module_code = "FR-QUE"
+    audit_resource_type = "QueueToken"
+    required_permissions = [("FR-QUE", "queue_token", PermissionAction.UPDATE)]
+    allowed_workspaces = ("reception",)
+    allowed_role_codes = ("R-05",)
+
+    @extend_schema(
+        summary="Assign doctor and create/link canonical walk-in Encounter (R-05)",
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=True,
+                type=str,
+            )
+        ],
+        request=QueueTokenEnsureEncounterSerializer,
+        responses={200: dict, 201: dict, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Queue"],
+    )
+    def post(self, request, token_id: str):
+        serializer = QueueTokenEnsureEncounterSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        result = ensure_walkin_encounter_for_queue_token(
+            request,
+            token_id,
+            serializer.validated_data,
+            raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        )
+        return api_success(result.payload, request=request, status=result.status_code)
 
 
 class QueueDisplayBoardView(APIView):
