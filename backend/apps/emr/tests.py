@@ -81,6 +81,21 @@ def _grant_emr_permissions():
                 )
 
 
+def _grant_r03_rx_view_permission():
+    """Mirror seed_demo R-03 DEPARTMENT FR-RX:prescription:view grant when apps.prescriptions is active."""
+    r03 = Role.objects.get(code="R-03")
+    perm, _ = Permission.objects.get_or_create(
+        module_code="FR-RX",
+        resource_code="prescription",
+        action=PermissionAction.VIEW,
+    )
+    RolePermission.objects.get_or_create(
+        role=r03,
+        permission=perm,
+        scope_type=ScopeType.DEPARTMENT,
+    )
+
+
 def _create_nurse_user(fx):
     now = timezone.now()
     admin_actor = fx["doc1_grant"].approved_by
@@ -208,6 +223,8 @@ def test_emr_end_to_end_allergies_diagnoses_notes_amendment_and_timeline():
     fx = seed_appointment_fixtures()
     _grant_opd_permissions()
     _grant_emr_permissions()
+    if apps.is_installed("apps.prescriptions"):
+        _grant_r03_rx_view_permission()
     peer_user, _, peer_grant, peer_profile = _create_same_department_peer_doctor(fx)
 
     enc_older = _create_encounter(
