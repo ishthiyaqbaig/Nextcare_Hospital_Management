@@ -135,8 +135,12 @@ describe("AppointmentsWorkspace (FR-APT)", () => {
     expect(await screen.findByText("APT-2026-001001")).toBeInTheDocument();
 
     // Booked 09:00-09:15 is disabled; 09:15-09:30 is available
-    expect(screen.getByRole("button", { name: "09:00–09:15" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "09:15–09:30" })).toBeEnabled();
+    expect(
+      await screen.findByRole("button", { name: "09:00–09:15" }),
+    ).toBeDisabled();
+    expect(
+      await screen.findByRole("button", { name: "09:15–09:30" }),
+    ).toBeEnabled();
 
     fireEvent.change(screen.getByLabelText("Booking source"), {
       target: { value: "walk_in" },

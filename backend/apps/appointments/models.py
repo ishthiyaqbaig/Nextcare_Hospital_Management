@@ -467,6 +467,14 @@ class QueueToken(NonDeletableAppointmentModel):
                 ),
                 name="uq_queue_token_active_appointment",
             ),
+            models.UniqueConstraint(
+                fields=["encounter"],
+                condition=Q(
+                    encounter__isnull=False,
+                    status__in=ACTIVE_QUEUE_TOKEN_STATUSES,
+                ),
+                name="uq_queue_token_active_encounter",
+            ),
             models.CheckConstraint(
                 condition=Q(priority__gte=1, priority__lte=5),
                 name="ck_queue_token_priority_1_5",

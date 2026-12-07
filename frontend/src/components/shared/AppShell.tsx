@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
 
 import { Sidebar } from "./Sidebar";
 
@@ -9,6 +10,9 @@ export interface AppShellProps {
   portal: V4PortalMeta;
   userName: string;
   roleCode: string;
+  departmentId?: string | null;
+  language?: "en" | "te";
+  onNavigatePath?: (path: string) => void;
   activeTab: string;
   onSelectTab: (tab: string) => void;
   grants: WorkspaceGrantSummary[];
@@ -21,6 +25,9 @@ export function AppShell({
   portal,
   userName,
   roleCode,
+  departmentId = null,
+  language = "en",
+  onNavigatePath,
   activeTab,
   onSelectTab,
   grants,
@@ -48,10 +55,18 @@ export function AppShell({
             </p>
             <h1 className="text-2xl font-bold text-ink">{activeTab}</h1>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink">
-            <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-            Authenticated session · {portal.demoPriority}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <NotificationBell
+              workspaceSlug={portal.slug}
+              departmentId={departmentId}
+              onNavigatePath={onNavigatePath}
+              language={language}
+            />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink">
+              <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+              Authenticated session · {portal.demoPriority}
+            </span>
+          </div>
         </div>
         {children}
       </section>

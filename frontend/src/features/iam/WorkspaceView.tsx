@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
@@ -74,6 +75,9 @@ export function WorkspaceView({
       portal={portal}
       userName={user.full_name}
       roleCode={authorizedGrant.role_code}
+      departmentId={authorizedGrant.department_id}
+      language={language}
+      onNavigatePath={(targetPath) => navigate(targetPath)}
       activeTab={safeActiveTab}
       onSelectTab={setActiveTab}
       grants={grants}
@@ -86,6 +90,14 @@ export function WorkspaceView({
         <BillingWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "finance" ? (
         <FinanceWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "doctor" &&
+        (safeActiveTab === "Overview" ||
+          safeActiveTab === "Consultations" ||
+          safeActiveTab === "Patients") ? (
+        <DoctorWorkspace
+          language={language}
+          defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
+        />
       ) : portal.slug === "nursing" ? (
         <NursingWorkspace
           portal={portal}
@@ -156,6 +168,12 @@ export function WorkspaceView({
         <PrescriptionPanel
           language={language}
           roleCode={authorizedGrant.role_code}
+        />
+      ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
+        <PrescriptionPanel
+          language={language}
+          roleCode={authorizedGrant.role_code}
+          readOnly
         />
       ) : (
         <Card className="space-y-2">

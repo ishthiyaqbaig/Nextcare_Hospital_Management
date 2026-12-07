@@ -39,6 +39,7 @@ def test_im02_shared_registrations_seed_idempotency_and_e2e_clinical_flow():
         "AppointmentVisitTypeEnum",
         "AppointmentBookingSourceEnum",
         "EncounterStatusEnum",
+        "ConsultationServiceSnapshotStatusEnum",
         "QueueTokenStatusEnum",
     ):
         assert key in overrides
@@ -91,7 +92,9 @@ def test_im02_shared_registrations_seed_idempotency_and_e2e_clinical_flow():
     assert ("FR-APT", "appointment", "view", ScopeType.DEPARTMENT) in r03_perms
     assert ("FR-QUE", "queue_token", "view", ScopeType.DEPARTMENT) in r03_perms
     assert ("FR-QUE", "queue_token", "update", ScopeType.DEPARTMENT) in r03_perms
+    assert ("FR-OPD", "encounter", "view", ScopeType.DEPARTMENT) in r03_perms
     assert ("FR-OPD", "encounter", "create", ScopeType.DEPARTMENT) in r03_perms
+    assert ("FR-OPD", "encounter", "update", ScopeType.DEPARTMENT) in r03_perms
     assert all(scope == ScopeType.DEPARTMENT for _, _, _, scope in r03_perms)
 
     password = _resolve_dev_password(django_settings.REPO_ROOT)
@@ -189,6 +192,24 @@ def test_im02_shared_registrations_seed_idempotency_and_e2e_clinical_flow():
     )
     assert bil_client.get("/api/v1/appointments/doctors/").status_code == 403
     assert rec_client.post(f"/api/v1/queue/tokens/{token_id}/start/", data={}, format="json").status_code == 403
+
+    # Root /api/v1/opd/ endpoints without testing_urls override (IM05)
+    assert rec_client.get("/api/v1/opd/worklist/").status_code == 403
+    assert doc_client.post("/api/v1/opd/encounters/", data={}, format="json").status_code == 405
+    wl_res = doc_client.get("/api/v1/opd/worklist/")
+    assert wl_res.status_code == 200
+    assert any(row["id"] == enc_id for row in wl_res.json()["data"])
+    enc_list_res = doc_client.get("/api/v1/opd/encounters/")
+    assert enc_list_res.status_code == 200
+    enc_det_res = doc_client.get(f"/api/v1/opd/encounters/{enc_id}/")
+    assert enc_det_res.status_code == 200
+    enc_patch_res = doc_client.patch(
+        f"/api/v1/opd/encounters/{enc_id}/",
+        data={"follow_up": "Hydration and review in 3 days"},
+        format="json",
+    )
+    assert enc_patch_res.status_code == 200
+    assert enc_patch_res.json()["data"]["follow_up"] == "Hydration and review in 3 days"
 
     # Doctor R-03 call -> skip -> recall -> start -> complete lifecycle
     assert rec_client.post(f"/api/v1/queue/tokens/{token_id}/call/", data={}, format="json").status_code == 200

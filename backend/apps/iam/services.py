@@ -45,6 +45,8 @@ WORKSPACE_REALTIME_PERMISSIONS: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "doctor": (
         ("FR-OPD", "encounter", PermissionAction.CREATE),
+        ("FR-OPD", "encounter", PermissionAction.VIEW),
+        ("FR-OPD", "encounter", PermissionAction.UPDATE),
         ("FR-PAT", "patient", PermissionAction.VIEW),
     ),
     "emergency": (
