@@ -4,6 +4,11 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { FormField } from "@/components/shared/FormControls";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  getPortalDisplayName,
+  getPortalDisplayTagline,
+  useI18n,
+} from "@/lib/i18n/translations";
 
 import { extractApiErrorMessage, useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
@@ -13,6 +18,7 @@ export function PortalLogin() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { user, activeWorkspace, loginToPortal } = useAuth();
+  const { language, t } = useI18n();
 
   const portal = findPortalBySlug(slug);
   const [username, setUsername] = useState("");
@@ -36,7 +42,7 @@ export function PortalLogin() {
     e.preventDefault();
     setErrorMsg(null);
     if (!username.trim() || !password) {
-      setErrorMsg("Username and password are required.");
+      setErrorMsg(t("credentialsRequiredError"));
       return;
     }
 
@@ -56,6 +62,8 @@ export function PortalLogin() {
   };
 
   const isPatientPortal = portal.audience === "patient";
+  const portalName = getPortalDisplayName(portal.slug, portal.name, language);
+  const portalTagline = getPortalDisplayTagline(portal.slug, portal.tagline, language);
 
   return (
     <main className="mx-auto w-full max-w-[1300px] flex-1 px-6 pb-10">
@@ -65,13 +73,13 @@ export function PortalLogin() {
       >
         <div>
           <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-            CONNECTED CARE • ONE HOSPITAL
+            {t("heroEyebrow")}
           </small>
           <h1 className="mt-2 text-3xl md:text-4xl font-bold tracking-tight">
-            {portal.name} portal
+            {portalName} {t("portalSuffix")}
           </h1>
           <p className="mt-2 text-sm md:text-base text-[#e1f6f6]">
-            {portal.tagline} • Secure workspace access
+            {portalTagline} • {t("portalTaglineSuffix")}
           </p>
         </div>
         <PortalArt portal={portal} />
@@ -81,14 +89,14 @@ export function PortalLogin() {
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
             <h2 className="text-xl font-bold text-ink">
-              {isPatientPortal ? "Patient Portal Sign In" : "Sign in"}
+              {isPatientPortal ? t("patientSignInTitle") : t("staffSignInTitle")}
             </h2>
             <p className="text-sm text-muted">
-              Central NextCare IAM • Server-verified {portal.name} access
+              {t("iamBannerDescPrefix")} {portalName}
             </p>
           </div>
 
-          <FormField id="login-username" label="Username" required>
+          <FormField id="login-username" label={t("usernameLabel")} required>
             <input
               id="login-username"
               type="text"
@@ -100,7 +108,7 @@ export function PortalLogin() {
             />
           </FormField>
 
-          <FormField id="login-password" label="Password" required>
+          <FormField id="login-password" label={t("passwordLabel")} required>
             <input
               id="login-password"
               type="password"
@@ -127,20 +135,18 @@ export function PortalLogin() {
               disabled={submitting}
               style={{ backgroundColor: portal.accent }}
             >
-              {submitting ? "Signing in..." : "Sign in"}
+              {submitting ? t("signingIn") : t("staffSignInTitle")}
             </Button>
             <Link
               to="/"
               className="inline-flex items-center justify-center rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink hover:bg-canvas"
             >
-              Back to gateway
+              {t("backToGateway")}
             </Link>
           </div>
 
           <p className="rounded-lg bg-canvas p-3 text-xs text-muted">
-            {isPatientPortal
-              ? "Patient portal accounts are isolated from staff workspaces. Assisted registration is available at Reception without an email address."
-              : "Staff credentials and workspace grants are validated by the centralized Django IAM service. Unauthorized portal access is denied and audited."}
+            {isPatientPortal ? t("patientPortalHint") : t("staffPortalHint")}
           </p>
         </form>
       </Card>

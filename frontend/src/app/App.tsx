@@ -8,17 +8,12 @@ import { PortalGateway } from "@/features/iam/PortalGateway";
 import { PortalLogin } from "@/features/iam/PortalLogin";
 import { WorkspaceView } from "@/features/iam/WorkspaceView";
 import { PublicWebsitePage } from "@/features/public/PublicWebsitePage";
+import { I18nProvider, useI18n } from "@/lib/i18n/translations";
 
 function ShellRoutes() {
   const { user, logout } = useAuth();
-  const [language, setLanguage] = useState<"en" | "te">("en");
+  const { language, toggleLanguage, t } = useI18n();
   const [dark, setDark] = useState(false);
-
-  const toggleLanguage = () => {
-    const next = language === "en" ? "te" : "en";
-    setLanguage(next);
-    document.documentElement.lang = next;
-  };
 
   const toggleTheme = () => {
     const next = !dark;
@@ -47,7 +42,7 @@ function ShellRoutes() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <footer className="border-t border-line py-4 text-center text-xs text-muted">
-        NextCare • Lakshmi Kishore Super Speciality Hospital • Fictional demonstration only
+        {t("footerCopy")}
       </footer>
     </div>
   );
@@ -55,11 +50,13 @@ function ShellRoutes() {
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ShellRoutes />
-      </AuthProvider>
-    </BrowserRouter>
+    <I18nProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <ShellRoutes />
+        </AuthProvider>
+      </BrowserRouter>
+    </I18nProvider>
   );
 }
 

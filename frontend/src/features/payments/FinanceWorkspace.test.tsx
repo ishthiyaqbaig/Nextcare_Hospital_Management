@@ -298,4 +298,15 @@ describe("FinanceWorkspace (Portal 16)", () => {
     rerender(<FinanceWorkspace portal={financePortal} activeTab="Expenses" />);
     expect(await screen.findByText("Planned (Phase 2+)")).toBeInTheDocument();
   });
+
+  it("renders a single v4-hero banner only on Overview", async () => {
+    const { container, rerender } = render(
+      <FinanceWorkspace portal={financePortal} activeTab="Overview" />,
+    );
+    await screen.findByText(/Today's Collections \(IST\)/i);
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(1);
+
+    rerender(<FinanceWorkspace portal={financePortal} activeTab="Ledger" />);
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(0);
+  });
 });

@@ -18,9 +18,11 @@ import {
 export function PaymentCollectionsSummaryGrid({
   summary,
   loading = false,
+  language = "en",
 }: {
   summary: CollectionsSummary | null;
   loading?: boolean;
+  language?: "en" | "te";
 }) {
   const grossCollected = summary?.gross_collected ?? "0.00";
   const refundedTotal = summary?.refunded_total ?? "0.00";
@@ -46,7 +48,7 @@ export function PaymentCollectionsSummaryGrid({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Card className="p-4">
           <div className="text-xs font-medium uppercase tracking-wide text-muted">
-            Gross Collections
+            {language === "te" ? "మొత్తం వసూళ్లు (Gross)" : "Gross Collections"}
           </div>
           <div className="mt-1 text-xl font-bold text-ink">
             {loading ? "..." : <CurrencyDisplay amount={grossCollected} />}
@@ -55,7 +57,7 @@ export function PaymentCollectionsSummaryGrid({
         </Card>
         <Card className="p-4">
           <div className="text-xs font-medium uppercase tracking-wide text-muted">
-            Completed Refunds
+            {language === "te" ? "పూర్తయిన రీఫండ్లు" : "Completed Refunds"}
           </div>
           <div className="mt-1 text-xl font-bold text-ink">
             {loading ? "..." : <CurrencyDisplay amount={refundedTotal} />}
@@ -64,7 +66,7 @@ export function PaymentCollectionsSummaryGrid({
         </Card>
         <Card className="p-4">
           <div className="text-xs font-medium uppercase tracking-wide text-muted">
-            Net Collections
+            {language === "te" ? "నికర వసూళ్లు (Net)" : "Net Collections"}
           </div>
           <div className="mt-1 text-xl font-bold text-ink">
             {loading ? "..." : <CurrencyDisplay amount={netCollected} />}

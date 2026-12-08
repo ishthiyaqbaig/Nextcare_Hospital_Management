@@ -1166,4 +1166,21 @@ describe("BillingWorkspace (Portal 14)", () => {
       "PAYMENT_EXCEEDS_OUTSTANDING",
     );
   });
+
+  it("renders exactly one v4-hero banner on Overview and zero v4-hero banners on non-overview tabs", async () => {
+    const { container, rerender } = render(
+      <BillingWorkspace portal={billingPortal} activeTab="Overview" />,
+    );
+    await screen.findByText("opd-consult");
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(1);
+
+    rerender(<BillingWorkspace portal={billingPortal} activeTab="Invoices" />);
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(0);
+
+    rerender(<BillingWorkspace portal={billingPortal} activeTab="Payments" />);
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(0);
+
+    rerender(<BillingWorkspace portal={billingPortal} activeTab="Refunds" />);
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(0);
+  });
 });
