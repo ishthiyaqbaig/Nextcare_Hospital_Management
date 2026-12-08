@@ -112,15 +112,29 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("heading", {
-          name: /Lakshmi Kishore Super Speciality Hospital/i,
+          name: /Compassionate, Coordinated Healthcare for Every Patient/i,
         }),
       ).toBeInTheDocument();
     });
-    expect(screen.getByText(/About the Hospital/i)).toBeInTheDocument();
-    expect(screen.getByText(/General Medicine OPD \(OPD-GEN\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Monday–Saturday, 09:00–17:00 IST/i)).toBeInTheDocument();
-    expect(screen.getByText(/pending formal hospital approval/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Lakshmi Kishore Super Speciality Hospital/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("heading", { name: /About the Hospital/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Medical Specialities & Care Units/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Patient Services/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Your Hospital Visit Journey/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "General Medicine" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Andhra Pradesh, India/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Sprint 1|FR-WEB|OPD-GEN|DEMO-REG/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+
+    // Language toggle switches to Telugu and persists in localStorage
+    const langButtons = screen.getAllByRole("button", { name: "తెలుగు" });
+    fireEvent.click(langButtons[0]);
+    expect(window.localStorage.getItem("nextcare.ui.language")).toBe("te");
+    expect(
+      screen.getByRole("heading", {
+        name: /ప్రతి రోగికి ఆప్యాయమైన, సమగ్ర వైద్య సేవలు/i,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("maintains aria-current navigation and resets safeActiveTab when switching workspaces", async () => {

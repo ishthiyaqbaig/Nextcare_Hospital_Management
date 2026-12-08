@@ -1,7 +1,23 @@
+import {
+  ArrowRight,
+  CalendarCheck,
+  ClipboardCheck,
+  FileText,
+  Globe,
+  HeartPulse,
+  Hospital,
+  MapPin,
+  Mail,
+  Phone,
+  Pill,
+  Receipt,
+  ShieldCheck,
+  Stethoscope,
+  UserCheck,
+} from "lucide-react";
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 
-import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n/translations";
 
@@ -10,442 +26,714 @@ import { V4_PORTALS } from "../iam/portals";
 
 interface VerifiedHospitalContact {
   hospitalName: string;
-  hospitalCode: string;
-  registrationCode: string;
   region: string;
-  currency: string;
-  timezone: string;
   phone: string | null;
   emergencyPhone: string | null;
   email: string | null;
   address: string | null;
-  visitingHours: string | null;
+  consultationHours: string | null;
 }
 
 /**
- * Verified source facts from `TN-LKSH-NC-BRD-FRD-001` (`docs/specifications/05_team_implementation_and_prompts.md`)
- * and `HospitalProfile` (`hospital_code="LKSH"`). Official phone, emergency number, email,
- * street address, and general visiting hours remain blank/unconfigured and are omitted rather than invented.
+ * Only verified public hospital attributes are included here.
+ * Unconfigured fields remain null so missing contact details stay hidden until verified.
  */
-const VERIFIED_HOSPITAL_PROFILE: VerifiedHospitalContact = {
+const VERIFIED_HOSPITAL_CONTACT: VerifiedHospitalContact = {
   hospitalName: "Lakshmi Kishore Super Speciality Hospital",
-  hospitalCode: "LKSH",
-  registrationCode: "DEMO-REG-001",
   region: "Andhra Pradesh, India",
-  currency: "INR (₹)",
-  timezone: "IST (Asia/Kolkata)",
   phone: null,
   emergencyPhone: null,
   email: null,
   address: null,
-  visitingHours: null,
+  consultationHours: null,
 };
 
-const TEXT = {
+const COPY = {
   en: {
-    eyebrow: "LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL • SINGLE-HOSPITAL CARE",
-    title: "Lakshmi Kishore Super Speciality Hospital",
-    subtitle:
-      "Integrated single-hospital care connecting outpatient clinics, nursing, diagnostics, pharmacy, and transparent billing for urban, semi-urban, and rural communities.",
+    brandSub: "Super Speciality Hospital",
+    navHome: "Home",
     navAbout: "About Us",
-    navServices: "Specialities & Services",
-    navSchedule: "OPD Reference",
-    navContact: "Contact & Access",
-    patientCta: "Patient Portal Sign In",
-    staffCta: "Staff Portal Gateway",
+    navSpecialities: "Specialities",
+    navServices: "Patient Services",
+    navContact: "Contact Us",
+    langToggle: "తెలుగు",
+    patientLogin: "Patient Login",
+    staffLogin: "Staff Login",
+    heroBadge: "CONNECTED PATIENT CARE",
+    heroTitle: "Compassionate, Coordinated Healthcare for Every Patient",
+    heroSubtitle:
+      "Lakshmi Kishore Super Speciality Hospital delivers structured outpatient care, nursing support, prescription guidance, and transparent billing for urban, semi-urban, and rural families.",
+    heroPrimaryCta: "Patient Portal Sign In",
+    heroSecondaryCta: "Explore Patient Services",
     aboutTitle: "About the Hospital",
+    aboutLead:
+      "Lakshmi Kishore Super Speciality Hospital is dedicated to accessible, patient-centred care through coordinated hospital services.",
     aboutBody:
-      "Lakshmi Kishore Super Speciality Hospital is planned as a unified single-hospital Super Speciality ecosystem in Andhra Pradesh supporting the complete care journey — registration, appointments, consultations, diagnostics, pharmacy, inpatient care, nursing, billing, discharge, and follow-up.",
-    purposeTitle: "Documented Care & System Objectives",
-    purposeItems: [
-      "Centralized longitudinal patient records across hospital departments (BR-002 / BR-003)",
-      "Accessible outpatient registration for rural and urban patients without mandatory phone or email (BR-012 / FR-PAT)",
-      "Appointment scheduling and waiting queue coordination (BR-005)",
-      "Transparent INR billing, receipts, and financial reconciliation (BR-006)",
-      "Strict confidentiality and role-scoped separation from public pages (BR-011 / FR-WEB)",
-    ],
-    operationalTitle: "Available Patient & Hospital Services (Sprint 1 Operational Scope)",
-    operationalBadge: "Live Demo Scope",
-    operationalServices: [
+      "Our care teams work together around a single, accurate patient record—helping every visitor move smoothly from registration and outpatient consultation to nursing support, prescriptions, and clear billing without unnecessary delays.",
+    pillarsTitle: "Our Care Commitments",
+    pillars: [
       {
-        title: "Reception & Patient Registration",
-        detail: "Assisted registration, UHID allocation, appointment booking, and waiting queue tokens.",
+        title: "Accessible Care for All",
+        body: "Assisted counter registration welcomes rural and urban patients without requiring personal smartphones or email accounts.",
       },
       {
-        title: "General Medicine OPD (OPD-GEN)",
-        detail: "Outpatient clinical consultations, diagnosis recording, and electronic medical records.",
+        title: "Coordinated Clinical Teams",
+        body: "Doctors, nurses, reception, and support teams collaborate seamlessly around accurate patient records.",
+      },
+      {
+        title: "Respectful & Private Care",
+        body: "Patient information is safeguarded through role-restricted hospital access separated from public pages.",
+      },
+    ],
+    specialitiesTitle: "Medical Specialities & Care Units",
+    specialitiesLead:
+      "Focused outpatient care backed by nursing support, medication guidance, and transparent patient desk services.",
+    specialities: [
+      {
+        title: "General Medicine",
+        body: "Comprehensive outpatient evaluations, diagnosis, ongoing care plans, and medical follow-ups.",
       },
       {
         title: "Outpatient Nursing Care",
-        detail: "Vitals recording, nursing care assessments, and structured shift handover.",
+        body: "Vital signs monitoring, clinical nursing assessments, and coordinated clinician handovers.",
       },
       {
-        title: "Pharmacy & Prescriptions Review",
-        detail: "Finalized electronic prescriptions and medicine formulary inspection.",
+        title: "Pharmacy & Medication Support",
+        body: "Clear prescription verification and safe medication guidance tailored to each visit.",
       },
       {
-        title: "Billing, Payments & Receipts",
-        detail: "Tariff-based INR invoicing, payment collections, receipts, and controlled refunds.",
-      },
-      {
-        title: "Hospital Administration & Audit",
-        detail: "Master department/tariff configuration, IAM access control, and read-only audit oversight.",
+        title: "Patient Desk & Billing Care",
+        body: "Guided registration, appointment scheduling, itemized billing, and clear payment receipts.",
       },
     ],
-    plannedTitle: "Hospital Departments & Specialities (Approved Scope — Planned Phases)",
-    plannedBadge: "Pending Hospital Rollout",
-    plannedNote:
-      "The following departments belong to the approved hospital scope (BRD/FRD §4.2) and remain deferred beyond the current operational baseline:",
-    plannedDepartments: [
-      "Emergency & Casualty",
-      "Inpatient & Ward Care (IPD)",
-      "Intensive Care Unit (ICU)",
-      "Operation Theatre (OT)",
-      "Maternity & Newborn Care",
-      "Central Laboratory",
-      "Radiology & Imaging",
-      "Blood Bank",
-      "Telemedicine Services",
-      "Rural Healthcare Outreach",
+    servicesTitle: "Patient Services",
+    servicesLead:
+      "Everything designed to make your hospital visit clear, respectful, and well-organized.",
+    patientServices: [
+      {
+        title: "Registration",
+        body: "Simple hospital registration with a permanent health identifier for seamless future visits.",
+      },
+      {
+        title: "Appointments",
+        body: "Structured outpatient appointment booking and visit coordination at reception.",
+      },
+      {
+        title: "Outpatient Consultations",
+        body: "Dedicated consultations in General Medicine with documented treatment guidance.",
+      },
+      {
+        title: "Nursing Care",
+        body: "Attentive pre-consultation vital checks, assessments, and care coordination.",
+      },
+      {
+        title: "Prescription Services",
+        body: "Verified digital prescriptions and clear dosage instructions for safe recovery.",
+      },
+      {
+        title: "Billing & Receipts",
+        body: "Transparent service charges, clear invoices, and printed or downloadable payment receipts.",
+      },
+      {
+        title: "Patient Portal Access",
+        body: "Dedicated portal sign-in for patients enrolled with portal credentials.",
+      },
     ],
-    scheduleTitle: "Outpatient Reference Schedule & Clinician Info",
-    scheduleBadge: "Demo Reference Schedule",
-    scheduleBody:
-      "General Medicine outpatient reference slot configuration (OPD-GEN • OPD Room 1 • Doctor Demo LKSH-DEMO-DOC-001): Monday–Saturday, 09:00–17:00 IST (Sundays excluded). Hospital-wide visiting hours and approved practitioner directories/qualifications will appear after formal clinical onboarding.",
-    contactTitle: "Official Contact, Location & Emergency Notice",
-    contactRegionLabel: "Region & Registration Reference",
-    contactHoursLabel: "General Visiting & Emergency Numbers",
-    contactPendingNotice:
-      "Official hospital telephone numbers, emergency helpline, email address, full street address, and general visiting hours are pending formal hospital approval in HospitalProfile.",
-    contactPhoneLabel: "Hospital Telephone",
-    contactEmergencyLabel: "Emergency Helpline",
-    contactEmailLabel: "Official Email",
-    contactAddressLabel: "Hospital Address",
-    portalTitle: "Connected Portal Entry",
-    portalBody:
-      "Public visitors cannot access confidential patient or hospital operational APIs. Authenticated patients and authorized staff must sign in via their separate NextCare V4 portal entry.",
-    privacyTitle: "Privacy & Scope Notice",
-    privacyBody:
-      "Public online appointment submission, public CMS pages, accreditations, statistics, and hospital legal policies (Privacy Policy / Terms of Use) are omitted here because they require formal hospital approval.",
-    footerHospital: "Lakshmi Kishore Super Speciality Hospital",
-    footerAttribution: "Powered by NextCare Hospital Management System (Proposed by Technext)",
+    journeyTitle: "Your Hospital Visit Journey",
+    journeyLead: "A clear, guided experience from arrival through ongoing recovery.",
+    journeySteps: [
+      {
+        step: "01",
+        title: "Registration",
+        body: "Check in at reception or register for your permanent hospital health ID.",
+      },
+      {
+        step: "02",
+        title: "Consultation",
+        body: "Meet your physician after nursing vitals review for thorough clinical evaluation.",
+      },
+      {
+        step: "03",
+        title: "Treatment",
+        body: "Receive nursing care, verified prescriptions, and transparent billing receipts.",
+      },
+      {
+        step: "04",
+        title: "Follow-up",
+        body: "Continue your care plan with scheduled follow-up visits and continuous records.",
+      },
+    ],
+    contactTitle: "Contact & Visit Information",
+    contactLead:
+      "Connect with our hospital desk or sign in through our dedicated patient and staff portals.",
+    locationLabel: "Location",
+    phoneLabel: "Hospital Telephone",
+    emergencyLabel: "Emergency Helpline",
+    emailLabel: "Official Email",
+    hoursLabel: "Consultation Hours",
+    portalCardTitle: "Hospital Portals",
+    portalCardBody:
+      "Existing portal-enrolled patients and authorized hospital staff can sign in below using their separate portals.",
+    footerDesc:
+      "Patient-centred multi-speciality healthcare connecting urban, semi-urban, and rural communities.",
+    footerLinksTitle: "Hospital Links",
+    footerPortalsTitle: "Access Portals",
+    copyright: "© 2026 Lakshmi Kishore Super Speciality Hospital. All rights reserved.",
+    attribution: "Powered by NextCare",
   },
   te: {
-    eyebrow: "లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి • ఏకీకృత వైద్య సేవలు",
-    title: "Lakshmi Kishore Super Speciality Hospital (లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి)",
-    subtitle:
-      "పట్టణ మరియు గ్రామీణ ప్రజలందరికీ అవుట్‌పేషెంట్ సేవలు, నర్సింగ్, రోగ నిర్ధారణ, ఫార్మసీ మరియు పారదర్శక బిల్లింగ్‌ను అనుసంధానించే ఏకీకృత ఆసుపత్రి వ్యవస్థ.",
+    brandSub: "సూపర్ స్పెషాలిటీ ఆసుపత్రి",
+    navHome: "హోమ్",
     navAbout: "మా గురించి",
-    navServices: "విభాగాలు & సేవలు",
-    navSchedule: "OPD వేళలు",
-    navContact: "సంప్రదింపు & పోర్టల్",
-    patientCta: "రోగి పోర్టల్ లాగిన్",
-    staffCta: "సిబ్బంది పోర్టల్ గేట్‌వే",
-    aboutTitle: "ఆసుపత్రి పరిచయం",
+    navSpecialities: "విభాగాలు",
+    navServices: "రోగుల సేవలు",
+    navContact: "సంప్రదించండి",
+    langToggle: "English",
+    patientLogin: "రోగి లాగిన్",
+    staffLogin: "సిబ్బంది లాగిన్",
+    heroBadge: "సమన్వయ ఆరోగ్య సంరక్షణ",
+    heroTitle: "ప్రతి రోగికి ఆప్యాయమైన, సమగ్ర వైద్య సేవలు",
+    heroSubtitle:
+      "లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి పట్టణ మరియు గ్రామీణ కుటుంబాలందరికీ సమన్వయ అవుట్‌పేషెంట్ వైద్యం, నర్సింగ్ సంరక్షణ, మందుల సూచనలు మరియు పారదర్శక బిల్లింగ్ సేవలను అందిస్తుంది.",
+    heroPrimaryCta: "రోగి పోర్టల్ లాగిన్",
+    heroSecondaryCta: "రోగుల సేవలను చూడండి",
+    aboutTitle: "ఆసుపత్రి గురించి",
+    aboutLead:
+      "లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి రోగుల సౌకర్యం మరియు సమన్వయ వైద్య సంరక్షణకు కట్టుబడి ఉంది.",
     aboutBody:
-      "లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి ఆంధ్రప్రదేశ్‌లో ఏకీకృత ఆసుపత్రి వేదికగా నమోదు నుండి అపాయింట్‌మెంట్లు, వైద్య పరీక్షలు, ఫార్మసీ, నర్సింగ్, బిల్లింగ్ మరియు ఫాలో-అప్ వరకు సంపూర్ణ సేవలను అందించడానికి రూపొందించబడింది.",
-    purposeTitle: "డాక్యుమెంట్ చేయబడిన ఆసుపత్రి లక్ష్యాలు",
-    purposeItems: [
-      "అన్ని విభాగాలలో కేంద్రీకృత రోగి వైద్య రికార్డుల నిర్వహణ (BR-002 / BR-003)",
-      "ఫోన్ లేదా ఇమెయిల్ లేకపోయినా గ్రామీణ మరియు పట్టణ రోగులకు సులభమైన నమోదు (BR-012 / FR-PAT)",
-      "క్రమబద్ధమైన అపాయింట్‌మెంట్ మరియు క్యూ టోకెన్ నిర్వహణ (BR-005)",
-      "పారదర్శక INR బిల్లింగ్, రసీదులు మరియు ఖాతాల సమన్వయం (BR-006)",
-      "రోగుల గోప్యత రక్షణ మరియు పబ్లిక్ వెబ్‌సైట్‌తో వేరు చేసిన ప్రవేశం (BR-011 / FR-WEB)",
-    ],
-    operationalTitle: "ప్రస్తుతం అందుబాటులో ఉన్న ఆసుపత్రి సేవలు (Sprint 1)",
-    operationalBadge: "అందుబాటులో ఉన్న సేవలు",
-    operationalServices: [
+      "నమోదు నుండి వైద్య సంప్రదింపు, నర్సింగ్ సంరక్షణ, మందుల చీటీలు మరియు స్పష్టమైన బిల్లింగ్ వరకు ప్రతి దశ సులభంగా సాగేలా మా వైద్య బృందాలు కలిసి పనిచేస్తాయి.",
+    pillarsTitle: "మా వైద్య సేవా విలువలు",
+    pillars: [
       {
-        title: "రిసెప్షన్ & రోగుల నమోదు",
-        detail: "సహాయక నమోదు, UHID కేటాయింపు, అపాయింట్‌మెంట్ బుకింగ్ మరియు క్యూ టోకెన్లు.",
+        title: "అందరికీ అందుబాటులో వైద్యం",
+        body: "స్మార్ట్‌ఫోన్ లేదా ఇమెయిల్ లేకపోయినా గ్రామీణ మరియు పట్టణ రోగులు సులభంగా నమోదు చేసుకోవచ్చు.",
       },
       {
-        title: "జనరల్ మెడిసిన్ OPD (OPD-GEN)",
-        detail: "అవుట్‌పేషెంట్ వైద్య సంప్రదింపులు, వ్యాధి నిర్ధారణ మరియు ఎలక్ట్రానిక్ వైద్య రికార్డులు.",
+        title: "సమన్వయ వైద్య బృందాలు",
+        body: "వైద్యులు, నర్సులు మరియు రిసెప్షన్ బృందాలు ఖచ్చితమైన రోగి రికార్డులతో కలిసి పనిచేస్తాయి.",
+      },
+      {
+        title: "గోప్యత మరియు భద్రత",
+        body: "రోగుల వ్యక్తిగత వైద్య సమాచారం సురక్షితంగా మరియు గోప్యంగా ఉంచబడుతుంది.",
+      },
+    ],
+    specialitiesTitle: "వైద్య విభాగాలు మరియు సంరక్షణ",
+    specialitiesLead:
+      "అనుభవజ్ఞులైన అవుట్‌పేషెంట్ సేవలు, నర్సింగ్ సంరక్షణ మరియు సహాయక రోగుల డెస్క్.",
+    specialities: [
+      {
+        title: "జనరల్ మెడిసిన్",
+        body: "సమగ్ర అవుట్‌పేషెంట్ పరీక్షలు, వ్యాధి నిర్ధారణ, చికిత్స ప్రణాళిక మరియు ఫాలో-అప్ సేవలు.",
       },
       {
         title: "అవుట్‌పేషెంట్ నర్సింగ్ సంరక్షణ",
-        detail: "వైటల్స్ నమోదు, నర్సింగ్ అసెస్‌మెంట్ మరియు షిఫ్ట్ హ్యాండోవర్.",
+        body: "వైటల్స్ పర్యవేక్షణ, నర్సింగ్ అసెస్‌మెంట్ మరియు వైద్యులతో సమన్వయం.",
       },
       {
-        title: "ఫార్మసీ & ప్రిస్క్రిప్షన్ సమీక్ష",
-        detail: "ఖరారు చేయబడిన మందుల చీటీలు మరియు మందుల జాబితా పరిశీలన.",
+        title: "ఫార్మసీ & మందుల మార్గదర్శనం",
+        body: "ఖచ్చితమైన మందుల చీటీ సమీక్ష మరియు సురక్షిత వినియోగ సూచనలు.",
       },
       {
-        title: "బిల్లింగ్, చెల్లింపులు & రసీదులు",
-        detail: "టారిఫ్ ఆధారిత INR బిల్లులు, వసూళ్లు, రసీదులు మరియు రీఫండ్ ప్రక్రియలు.",
-      },
-      {
-        title: "పరిపాలన & ఆడిట్ పర్యవేక్షణ",
-        detail: "విభాగాలు మరియు టారిఫ్‌ల నిర్వహణ, యాక్సెస్ నియంత్రణ మరియు ఆడిట్ పరిశీలన.",
+        title: "రోగుల సహాయ డెస్క్ & బిల్లింగ్",
+        body: "నమోదు సహాయం, అపాయింట్‌మెంట్ సమన్వయం, స్పష్టమైన బిల్లులు మరియు రసీదులు.",
       },
     ],
-    plannedTitle: "ఆమోదిత ఆసుపత్రి విభాగాలు (తదుపరి దశలు)",
-    plannedBadge: "తదుపరి దశలు",
-    plannedNote:
-      "క్రింది విభాగాలు ఆమోదిత ఆసుపత్రి పరిధిలో (BRD/FRD §4.2) ఉన్నాయి మరియు తదుపరి దశల్లో ప్రారంభించబడతాయి:",
-    plannedDepartments: [
-      "అత్యవసర & క్యాజువాలిటీ విభాగం",
-      "ఇన్‌పేషెంట్ & వార్డు సంరక్షణ (IPD)",
-      "ఇంటెన్సివ్ కేర్ యూనిట్ (ICU)",
-      "ఆపరేషన్ థియేటర్ (OT)",
-      "ప్రసూతి & నవజాత శిశు సంరక్షణ",
-      "కేంద్ర ప్రయోగశాల (Laboratory)",
-      "రేడియాలజీ & స్కానింగ్",
-      "బ్లడ్ బ్యాంక్",
-      "టెలిమెడిసిన్ సేవలు",
-      "గ్రామీణ ఆరోగ్య సేవలు",
+    servicesTitle: "రోగుల సేవలు",
+    servicesLead:
+      "ఆసుపత్రి సందర్శనను సులభంగా, గౌరవప్రదంగా మరియు క్రమబద్ధంగా మార్చే సేవలు.",
+    patientServices: [
+      {
+        title: "రోగి నమోదు",
+        body: "భవిష్యత్ సందర్శనలన్నింటికీ ఉపయోగపడే శాశ్వత ఆసుపత్రి గుర్తింపు సంఖ్యతో సులభ నమోదు.",
+      },
+      {
+        title: "అపాయింట్‌మెంట్లు",
+        body: "రిసెప్షన్ వద్ద క్రమబద్ధమైన అపాయింట్‌మెంట్ బుకింగ్ మరియు సందర్శన సమన్వయం.",
+      },
+      {
+        title: "అవుట్‌పేషెంట్ సంప్రదింపులు",
+        body: "జనరల్ మెడిసిన్ విభాగంలో వైద్య సంప్రదింపులు మరియు స్పష్టమైన చికిత్స సూచనలు.",
+      },
+      {
+        title: "నర్సింగ్ సంరక్షణ",
+        body: "వైద్య పరీక్షకు ముందు వైటల్స్ పరిశీలన మరియు శ్రద్ధతో కూడిన నర్సింగ్ సహాయం.",
+      },
+      {
+        title: "ప్రిస్క్రిప్షన్ సేవలు",
+        body: "సురక్షితమైన కోలుకోవడానికి స్పష్టమైన మోతాదు సూచనలతో కూడిన మందుల చీటీలు.",
+      },
+      {
+        title: "బిల్లింగ్ & రసీదులు",
+        body: "పారదర్శక సేవా ఛార్జీలు, స్పష్టమైన బిల్లులు మరియు చెల్లింపు రసీదులు.",
+      },
+      {
+        title: "రోగి పోర్టల్ ప్రవేశం",
+        body: "పోర్టల్ ఖాతా కలిగిన రోగుల కోసం ప్రత్యేక సురక్షిత లాగిన్ ప్రవేశం.",
+      },
     ],
-    scheduleTitle: "OPD వేళలు మరియు వైద్యుల సమాచారం",
-    scheduleBadge: "డెమో సూచన వేళలు",
-    scheduleBody:
-      "జనరల్ మెడిసిన్ అవుట్‌పేషెంట్ సూచన సమయాలు (OPD-GEN • OPD Room 1 • Doctor Demo LKSH-DEMO-DOC-001): సోమవారం నుండి శనివారం వరకు, 09:00–17:00 IST (ఆదివారం సెలవు). ఆసుపత్రి అధికారిక సందర్శన వేళలు మరియు వైద్యుల వివరాలు ఆసుపత్రి ఆమోదం తర్వాత ప్రచురించబడతాయి.",
-    contactTitle: "సంప్రదింపు, చిరునామా & అత్యవసర సూచన",
-    contactRegionLabel: "ప్రాంతం మరియు రిజిస్ట్రేషన్ సూచన",
-    contactHoursLabel: "సంప్రదింపు నంబర్లు & సందర్శన వేళలు",
-    contactPendingNotice:
-      "అధికారిక ఫోన్ నంబర్లు, అత్యవసర హెల్ప్‌లైన్, ఇమెయిల్, పూర్తి చిరునామా మరియు సందర్శన వేళలు ఆసుపత్రి ఆమోదం కోసం వేచి ఉన్నాయి (HospitalProfile లో ఖాళీగా ఉన్నాయి).",
-    contactPhoneLabel: "ఆసుపత్రి ఫోన్",
-    contactEmergencyLabel: "అత్యవసర హెల్ప్‌లైన్",
-    contactEmailLabel: "అధికారిక ఇమెయిల్",
-    contactAddressLabel: "ఆసుపత్రి చిరునామా",
-    portalTitle: "పోర్టల్ ప్రవేశం",
-    portalBody:
-      "పబ్లిక్ సందర్శకులకు రోగుల లేదా సిబ్బంది గోప్యమైన API లకు ప్రవేశం ఉండదు. రోగులు మరియు సిబ్బంది వేర్వేరు NextCare V4 లాగిన్ ద్వారా ప్రవేశించాలి.",
-    privacyTitle: "గోప్యత & పరిధి సూచన",
-    privacyBody:
-      "ఆన్‌లైన్ అపాయింట్‌మెంట్ అభ్యర్థన ఫారం, CMS నిర్వహణ, గుర్తింపులు మరియు చట్టపరమైన విధానాలు ఆసుపత్రి ఆమోదం కోసం పెండింగ్‌లో ఉన్నాయి.",
-    footerHospital: "లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి (Lakshmi Kishore Super Speciality Hospital)",
-    footerAttribution: "NextCare హాస్పిటల్ మేనేజ్‌మెంట్ సిస్టమ్ ద్వారా నిర్వహించబడుతోంది (Technext)",
+    journeyTitle: "ఆసుపత్రి సందర్శన ప్రక్రియ",
+    journeyLead: "ఆసుపత్రికి వచ్చినప్పటి నుండి ఆరోగ్య కోలుకోవడం వరకు స్పష్టమైన ప్రయాణం.",
+    journeySteps: [
+      {
+        step: "01",
+        title: "నమోదు",
+        body: "రిసెప్షన్ వద్ద నమోదు చేసుకోండి లేదా మీ శాశ్వత ఆసుపత్రి గుర్తింపును ఉపయోగించండి.",
+      },
+      {
+        step: "02",
+        title: "వైద్య సంప్రదింపు",
+        body: "నర్సింగ్ వైటల్స్ పరిశీలన తర్వాత వైద్యుడిని కలిసి పూర్తి ఆరోగ్య పరీక్ష చేయించుకోండి.",
+      },
+      {
+        step: "03",
+        title: "చికిత్స",
+        body: "నర్సింగ్ సంరక్షణ, మందుల చీటీ మరియు పారదర్శక బిల్లింగ్ రసీదులను పొందండి.",
+      },
+      {
+        step: "04",
+        title: "ఫాలో-అప్",
+        body: "నిరంతర వైద్య రికార్డులతో తదుపరి ఫాలో-అప్ సంప్రదింపులను కొనసాగించండి.",
+      },
+    ],
+    contactTitle: "సంప్రదింపు & ప్రవేశ సమాచారం",
+    contactLead: "ఆసుపత్రి సేవల సమాచారం మరియు పోర్టల్ లాగిన్ లింకులు.",
+    locationLabel: "ప్రాంతం",
+    phoneLabel: "ఆసుపత్రి ఫోన్",
+    emergencyLabel: "అత్యవసర సహాయం",
+    emailLabel: "అధికారిక ఇమెయిల్",
+    hoursLabel: "సంప్రదింపు వేళలు",
+    portalCardTitle: "ఆసుపత్రి పోర్టల్స్",
+    portalCardBody:
+      "రోగులు మరియు అధికారం పొందిన ఆసుపత్రి సిబ్బంది క్రింది ప్రత్యేక లింకుల ద్వారా లాగిన్ అవ్వవచ్చు.",
+    footerDesc:
+      "పట్టణ, అర్ధ-పట్టణ మరియు గ్రామీణ ప్రజలకు నాణ్యమైన, సమన్వయ ఆరోగ్య సేవలు.",
+    footerLinksTitle: "ఆసుపత్రి విభాగాలు",
+    footerPortalsTitle: "పోర్టల్ ప్రవేశం",
+    copyright: "© 2026 Lakshmi Kishore Super Speciality Hospital. సర్వ హక్కులు ప్రత్యేకించబడినవి.",
+    attribution: "Powered by NextCare",
   },
 };
 
+const SPECIALITY_ICONS = [Stethoscope, HeartPulse, Pill, Receipt];
+const SERVICE_ICONS = [
+  UserCheck,
+  CalendarCheck,
+  Stethoscope,
+  HeartPulse,
+  Pill,
+  Receipt,
+  ShieldCheck,
+];
+const JOURNEY_ICONS = [ClipboardCheck, Stethoscope, Pill, CalendarCheck];
+
 export function PublicWebsitePage() {
-  const { language } = useI18n();
-  const t = TEXT[language];
+  const { language, toggleLanguage } = useI18n();
+  const t = COPY[language];
   const publicPortal = V4_PORTALS[23];
-  const contact = VERIFIED_HOSPITAL_PROFILE;
+  const contact = VERIFIED_HOSPITAL_CONTACT;
+  const hasDirectContact = Boolean(
+    contact.phone ||
+      contact.emergencyPhone ||
+      contact.email ||
+      contact.address ||
+      contact.consultationHours,
+  );
 
   return (
-    <main className="mx-auto w-full max-w-[1300px] flex-1 px-4 sm:px-6 pb-10 space-y-6">
-      <nav
-        aria-label="Hospital website sections"
-        className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-sm"
-      >
-        <div className="flex flex-wrap items-center gap-4 font-medium text-ink">
-          <a href="#about" className="hover:text-primary">
-            {t.navAbout}
+    <div id="home" className="flex-1 bg-canvas text-ink">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
+        <div className="mx-auto flex max-w-[1300px] flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <a href="#home" className="flex items-center gap-3 text-ink no-underline">
+            <span
+              className="grid h-10 w-10 place-items-center rounded-xl text-white shadow-sm"
+              style={{ backgroundColor: publicPortal.accent }}
+              aria-hidden="true"
+            >
+              <Hospital className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="block text-sm font-bold leading-tight sm:text-base">
+                {contact.hospitalName}
+              </span>
+              <span className="block text-xs text-muted">{t.brandSub}</span>
+            </span>
           </a>
-          <a href="#services" className="hover:text-primary">
-            {t.navServices}
-          </a>
-          <a href="#schedule" className="hover:text-primary">
-            {t.navSchedule}
-          </a>
-          <a href="#hospital-contact" className="hover:text-primary">
-            {t.navContact}
-          </a>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/login/patient"
-            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
-          >
-            {t.patientCta}
-          </Link>
-          <Link
-            to="/"
-            className="rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:border-primary"
-          >
-            {t.staffCta}
-          </Link>
-        </div>
-      </nav>
 
-      <section
-        className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 md:p-10 text-white"
-        style={{ "--nc-accent": publicPortal.accent } as CSSProperties}
-      >
-        <div className="max-w-2xl">
-          <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-            {t.eyebrow}
-          </small>
-          <h1 className="mt-2 text-3xl md:text-4xl font-bold tracking-tight">
-            {t.title}
-          </h1>
-          <p className="mt-2 text-sm md:text-base text-[#e1f6f6]">{t.subtitle}</p>
-          <div className="mt-5 flex flex-wrap gap-3">
+          <nav
+            aria-label="Hospital navigation"
+            className="flex flex-wrap items-center gap-4 text-sm font-medium text-ink"
+          >
+            <a href="#home" className="hover:text-primary transition-colors">
+              {t.navHome}
+            </a>
+            <a href="#about" className="hover:text-primary transition-colors">
+              {t.navAbout}
+            </a>
+            <a href="#specialities" className="hover:text-primary transition-colors">
+              {t.navSpecialities}
+            </a>
+            <a href="#patient-services" className="hover:text-primary transition-colors">
+              {t.navServices}
+            </a>
+            <a href="#contact" className="hover:text-primary transition-colors">
+              {t.navContact}
+            </a>
+          </nav>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:border-primary transition-colors"
+            >
+              <Globe className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              {t.langToggle}
+            </button>
             <Link
               to="/login/patient"
-              className="inline-flex items-center rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-secondary hover:bg-teal-50"
+              className="inline-flex items-center rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition-opacity"
             >
-              {t.patientCta}
+              {t.patientLogin}
             </Link>
             <Link
               to="/"
-              className="inline-flex items-center rounded-lg border border-white/40 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
+              className="inline-flex items-center rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:text-ink hover:border-primary/50 transition-colors"
             >
-              {t.staffCta}
+              {t.staffLogin}
             </Link>
           </div>
         </div>
-        <PortalArt portal={publicPortal} />
-      </section>
+      </header>
 
-      <section id="about" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-ink">{t.aboutTitle}</h2>
-            <StatusBadge label={contact.hospitalCode} tone="ok" />
-          </div>
-          <p className="text-sm text-muted">{t.aboutBody}</p>
-          <div className="rounded-xl border border-line bg-canvas p-3 text-xs text-muted">
-            {contact.region} • {contact.currency} • {contact.timezone}
-          </div>
-        </Card>
-
-        <Card className="space-y-3">
-          <h2 className="text-lg font-semibold text-ink">{t.purposeTitle}</h2>
-          <ul className="list-disc pl-5 space-y-1.5 text-sm text-muted">
-            {t.purposeItems.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </Card>
-      </section>
-
-      <section id="services" className="space-y-4">
-        <Card className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-ink">{t.operationalTitle}</h2>
-            <StatusBadge label={t.operationalBadge} tone="ok" />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {t.operationalServices.map((svc) => (
-              <div
-                key={svc.title}
-                className="rounded-xl border border-line bg-canvas p-4 space-y-1"
-              >
-                <h3 className="text-sm font-semibold text-ink">{svc.title}</h3>
-                <p className="text-xs text-muted">{svc.detail}</p>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-ink">{t.plannedTitle}</h2>
-            <StatusBadge label={t.plannedBadge} tone="warn" />
-          </div>
-          <p className="text-xs text-muted">{t.plannedNote}</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            {t.plannedDepartments.map((dept) => (
-              <div
-                key={dept}
-                className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs font-medium text-ink"
-              >
-                {dept}
-              </div>
-            ))}
-          </div>
-        </Card>
-      </section>
-
-      <section id="schedule" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-ink">{t.scheduleTitle}</h2>
-            <StatusBadge label={t.scheduleBadge} tone="warn" />
-          </div>
-          <p className="text-sm text-muted">{t.scheduleBody}</p>
-        </Card>
-
-        <Card className="space-y-2">
-          <h2 className="text-lg font-semibold text-ink">{t.portalTitle}</h2>
-          <p className="text-sm text-muted">{t.portalBody}</p>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Link
-              to="/login/patient"
-              className="inline-flex items-center rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
-            >
-              {t.patientCta}
-            </Link>
-            <Link
-              to="/"
-              className="inline-flex items-center rounded-lg border border-line bg-canvas px-3 py-2 text-xs font-medium text-ink hover:border-primary"
-            >
-              {t.staffCta}
-            </Link>
-          </div>
-        </Card>
-      </section>
-
-      <section id="hospital-contact" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card className="space-y-3">
-          <h2 className="text-lg font-semibold text-ink">{t.contactTitle}</h2>
-          <div className="space-y-1 text-sm text-ink">
-            <div className="text-xs uppercase tracking-wide text-muted">
-              {t.contactRegionLabel}
-            </div>
-            <p className="font-medium">
-              {contact.region} ({contact.hospitalCode} / {contact.registrationCode})
+      <main className="mx-auto w-full max-w-[1300px] space-y-12 px-4 py-8 sm:px-6">
+        <section
+          className="v4-hero flex flex-wrap items-center justify-between gap-8 overflow-hidden rounded-3xl p-7 text-white shadow-lg md:p-11"
+          style={{ "--nc-accent": publicPortal.accent } as CSSProperties}
+        >
+          <div className="max-w-2xl space-y-4">
+            <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
+              {t.heroBadge}
+            </span>
+            <h1 className="text-3xl font-bold tracking-tight md:text-4xl lg:text-[2.65rem] lg:leading-tight">
+              {t.heroTitle}
+            </h1>
+            <p className="text-sm leading-relaxed text-[#e1f6f6] md:text-base">
+              {t.heroSubtitle}
             </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link
+                to="/login/patient"
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-secondary shadow-sm hover:bg-teal-50 transition-colors"
+              >
+                {t.heroPrimaryCta}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <a
+                href="#patient-services"
+                className="inline-flex items-center rounded-xl border border-white/40 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/10 transition-colors"
+              >
+                {t.heroSecondaryCta}
+              </a>
+            </div>
           </div>
-          {(contact.phone || contact.emergencyPhone || contact.email || contact.address) ? (
-            <div className="space-y-2 text-sm text-ink">
+          <PortalArt portal={publicPortal} />
+        </section>
+
+        <section id="about" className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card className="space-y-4 p-6 lg:col-span-6">
+            <div className="flex items-center gap-2 text-primary">
+              <Hospital className="h-5 w-5" aria-hidden="true" />
+              <h2 className="text-xl font-bold text-ink">{t.aboutTitle}</h2>
+            </div>
+            <p className="text-base font-medium leading-relaxed text-ink">{t.aboutLead}</p>
+            <p className="text-sm leading-relaxed text-muted">{t.aboutBody}</p>
+            <div className="inline-flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs font-medium text-muted">
+              <MapPin className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>{contact.region}</span>
+            </div>
+          </Card>
+
+          <Card className="space-y-4 p-6 lg:col-span-6">
+            <h2 className="text-xl font-bold text-ink">{t.pillarsTitle}</h2>
+            <div className="space-y-3">
+              {t.pillars.map((pillar) => (
+                <div
+                  key={pillar.title}
+                  className="rounded-xl border border-line bg-canvas p-4 transition-colors hover:border-primary/40"
+                >
+                  <h3 className="text-sm font-semibold text-ink">{pillar.title}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{pillar.body}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </section>
+
+        <section id="specialities" className="space-y-5">
+          <div className="max-w-2xl space-y-1.5">
+            <h2 className="text-2xl font-bold tracking-tight text-ink">{t.specialitiesTitle}</h2>
+            <p className="text-sm text-muted">{t.specialitiesLead}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {t.specialities.map((item, idx) => {
+              const Icon = SPECIALITY_ICONS[idx] ?? Stethoscope;
+              return (
+                <Card
+                  key={item.title}
+                  className="group space-y-3 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+                >
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-primary dark:bg-teal-950/60">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="text-base font-semibold text-ink">{item.title}</h3>
+                  <p className="text-sm leading-relaxed text-muted">{item.body}</p>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+
+        <section id="patient-services" className="space-y-5">
+          <div className="max-w-2xl space-y-1.5">
+            <h2 className="text-2xl font-bold tracking-tight text-ink">{t.servicesTitle}</h2>
+            <p className="text-sm text-muted">{t.servicesLead}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {t.patientServices.map((svc, idx) => {
+              const Icon = SERVICE_ICONS[idx] ?? FileText;
+              return (
+                <Card
+                  key={svc.title}
+                  className="flex items-start gap-3.5 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+                >
+                  <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas border border-line text-primary">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-ink">{svc.title}</h3>
+                    <p className="text-xs leading-relaxed text-muted">{svc.body}</p>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="space-y-5">
+          <div className="max-w-2xl space-y-1.5">
+            <h2 className="text-2xl font-bold tracking-tight text-ink">{t.journeyTitle}</h2>
+            <p className="text-sm text-muted">{t.journeyLead}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {t.journeySteps.map((stage, idx) => {
+              const Icon = JOURNEY_ICONS[idx] ?? ClipboardCheck;
+              return (
+                <Card
+                  key={stage.step}
+                  className="relative space-y-3 border-t-4 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+                  style={{ borderTopColor: publicPortal.accent }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold tracking-widest text-primary">
+                      {stage.step}
+                    </span>
+                    <Icon className="h-5 w-5 text-primary" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-base font-semibold text-ink">{stage.title}</h3>
+                  <p className="text-xs leading-relaxed text-muted">{stage.body}</p>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+
+        <section id="contact" className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <Card className="space-y-4 p-6">
+            <div className="space-y-1">
+              <h2 className="text-xl font-bold text-ink">{t.contactTitle}</h2>
+              <p className="text-sm text-muted">{t.contactLead}</p>
+            </div>
+            <div className="space-y-3 text-sm">
+              <div className="flex items-start gap-2.5">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    {t.locationLabel}
+                  </div>
+                  <div className="font-medium text-ink">
+                    {contact.address ? `${contact.address}, ${contact.region}` : contact.region}
+                  </div>
+                </div>
+              </div>
+
               {contact.phone && (
-                <p>
-                  <span className="text-muted">{t.contactPhoneLabel}: </span>
-                  <a href={`tel:${contact.phone}`} className="font-medium text-primary underline">
+                <div className="flex items-start gap-2.5">
+                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      {t.phoneLabel}
+                    </div>
+                    <a
+                      href={`tel:${contact.phone}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {contact.phone}
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {contact.emergencyPhone && (
+                <div className="flex items-start gap-2.5">
+                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      {t.emergencyLabel}
+                    </div>
+                    <a
+                      href={`tel:${contact.emergencyPhone}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {contact.emergencyPhone}
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {contact.email && (
+                <div className="flex items-start gap-2.5">
+                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      {t.emailLabel}
+                    </div>
+                    <a
+                      href={`mailto:${contact.email}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {contact.email}
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {hasDirectContact && contact.consultationHours && (
+                <div className="rounded-lg border border-line bg-canvas p-3 text-xs text-ink">
+                  <span className="font-semibold text-muted">{t.hoursLabel}: </span>
+                  <span>{contact.consultationHours}</span>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card className="flex flex-col justify-between space-y-4 p-6">
+            <div className="space-y-2">
+              <h2 className="text-xl font-bold text-ink">{t.portalCardTitle}</h2>
+              <p className="text-sm leading-relaxed text-muted">{t.portalCardBody}</p>
+            </div>
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link
+                to="/login/patient"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
+              >
+                {t.patientLogin}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex items-center rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm font-medium text-ink hover:border-primary transition-colors"
+              >
+                {t.staffLogin}
+              </Link>
+            </div>
+          </Card>
+        </section>
+      </main>
+
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto grid max-w-[1300px] grid-cols-1 gap-8 px-4 py-8 sm:px-6 md:grid-cols-3">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="grid h-8 w-8 place-items-center rounded-lg text-white"
+                style={{ backgroundColor: publicPortal.accent }}
+                aria-hidden="true"
+              >
+                <Hospital className="h-4 w-4" />
+              </span>
+              <span className="text-sm font-bold text-ink">{contact.hospitalName}</span>
+            </div>
+            <p className="text-xs leading-relaxed text-muted">{t.footerDesc}</p>
+            <p className="text-xs text-muted">{contact.region}</p>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+              {t.footerLinksTitle}
+            </h3>
+            <ul className="space-y-1.5 text-xs font-medium text-ink">
+              <li>
+                <a href="#about" className="hover:text-primary">
+                  {t.navAbout}
+                </a>
+              </li>
+              <li>
+                <a href="#specialities" className="hover:text-primary">
+                  {t.navSpecialities}
+                </a>
+              </li>
+              <li>
+                <a href="#patient-services" className="hover:text-primary">
+                  {t.navServices}
+                </a>
+              </li>
+              <li>
+                <a href="#contact" className="hover:text-primary">
+                  {t.navContact}
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+              {t.footerPortalsTitle}
+            </h3>
+            <ul className="space-y-1.5 text-xs font-medium text-ink">
+              <li>
+                <Link to="/login/patient" className="text-primary hover:underline">
+                  {t.patientLogin}
+                </Link>
+              </li>
+              <li>
+                <Link to="/" className="text-muted hover:text-ink">
+                  {t.staffLogin}
+                </Link>
+              </li>
+              {contact.phone && (
+                <li>
+                  <a href={`tel:${contact.phone}`} className="text-primary hover:underline">
                     {contact.phone}
                   </a>
-                </p>
-              )}
-              {contact.emergencyPhone && (
-                <p>
-                  <span className="text-muted">{t.contactEmergencyLabel}: </span>
-                  <a
-                    href={`tel:${contact.emergencyPhone}`}
-                    className="font-medium text-primary underline"
-                  >
-                    {contact.emergencyPhone}
-                  </a>
-                </p>
+                </li>
               )}
               {contact.email && (
-                <p>
-                  <span className="text-muted">{t.contactEmailLabel}: </span>
-                  <a
-                    href={`mailto:${contact.email}`}
-                    className="font-medium text-primary underline"
-                  >
+                <li>
+                  <a href={`mailto:${contact.email}`} className="text-primary hover:underline">
                     {contact.email}
                   </a>
-                </p>
+                </li>
               )}
-              {contact.address && (
-                <p>
-                  <span className="text-muted">{t.contactAddressLabel}: </span>
-                  <span>{contact.address}</span>
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-              {t.contactPendingNotice}
-            </div>
-          )}
-        </Card>
-
-        <Card className="space-y-3">
-          <h2 className="text-lg font-semibold text-ink">{t.privacyTitle}</h2>
-          <p className="text-sm text-muted">{t.privacyBody}</p>
-          <div className="border-t border-line pt-3 text-xs text-muted">
-            © {t.footerHospital} • {t.footerAttribution}
+            </ul>
           </div>
-        </Card>
-      </section>
-    </main>
+        </div>
+        <div className="border-t border-line bg-canvas/60">
+          <div className="mx-auto flex max-w-[1300px] flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-muted sm:px-6">
+            <span>{t.copyright}</span>
+            <span>{t.attribution}</span>
+          </div>
+        </div>
+      </footer>
+    </div>
   );
 }
