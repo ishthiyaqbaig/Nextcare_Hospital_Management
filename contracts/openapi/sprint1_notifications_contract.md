@@ -1,7 +1,7 @@
 # Sprint 1 Shared Persistent Notifications & PDF Helper Contract (V3)
 
 > **Owners:** Developer A (Backend + Shared Helpers) → Developer B (Shared V4 Frontend Notification Bell & Clinical Modules)  
-> **Scope Authority:** `NextCare_Dec8_V3_13_Modules/01_DEVELOPER_A.md` / `02_DEVELOPER_B.md` (§ Shared notifications and PDFs), `contracts/events/realtime.envelope.v1.schema.json`
+> **Scope Authority:** [sprint1_notifications_contract.md](sprint1_notifications_contract.md) (Shared Persistent Notifications & PDF Helpers, canonical Sprint 1 baseline), [realtime.envelope.v1.schema.json](../events/realtime.envelope.v1.schema.json)
 
 ## 1. REST Endpoints (`/api/v1/notifications/`)
 

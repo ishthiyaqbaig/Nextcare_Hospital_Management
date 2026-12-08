@@ -1,10 +1,12 @@
+> **[HISTORICAL — SUPERSEDED AFTER SPRINT 1]** Preserved historical Sprint 1 demo plan. Sprint 1 closed and merged into `main` on 2026-12-07; see [README.md](../../README.md) and [verification.md](../runbooks/verification.md).
+
 # Accelerated Sprint Plan — December 7–8, 2026 Demo
 
 **Target Demo Date:** December 7, 2026 (Contingency: December 8, 2026) *(Preserved Unchanged)*<br>
 **Design Baseline:** NextCare V4 (`ADR-001` — [nextcare_v4.html](../../docs/design/nextcare_v4.html) & revised [nextcare_v4_revised.html](../../docs/design/nextcare_v4_revised.html); proposed V5 rejected)<br>
 **Demo Scope:** `Portal Gateway → Authorized Staff Login → Patient Registration → Appointment → Queue → Doctor Consultation → Prescription → Laboratory → Pharmacy → Billing → Simulated Payment` (plus P1 Patient Portal / Public Website if time permits, and clearly labeled P2 visual previews for remaining modules).
 
-> **Important (`Task 03E-R` Methodology & Feasibility Note):** While this target date remains preserved unchanged for owner planning, active project execution now follows **Domain-Based Full-Stack Development (`Task 03E-R`)**: **Developer A** owns ERP & Shared Backend (`22` modules) and **Developer B** owns Clinical HMS & Shared Frontend (`22` modules). All 44 modules remain preserved in `docs/module_register.csv` under **Phases 0–9** ([option_b_master_implementation_plan.md](option_b_master_implementation_plan.md)), which also contains the separate **Engineering Capacity & Realistic Deadline Assessment (§4)** evaluating full-stack velocity risks against December 7–8 without altering the target date. All work follows the 14-stage [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md).
+> **Important (`Task 03E-R` Methodology & Feasibility Note):** While this target date remains preserved unchanged for owner planning, active project execution now follows **Domain-Based Full-Stack Development (`Task 03E-R`)**: **Developer A** owns ERP & Shared Backend (`22` modules) and **Developer B** owns Clinical HMS & Shared Frontend (`22` modules). All 44 modules remain preserved in `docs/module_register.csv` under **Phases 0–9** ([option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md)), which also contains the separate **Engineering Capacity & Realistic Deadline Assessment (§4)** evaluating full-stack velocity risks against December 7–8 without altering the target date. All work follows the 14-stage [sprint_audit_protocol.md](../../docs/runbooks/sprint_audit_protocol.md).
 
 ## Schedule & Milestones
 
@@ -49,7 +51,7 @@
 - Run full `pytest` (positive workflow + negative RBAC/dept/patient scope + unapproved lab release + expired batch + duplicate payment idempotency).
 - Run `npm run lint`, `tsc --noEmit`, Vitest, Vite production build, and Playwright end-to-end smoke.
 - Verify Docker Compose (`web`, `asgi`, `celery-worker`, `nginx`) alongside native/hybrid mode.
-- Execute scripted synthetic demo walkthrough and record verification evidence in [verification.md](../../docs/runbooks/verification.md) and [setup.md](../../docs/runbooks/setup.md) (for complete post-demo delivery across all 44 modules, see [option_b_master_implementation_plan.md](option_b_master_implementation_plan.md)).
+- Execute scripted synthetic demo walkthrough and record verification evidence in [verification.md](../../docs/runbooks/verification.md) and [setup.md](../../docs/runbooks/setup.md) (for complete post-demo delivery across all 44 modules, see [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md)).
 
 ### Contingency Day (2026-12-08)
 - Resolve any defects surfaced during Day 5 rehearsal, re-run CI checks, and lock demo snapshot.
