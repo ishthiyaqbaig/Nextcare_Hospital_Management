@@ -35,7 +35,7 @@ export const V4_PORTALS: V4PortalMeta[] = [
   { index: 19, slug: "facilities", name: "Facilities", symbol: "⌂", accent: "#526879", tagline: "Assets and hospital services", tabs: ["Overview", "Assets", "Cleaning", "Dietary", "CSSD"], audience: "staff", requiresGrant: true, demoPriority: "P2" },
   { index: 20, slug: "medical-records", name: "Medical Records", symbol: "▤", accent: "#087f80", tagline: "Authorized records", tabs: ["Overview", "Records", "Disclosure"], audience: "staff", requiresGrant: true, demoPriority: "P2" },
   { index: 21, slug: "quality", name: "Quality", symbol: "✓", accent: "#087f80", tagline: "Incidents and improvement", tabs: ["Overview", "Incidents", "Actions"], audience: "staff", requiresGrant: true, demoPriority: "P2" },
-  { index: 22, slug: "patient", name: "Patient", symbol: "♡", accent: "#087f80", tagline: "Your health services", tabs: ["Overview", "Appointments", "My reports", "My bills"], audience: "patient", requiresGrant: true, demoPriority: "P1" },
+  { index: 22, slug: "patient", name: "Patient", symbol: "♡", accent: "#087f80", tagline: "Your health services", tabs: ["Overview", "My Profile", "Appointments", "Queue Status", "Prescriptions", "Bills & Receipts", "Help & Support"], audience: "patient", requiresGrant: true, demoPriority: "P1" },
   { index: 23, slug: "public-website", name: "Public Website", symbol: "⌂", accent: "#087f80", tagline: "Hospital information", tabs: ["Services", "Contact"], audience: "public", requiresGrant: false, demoPriority: "P1" },
 ];
 

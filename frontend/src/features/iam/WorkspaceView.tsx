@@ -12,6 +12,7 @@ import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
+import { PatientPortalWorkspace } from "@/features/patients/PatientPortalWorkspace";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import { ReceptionOverviewPanel } from "@/features/patients/ReceptionOverviewPanel";
 import type { PreferredLanguage } from "@/features/patients/types";
@@ -37,6 +38,7 @@ const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "pharmacy",
   "billing",
   "finance",
+  "patient",
 ]);
 
 export function WorkspaceView({
@@ -151,6 +153,13 @@ export function WorkspaceView({
           activeTab={safeActiveTab}
           language={language}
           roleCode={authorizedGrant.role_code}
+          onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "patient" ? (
+        <PatientPortalWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
           onNavigateTab={setActiveTab}
         />
       ) : safeActiveTab === "Overview" ? (
