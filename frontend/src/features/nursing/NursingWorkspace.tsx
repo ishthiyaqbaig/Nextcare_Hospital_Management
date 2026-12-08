@@ -688,39 +688,6 @@ export function NursingWorkspace({
 
   return (
     <div className="space-y-5">
-      <section
-        className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 text-white"
-        style={{ "--nc-accent": portal.accent } as CSSProperties}
-      >
-        <div className="max-w-2xl">
-          <small className="text-xs font-semibold uppercase tracking-wider text-blue-100">
-            {t.eyebrow}
-          </small>
-          <h2 className="mt-1 text-2xl font-bold">{t.title}</h2>
-          <p className="mt-1 text-sm text-blue-50">{t.subtitle}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {onNavigateTab && activeTab !== "Handover" && (
-            <Button type="button" onClick={() => onNavigateTab("Handover")}>
-              {t.openHandover}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={refreshing}
-            onClick={() => void loadData()}
-          >
-            <RefreshCw
-              className={`mr-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            {t.refresh}
-          </Button>
-          <PortalArt portal={portal} />
-        </div>
-      </section>
-
       {error && (
         <ErrorState
           title="Nursing action error"
@@ -740,7 +707,41 @@ export function NursingWorkspace({
       )}
 
       {activeTab === "Overview" && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <>
+          <section
+            className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 text-white"
+            style={{ "--nc-accent": portal.accent } as CSSProperties}
+          >
+            <div className="max-w-2xl">
+              <small className="text-xs font-semibold uppercase tracking-wider text-blue-100">
+                {t.eyebrow}
+              </small>
+              <h2 className="mt-1 text-2xl font-bold">{t.title}</h2>
+              <p className="mt-1 text-sm text-blue-50">{t.subtitle}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {onNavigateTab && (
+                  <Button type="button" onClick={() => onNavigateTab("Handover")}>
+                    {t.openHandover}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={refreshing}
+                  onClick={() => void loadData()}
+                >
+                  <RefreshCw
+                    className={`mr-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  {t.refresh}
+                </Button>
+              </div>
+            </div>
+            <PortalArt portal={portal} />
+          </section>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="space-y-1">
             <span className="text-xs font-semibold uppercase tracking-wide text-muted">
               {t.kpiActive}
@@ -766,6 +767,7 @@ export function NursingWorkspace({
             <p className="text-2xl font-bold text-ink">{metrics.completed}</p>
           </Card>
         </div>
+        </>
       )}
 
       {showWorklist && isNurse && (

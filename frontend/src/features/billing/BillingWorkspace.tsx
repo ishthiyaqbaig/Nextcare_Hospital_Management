@@ -33,7 +33,6 @@ import type { V4PortalMeta } from "@/features/iam/portals";
 import {
   getCoreText,
   getPortalDisplayName,
-  getPortalDisplayTagline,
   useI18n,
   type UiLanguage,
 } from "@/lib/i18n/translations";
@@ -94,6 +93,8 @@ const OVERVIEW_SUBTABS: { key: OverviewSection; label: string; teLabel: string }
 const BILLING_TEXT = {
   en: {
     eyebrow: "REVENUE CYCLE • FR-BIL & FR-PAY",
+    subtitle:
+      "Authoritative tariff pricing, reconciliation replay, invoice finalization, collections, and PDF output.",
     pendingCharges: "Pending Charges",
     unresolvedReconcile: "Unresolved Reconciliation",
     draftInvoices: "Draft Invoices",
@@ -108,6 +109,8 @@ const BILLING_TEXT = {
   },
   te: {
     eyebrow: "ఆదాయ విభాగం • బిల్లింగ్ & చెల్లింపులు",
+    subtitle:
+      "అధికారిక టారిఫ్ ధరలు, రికన్సిలియేషన్, బిల్లు ఖరారు, వసూళ్లు మరియు PDF అవుట్‌పుట్.",
     pendingCharges: "పెండింగ్ ఛార్జీలు",
     unresolvedReconcile: "పెండింగ్ రికన్సిలియేషన్",
     draftInvoices: "డ్రాఫ్ట్ బిల్లులు",
@@ -1182,22 +1185,6 @@ export function BillingWorkspace({
 
   return (
     <div className="space-y-5">
-      <section
-        className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
-        style={{ "--nc-accent": portal.accent } as CSSProperties}
-      >
-        <div>
-          <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-            REVENUE CYCLE • FR-BIL LIVE WORKSPACE
-          </small>
-          <h2 className="mt-2 text-2xl md:text-3xl font-bold">{portal.name} workspace</h2>
-          <p className="mt-2 text-sm text-[#e1f6f6]">
-            Authoritative tariff pricing, reconciliation replay, invoice finalization, and PDF output.
-          </p>
-        </div>
-        <PortalArt portal={portal} />
-      </section>
-
       {error && (
         <ErrorState
           title="Billing operation error"
@@ -1215,19 +1202,17 @@ export function BillingWorkspace({
       {activeTab === "Overview" && (
         <div className="space-y-4">
           <section
-            className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 text-white"
+            className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 md:p-7 text-white"
             style={{ "--nc-accent": portal.accent } as CSSProperties}
           >
             <div>
               <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
                 {bt.eyebrow}
               </small>
-              <h2 className="mt-1 text-2xl font-bold">
+              <h2 className="mt-1 text-2xl md:text-3xl font-bold">
                 {getPortalDisplayName(portal.slug, portal.name, lang)}
               </h2>
-              <p className="mt-1 text-sm text-[#e1f6f6]">
-                {getPortalDisplayTagline(portal.slug, portal.tagline, lang)}
-              </p>
+              <p className="mt-1 text-sm text-[#e1f6f6]">{bt.subtitle}</p>
               {onNavigateTab && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button type="button" onClick={() => onNavigateTab("Invoices")}>

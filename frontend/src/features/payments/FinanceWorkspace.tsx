@@ -484,47 +484,6 @@ export function FinanceWorkspace({ portal, activeTab, language, onNavigateTab }:
 
   return (
     <div className="space-y-5">
-      <section
-        className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
-        style={{ "--nc-accent": portal.accent } as CSSProperties}
-      >
-        <div>
-          <small className="text-xs font-semibold uppercase tracking-wider text-indigo-100">
-            {ft.eyebrow}
-          </small>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h2 className="text-2xl md:text-3xl font-bold">
-              {getPortalDisplayName(portal.slug, portal.name, lang)}
-            </h2>
-            <StatusBadge label={ft.badge} tone="ok" />
-          </div>
-          <p className="mt-2 text-sm text-indigo-50">
-            {ft.subtitle}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={refreshing}
-              onClick={() => void handleRefreshAll()}
-            >
-              {refreshing ? ft.refreshing : ft.refresh}
-            </Button>
-            {onNavigateTab && (
-              <>
-                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Ledger")}>
-                  {ft.openLedger}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Reports")}>
-                  {ft.openReports}
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-        <PortalArt portal={portal} />
-      </section>
-
       {error && <ErrorState message={error} />}
 
       {successMsg && (
@@ -538,6 +497,47 @@ export function FinanceWorkspace({ portal, activeTab, language, onNavigateTab }:
 
       {activeTab === "Overview" && (
         <div className="space-y-4">
+          <section
+            className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 md:p-7 text-white"
+            style={{ "--nc-accent": portal.accent } as CSSProperties}
+          >
+            <div>
+              <small className="text-xs font-semibold uppercase tracking-wider text-indigo-100">
+                {ft.eyebrow}
+              </small>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <h2 className="text-2xl md:text-3xl font-bold">
+                  {getPortalDisplayName(portal.slug, portal.name, lang)}
+                </h2>
+                <StatusBadge label={ft.badge} tone="ok" />
+              </div>
+              <p className="mt-2 text-sm text-indigo-50">
+                {ft.subtitle}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={refreshing}
+                  onClick={() => void handleRefreshAll()}
+                >
+                  {refreshing ? ft.refreshing : ft.refresh}
+                </Button>
+                {onNavigateTab && (
+                  <>
+                    <Button type="button" variant="secondary" onClick={() => onNavigateTab("Ledger")}>
+                      {ft.openLedger}
+                    </Button>
+                    <Button type="button" variant="secondary" onClick={() => onNavigateTab("Reports")}>
+                      {ft.openReports}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+            <PortalArt portal={portal} />
+          </section>
+
           <Card className="space-y-3">
             <h3 className="text-base font-semibold text-ink">
               {ft.todayTitle}

@@ -116,6 +116,10 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
         }),
       ).toBeInTheDocument();
     });
+    expect(screen.getByText(/About the Hospital/i)).toBeInTheDocument();
+    expect(screen.getByText(/General Medicine OPD \(OPD-GEN\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Monday–Saturday, 09:00–17:00 IST/i)).toBeInTheDocument();
+    expect(screen.getByText(/pending formal hospital approval/i)).toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 
@@ -193,15 +197,14 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     fireEvent.change(switcher, { target: { value: "g2" } });
 
     await waitFor(() => {
-      expect(screen.getByText(/Billing workspace/i)).toBeInTheDocument();
+      expect(screen.getByText(/REVENUE CYCLE • FR-BIL & FR-PAY/i)).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Overview" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(
-      await screen.findByText(/REVENUE CYCLE • FR-BIL LIVE WORKSPACE/i),
-    ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Billing" }).length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelectorAll(".v4-hero")).toHaveLength(1);
   });
 
   it("closes ConfirmDialog on Escape key press", () => {
