@@ -1,5 +1,12 @@
 import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
+import {
+  getCoreText,
+  getPortalDisplayName,
+  getTabDisplayLabel,
+  useI18n,
+  type UiLanguage,
+} from "@/lib/i18n/translations";
 
 export interface SidebarProps {
   portal: V4PortalMeta;
@@ -10,6 +17,7 @@ export interface SidebarProps {
   grants: WorkspaceGrantSummary[];
   activeGrantId: string;
   onSwitchGrant: (grantId: string) => void;
+  language?: UiLanguage;
 }
 
 export function Sidebar({
@@ -21,7 +29,12 @@ export function Sidebar({
   grants,
   activeGrantId,
   onSwitchGrant,
+  language,
 }: SidebarProps) {
+  const { language: ctxLanguage } = useI18n();
+  const lang = language ?? ctxLanguage;
+  const portalName = getPortalDisplayName(portal.slug, portal.name, lang);
+
   return (
     <aside
       className="border-b md:border-b-0 md:border-r border-line bg-surface p-5 md:min-h-[80vh]"
@@ -35,17 +48,17 @@ export function Sidebar({
             htmlFor="workspace-switcher"
             className="block text-xs font-semibold uppercase tracking-wide text-muted mb-1"
           >
-            Switch workspace
+            {getCoreText(lang, "switchWorkspace")}
           </label>
           <select
             id="workspace-switcher"
             value={activeGrantId}
             onChange={(e) => onSwitchGrant(e.target.value)}
-            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]"
           >
             {grants.map((g) => (
-              <option key={g.grant_id} value={g.grant_id}>
-                {g.workspace_name} ({g.role_code})
+              <option key={g.grant_id} value={g.grant_id} className="bg-canvas text-ink">
+                {getPortalDisplayName(g.workspace_slug, g.workspace_name, lang)} ({g.role_code})
               </option>
             ))}
           </select>
@@ -62,12 +75,12 @@ export function Sidebar({
       >
         {portal.symbol}
       </div>
-      <h2 className="text-lg font-bold text-ink">{portal.name}</h2>
+      <h2 className="text-lg font-bold text-ink">{portalName}</h2>
       <p className="text-xs text-muted mb-4">
         {userName} · {roleCode}
       </p>
 
-      <nav aria-label={`${portal.name} navigation`} className="flex md:flex-col gap-1 overflow-x-auto">
+      <nav aria-label={`${portalName} navigation`} className="flex md:flex-col gap-1 overflow-x-auto">
         {portal.tabs.map((tab) => {
           const active = tab === activeTab;
           return (
@@ -83,7 +96,7 @@ export function Sidebar({
                   : "text-ink hover:bg-canvas"
               }`}
             >
-              {tab}
+              {getTabDisplayLabel(tab, lang)}
             </button>
           );
         })}

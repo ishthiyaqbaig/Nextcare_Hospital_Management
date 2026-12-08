@@ -249,4 +249,32 @@ describe("NursingWorkspace (Portal 5 — A5)", () => {
       screen.queryByRole("button", { name: "Save Draft Assessment" }),
     ).not.toBeInTheDocument();
   });
+
+  it("renders a single v4-hero banner only on Overview", async () => {
+    vi.spyOn(api, "listNursingWorklistApi").mockResolvedValue([]);
+    vi.spyOn(api, "listNursingAssessmentsApi").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
+    const { container, rerender } = render(
+      <NursingWorkspace
+        portal={NURSING_PORTAL}
+        activeTab="Overview"
+        language="en"
+        roleCode="R-04"
+      />,
+    );
+    await screen.findByText(/CONNECTED CARE • OUTPATIENT NURSING/i);
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(1);
+
+    rerender(
+      <NursingWorkspace
+        portal={NURSING_PORTAL}
+        activeTab="Handover"
+        language="en"
+        roleCode="R-04"
+      />,
+    );
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(0);
+  });
 });

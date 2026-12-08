@@ -1,0 +1,59 @@
+from django.urls import path
+
+from .portal_views import (
+    PatientPortalAppointmentListView,
+    PatientPortalInvoiceListView,
+    PatientPortalInvoicePdfView,
+    PatientPortalMeView,
+    PatientPortalOverviewView,
+    PatientPortalPaymentListView,
+    PatientPortalPaymentPdfView,
+    PatientPortalPrescriptionListView,
+    PatientPortalPrescriptionPdfView,
+    PatientPortalQueueListView,
+)
+
+urlpatterns = [
+    path("me/", PatientPortalMeView.as_view(), name="patient-portal-me"),
+    path("overview/", PatientPortalOverviewView.as_view(), name="patient-portal-overview"),
+    path(
+        "appointments/",
+        PatientPortalAppointmentListView.as_view(),
+        name="patient-portal-appointments",
+    ),
+    path(
+        "queue-status/",
+        PatientPortalQueueListView.as_view(),
+        name="patient-portal-queue-status",
+    ),
+    path(
+        "prescriptions/",
+        PatientPortalPrescriptionListView.as_view(),
+        name="patient-portal-prescriptions",
+    ),
+    path(
+        "prescriptions/<str:prescription_id>/pdf/",
+        PatientPortalPrescriptionPdfView.as_view(),
+        name="patient-portal-prescription-pdf",
+    ),
+    path(
+        "invoices/",
+        PatientPortalInvoiceListView.as_view(),
+        name="patient-portal-invoices",
+    ),
+    path(
+        "invoices/<str:invoice_id>/pdf/",
+        PatientPortalInvoicePdfView.as_view(),
+        name="patient-portal-invoice-pdf",
+    ),
+    path(
+        "payments/",
+        PatientPortalPaymentListView.as_view(),
+        name="patient-portal-payments",
+    ),
+    path(
+        "payments/<str:payment_id>/pdf/",
+        PatientPortalPaymentPdfView.as_view(),
+        name="patient-portal-payment-pdf",
+    ),
+]

@@ -69,6 +69,24 @@ export interface IamRoleCatalogItem {
   is_active: boolean;
 }
 
+export interface AuditEventItem {
+  id: string;
+  event_time: string;
+  event_time_ist: string;
+  actor_username: string;
+  actor_role_code: string;
+  module_code: string;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  outcome: "success" | "denied" | "failure";
+}
+
+export interface AuditEventsPage {
+  items: AuditEventItem[];
+  totalCount: number;
+}
+
 export interface IamPermissionCatalogItem {
   id: string;
   module_code: string;
@@ -302,4 +320,28 @@ export async function listIamPermissions(
     withQuery("/iam/permissions/", { module_code: moduleCode, page_size: "100" }),
   );
   return asArray<IamPermissionCatalogItem>(res.data);
+}
+
+export async function listAuditEventsPage(filters?: {
+  module_code?: string;
+  outcome?: string;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}): Promise<AuditEventsPage> {
+  const res = await apiRequest<AuditEventItem[]>(
+    withQuery("/audit/events/", {
+      module_code: filters?.module_code,
+      outcome: filters?.outcome,
+      search: filters?.search,
+      page: filters?.page ? String(filters.page) : undefined,
+      page_size: filters?.page_size ? String(filters.page_size) : "20",
+    }),
+  );
+  const pagination = res.meta?.pagination as Record<string, unknown> | null;
+  const totalCount =
+    pagination && typeof pagination.count === "number"
+      ? pagination.count
+      : asArray<AuditEventItem>(res.data).length;
+  return { items: asArray<AuditEventItem>(res.data), totalCount };
 }

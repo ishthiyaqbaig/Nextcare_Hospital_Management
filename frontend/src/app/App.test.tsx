@@ -14,6 +14,7 @@ function mockJsonResponse(data: unknown, ok = true, status = 200) {
 
 describe("NextCare V4 Portal Gateway & Login Foundation", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     window.history.pushState({}, "", "/");
     vi.restoreAllMocks();
   });
@@ -111,11 +112,29 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("heading", {
-          name: /Lakshmi Kishore Super Speciality Hospital/i,
+          name: /Compassionate, Coordinated Healthcare for Every Patient/i,
         }),
       ).toBeInTheDocument();
     });
+    expect(screen.getAllByText(/Lakshmi Kishore Super Speciality Hospital/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("heading", { name: /About the Hospital/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Medical Specialities & Care Units/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Patient Services/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Your Hospital Visit Journey/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "General Medicine" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Andhra Pradesh, India/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Sprint 1|FR-WEB|OPD-GEN|DEMO-REG/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+
+    // Language toggle switches to Telugu and persists in localStorage
+    const langButtons = screen.getAllByRole("button", { name: "తెలుగు" });
+    fireEvent.click(langButtons[0]);
+    expect(window.localStorage.getItem("nextcare.ui.language")).toBe("te");
+    expect(
+      screen.getByRole("heading", {
+        name: /ప్రతి రోగికి ఆప్యాయమైన, సమగ్ర వైద్య సేవలు/i,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("maintains aria-current navigation and resets safeActiveTab when switching workspaces", async () => {
@@ -192,15 +211,14 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     fireEvent.change(switcher, { target: { value: "g2" } });
 
     await waitFor(() => {
-      expect(screen.getByText(/Billing workspace/i)).toBeInTheDocument();
+      expect(screen.getByText(/REVENUE CYCLE • FR-BIL & FR-PAY/i)).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Overview" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(
-      await screen.findByText(/REVENUE CYCLE • FR-BIL LIVE WORKSPACE/i),
-    ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Billing" }).length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelectorAll(".v4-hero")).toHaveLength(1);
   });
 
   it("closes ConfirmDialog on Escape key press", () => {
@@ -377,5 +395,34 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     expect(
       await screen.findByText(/Module layout preview for/i),
     ).toBeInTheDocument();
+  });
+
+  it("persists bidirectional EN <-> TE language preference across remounts", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/auth/portals/")) {
+        return mockJsonResponse({ data: [], meta: { request_id: "1" }, links: null });
+      }
+      return mockJsonResponse(
+        { error: { code: "AUTHENTICATION_REQUIRED", message: "Unauthorized" } },
+        false,
+        401,
+      );
+    });
+
+    const first = render(<App />);
+    const teBtn = screen.getByRole("button", { name: "తెలుగు" });
+    fireEvent.click(teBtn);
+    expect(screen.getByText(/ప్రతి విభాగం\. ఒకే అనుసంధానిత ఆసుపత్రి\./i)).toBeInTheDocument();
+    expect(window.localStorage.getItem("nextcare.ui.language")).toBe("te");
+    expect(document.documentElement.lang).toBe("te");
+    first.unmount();
+
+    render(<App />);
+    expect(screen.getByText(/ప్రతి విభాగం\. ఒకే అనుసంధానిత ఆసుపత్రి\./i)).toBeInTheDocument();
+    const enBtn = screen.getByRole("button", { name: "English" });
+    fireEvent.click(enBtn);
+    expect(screen.getByText(/Every department\. One connected hospital\./i)).toBeInTheDocument();
+    expect(window.localStorage.getItem("nextcare.ui.language")).toBe("en");
   });
 });

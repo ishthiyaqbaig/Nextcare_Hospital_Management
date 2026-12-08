@@ -1,13 +1,19 @@
 import type { CSSProperties } from "react";
 
 import type { V4PortalMeta } from "@/features/iam/portals";
+import {
+  getPortalDisplayName,
+  getPortalDisplayTagline,
+  type UiLanguage,
+} from "@/lib/i18n/translations";
 
 interface PortalCardProps {
   portal: V4PortalMeta;
   onSelect: (portal: V4PortalMeta) => void;
+  language?: UiLanguage;
 }
 
-export function PortalCard({ portal, onSelect }: PortalCardProps) {
+export function PortalCard({ portal, onSelect, language = "en" }: PortalCardProps) {
   return (
     <button
       type="button"
@@ -26,12 +32,16 @@ export function PortalCard({ portal, onSelect }: PortalCardProps) {
         {portal.symbol}
       </span>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">{portal.name}</h3>
+        <h3 className="text-base font-semibold">
+          {getPortalDisplayName(portal.slug, portal.name, language)}
+        </h3>
         <span className="rounded-full bg-canvas px-2 py-0.5 text-[11px] font-medium text-muted">
           {portal.demoPriority}
         </span>
       </div>
-      <p className="mt-1 text-xs text-muted">{portal.tagline}</p>
+      <p className="mt-1 text-xs text-muted">
+        {getPortalDisplayTagline(portal.slug, portal.tagline, language)}
+      </p>
     </button>
   );
 }

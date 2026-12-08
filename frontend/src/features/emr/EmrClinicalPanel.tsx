@@ -37,7 +37,7 @@ const LABELS = {
     badge: "FR-EMR • Assigned Doctor",
     loading: "Loading encounter allergies, diagnoses, and clinical notes...",
     pendingMount:
-      "EMR endpoints (/api/v1/emr/) are awaiting Developer A shared URL/app registration on this branch; clinical writes require mounted EMR routes.",
+      "EMR clinical endpoint (/api/v1/emr/) is currently unreachable; clinical writes require an active EMR API response.",
     activeAllergiesHeading: "Active Allergy Alert",
     noAllergies: "No allergies recorded for this patient yet.",
     addAllergyHeading: "Record Patient Allergy",
@@ -83,7 +83,7 @@ const LABELS = {
     badge: "FR-EMR • కేటాయించిన వైద్యుడు",
     loading: "అలర్జీలు, రోగ నిర్ధారణలు మరియు క్లినికల్ నోట్స్ లోడ్ అవుతున్నాయి...",
     pendingMount:
-      "EMR ఎండ్‌పాయింట్లు (/api/v1/emr/) డెవలపర్ A షేర్డ్ రూట్ నమోదు కోసం వేచి ఉన్నాయి.",
+      "EMR ఎండ్‌పాయింట్ (/api/v1/emr/) ప్రస్తుతం అందుబాటులో లేదు.",
     activeAllergiesHeading: "క్రియాశీల అలర్జీ హెచ్చరిక",
     noAllergies: "ఈ రోగికి ఇంకా అలర్జీలు నమోదు కాలేదు.",
     addAllergyHeading: "రోగి అలర్జీని నమోదు చేయండి",
