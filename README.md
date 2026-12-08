@@ -165,11 +165,21 @@ docker stop nextcare-celery-beat-hybrid-1 nextcare-celery-hybrid-1 nextcare-redi
 
 ---
 
-## 9. Manual Startup & Shutdown — Integration Environment (`D:\Nextcare-integration`)
+## 9. Manual Integration Startup & Single-Workspace `NEXTCARE_ENV_FILE` Selection
 
-Keep `D:\Nextcare-integration` strictly isolated (`nextcare_integration` / `test_nextcare_integration`, `.env` copied from `.env.integration` inside `D:\Nextcare-integration`, ports `:6381`, `:8010`, `:5183`):
+Keep isolated integration execution (`nextcare_integration` / `test_nextcare_integration`, `:6381`, `:8010`, `:5183`) strictly separate from regular `nextcare_dev` (`D:\Nextcare\.env`). Backend configuration (`backend/config/env.py`) checks **`NEXTCARE_ENV_FILE`** before defaulting to `<root>/.env`:
 
-### Startup (3 Steps — Separate Terminals)
+- **Pre-consolidation (`D:\Nextcare-integration` present):** `nextcare-integration-celery` bind-mounts `D:/Nextcare-integration/backend` → `/app/backend`. Keep `D:\Nextcare-integration` until Stage 018B recreates/updates that container mount.
+- **Consolidated single workspace (`D:\Nextcare` only):**
+  1. Ensure no regular writers (`:8000`, `:5173`, regular Celery) are active on `D:\Nextcare`, then switch branches sequentially (`git checkout integration/sprint-NN` or `git checkout feat/<topic>`).
+  2. Store the preserved integration `.env` file as gitignored **`D:\Nextcare\.env.integration`** (or inside gitignored `D:\Nextcare\local-backups\`) and select it explicitly in your shell before running Django or integration verification:
+     ```powershell
+     $env:NEXTCARE_ENV_FILE = "D:\Nextcare\.env.integration"
+     ```
+  3. Confirm isolated target DB identity before running migrations or tests (`& D:\Nextcare\.venv\Scripts\python.exe manage.py check --database default` with `NEXTCARE_ENV_FILE` active verifies `nextcare_integration` instead of `nextcare_dev`).
+  4. **Local archive & backup storage:** Keep `Sprint-01-Closure-*.zip` and PostgreSQL `.dump` files inside gitignored **`D:\Nextcare\local-backups\`** (`*.dump` and `local-backups/` are ignored in `.gitignore`). Restore verified custom dumps into the intended DB using PostgreSQL `pg_restore` (never `migrate --fake` or blind truncation).
+
+### Startup (`D:\Nextcare-integration`, 3 Steps — Separate Terminals)
 
 **Step 1 — Integration Redis & Celery Container (`:6381`):**
 ```powershell

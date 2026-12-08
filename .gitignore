@@ -5,6 +5,7 @@
 *.pem
 *.key
 secrets/
+secrets-*/
 
 # Python
 .venv/
@@ -37,6 +38,7 @@ coverage/
 *.dump
 *.backup
 backups/
+local-backups/
 postgres_data/
 redis_data/
 
