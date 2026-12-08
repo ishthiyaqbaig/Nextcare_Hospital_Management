@@ -100,13 +100,26 @@ cd D:\Nextcare
 powershell -ExecutionPolicy Bypass -File scripts/check_env.ps1
 ```
 
-Safe schema & migration verification (run before starting if pulling updates):
+Safe schema & post-update database preparation:
+- **Git synchronization does not update PostgreSQL:** Pulling, checking out, or merging Git commits updates source files on disk only — it never applies Django migrations or updates seeded database permissions in `nextcare_dev`.
+- **Routine startup vs. post-update preparation:** When no new migrations or IAM updates were pulled, follow Section 8 directly. After pulling or merging repository updates, verify services are stopped first and run the checks below:
+
 ```powershell
 cd D:\Nextcare\backend
+$env:DJANGO_SETTINGS_MODULE = "config.settings.local"
 ..\.venv\Scripts\python.exe manage.py check --database default
 ..\.venv\Scripts\python.exe manage.py migrate --check
+..\.venv\Scripts\python.exe manage.py showmigrations
 ..\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
 ```
+
+> A non-zero exit code from `manage.py migrate --check` indicates either unapplied pending migrations **or** a database/configuration connectivity failure (`DJANGO_SETTINGS_MODULE`, PostgreSQL availability, or credentials). Always resolve connectivity first and inspect `..\.venv\Scripts\python.exe manage.py migrate --plan` before mutating the database.
+
+**Post-update migration & backup procedure (when migrations are pending):**
+1. Manually stop Uvicorn (`:8000`), Vite (`:5173`), Celery Beat, Celery worker, and Redis while keeping PostgreSQL `postgresql-x64-18` running (`docker stop nextcare-celery-beat-hybrid-1 nextcare-celery-hybrid-1 nextcare-redis`).
+2. Create a timestamped custom-format `pg_dump` backup outside Git (e.g. `D:\Nextcare-archive\database-backups\`), verify archive readability with `pg_restore -l`, and record its SHA-256 hash without exposing database credentials.
+3. Run `..\.venv\Scripts\python.exe manage.py migrate` followed by `manage.py migrate --check` (never use `--fake`, `--fake-initial`, or destructive DB resets as routine recovery).
+4. **Synthetic demo permission reconciliation:** If pulled modules add new `Permission` or `RolePermission` entries (such as `FR-OPD` / `FR-EMR`), run `..\.venv\Scripts\python.exe manage.py seed_demo` once (`DEBUG=True` local dev only). `seed_demo` is idempotent and transactional, sets passwords only for newly created users, and preserves existing clinical/financial records and sequence counters.
 
 ---
 
@@ -214,30 +227,31 @@ Invoke-RestMethod http://127.0.0.1:8000/api/ready/  | ConvertTo-Json -Depth 4
 ## 11. Synthetic Demo Accounts & Safe Credential Policy
 
 - **No passwords are stored in this README or committed to Git.**
-- `manage.py seed_demo` (restricted to `DEBUG=True`) resolves the local demo password from `NEXTCARE_DEMO_USER_PASSWORD` in `.env` or writes a generated local password to gitignored `secrets/demo_seed_password.txt`.
-- To inspect your local development password on your own machine when logging in manually, read your local `D:\Nextcare\secrets\demo_seed_password.txt` (or `.env`) locally — **never paste or commit that value anywhere**.
+- In local `DEBUG=True` development (`config.settings.local` on `nextcare_dev`), the effective demo password is configured locally via **`NEXTCARE_DEMO_USER_PASSWORD` in gitignored `D:\Nextcare\.env`** (with local fallback file `secrets/demo_seed_password.txt`).
+- Re-running `manage.py seed_demo` reconciles roles/permissions safely **without resetting existing users' passwords**. Any intentional common-password update across the `10` synthetic `demo.*` accounts applies only inside local `DEBUG=True` `nextcare_dev`, validates against Django's password policy validators, updates via Django `set_password()` transactionally, revokes stale sessions, and never exposes passwords or hashes.
 
-| Username | Role ID & Name | Department | Default Workspace Grant(s) | Sprint 1 Status |
+| Username | Role ID & Name | Department | Default Workspace Grant(s) | Sprint 1 / Refinement Status |
 |---|---|---|---|---|
-| `demo.admin` | `R-01` Hospital Administrator | Hospital-wide (`None`) | `administration` (`/login/administration`) | Implemented (`FR-ADM`, `FR-IAM`, `FR-SYS`) |
-| `demo.reception` | `R-05` Receptionist | `REC` | `reception` (`/login/reception`) | Implemented (`FR-PAT`, `FR-APT`, `FR-QUE`) |
+| `demo.admin` | `R-01` Hospital Administrator | Hospital-wide (`None`) | `administration` (`/login/administration`) | Implemented (`FR-ADM`, `FR-IAM`, `FR-SYS`; read-only Audit Explorer in refinement PR) |
+| `demo.reception` | `R-05` Receptionist | `REC` | `reception` (`/login/reception`) | Implemented (`FR-PAT`, `FR-APT`, `FR-QUE`; live Overview in refinement PR) |
 | `demo.doctor` | `R-03` Doctor | `OPD-GEN` | `doctor`, `emergency` (`/login/doctor`) | Implemented (`FR-OPD`, `FR-EMR`, `FR-RX`; `FR-ER` deferred) |
-| `demo.nurse` | `R-04` Nurse | `OPD-GEN` | `nursing` (`/login/nursing`) | Implemented (`FR-NUR`) |
+| `demo.nurse` | `R-04` Nurse | `OPD-GEN` | `nursing` (`/login/nursing`) | Implemented (`FR-NUR` + read-only `FR-EMR`) |
 | `demo.billing` | `R-10` Billing Executive | `BIL` | `billing` (`/login/billing`) | Implemented (`FR-BIL`, `FR-PAY`) |
 | `demo.finance` | `R-11` Accountant | `BIL` | `finance` (`/login/finance`) | Implemented (`FR-PAY` refunds / collections view) |
+| `demo.pharmacist` | `R-06` Pharmacist | `PHM` | `pharmacy` (`/login/pharmacy`) | Read-only finalized `FR-RX` & formulary (`FR-PHM` stock/dispensing deferred) |
 | `demo.labtech` | `R-07` Laboratory Technician | `LAB` | `laboratory` (`/login/laboratory`) | Deferred (`FR-LAB`) |
 | `demo.labapprover` | `R-08` Laboratory Approver | `LAB` | `laboratory` (`/login/laboratory`) | Deferred (`FR-LAB`) |
-| `demo.pharmacist` | `R-06` Pharmacist | `PHM` | `pharmacy` (`/login/pharmacy`) | Deferred (`FR-PHM`) |
 | `demo.patient` | `R-14` Patient | Self (`None`) | `patient` (`/login/patient`) | Deferred (`FR-POR`) |
 
 ---
 
-## 12. V4 UI Routes & 24-Portal Entry
+## 12. V4 UI Routes, Language Support & Boundaries
 
 - `/` — `PortalGateway`: All 24 NextCare V4 portals (`0..23`) with EN/TE and light/dark toggles
 - `/login/:slug` — `PortalLogin`: V4 department-specific (or Patient) login form posting `{ username, password, workspace_slug }`
-- `/portal/:slug` — `WorkspaceView`: Role-gated V4 portal workspace + `NotificationBell` (live implemented tabs vs explicit preview notices on deferred modules)
-- `/public` — `PublicWebsitePage`: Anonymous `FR-WEB` hospital entry shell (zero staff sidebar or internal PHI)
+- `/portal/:slug` — `WorkspaceView`: Role-gated V4 portal workspace + `NotificationBell` (live implemented modules vs explicit deferred layout previews)
+- `/public` — `PublicWebsitePage`: Anonymous `FR-WEB` hospital info shell (zero staff sidebar, CMS/booking, or internal PHI)
+- **English / Telugu Localization Coverage:** Topbar `తెలుగు` / `English` switch persists selection in browser `localStorage` (`nextcare.ui.language`) across refreshes and workspace switches, covering portal chrome, navigation, logins, gateway, overviews, primary actions, audit table headings, and public info. Patient names, clinician notes/diagnoses/allergies, medicine names/instructions, identifiers (`UHID`, invoice/receipt/audit IDs), and rare technical API error strings intentionally remain untranslated (`dev complete != hospital UAT`).
 
 ---
 
