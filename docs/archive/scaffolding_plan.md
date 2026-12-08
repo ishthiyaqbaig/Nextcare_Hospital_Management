@@ -1,6 +1,8 @@
+> **[HISTORICAL — SUPERSEDED AFTER SPRINT 1]** Archived post-Sprint 1 historical scaffolding document. See [README.md](../../README.md) and [setup.md](../runbooks/setup.md) for current active baseline documentation.
+
 # Django and React Scaffolding Plan (Task 01B Preview)
 
-**Status:** Executed in Task 01B (historical Task 01A planning baseline preserved; see [verification.md](verification.md) for applied scaffolding checks).
+**Status:** Executed in Task 01B (historical Task 01A planning baseline preserved; see [verification.md](../runbooks/verification.md) for applied scaffolding checks).
 
 ## 1. Backend Scaffolding (`backend/`)
 - **Runtime:** Python `3.11.9` (`py -3.11 -m venv .venv`).

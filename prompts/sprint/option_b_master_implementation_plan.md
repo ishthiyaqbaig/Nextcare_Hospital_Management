@@ -1,7 +1,7 @@
 # Option B Master Implementation Plan — Full 44-Module Delivery Roadmap
 
 > **Status:** Complete Option B Baseline (`Task 03E-R` Domain-Based Full-Stack Reconciliation against `TN-LKSH-NC-BRD-FRD-001` §§1–67)<br>
-> **Companion Plans:** [accelerated_dec7_sprint_plan.md](accelerated_dec7_sprint_plan.md) (Dec 7–8, 2026 demo baseline — preserved unchanged + see §4 Capacity & Deadline Assessment below) | [option_b_sprint_prompts.md](option_b_sprint_prompts.md) (Phases 0–9 execution templates)<br>
+> **Companion Plans:** [accelerated_dec7_sprint_plan.md](../../docs/archive/accelerated_dec7_sprint_plan.md) (historical Dec 7–8, 2026 Sprint 1 demo baseline — preserved unchanged + see §4 Capacity & Deadline Assessment below) | [option_b_sprint_prompts.md](option_b_sprint_prompts.md) (Phases 0–9 execution templates)<br>
 > **Canonical Matrices:** [traceability_matrix.md](../../docs/requirements/traceability_matrix.md) | [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md) | [integration_register.md](../../contracts/events/integration_register.md) | [07_diagnostic_imaging_and_radiology.md](../../docs/specifications/07_diagnostic_imaging_and_radiology.md)
 
 ---
@@ -12,7 +12,7 @@
 - **UI/UX Baseline (`ADR-001` & `Task 03E-R`):** **NextCare V4** — historical reference [nextcare_v4.html](../../docs/design/nextcare_v4.html) (unchanged), revised implementation baseline [nextcare_v4_revised.html](../../docs/design/nextcare_v4_revised.html) (removing only `Pause motion` button/handler while keeping `@media (prefers-reduced-motion: reduce)`), and [NextCare_V4_traceability.md](../../docs/design/NextCare_V4_traceability.md) — 24 zero-based portal experiences (`0..23`), department-specific login UIs backed by one centralized Django IAM (`ADR-002`). Proposed V4.1 and V5 consolidation are rejected.
 - **Source Verification (`D:\Nextcare-private-requirements\LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL.docx`):** Verified §§1–67 (`BR-001..015`, `BRL-001..020`, FRD §§9–52, `NFR-001..015`, `SEC-001..020`, `TC-001..040`, `DEL-001..024`). **§§68–70 (`Client Requirements Confirmation`, `Change Management`, `Client Approval & Sign-Off`) appear in the `.docx` TOC only and are absent from its body** — recorded as pending hospital sign-off in [traceability_matrix.md](../../docs/requirements/traceability_matrix.md).
 - **Milestone Separation (`ADR-003`):**
-  - **December 7–8, 2026 Target:** Preserved intact in [accelerated_dec7_sprint_plan.md](accelerated_dec7_sprint_plan.md) and [docs/module_register.csv](../../docs/module_register.csv) (`P0`/`P1`/`P2`). Do not silently alter approved dates; see §4 below for an empirical engineering capacity & deadline risk assessment.
+  - **December 7–8, 2026 Target:** Preserved intact in [accelerated_dec7_sprint_plan.md](../../docs/archive/accelerated_dec7_sprint_plan.md) and [docs/module_register.csv](../../docs/module_register.csv) (`P0`/`P1`/`P2`). Do not silently alter approved dates; see §4 below for an empirical engineering capacity & deadline risk assessment.
   - **Option B Delivery (Phases 0–9):** Complete, dependency-ordered full-stack implementation across all 44 canonical modules (`22` Developer A / `22` Developer B), all 7 principal workflows, PostgreSQL persistence, authorization, audit, real-time WS, and acceptance testing.
 
 ---
@@ -52,7 +52,7 @@
 
 ## 4. Separate Engineering Capacity & Realistic Deadline Assessment *(Preserving Approved Target Intact)*
 
-> **Governance Rule:** The approved **December 7, 2026 (Contingency: December 8, 2026)** target demo date in [accelerated_dec7_sprint_plan.md](accelerated_dec7_sprint_plan.md) **is preserved unchanged**. The assessment below is an objective engineering feasibility record for project owner planning — **not** an unapproved schedule change.
+> **Governance Rule:** The approved **December 7, 2026 (Contingency: December 8, 2026)** target demo date in [accelerated_dec7_sprint_plan.md](../../docs/archive/accelerated_dec7_sprint_plan.md) **is preserved unchanged**. The assessment below is an objective engineering feasibility record for project owner planning — **not** an unapproved schedule change.
 
 1. **Current Verified State (as of Dec 4, 2026 baseline):**
    - **Completed (`3` partial/foundation `P0` modules):** Foundation scaffolding covers core parts of **`FR-IAM`**, **`FR-ADM`**, and **`FR-SYS`** (`8` REST endpoints + `2` WS consumers, `31` PG tables, V4 gateway/login UI shell, `nextcare_v4_revised.html`, contracts & documentation).
