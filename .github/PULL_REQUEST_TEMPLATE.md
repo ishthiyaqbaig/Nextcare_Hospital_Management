@@ -20,7 +20,7 @@
 
 ## Verification & Approval Status (`G4`–`G8`)
 8. Author Self-Audit (`G4`) Automated Tests (`validate_repo`, `ruff`, `check`, `spectacular --validate`, `pytest --reuse-db`, `eslint`, `tsc`, `vitest`, `build`):
-9. Peer Reviewer Identity, Peer-Review (`G5`) & CI Status (`register-and-docs`, `backend`, `frontend`):
+9. Independent Peer Review (`G5` — *recommended for high-risk clinical/security/financial/migration diffs; GitHub required approvals = 0 permanently per `NC-DEC7-OWNER-GOVERNANCE-REVISION-002`*) & CI Status (`register-and-docs`, `backend`, `frontend`):
 10. Session C-A Verified Commit SHA & Environment Evidence (`D:\Nextcare-integration`, `nextcare_integration`/`test_nextcare_integration`, `:6381`/`:8010`/`:5183` — mandatory, never `N/A`; specify Author Regression vs Reciprocal G6 role):
 11. Session C-B Verified Commit SHA & Environment Evidence (`C:\Users\ABHIRAM T SHETTY\Documents\Nextcare-integration`, `nextcare_integration`/`test_nextcare_integration`, `:6381`/`:8010`/`:5183` — mandatory, never `N/A`; specify Author Regression vs Reciprocal G6 role):
 12. Live API, PostgreSQL Persistence & Negative Permission Results (`401`/`403`/`404`/`409`, `AuditEvent`, `Outbox`/`Inbox`):

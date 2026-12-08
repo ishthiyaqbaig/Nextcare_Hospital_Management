@@ -30,7 +30,7 @@
 
 ## 2. Sprint Assignment & Option B Alignment
 
-- **Dec 7–8, 2026 Demo:** `FR-RAD` remains `P2` (`Preview only` on V4 Portal 11 `Radiology` shell) per `docs/module_register.csv` and `prompts/sprint/accelerated_dec7_sprint_plan.md`.
+- **Dec 7–8, 2026 Demo:** `FR-RAD` remains `P2` (`Preview only` on V4 Portal 11 `Radiology` shell) per `docs/module_register.csv` and [accelerated_dec7_sprint_plan.md](../archive/accelerated_dec7_sprint_plan.md).
 - **Option B Master Plan & Ownership (`Task 03E-R`):** Complete `FR-RAD` full-stack functionality (backend domain models, migrations, file security pipeline, ReportLab PDF, `billing.charge_requested.v1` emission, EMR/portal integration, V4 Portal 11 UI, and full positive + negative backend/frontend tests) is owned full-stack by **Developer B (`@Abhiramtshetty`, Clinical HMS & Diagnostics Domain Lead)** in **Phase 3**, with Developer A reviewing migrations, file security/shared storage boundaries, and `FR-BIL` charge contract consumption in [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md).
 
 ---
