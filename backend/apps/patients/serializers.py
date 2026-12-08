@@ -348,6 +348,8 @@ IMMUTABLE_PATIENT_PATCH_FIELDS = frozenset(
         "updated_by_id",
         "identifiers",
         "consents",
+        "portal_user",
+        "portal_user_id",
     }
 )
 

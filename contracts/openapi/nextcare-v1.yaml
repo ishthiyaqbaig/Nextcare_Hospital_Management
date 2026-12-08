@@ -3520,6 +3520,418 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/patient/appointments/:
+    get:
+      operationId: api_v1_patient_appointments_list
+      description: List authenticated patient's own appointments.
+      summary: List own appointments (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalAppointment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/invoices/:
+    get:
+      operationId: api_v1_patient_invoices_list
+      description: List authenticated patient's own finalized invoices.
+      summary: List own finalized invoices (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalInvoice'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/invoices/{invoice_id}/pdf/:
+    get:
+      operationId: api_v1_patient_invoices_pdf_retrieve
+      description: Download/view own finalized Invoice PDF with strict ownership &
+        status guard.
+      summary: Download or preview own finalized invoice PDF (FR-POR)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/me/:
+    get:
+      operationId: api_v1_patient_me_retrieve
+      description: Return authenticated patient's own profile (`GET /api/v1/patient/me/`).
+      summary: Get own patient portal profile (FR-POR)
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalProfile'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/overview/:
+    get:
+      operationId: api_v1_patient_overview_retrieve
+      description: Return real aggregated summaries for the authenticated patient.
+      summary: Get own patient portal overview summary (FR-POR)
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalOverview'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/payments/:
+    get:
+      operationId: api_v1_patient_payments_list
+      description: List authenticated patient's own payment receipts.
+      summary: List own payments and receipts (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalPayment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/payments/{payment_id}/pdf/:
+    get:
+      operationId: api_v1_patient_payments_pdf_retrieve
+      description: Download/view own Payment Receipt PDF with strict ownership & status
+        guard.
+      summary: Download or preview own payment receipt PDF (FR-POR)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: payment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/prescriptions/:
+    get:
+      operationId: api_v1_patient_prescriptions_list
+      description: List authenticated patient's own finalized prescriptions.
+      summary: List own finalized prescriptions (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalPrescription'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/prescriptions/{prescription_id}/pdf/:
+    get:
+      operationId: api_v1_patient_prescriptions_pdf_retrieve
+      description: Download/view own finalized Prescription PDF with strict ownership
+        & status guard.
+      summary: Download or preview own finalized prescription PDF (FR-POR)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: prescription_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/queue-status/:
+    get:
+      operationId: api_v1_patient_queue_status_list
+      description: List authenticated patient's own queue tokens.
+      summary: List own queue tokens (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalQueue'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/patients/:
     get:
       operationId: api_v1_patients_list
@@ -8990,6 +9402,499 @@ components:
       - sex
       - uhid
       - village
+    PatientPortalAppointment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        appointment_number:
+          type: string
+          maxLength: 30
+        appointment_date:
+          type: string
+          format: date
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        start_at_ist:
+          type: string
+          readOnly: true
+        end_at_ist:
+          type: string
+          readOnly: true
+        visit_type:
+          $ref: '#/components/schemas/AppointmentVisitTypeEnum'
+        status:
+          $ref: '#/components/schemas/AppointmentStatusEnum'
+        department_name:
+          type: string
+          readOnly: true
+        doctor_name:
+          type: string
+          readOnly: true
+        consultation_room_label:
+          type: string
+          readOnly: true
+      required:
+      - appointment_date
+      - appointment_number
+      - consultation_room_label
+      - department_name
+      - doctor_name
+      - end_at
+      - end_at_ist
+      - id
+      - start_at
+      - start_at_ist
+    PatientPortalInvoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice_number:
+          type: string
+          maxLength: 40
+        invoice_type:
+          $ref: '#/components/schemas/InvoiceTypeEnum'
+        gross_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        discount_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        tax_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        net_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        balance_due:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        currency:
+          type: string
+          maxLength: 3
+        status:
+          $ref: '#/components/schemas/BillingInvoiceStatusEnum'
+        finalized_at:
+          type: string
+          format: date-time
+          nullable: true
+        finalized_at_ist:
+          type: string
+          nullable: true
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientPortalInvoiceItem'
+          readOnly: true
+      required:
+      - finalized_at_ist
+      - id
+      - invoice_number
+      - items
+    PatientPortalInvoiceItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        line_number:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        service_code:
+          type: string
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 240
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        discount_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        tax_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        net_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - description
+      - id
+      - line_number
+      - net_amount
+      - quantity
+      - service_code
+      - unit_price
+    PatientPortalOverview:
+      type: object
+      description: Real aggregated overview metrics for the authenticated patient.
+      properties:
+        profile:
+          $ref: '#/components/schemas/PatientPortalProfile'
+        upcoming_appointments_count:
+          type: integer
+        active_queue_tokens_count:
+          type: integer
+        finalized_prescriptions_count:
+          type: integer
+        finalized_invoices_count:
+          type: integer
+        outstanding_balance_inr:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        payments_count:
+          type: integer
+        total_paid_inr:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        latest_appointment:
+          allOf:
+          - $ref: '#/components/schemas/PatientPortalAppointment'
+          nullable: true
+        active_queue_token:
+          allOf:
+          - $ref: '#/components/schemas/PatientPortalQueue'
+          nullable: true
+      required:
+      - active_queue_token
+      - active_queue_tokens_count
+      - finalized_invoices_count
+      - finalized_prescriptions_count
+      - latest_appointment
+      - outstanding_balance_inr
+      - payments_count
+      - profile
+      - total_paid_inr
+      - upcoming_appointments_count
+    PatientPortalPayment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        payment_number:
+          type: string
+          maxLength: 40
+        receipt_number:
+          type: string
+          maxLength: 40
+        invoice_id:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice_number:
+          type: string
+          readOnly: true
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethodEnum'
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        currency:
+          type: string
+          maxLength: 3
+        status:
+          $ref: '#/components/schemas/PaymentStatusEnum'
+        paid_at:
+          type: string
+          format: date-time
+        paid_at_ist:
+          type: string
+          readOnly: true
+        notes:
+          type: string
+          maxLength: 250
+      required:
+      - amount
+      - id
+      - invoice_id
+      - invoice_number
+      - paid_at
+      - paid_at_ist
+      - payment_method
+      - payment_number
+      - receipt_number
+    PatientPortalPrescription:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        prescription_number:
+          type: string
+          maxLength: 30
+        status:
+          $ref: '#/components/schemas/PrescriptionStatusEnum'
+        prescriber_name_snapshot:
+          type: string
+          maxLength: 180
+        department_name_snapshot:
+          type: string
+          maxLength: 150
+        clinical_instructions:
+          type: string
+        valid_until:
+          type: string
+          format: date
+          nullable: true
+        finalized_at:
+          type: string
+          format: date-time
+          nullable: true
+        finalized_at_ist:
+          type: string
+          nullable: true
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientPortalPrescriptionItem'
+          readOnly: true
+      required:
+      - finalized_at_ist
+      - id
+      - items
+      - prescription_number
+    PatientPortalPrescriptionItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        line_number:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        medicine_name_snapshot:
+          type: string
+          maxLength: 180
+        generic_name_snapshot:
+          type: string
+          maxLength: 180
+        strength_snapshot:
+          type: string
+          maxLength: 80
+        dosage_form_snapshot:
+          type: string
+          maxLength: 60
+        dose:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+        dose_unit:
+          type: string
+          maxLength: 40
+        route:
+          type: string
+          maxLength: 40
+        frequency:
+          type: string
+          maxLength: 80
+        duration:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        duration_unit:
+          $ref: '#/components/schemas/PrescriptionDurationUnitEnum'
+        instructions:
+          type: string
+      required:
+      - dosage_form_snapshot
+      - dose
+      - dose_unit
+      - duration
+      - frequency
+      - id
+      - line_number
+      - medicine_name_snapshot
+      - route
+    PatientPortalProfile:
+      type: object
+      description: Patient-facing self profile serializer excluding internal audit/linking
+        metadata.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        uhid:
+          type: string
+          maxLength: 30
+        first_name:
+          type: string
+          nullable: true
+          maxLength: 100
+        middle_name:
+          type: string
+          nullable: true
+          maxLength: 100
+        last_name:
+          type: string
+          nullable: true
+          maxLength: 100
+        full_name:
+          type: string
+          readOnly: true
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        approximate_age:
+          type: integer
+          nullable: true
+        sex:
+          type: string
+          nullable: true
+        blood_group:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/BloodGroupEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        preferred_language:
+          $ref: '#/components/schemas/PreferredLanguageEnum'
+        address_line:
+          type: string
+          nullable: true
+        village:
+          type: string
+          nullable: true
+        mandal:
+          type: string
+          nullable: true
+        district:
+          type: string
+          nullable: true
+          maxLength: 100
+        state:
+          type: string
+          nullable: true
+          maxLength: 100
+        pin_code:
+          type: string
+          nullable: true
+          maxLength: 6
+        identity_status:
+          $ref: '#/components/schemas/IdentityStatusEnum'
+        registered_at:
+          type: string
+          format: date-time
+        registered_at_ist:
+          type: string
+          readOnly: true
+      required:
+      - address_line
+      - approximate_age
+      - full_name
+      - id
+      - mandal
+      - phone
+      - registered_at_ist
+      - sex
+      - uhid
+      - village
+    PatientPortalQueue:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        token_number:
+          type: string
+          maxLength: 20
+        sequence_number:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        queue_date:
+          type: string
+          format: date
+        department_name:
+          type: string
+          readOnly: true
+        doctor_name:
+          type: string
+          readOnly: true
+        counter_label:
+          type: string
+          maxLength: 40
+        status:
+          $ref: '#/components/schemas/QueueTokenStatusEnum'
+        called_at:
+          type: string
+          format: date-time
+          nullable: true
+        called_at_ist:
+          type: string
+          nullable: true
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        started_at_ist:
+          type: string
+          nullable: true
+          readOnly: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at_ist:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - called_at_ist
+      - completed_at_ist
+      - department_name
+      - doctor_name
+      - id
+      - queue_date
+      - sequence_number
+      - started_at_ist
+      - token_number
     PatientRegistrationRequestRequest:
       type: object
       properties:

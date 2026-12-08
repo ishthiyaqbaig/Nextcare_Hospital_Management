@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q, Value
@@ -144,6 +145,13 @@ class Patient(NonDeletableModelMixin):
         choices=RegistrationSource.choices,
         default=RegistrationSource.COUNTER,
     )
+    portal_user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="patient_profile",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     created_by_id = models.UUIDField(null=True, blank=True, db_index=True)
@@ -215,6 +223,13 @@ class Patient(NonDeletableModelMixin):
             raise ValidationError({"age_years_estimate": "Approximate age must be between 0 and 130."})
         if self.merged_into_patient_id and self.merged_into_patient_id == self.id:
             raise ValidationError({"merged_into_patient": "Patient cannot merge into itself."})
+        if self.portal_user_id is not None:
+            from apps.iam.models import IdentityType
+
+            if getattr(self.portal_user, "identity_type", None) != IdentityType.PATIENT:
+                raise ValidationError(
+                    {"portal_user": "Only patient accounts may be linked to a Patient record."}
+                )
 
     def save(self, *args, **kwargs):
         self.normalized_name = " ".join(self.full_name.lower().split())[:310]

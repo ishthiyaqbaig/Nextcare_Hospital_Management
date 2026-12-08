@@ -1,0 +1,499 @@
+import uuid
+from decimal import Decimal
+
+from django.db.models import Sum
+from django.db.models.functions import Coalesce
+from django.http import HttpResponse
+from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.views import APIView
+
+from apps.appointments.models import (
+    ACTIVE_APPOINTMENT_STATUSES,
+    ACTIVE_QUEUE_TOKEN_STATUSES,
+    Appointment,
+    QueueToken,
+)
+from apps.audit.models import AuditOutcome
+from apps.billing.models import Invoice, InvoiceStatus
+from apps.billing.pdf import render_invoice_pdf
+from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
+from apps.common.pdf import PdfBinaryRenderer
+from apps.common.queries import paginate_queryset
+from apps.common.responses import api_success
+from apps.iam.models import AccountState, IdentityType, PermissionAction
+from apps.iam.permissions import PortalPermission
+from apps.payments.models import Payment, PaymentStatus
+from apps.payments.pdf import render_payment_receipt_pdf
+from apps.prescriptions.models import Prescription, PrescriptionStatus
+from apps.prescriptions.pdf import render_prescription_pdf
+
+from .models import IdentityStatus, Patient
+from .portal_serializers import (
+    PatientPortalAppointmentSerializer,
+    PatientPortalInvoiceSerializer,
+    PatientPortalOverviewSerializer,
+    PatientPortalPaymentSerializer,
+    PatientPortalPrescriptionSerializer,
+    PatientPortalProfileSerializer,
+    PatientPortalQueueSerializer,
+)
+
+PATIENT_VISIBLE_INVOICE_STATUSES = (
+    InvoiceStatus.FINAL,
+    InvoiceStatus.PART_PAID,
+    InvoiceStatus.PAID,
+    InvoiceStatus.ADJUSTED,
+)
+PATIENT_VISIBLE_PRESCRIPTION_STATUSES = (PrescriptionStatus.FINALIZED,)
+PATIENT_VISIBLE_PAYMENT_STATUSES = (
+    PaymentStatus.COMPLETED,
+    PaymentStatus.REFUNDED,
+)
+
+
+def _parse_uuid_or_404(raw_id: str, label: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(str(raw_id))
+    except (TypeError, ValueError) as exc:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND",
+            message=f"{label} was not found.",
+            status_code=404,
+        ) from exc
+
+
+def _resolve_authenticated_patient(request) -> Patient:
+    """Resolve the active linked Patient strictly from the server-authenticated user."""
+    user = getattr(request, "user", None)
+    if (
+        not user
+        or not getattr(user, "is_authenticated", False)
+        or not user.is_active
+        or user.account_state != AccountState.ACTIVE
+        or user.identity_type != IdentityType.PATIENT
+    ):
+        raise PermissionDenied("Active patient identity is required.")
+
+    patient = Patient.objects.filter(portal_user=user).first()
+    if (
+        patient is None
+        or patient.identity_status == IdentityStatus.MERGED
+        or patient.merged_into_patient_id is not None
+    ):
+        record_audit_event(
+            request=request,
+            actor_user=user,
+            actor_role_code="R-14",
+            action="fr_por.unmapped_patient_denied",
+            module_code="FR-POR",
+            resource_type="Patient",
+            outcome=AuditOutcome.DENIED,
+            reason="missing_or_merged_patient_profile",
+        )
+        raise PermissionDenied("No active patient profile is linked to this account.")
+
+    return patient
+
+
+class BasePatientPortalView(APIView):
+    """Common centralized IAM + SELF-scope permission configuration for FR-POR."""
+
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-POR", "own_records", PermissionAction.VIEW)]
+    allowed_workspaces = ("patient",)
+    allowed_role_codes = ("R-14",)
+    audit_module_code = "FR-POR"
+    audit_resource_type = "PatientPortal"
+
+
+class PatientPortalMeView(BasePatientPortalView):
+    """Return authenticated patient's own profile (`GET /api/v1/patient/me/`)."""
+
+    @extend_schema(
+        summary="Get own patient portal profile (FR-POR)",
+        responses={200: PatientPortalProfileSerializer, 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        return api_success(PatientPortalProfileSerializer(patient).data)
+
+
+class PatientPortalOverviewView(BasePatientPortalView):
+    """Return real aggregated summaries for the authenticated patient."""
+
+    @extend_schema(
+        summary="Get own patient portal overview summary (FR-POR)",
+        responses={200: PatientPortalOverviewSerializer, 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        today_ist = timezone.localdate()
+
+        upcoming_appts_qs = Appointment.objects.select_related(
+            "department", "doctor", "doctor__user"
+        ).filter(
+            patient=patient,
+            appointment_date__gte=today_ist,
+            status__in=ACTIVE_APPOINTMENT_STATUSES,
+        ).order_by("appointment_date", "start_at")
+
+        active_queue_qs = QueueToken.objects.select_related(
+            "department", "doctor", "doctor__user"
+        ).filter(
+            patient=patient,
+            queue_date=today_ist,
+            status__in=ACTIVE_QUEUE_TOKEN_STATUSES,
+        ).order_by("priority", "sequence_number", "-created_at")
+
+        finalized_rx_count = Prescription.objects.filter(
+            patient=patient,
+            status__in=PATIENT_VISIBLE_PRESCRIPTION_STATUSES,
+        ).count()
+
+        visible_invoices_qs = Invoice.objects.filter(
+            patient_id=patient.id,
+            status__in=PATIENT_VISIBLE_INVOICE_STATUSES,
+        )
+        invoice_agg = visible_invoices_qs.aggregate(
+            outstanding=Coalesce(Sum("balance_due"), Decimal("0.00"))
+        )
+        visible_payments_qs = Payment.objects.filter(
+            patient_id=patient.id,
+            status=PaymentStatus.COMPLETED,
+        )
+        payment_agg = visible_payments_qs.aggregate(
+            total_paid=Coalesce(Sum("amount"), Decimal("0.00"))
+        )
+
+        payload = PatientPortalOverviewSerializer(
+            {
+                "profile": patient,
+                "upcoming_appointments_count": upcoming_appts_qs.count(),
+                "active_queue_tokens_count": active_queue_qs.count(),
+                "finalized_prescriptions_count": finalized_rx_count,
+                "finalized_invoices_count": visible_invoices_qs.count(),
+                "outstanding_balance_inr": invoice_agg["outstanding"],
+                "payments_count": visible_payments_qs.count(),
+                "total_paid_inr": payment_agg["total_paid"],
+                "latest_appointment": upcoming_appts_qs.first(),
+                "active_queue_token": active_queue_qs.first(),
+            }
+        ).data
+        return api_success(payload)
+
+
+class PatientPortalAppointmentListView(BasePatientPortalView):
+    """List authenticated patient's own appointments."""
+
+    @extend_schema(
+        summary="List own appointments (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: PatientPortalAppointmentSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        queryset = (
+            Appointment.objects.select_related("department", "doctor", "doctor__user")
+            .filter(patient=patient)
+            .order_by("-appointment_date", "-start_at")
+        )
+        return paginate_queryset(queryset, request, PatientPortalAppointmentSerializer)
+
+
+class PatientPortalQueueListView(BasePatientPortalView):
+    """List authenticated patient's own queue tokens."""
+
+    @extend_schema(
+        summary="List own queue tokens (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: PatientPortalQueueSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        queryset = (
+            QueueToken.objects.select_related("department", "doctor", "doctor__user")
+            .filter(patient=patient)
+            .order_by("-queue_date", "-created_at")
+        )
+        return paginate_queryset(queryset, request, PatientPortalQueueSerializer)
+
+
+class PatientPortalPrescriptionListView(BasePatientPortalView):
+    """List authenticated patient's own finalized prescriptions."""
+
+    @extend_schema(
+        summary="List own finalized prescriptions (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: PatientPortalPrescriptionSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        queryset = (
+            Prescription.objects.prefetch_related("items")
+            .filter(patient=patient, status__in=PATIENT_VISIBLE_PRESCRIPTION_STATUSES)
+            .order_by("-finalized_at", "-created_at")
+        )
+        return paginate_queryset(queryset, request, PatientPortalPrescriptionSerializer)
+
+
+class PatientPortalPrescriptionPdfView(BasePatientPortalView):
+    """Download/view own finalized Prescription PDF with strict ownership & status guard."""
+
+    renderer_classes = [PdfBinaryRenderer]
+
+    @extend_schema(
+        summary="Download or preview own finalized prescription PDF (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="download", required=False, type=bool),
+        ],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request, prescription_id):
+        patient = _resolve_authenticated_patient(request)
+        rx_uuid = _parse_uuid_or_404(prescription_id, "Prescription")
+        rx = (
+            Prescription.objects.select_related("patient", "encounter")
+            .prefetch_related("items")
+            .filter(id=rx_uuid)
+            .first()
+        )
+        if rx is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Prescription was not found.",
+                status_code=404,
+            )
+        if rx.patient_id != patient.id or rx.status not in PATIENT_VISIBLE_PRESCRIPTION_STATUSES:
+            record_audit_event(
+                request=request,
+                actor_user=request.user,
+                actor_role_code="R-14",
+                action="fr_por.prescription_pdf_denied",
+                module_code="FR-POR",
+                resource_type="Prescription",
+                resource_id=rx.id,
+                outcome=AuditOutcome.DENIED,
+                reason="cross_patient_or_unreleased_prescription",
+            )
+            raise PermissionDenied("You are not authorized to access this prescription document.")
+
+        pdf_bytes = render_prescription_pdf(rx)
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            actor_role_code="R-14",
+            action="fr_por.prescription.pdf_viewed",
+            module_code="FR-POR",
+            resource_type="Prescription",
+            resource_id=rx.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "prescription_number": rx.prescription_number,
+                "byte_length": len(pdf_bytes),
+            },
+        )
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disposition = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'{disposition}; filename="{rx.prescription_number}.pdf"'
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+class PatientPortalInvoiceListView(BasePatientPortalView):
+    """List authenticated patient's own finalized invoices."""
+
+    @extend_schema(
+        summary="List own finalized invoices (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: PatientPortalInvoiceSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        queryset = (
+            Invoice.objects.prefetch_related("items")
+            .filter(patient_id=patient.id, status__in=PATIENT_VISIBLE_INVOICE_STATUSES)
+            .order_by("-finalized_at", "-created_at")
+        )
+        return paginate_queryset(queryset, request, PatientPortalInvoiceSerializer)
+
+
+class PatientPortalInvoicePdfView(BasePatientPortalView):
+    """Download/view own finalized Invoice PDF with strict ownership & status guard."""
+
+    renderer_classes = [PdfBinaryRenderer]
+
+    @extend_schema(
+        summary="Download or preview own finalized invoice PDF (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="download", required=False, type=bool),
+        ],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request, invoice_id):
+        patient = _resolve_authenticated_patient(request)
+        inv_uuid = _parse_uuid_or_404(invoice_id, "Invoice")
+        invoice = Invoice.objects.prefetch_related("items").filter(id=inv_uuid).first()
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+        if invoice.patient_id != patient.id or invoice.status not in PATIENT_VISIBLE_INVOICE_STATUSES:
+            record_audit_event(
+                request=request,
+                actor_user=request.user,
+                actor_role_code="R-14",
+                action="fr_por.invoice_pdf_denied",
+                module_code="FR-POR",
+                resource_type="Invoice",
+                resource_id=invoice.id,
+                outcome=AuditOutcome.DENIED,
+                reason="cross_patient_or_unreleased_invoice",
+            )
+            raise PermissionDenied("You are not authorized to access this invoice document.")
+
+        pdf_bytes = render_invoice_pdf(invoice)
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            actor_role_code="R-14",
+            action="fr_por.invoice.pdf_viewed",
+            module_code="FR-POR",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "invoice_number": invoice.invoice_number,
+                "byte_length": len(pdf_bytes),
+            },
+        )
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disposition = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'{disposition}; filename="{invoice.invoice_number}.pdf"'
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+class PatientPortalPaymentListView(BasePatientPortalView):
+    """List authenticated patient's own payment receipts."""
+
+    @extend_schema(
+        summary="List own payments and receipts (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: PatientPortalPaymentSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        queryset = (
+            Payment.objects.select_related("invoice")
+            .filter(patient_id=patient.id, status__in=PATIENT_VISIBLE_PAYMENT_STATUSES)
+            .order_by("-paid_at", "-created_at")
+        )
+        return paginate_queryset(queryset, request, PatientPortalPaymentSerializer)
+
+
+class PatientPortalPaymentPdfView(BasePatientPortalView):
+    """Download/view own Payment Receipt PDF with strict ownership & status guard."""
+
+    renderer_classes = [PdfBinaryRenderer]
+
+    @extend_schema(
+        summary="Download or preview own payment receipt PDF (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="download", required=False, type=bool),
+        ],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request, payment_id):
+        patient = _resolve_authenticated_patient(request)
+        pay_uuid = _parse_uuid_or_404(payment_id, "Payment")
+        payment = (
+            Payment.objects.select_related("invoice", "recorded_by")
+            .filter(id=pay_uuid)
+            .first()
+        )
+        if payment is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Payment was not found.",
+                status_code=404,
+            )
+        if payment.patient_id != patient.id or payment.status not in PATIENT_VISIBLE_PAYMENT_STATUSES:
+            record_audit_event(
+                request=request,
+                actor_user=request.user,
+                actor_role_code="R-14",
+                action="fr_por.payment_pdf_denied",
+                module_code="FR-POR",
+                resource_type="Payment",
+                resource_id=payment.id,
+                outcome=AuditOutcome.DENIED,
+                reason="cross_patient_or_unreleased_payment",
+            )
+            raise PermissionDenied("You are not authorized to access this payment receipt.")
+
+        pdf_bytes = render_payment_receipt_pdf(payment)
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            actor_role_code="R-14",
+            action="fr_por.payment.receipt.pdf_viewed",
+            module_code="FR-POR",
+            resource_type="Payment",
+            resource_id=payment.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "receipt_number": payment.receipt_number,
+                "byte_length": len(pdf_bytes),
+            },
+        )
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disposition = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'{disposition}; filename="{payment.receipt_number}.pdf"'
+        response["Cache-Control"] = "no-store"
+        return response
