@@ -255,4 +255,40 @@ describe("AdministrationWorkspace (Portal 0)", () => {
 
     expect(screen.getByText("No matching departments")).toBeInTheDocument();
   });
+
+  it("renders redacted Audit Trail Explorer table inside Audit tab", async () => {
+    mockBaselineFetch();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const origImpl = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/audit/events/")) {
+        return jsonResponse({
+          data: [
+            {
+              id: "aud-1",
+              event_time: "2026-12-08T05:00:00Z",
+              event_time_ist: "08 Dec 2026, 10:30:00 AM IST",
+              actor_username: "demo.admin",
+              actor_role_code: "R-01",
+              module_code: "FR-ADM",
+              action: "department.create",
+              resource_type: "Department",
+              resource_id: "dept-1",
+              outcome: "success",
+            },
+          ],
+          meta: { pagination: { count: 1 } },
+          links: null,
+        });
+      }
+      return origImpl(input, init);
+    });
+
+    render(<AdministrationWorkspace portal={adminPortal} activeTab="Audit" />);
+
+    expect(await screen.findByText("08 Dec 2026, 10:30:00 AM IST")).toBeInTheDocument();
+    expect(screen.getByText(/demo\.admin/)).toBeInTheDocument();
+    expect(screen.getByText("department.create")).toBeInTheDocument();
+  });
 });

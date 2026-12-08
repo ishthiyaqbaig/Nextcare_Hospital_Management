@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import {
   CheckCircle2,
   Play,
@@ -21,7 +21,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmrClinicalPanel } from "@/features/emr/EmrClinicalPanel";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
+import { PortalArt } from "@/features/iam/PortalArt";
+import type { V4PortalMeta } from "@/features/iam/portals";
 import type { PreferredLanguage } from "@/features/patients/types";
+import {
+  getCoreText,
+  getPortalDisplayName,
+  getPortalDisplayTagline,
+} from "@/lib/i18n/translations";
 import type { ApiErrorEnvelope } from "@/lib/api/client";
 import { buildWebSocketUrl, type RealtimeEnvelope } from "@/lib/realtime/socket";
 
@@ -75,6 +82,24 @@ const LABELS = {
       "Select an encounter from your assigned worklist to inspect patient context and record consultation actions.",
     completedImmutableNote:
       "This encounter is completed; operational notes are finalized and read-only.",
+    totalWorklistKpi: "Assigned Worklist",
+    listedActiveKpi: "Draft / In Progress (Page)",
+    listedDoneKpi: "Completed (Page)",
+    openOrdersBtn: "Open Prescriptions (Orders)",
+    allStatuses: "All statuses",
+    draftOpt: "Draft",
+    inProgressOpt: "In progress",
+    completedOpt: "Completed",
+    allVisitTypes: "All visit types",
+    newVisitOpt: "New consultation",
+    followUpOpt: "Follow-up",
+    urgentOpt: "Urgent",
+    colEncounter: "Encounter",
+    colPatient: "Patient",
+    colToken: "Queue Token",
+    colService: "Service Snapshot",
+    colStatus: "Status",
+    colAction: "Action",
   },
   te: {
     heading: "డాక్టర్ OPD కన్సల్టేషన్ వర్క్‌స్పేస్",
@@ -111,6 +136,24 @@ const LABELS = {
       "రోగి వివరాలను చూడటానికి జాబితా నుండి ఒక ఎన్కౌంటర్ను ఎంచుకోండి.",
     completedImmutableNote:
       "ఈ ఎన్కౌంటర్ పూర్తయింది; మార్పులు అనుమతించబడవు.",
+    totalWorklistKpi: "కేటాయించిన ఎన్కౌంటర్లు",
+    listedActiveKpi: "కొనసాగుతున్నవి (ఈ పేజీ)",
+    listedDoneKpi: "పూర్తయినవి (ఈ పేజీ)",
+    openOrdersBtn: "ప్రిస్క్రిప్షన్లు (Orders) తెరవండి",
+    allStatuses: "అన్ని స్థితులు",
+    draftOpt: "డ్రాఫ్ట్",
+    inProgressOpt: "కొనసాగుతోంది",
+    completedOpt: "పూర్తయింది",
+    allVisitTypes: "అన్ని సందర్శన రకాలు",
+    newVisitOpt: "కొత్త కన్సల్టేషన్",
+    followUpOpt: "ఫాలో-అప్",
+    urgentOpt: "అత్యవసర",
+    colEncounter: "ఎన్కౌంటర్",
+    colPatient: "రోగి",
+    colToken: "క్యూ టోకెన్",
+    colService: "సేవ",
+    colStatus: "స్థితి",
+    colAction: "చర్య",
   },
 };
 
@@ -146,9 +189,13 @@ function snapshotTone(
 export function DoctorWorkspace({
   language = "en",
   defaultMode = "worklist",
+  portal,
+  onOpenOrders,
 }: {
   language?: PreferredLanguage;
   defaultMode?: "worklist" | "all";
+  portal?: V4PortalMeta;
+  onOpenOrders?: () => void;
 }) {
   const t = LABELS[language];
 
@@ -322,8 +369,55 @@ export function DoctorWorkspace({
     }
   };
 
+  const activeInPageCount = encounters.filter((e) => e.status === "draft" || e.status === "in_progress").length;
+  const doneInPageCount = encounters.filter((e) => e.status === "completed").length;
+
   return (
     <div className="space-y-6">
+      {defaultMode === "worklist" && portal && (
+        <>
+          <section
+            className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 text-white"
+            style={{ "--nc-accent": portal.accent } as CSSProperties}
+          >
+            <div>
+              <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
+                {getCoreText(language, "heroEyebrow")}
+              </small>
+              <h2 className="mt-1 text-2xl font-bold">
+                {getPortalDisplayName(portal.slug, portal.name, language)}
+              </h2>
+              <p className="mt-1 text-sm text-[#e1f6f6]">
+                {getPortalDisplayTagline(portal.slug, portal.tagline, language)}
+              </p>
+              {onOpenOrders && (
+                <div className="mt-4">
+                  <Button type="button" onClick={onOpenOrders}>
+                    {t.openOrdersBtn}
+                  </Button>
+                </div>
+              )}
+            </div>
+            <PortalArt portal={portal} />
+          </section>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card className="space-y-1">
+              <p className="text-xs uppercase tracking-wide text-muted">{t.totalWorklistKpi}</p>
+              <p className="text-2xl font-bold text-ink">{totalCount}</p>
+            </Card>
+            <Card className="space-y-1">
+              <p className="text-xs uppercase tracking-wide text-muted">{t.listedActiveKpi}</p>
+              <p className="text-2xl font-bold text-ink">{activeInPageCount}</p>
+            </Card>
+            <Card className="space-y-1">
+              <p className="text-xs uppercase tracking-wide text-muted">{t.listedDoneKpi}</p>
+              <p className="text-2xl font-bold text-ink">{doneInPageCount}</p>
+            </Card>
+          </div>
+        </>
+      )}
+
       <Card className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -389,12 +483,12 @@ export function DoctorWorkspace({
             onChange={(e) =>
               setStatusFilter(e.target.value as OpdEncounterStatus | "")
             }
-            className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+            className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]"
           >
-            <option value="">All statuses</option>
-            <option value="draft">Draft</option>
-            <option value="in_progress">In progress</option>
-            <option value="completed">Completed</option>
+            <option value="" className="bg-canvas text-ink">{t.allStatuses}</option>
+            <option value="draft" className="bg-canvas text-ink">{t.draftOpt}</option>
+            <option value="in_progress" className="bg-canvas text-ink">{t.inProgressOpt}</option>
+            <option value="completed" className="bg-canvas text-ink">{t.completedOpt}</option>
           </select>
 
           <select
@@ -403,12 +497,12 @@ export function DoctorWorkspace({
             onChange={(e) =>
               setVisitTypeFilter(e.target.value as OpdVisitType | "")
             }
-            className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+            className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]"
           >
-            <option value="">All visit types</option>
-            <option value="new">New consultation</option>
-            <option value="follow_up">Follow-up</option>
-            <option value="urgent">Urgent</option>
+            <option value="" className="bg-canvas text-ink">{t.allVisitTypes}</option>
+            <option value="new" className="bg-canvas text-ink">{t.newVisitOpt}</option>
+            <option value="follow_up" className="bg-canvas text-ink">{t.followUpOpt}</option>
+            <option value="urgent" className="bg-canvas text-ink">{t.urgentOpt}</option>
           </select>
 
           <Button
@@ -432,7 +526,7 @@ export function DoctorWorkspace({
             columns={[
               {
                 key: "encounter",
-                header: "Encounter",
+                header: t.colEncounter,
                 render: (r) => (
                   <div>
                     <div className="font-mono font-semibold text-ink">
@@ -446,7 +540,7 @@ export function DoctorWorkspace({
               },
               {
                 key: "patient",
-                header: "Patient",
+                header: t.colPatient,
                 render: (r) => (
                   <div>
                     <div className="font-medium text-ink">{r.patient_name}</div>
@@ -456,7 +550,7 @@ export function DoctorWorkspace({
               },
               {
                 key: "token",
-                header: "Queue Token",
+                header: t.colToken,
                 render: (r) =>
                   r.queue_token_number ? (
                     <span className="font-mono text-xs text-ink">
@@ -468,7 +562,7 @@ export function DoctorWorkspace({
               },
               {
                 key: "service",
-                header: "Service Snapshot",
+                header: t.colService,
                 render: (r) => (
                   <div className="flex flex-col gap-1">
                     <span className="font-mono text-xs text-ink">
@@ -483,14 +577,14 @@ export function DoctorWorkspace({
               },
               {
                 key: "status",
-                header: "Status",
+                header: t.colStatus,
                 render: (r) => (
                   <StatusBadge label={r.status} tone={encounterTone(r.status)} />
                 ),
               },
               {
                 key: "action",
-                header: "Action",
+                header: t.colAction,
                 render: (r) => (
                   <Button
                     type="button"

@@ -3,12 +3,14 @@ import { AlertCircle, Inbox, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n/translations";
 
-export function LoadingState({ message = "Loading workspace..." }: { message?: string }) {
+export function LoadingState({ message }: { message?: string }) {
+  const { t } = useI18n();
   return (
     <Card className="flex items-center gap-3 text-sm text-muted">
       <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
-      <span>{message}</span>
+      <span>{message ?? t("loadingDefault")}</span>
     </Card>
   );
 }
@@ -32,7 +34,7 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = "Unable to complete request",
+  title,
   message,
   onRetry,
 }: {
@@ -40,6 +42,7 @@ export function ErrorState({
   message: string;
   onRetry?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Card
       role="alert"
@@ -47,12 +50,12 @@ export function ErrorState({
     >
       <div className="flex items-center gap-2 font-semibold">
         <AlertCircle className="h-4 w-4" aria-hidden="true" />
-        <span>{title}</span>
+        <span>{title ?? t("errorDefaultTitle")}</span>
       </div>
       <p className="text-sm">{message}</p>
       {onRetry && (
         <Button type="button" variant="secondary" onClick={onRetry}>
-          Try again
+          {t("tryAgain")}
         </Button>
       )}
     </Card>
@@ -63,7 +66,7 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = "Confirm",
+  confirmLabel,
   onConfirm,
   onCancel,
 }: {
@@ -74,6 +77,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -100,10 +104,10 @@ export function ConfirmDialog({
         <p className="text-sm text-muted">{message}</p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onCancel}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button type="button" onClick={onConfirm}>
-            {confirmLabel}
+            {confirmLabel ?? t("confirm")}
           </Button>
         </div>
       </Card>

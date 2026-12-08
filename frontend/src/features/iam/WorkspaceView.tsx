@@ -13,13 +13,31 @@ import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
+import { ReceptionOverviewPanel } from "@/features/patients/ReceptionOverviewPanel";
 import type { PreferredLanguage } from "@/features/patients/types";
 import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
+import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
+import {
+  getCoreText,
+  getPortalDisplayName,
+  getPortalDisplayTagline,
+  getTabDisplayLabel,
+} from "@/lib/i18n/translations";
 import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
+
+const IMPLEMENTED_SPRINT1_SLUGS = new Set([
+  "administration",
+  "reception",
+  "doctor",
+  "nursing",
+  "pharmacy",
+  "billing",
+  "finance",
+]);
 
 export function WorkspaceView({
   language = "en",
@@ -45,7 +63,7 @@ export function WorkspaceView({
   if (loading) {
     return (
       <main className="mx-auto w-full max-w-4xl p-6">
-        <LoadingState message="Verifying authenticated session..." />
+        <LoadingState message={getCoreText(language, "verifyingSession")} />
       </main>
     );
   }
@@ -85,11 +103,38 @@ export function WorkspaceView({
       onSwitchGrant={handleSwitchGrant}
     >
       {portal.slug === "administration" ? (
-        <AdministrationWorkspace portal={portal} activeTab={safeActiveTab} />
+        <AdministrationWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
       ) : portal.slug === "billing" ? (
-        <BillingWorkspace portal={portal} activeTab={safeActiveTab} />
+        <BillingWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
       ) : portal.slug === "finance" ? (
-        <FinanceWorkspace portal={portal} activeTab={safeActiveTab} />
+        <FinanceWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "reception" && safeActiveTab === "Overview" ? (
+        <ReceptionOverviewPanel
+          portal={portal}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "pharmacy" && safeActiveTab === "Overview" ? (
+        <PharmacyOverviewPanel
+          portal={portal}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
       ) : portal.slug === "doctor" &&
         (safeActiveTab === "Overview" ||
           safeActiveTab === "Consultations" ||
@@ -97,6 +142,8 @@ export function WorkspaceView({
         <DoctorWorkspace
           language={language}
           defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
+          portal={portal}
+          onOpenOrders={() => setActiveTab("Orders")}
         />
       ) : portal.slug === "nursing" ? (
         <NursingWorkspace
@@ -104,6 +151,7 @@ export function WorkspaceView({
           activeTab={safeActiveTab}
           language={language}
           roleCode={authorizedGrant.role_code}
+          onNavigateTab={setActiveTab}
         />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
@@ -113,12 +161,14 @@ export function WorkspaceView({
           >
             <div>
               <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-                CONNECTED CARE • ONE HOSPITAL
+                {getCoreText(language, "heroEyebrow")}
               </small>
               <h2 className="mt-2 text-2xl md:text-3xl font-bold">
-                {portal.name} workspace
+                {getPortalDisplayName(portal.slug, portal.name, language)}
               </h2>
-              <p className="mt-2 text-sm text-[#e1f6f6]">{portal.tagline}</p>
+              <p className="mt-2 text-sm text-[#e1f6f6]">
+                {getPortalDisplayTagline(portal.slug, portal.tagline, language)}
+              </p>
             </div>
             <PortalArt portal={portal} />
           </section>
@@ -126,23 +176,21 @@ export function WorkspaceView({
           <Card className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-semibold">
-                {portal.demoPriority === "P2"
-                  ? "Visual preview only — future implementation backlog"
+                {!IMPLEMENTED_SPRINT1_SLUGS.has(portal.slug)
+                  ? getCoreText(language, "deferredPreviewHeading")
                   : "Authorized workspace foundation ready"}
               </h3>
               <StatusBadge
                 label={
                   portal.demoPriority === "P2"
                     ? "Preview only (P2)"
-                    : `Demo priority: ${portal.demoPriority}`
+                    : getCoreText(language, "deferredPreviewBadge")
                 }
-                tone={portal.demoPriority === "P2" ? "warn" : "ok"}
+                tone="warn"
               />
             </div>
             <p className="text-sm text-muted">
-              {portal.demoPriority === "P2"
-                ? "This V4 workspace is preserved in the 44-module register as a P2 visual preview and is not implemented for transaction processing."
-                : "Centralized Django IAM, RBAC, and session tracking are active. Domain module workflows start in Phase 1+ of the Option B roadmap."}
+              {getCoreText(language, "deferredPreviewBody")}
             </p>
           </Card>
         </div>
@@ -178,20 +226,21 @@ export function WorkspaceView({
       ) : (
         <Card className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">{safeActiveTab}</h2>
+            <h2 className="text-lg font-semibold">
+              {getTabDisplayLabel(safeActiveTab, language)}
+            </h2>
             <StatusBadge
               label={
                 portal.demoPriority === "P2"
                   ? "Preview only"
-                  : "Planned (Phase 1+)"
+                  : getCoreText(language, "deferredPreviewBadge")
               }
               tone="warn"
             />
           </div>
           <p className="text-sm text-muted">
-            Module layout preview for <strong>{portal.name}</strong> —
-            transaction forms and clinical/financial records remain planned for
-            Phase 1+ Option B implementation.
+            <strong>{getPortalDisplayName(portal.slug, portal.name, language)}</strong> —{" "}
+            {getCoreText(language, "tabPreviewBody")}
           </p>
         </Card>
       )}

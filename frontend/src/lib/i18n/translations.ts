@@ -1,0 +1,413 @@
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+
+export type UiLanguage = "en" | "te";
+
+export const UI_LANGUAGE_STORAGE_KEY = "nextcare.ui.language";
+
+export function readStoredUiLanguage(): UiLanguage {
+  try {
+    const raw = window.localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
+    return raw === "te" ? "te" : "en";
+  } catch {
+    return "en";
+  }
+}
+
+export function writeStoredUiLanguage(lang: UiLanguage): void {
+  try {
+    window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, lang);
+  } catch {
+    // Ignore storage unavailability in restricted browser contexts
+  }
+}
+
+export const PORTAL_TRANSLATIONS: Record<
+  string,
+  { enName: string; teName: string; enTagline: string; teTagline: string }
+> = {
+  administration: {
+    enName: "Administration",
+    teName: "పరిపాలన (Administration)",
+    enTagline: "Users, access, audit",
+    teTagline: "వినియోగదారులు, యాక్సెస్, ఆడిట్",
+  },
+  management: {
+    enName: "Management",
+    teName: "యాజమాన్యం (Management)",
+    enTagline: "Executive intelligence",
+    teTagline: "నిర్వాహక నివేదికలు",
+  },
+  reception: {
+    enName: "Reception",
+    teName: "రిసెప్షన్ (Reception)",
+    enTagline: "Patient access and appointments",
+    teTagline: "రోగుల నమోదు మరియు అపాయింట్‌మెంట్లు",
+  },
+  doctor: {
+    enName: "Doctor",
+    teName: "డాక్టర్ (Doctor)",
+    enTagline: "Consultations and clinical orders",
+    teTagline: "సంప్రదింపులు మరియు వైద్య ఆదేశాలు",
+  },
+  emergency: {
+    enName: "Emergency",
+    teName: "అత్యవసర విభాగం (Emergency)",
+    enTagline: "Triage and urgent care",
+    teTagline: "ట్రయేజ్ మరియు అత్యవసర సేవలు",
+  },
+  nursing: {
+    enName: "Nursing",
+    teName: "నర్సింగ్ (Nursing)",
+    enTagline: "Care tasks and handovers",
+    teTagline: "నర్సింగ్ సంరక్షణ మరియు హ్యాండోవర్",
+  },
+  ipd: {
+    enName: "IPD",
+    teName: "ఇన్‌పేషెంట్ (IPD)",
+    enTagline: "Admissions and beds",
+    teTagline: "అడ్మిషన్లు మరియు పడకలు",
+  },
+  icu: {
+    enName: "ICU",
+    teName: "ఐసియు (ICU)",
+    enTagline: "Critical care",
+    teTagline: "క్రిటికల్ కేర్",
+  },
+  "operation-theatre": {
+    enName: "Operation Theatre",
+    teName: "ఆపరేషన్ థియేటర్",
+    enTagline: "Surgical coordination",
+    teTagline: "శస్త్రచికిత్స సమన్వయం",
+  },
+  maternity: {
+    enName: "Maternity",
+    teName: "ప్రసూతి విభాగం (Maternity)",
+    enTagline: "Maternal and newborn care",
+    teTagline: "తల్లి మరియు నవజాత శిశు సంరక్షణ",
+  },
+  laboratory: {
+    enName: "Laboratory",
+    teName: "ప్రయోగశాల (Laboratory)",
+    enTagline: "Samples and verified results",
+    teTagline: "నమూనాలు మరియు పరీక్ష ఫలితాలు",
+  },
+  radiology: {
+    enName: "Radiology",
+    teName: "రేడియాలజీ (Radiology)",
+    enTagline: "Imaging and reports",
+    teTagline: "స్కానింగ్ మరియు నివేదికలు",
+  },
+  "blood-bank": {
+    enName: "Blood Bank",
+    teName: "బ్లడ్ బ్యాంక్",
+    enTagline: "Blood requests and traceability",
+    teTagline: "రక్త అభ్యర్థనలు మరియు నిల్వ",
+  },
+  pharmacy: {
+    enName: "Pharmacy",
+    teName: "ఫార్మసీ (Pharmacy)",
+    enTagline: "Dispensing and medicine stock",
+    teTagline: "మందుల జాబితా మరియు ప్రిస్క్రిప్షన్లు",
+  },
+  billing: {
+    enName: "Billing",
+    teName: "బిల్లింగ్ (Billing)",
+    enTagline: "Invoices and collections",
+    teTagline: "బిల్లులు మరియు వసూళ్లు",
+  },
+  insurance: {
+    enName: "Insurance",
+    teName: "భీమా (Insurance)",
+    enTagline: "Claims and schemes",
+    teTagline: "క్లెయిమ్స్ మరియు పథకాలు",
+  },
+  finance: {
+    enName: "Finance",
+    teName: "ఫైనాన్స్ (Finance)",
+    enTagline: "Accounting and reconciliation",
+    teTagline: "ఖాతాలు మరియు రీఫండ్ ఆమోదం",
+  },
+  hrms: {
+    enName: "HRMS",
+    teName: "మానవ వనరులు (HRMS)",
+    enTagline: "Employee lifecycle",
+    teTagline: "ఉద్యోగుల నిర్వహణ",
+  },
+  "supply-chain": {
+    enName: "Supply Chain",
+    teName: "సరఫరా విభాగం",
+    enTagline: "Procurement and inventory",
+    teTagline: "కొనుగోళ్లు మరియు నిల్వలు",
+  },
+  facilities: {
+    enName: "Facilities",
+    teName: "వసతులు (Facilities)",
+    enTagline: "Assets and hospital services",
+    teTagline: "ఆస్తులు మరియు ఆసుపత్రి సేవలు",
+  },
+  "medical-records": {
+    enName: "Medical Records",
+    teName: "వైద్య రికార్డులు (MRD)",
+    enTagline: "Authorized records",
+    teTagline: "వైద్య రికార్డుల నిర్వహణ",
+  },
+  quality: {
+    enName: "Quality",
+    teName: "నాణ్యత (Quality)",
+    enTagline: "Incidents and improvement",
+    teTagline: "నాణ్యత మరియు మెరుగుదల",
+  },
+  patient: {
+    enName: "Patient",
+    teName: "రోగి పోర్టల్ (Patient)",
+    enTagline: "Your health services",
+    teTagline: "మీ ఆరోగ్య సేవలు",
+  },
+  "public-website": {
+    enName: "Public Website",
+    teName: "పబ్లిక్ వెబ్‌సైట్",
+    enTagline: "Hospital information",
+    teTagline: "ఆసుపత్రి సమాచారం",
+  },
+};
+
+const TAB_TRANSLATIONS: Record<string, { en: string; te: string }> = {
+  Overview: { en: "Overview", te: "అవలోకనం (Overview)" },
+  Accounts: { en: "Accounts", te: "ఖాతాలు & పాత్రలు" },
+  Audit: { en: "Audit", te: "ఆడిట్ లాగ్" },
+  Configuration: { en: "Configuration", te: "సెట్టింగులు" },
+  Patients: { en: "Patients", te: "రోగులు" },
+  Appointments: { en: "Appointments", te: "అపాయింట్‌మెంట్లు" },
+  Queue: { en: "Queue", te: "క్యూ & టోకెన్లు" },
+  Consultations: { en: "Consultations", te: "సంప్రదింపులు" },
+  Orders: { en: "Orders", te: "ఆదేశాలు / Rx" },
+  "Assigned patients": { en: "Assigned patients", te: "కేటాయించిన రోగులు" },
+  "Care tasks": { en: "Care tasks", te: "సంరక్షణ పనులు" },
+  Handover: { en: "Handover", te: "హ్యాండోవర్" },
+  Prescriptions: { en: "Prescriptions", te: "ప్రిస్క్రిప్షన్లు" },
+  Stock: { en: "Stock", te: "నిల్వ (ప్రణాళికలో)" },
+  Invoices: { en: "Invoices", te: "బిల్లులు (Invoices)" },
+  Payments: { en: "Payments", te: "చెల్లింపులు" },
+  Refunds: { en: "Refunds", te: "రీఫండ్లు" },
+  Ledger: { en: "Ledger", te: "లెడ్జర్" },
+  Expenses: { en: "Expenses", te: "ఖర్చులు (ప్రణాళికలో)" },
+  Reports: { en: "Reports", te: "నివేదికలు" },
+  Performance: { en: "Performance", te: "పనితీరు" },
+  Triage: { en: "Triage", te: "ట్రయేజ్" },
+  Capacity: { en: "Capacity", te: "సామర్థ్యం" },
+  Admissions: { en: "Admissions", te: "అడ్మిషన్లు" },
+  Beds: { en: "Beds", te: "పడకలు" },
+  Discharge: { en: "Discharge", te: "డిశ్చార్జ్" },
+  Census: { en: "Census", te: "రోగుల సంఖ్య" },
+  Observations: { en: "Observations", te: "పరిశీలనలు" },
+  Schedule: { en: "Schedule", te: "షెడ్యూల్" },
+  Checklists: { en: "Checklists", te: "చెక్‌లిస్ట్‌లు" },
+  Delivery: { en: "Delivery", te: "ప్రసవం" },
+  Samples: { en: "Samples", te: "నమూనాలు" },
+  Results: { en: "Results", te: "ఫలితాలు" },
+  Requests: { en: "Requests", te: "అభ్యర్థనలు" },
+  Units: { en: "Units", te: "యూనిట్లు" },
+  Claims: { en: "Claims", te: "క్లెయిమ్స్" },
+  Authorizations: { en: "Authorizations", te: "అనుమతులు" },
+  Employees: { en: "Employees", te: "ఉద్యోగులు" },
+  Attendance: { en: "Attendance", te: "హాజరు" },
+  Payroll: { en: "Payroll", te: "వేతనాలు" },
+  "Purchase orders": { en: "Purchase orders", te: "కొనుగోలు ఆర్డర్లు" },
+  Assets: { en: "Assets", te: "ఆస్తులు" },
+  Cleaning: { en: "Cleaning", te: "శుభ్రత" },
+  Dietary: { en: "Dietary", te: "ఆహారం" },
+  CSSD: { en: "CSSD", te: "స్టెరైల్ సేవలు" },
+  Records: { en: "Records", te: "రికార్డులు" },
+  Disclosure: { en: "Disclosure", te: "బహిర్గతం" },
+  Incidents: { en: "Incidents", te: "సంఘటనలు" },
+  Actions: { en: "Actions", te: "చర్యలు" },
+  "My reports": { en: "My reports", te: "నా నివేదికలు" },
+  "My bills": { en: "My bills", te: "నా బిల్లులు" },
+  Services: { en: "Services", te: "సేవలు" },
+  Contact: { en: "Contact", te: "సంప్రదించండి" },
+};
+
+const CORE_STRINGS = {
+  en: {
+    themeToggle: "Theme",
+    workspaceGateway: "Workspace gateway",
+    signOut: "Sign out",
+    footerCopy:
+      "NextCare • Lakshmi Kishore Super Speciality Hospital • Fictional demonstration only",
+    heroEyebrow: "CONNECTED CARE • ONE HOSPITAL",
+    gatewayTitle: "Every department. One connected hospital.",
+    gatewaySubtitle:
+      "Choose a dedicated workspace to explore the NextCare digital ecosystem.",
+    chooseWorkspaceTitle: "Choose your workspace",
+    chooseWorkspaceDesc:
+      "Separate experiences, centralized Django IAM identity, and shared patient records.",
+    portalSuffix: "portal",
+    portalTaglineSuffix: "Secure workspace access",
+    patientSignInTitle: "Patient Portal Sign In",
+    staffSignInTitle: "Sign in",
+    iamBannerDescPrefix: "Central NextCare IAM • Server-verified",
+    usernameLabel: "Username",
+    passwordLabel: "Password",
+    signingIn: "Signing in...",
+    backToGateway: "Back to gateway",
+    credentialsRequiredError: "Username and password are required.",
+    patientPortalHint:
+      "Patient portal accounts are isolated from staff workspaces. Assisted registration is available at Reception without an email address.",
+    staffPortalHint:
+      "Staff credentials and workspace grants are validated by the centralized Django IAM service. Unauthorized portal access is denied and audited.",
+    switchWorkspace: "Switch workspace",
+    workspacePrefix: "WORKSPACE",
+    authenticatedSession: "Authenticated session",
+    loadingDefault: "Loading workspace...",
+    verifyingSession: "Verifying authenticated session...",
+    errorDefaultTitle: "Unable to complete request",
+    tryAgain: "Try again",
+    confirm: "Confirm",
+    cancel: "Cancel",
+    deferredPreviewHeading: "Deferred module — layout preview only",
+    deferredPreviewBadge: "Deferred / Preview",
+    deferredPreviewBody:
+      "This workspace is tracked in the 44-module register for subsequent phases and does not execute clinical or financial transactions in Sprint 1.",
+    tabPreviewTitle: "Deferred tab — layout preview",
+    tabPreviewBody:
+      "Module layout preview for this deferred section — transaction workflows remain scheduled for subsequent phases; active Sprint 1 workflows remain available in implemented tabs.",
+  },
+  te: {
+    themeToggle: "థీమ్",
+    workspaceGateway: "పోర్టల్ గేట్‌వే",
+    signOut: "లాగ్ అవుట్",
+    footerCopy:
+      "నెక్స్ట్‌కేర్ • లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి • ప్రదర్శన కోసం మాత్రమే",
+    heroEyebrow: "సమన్వయ వైద్యం • ఒకే ఆసుపత్రి",
+    gatewayTitle: "ప్రతి విభాగం. ఒకే అనుసంధానిత ఆసుపత్రి.",
+    gatewaySubtitle:
+      "నెక్స్ట్‌కేర్ డిజిటల్ వ్యవస్థను వీక్షించడానికి మీ విభాగ వర్క్‌స్పేస్‌ను ఎంచుకోండి.",
+    chooseWorkspaceTitle: "మీ విభాగాన్ని ఎంచుకోండి",
+    chooseWorkspaceDesc:
+      "వేర్వేరు విభాగ పోర్టల్స్, కేంద్రీకృత Django IAM గుర్తింపు మరియు ఉమ్మడి రోగి రికార్డులు.",
+    portalSuffix: "పోర్టల్",
+    portalTaglineSuffix: "సురక్షిత వర్క్‌స్పేస్ ప్రవేశం",
+    patientSignInTitle: "రోగి పోర్టల్ సైన్ ఇన్",
+    staffSignInTitle: "సైన్ ఇన్",
+    iamBannerDescPrefix: "కేంద్రీకృత NextCare IAM • సర్వర్-ధృవీకృత ప్రవేశం:",
+    usernameLabel: "వినియోగదారు పేరు (Username)",
+    passwordLabel: "పాస్‌వర్డ్ (Password)",
+    signingIn: "లాగిన్ అవుతోంది...",
+    backToGateway: "గేట్‌వేకు తిరిగి వెళ్ళండి",
+    credentialsRequiredError: "వినియోగదారు పేరు మరియు పాస్‌వర్డ్ తప్పనిసరి.",
+    patientPortalHint:
+      "రోగి పోర్టల్ ఖాతాలు సిబ్బంది వర్క్‌స్పేస్‌ల నుండి వేరుగా ఉంటాయి. ఇమెయిల్ లేకుండా రిసెప్షన్‌లో నమోదు చేసుకోవచ్చు.",
+    staffPortalHint:
+      "సిబ్బంది ఆధారాలు మరియు వర్క్‌స్పేస్ అనుమతులు కేంద్రీకృత IAM సర్వీస్ ద్వారా ధృవీకరించబడతాయి.",
+    switchWorkspace: "వర్క్‌స్పేస్ మార్చండి",
+    workspacePrefix: "వర్క్‌స్పేస్",
+    authenticatedSession: "ధృవీకరించబడిన సెషన్",
+    loadingDefault: "వర్క్‌స్పేస్ లోడ్ అవుతోంది...",
+    verifyingSession: "సెషన్ ధృవీకరించబడుతోంది...",
+    errorDefaultTitle: "అభ్యర్థన పూర్తి కాలేదు",
+    tryAgain: "మళ్ళీ ప్రయత్నించండి",
+    confirm: "నిర్ధారించండి",
+    cancel: "రద్దు చేయండి",
+    deferredPreviewHeading: "వాయిదా వేసిన మాడ్యూల్ — లేఅవుట్ ప్రివ్యూ మాత్రమే",
+    deferredPreviewBadge: "వాయిదా / ప్రివ్యూ",
+    deferredPreviewBody:
+      "ఈ వర్క్‌స్పేస్ తదుపరి దశల కోసం నమోదు చేయబడింది; Sprint 1 లో ఇక్కడ లావాదేవీలు అమలు చేయబడలేదు.",
+    tabPreviewTitle: "వాయిదా వేసిన ట్యాబ్ — ప్రివ్యూ మాత్రమే",
+    tabPreviewBody:
+      "ఈ విభాగం తదుపరి దశలకు వాయిదా వేయబడింది; అందుబాటులో ఉన్న ట్యాబ్‌లలో Sprint 1 సేవలను ఉపయోగించండి.",
+  },
+} as const;
+
+export type CoreStringKey = keyof typeof CORE_STRINGS.en;
+
+export function getCoreText(lang: UiLanguage, key: CoreStringKey): string {
+  return CORE_STRINGS[lang]?.[key] ?? CORE_STRINGS.en[key];
+}
+
+export function getPortalDisplayName(slug: string, fallbackName: string, lang: UiLanguage): string {
+  const entry = PORTAL_TRANSLATIONS[slug];
+  if (!entry) return fallbackName;
+  return lang === "te" ? entry.teName : entry.enName;
+}
+
+export function getPortalDisplayTagline(
+  slug: string,
+  fallbackTagline: string,
+  lang: UiLanguage,
+): string {
+  const entry = PORTAL_TRANSLATIONS[slug];
+  if (!entry) return fallbackTagline;
+  return lang === "te" ? entry.teTagline : entry.enTagline;
+}
+
+export function getTabDisplayLabel(tabKey: string, lang: UiLanguage): string {
+  const entry = TAB_TRANSLATIONS[tabKey];
+  if (!entry) return tabKey;
+  return lang === "te" ? entry.te : entry.en;
+}
+
+interface I18nContextValue {
+  language: UiLanguage;
+  setLanguage: (lang: UiLanguage) => void;
+  toggleLanguage: () => void;
+  t: (key: CoreStringKey) => string;
+}
+
+const I18nContext = createContext<I18nContextValue>({
+  language: "en",
+  setLanguage: () => {},
+  toggleLanguage: () => {},
+  t: (key) => CORE_STRINGS.en[key],
+});
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [language, setLanguageState] = useState<UiLanguage>(() => readStoredUiLanguage());
+
+  const setLanguage = useCallback((next: UiLanguage) => {
+    setLanguageState(next);
+    writeStoredUiLanguage(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = next;
+    }
+  }, []);
+
+  const toggleLanguage = useCallback(() => {
+    setLanguageState((prev) => {
+      const next: UiLanguage = prev === "en" ? "te" : "en";
+      writeStoredUiLanguage(next);
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = next;
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
+
+  const t = useCallback(
+    (key: CoreStringKey) => getCoreText(language, key),
+    [language],
+  );
+
+  return createElement(
+    I18nContext.Provider,
+    { value: { language, setLanguage, toggleLanguage, t } },
+    children,
+  );
+}
+
+export function useI18n(): I18nContextValue {
+  return useContext(I18nContext);
+}

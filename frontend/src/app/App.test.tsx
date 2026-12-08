@@ -14,6 +14,7 @@ function mockJsonResponse(data: unknown, ok = true, status = 200) {
 
 describe("NextCare V4 Portal Gateway & Login Foundation", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     window.history.pushState({}, "", "/");
     vi.restoreAllMocks();
   });
@@ -377,5 +378,34 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     expect(
       await screen.findByText(/Module layout preview for/i),
     ).toBeInTheDocument();
+  });
+
+  it("persists bidirectional EN <-> TE language preference across remounts", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/auth/portals/")) {
+        return mockJsonResponse({ data: [], meta: { request_id: "1" }, links: null });
+      }
+      return mockJsonResponse(
+        { error: { code: "AUTHENTICATION_REQUIRED", message: "Unauthorized" } },
+        false,
+        401,
+      );
+    });
+
+    const first = render(<App />);
+    const teBtn = screen.getByRole("button", { name: "తెలుగు" });
+    fireEvent.click(teBtn);
+    expect(screen.getByText(/ప్రతి విభాగం\. ఒకే అనుసంధానిత ఆసుపత్రి\./i)).toBeInTheDocument();
+    expect(window.localStorage.getItem("nextcare.ui.language")).toBe("te");
+    expect(document.documentElement.lang).toBe("te");
+    first.unmount();
+
+    render(<App />);
+    expect(screen.getByText(/ప్రతి విభాగం\. ఒకే అనుసంధానిత ఆసుపత్రి\./i)).toBeInTheDocument();
+    const enBtn = screen.getByRole("button", { name: "English" });
+    fireEvent.click(enBtn);
+    expect(screen.getByText(/Every department\. One connected hospital\./i)).toBeInTheDocument();
+    expect(window.localStorage.getItem("nextcare.ui.language")).toBe("en");
   });
 });

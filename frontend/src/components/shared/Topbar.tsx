@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import { getCoreText } from "@/lib/i18n/translations";
 
 export interface TopbarProps {
   language: "en" | "te";
@@ -38,17 +39,17 @@ export function Topbar({
           aria-pressed={dark}
           onClick={onToggleTheme}
         >
-          ◐ Theme
+          ◐ {getCoreText(language, "themeToggle")}
         </Button>
         <Link
           to="/"
           className="inline-flex items-center justify-center rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink hover:bg-canvas"
         >
-          Workspace gateway
+          {getCoreText(language, "workspaceGateway")}
         </Link>
         {authenticatedUserName && onLogout && (
           <Button type="button" onClick={onLogout}>
-            Sign out ({authenticatedUserName})
+            {getCoreText(language, "signOut")} ({authenticatedUserName})
           </Button>
         )}
       </div>

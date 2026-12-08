@@ -71,6 +71,19 @@ const LABELS = {
     kpiPendingVitals: "Awaiting Vitals",
     kpiDrafts: "Open Drafts",
     kpiCompleted: "Completed Handoffs",
+    openHandover: "Handover History",
+    openEncountersOpt: "Open Encounters",
+    draftEncOpt: "Draft Encounter",
+    inConsOpt: "In Consultation",
+    completedOpt: "Completed",
+    allAssessOpt: "All Assessment States",
+    noVitalsOpt: "No Vitals Yet",
+    draftAssessOpt: "Draft Assessment",
+    doneAssessOpt: "Completed Handoff",
+    colPatient: "Patient & UHID",
+    colEncounter: "Encounter & Token",
+    colDoctor: "Assigned Doctor",
+    colAssessment: "Assessment Status",
   },
   te: {
     eyebrow: "కనెక్టెడ్ కేర్ • నర్సింగ్ విభాగం",
@@ -95,6 +108,19 @@ const LABELS = {
     kpiPendingVitals: "వైటల్స్ పెండింగ్",
     kpiDrafts: "డ్రాఫ్ట్‌లు",
     kpiCompleted: "పూర్తయిన హ్యాండోవర్లు",
+    openHandover: "హ్యాండోవర్ చరిత్ర",
+    openEncountersOpt: "తెరిచి ఉన్న ఎన్కౌంటర్లు",
+    draftEncOpt: "డ్రాఫ్ట్ ఎన్కౌంటర్",
+    inConsOpt: "కన్సల్టేషన్లో",
+    completedOpt: "పూర్తయింది",
+    allAssessOpt: "అన్ని అసెస్‌మెంట్ స్థితులు",
+    noVitalsOpt: "వైటల్స్ ఇంకా లేవు",
+    draftAssessOpt: "డ్రాఫ్ట్ అసెస్‌మెంట్",
+    doneAssessOpt: "పూర్తయిన హ్యాండోవర్",
+    colPatient: "రోగి & UHID",
+    colEncounter: "ఎన్కౌంటర్ & టోకెన్",
+    colDoctor: "వైద్యుడు",
+    colAssessment: "అసెస్‌మెంట్ స్థితి",
   },
 };
 
@@ -286,11 +312,13 @@ export function NursingWorkspace({
   activeTab,
   language = "en",
   roleCode = "R-04",
+  onNavigateTab,
 }: {
   portal: V4PortalMeta;
   activeTab: string;
   language?: PreferredLanguage;
   roleCode?: string;
+  onNavigateTab?: (tab: string) => void;
 }) {
   const t = LABELS[language];
   const isNurse = roleCode === "R-04";
@@ -672,6 +700,11 @@ export function NursingWorkspace({
           <p className="mt-1 text-sm text-blue-50">{t.subtitle}</p>
         </div>
         <div className="flex items-center gap-3">
+          {onNavigateTab && activeTab !== "Handover" && (
+            <Button type="button" onClick={() => onNavigateTab("Handover")}>
+              {t.openHandover}
+            </Button>
+          )}
           <Button
             type="button"
             variant="secondary"
@@ -758,10 +791,10 @@ export function NursingWorkspace({
                 onChange={(e) => setEncounterFilter(e.target.value)}
                 className={SELECT_CLASS}
               >
-                <option value="">Open Encounters</option>
-                <option value="draft">Draft Encounter</option>
-                <option value="in_progress">In Consultation</option>
-                <option value="completed">Completed</option>
+                <option value="">{t.openEncountersOpt}</option>
+                <option value="draft">{t.draftEncOpt}</option>
+                <option value="in_progress">{t.inConsOpt}</option>
+                <option value="completed">{t.completedOpt}</option>
               </select>
               <select
                 aria-label="Filter assessment status"
@@ -769,10 +802,10 @@ export function NursingWorkspace({
                 onChange={(e) => setAssessmentFilter(e.target.value)}
                 className={SELECT_CLASS}
               >
-                <option value="">All Assessment States</option>
-                <option value="none">No Vitals Yet</option>
-                <option value="draft">Draft Assessment</option>
-                <option value="completed">Completed Handoff</option>
+                <option value="">{t.allAssessOpt}</option>
+                <option value="none">{t.noVitalsOpt}</option>
+                <option value="draft">{t.draftAssessOpt}</option>
+                <option value="completed">{t.doneAssessOpt}</option>
               </select>
             </div>
           </div>
@@ -789,7 +822,7 @@ export function NursingWorkspace({
               columns={[
                 {
                   key: "patient",
-                  header: "Patient & UHID",
+                  header: t.colPatient,
                   render: (row) => (
                     <div>
                       <div className="font-semibold text-ink">{row.patient_name}</div>
@@ -805,7 +838,7 @@ export function NursingWorkspace({
                 },
                 {
                   key: "encounter",
-                  header: "Encounter & Token",
+                  header: t.colEncounter,
                   render: (row) => (
                     <div>
                       <div className="font-medium text-ink">{row.encounter_number}</div>
@@ -818,14 +851,14 @@ export function NursingWorkspace({
                 },
                 {
                   key: "doctor",
-                  header: "Assigned Doctor",
+                  header: t.colDoctor,
                   render: (row) => (
                     <span>{row.assigned_doctor_name || "Unassigned"}</span>
                   ),
                 },
                 {
                   key: "assessment",
-                  header: "Assessment Status",
+                  header: t.colAssessment,
                   render: (row) =>
                     row.has_draft ? (
                       <StatusBadge label="Draft open" tone="warn" />

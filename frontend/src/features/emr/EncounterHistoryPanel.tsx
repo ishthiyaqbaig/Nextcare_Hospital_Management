@@ -30,7 +30,7 @@ const LABELS = {
     nursingHeading: "Nursing Vitals Integration",
     rxHeading: "Prescriptions Integration",
     fallbackNotice:
-      "Showing canonical OPD Encounter timeline; full structured EMR feed awaits Developer A URL mount (`apps.emr`).",
+      "Showing canonical OPD Encounter summary; full structured EMR timeline feed is unavailable.",
   },
   te: {
     heading: "దీర్ఘకాలిక రోగి క్లినికల్ టైమ్‌లైన్ (B5 EMR)",
@@ -47,7 +47,7 @@ const LABELS = {
     nursingHeading: "నర్సింగ్ వైటల్స్ ఇంటిగ్రేషన్",
     rxHeading: "ప్రిస్క్రిప్షన్స్ ఇంటిగ్రేషన్",
     fallbackNotice:
-      "ప్రామాణిక OPD ఎన్కౌంటర్ చరిత్ర చూపబడుతోంది; పూర్తి EMR ఫీడ్ కోసం డెవలపర్ A రూట్ నమోదు పెండింగ్‌లో ఉంది.",
+      "ప్రామాణిక OPD ఎన్కౌంటర్ చరిత్ర చూపబడుతోంది; పూర్తి EMR ఫీడ్ ప్రస్తుతం అందుబాటులో లేదు.",
   },
 };
 

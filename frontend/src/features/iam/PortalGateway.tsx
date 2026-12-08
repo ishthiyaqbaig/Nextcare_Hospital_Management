@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { PortalCard } from "@/components/shared/PortalCard";
+import { getCoreText } from "@/lib/i18n/translations";
 
 import { PortalArt } from "./PortalArt";
 import { V4_PORTALS, type V4PortalMeta } from "./portals";
@@ -25,14 +26,13 @@ export function PortalGateway({ language }: { language: "en" | "te" }) {
       >
         <div>
           <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-            CONNECTED CARE • ONE HOSPITAL
+            {getCoreText(language, "heroEyebrow")}
           </small>
           <h1 className="mt-2 max-w-[680px] text-3xl md:text-5xl font-bold tracking-tight">
-            Every department. One connected hospital.
+            {getCoreText(language, "gatewayTitle")}
           </h1>
           <p className="mt-3 max-w-[600px] text-sm md:text-base text-[#e1f6f6]">
-            Choose a dedicated workspace to explore the NextCare digital
-            ecosystem.
+            {getCoreText(language, "gatewaySubtitle")}
           </p>
         </div>
         <PortalArt portal={V4_PORTALS[0]} />
@@ -40,13 +40,10 @@ export function PortalGateway({ language }: { language: "en" | "te" }) {
 
       <div className="mb-4">
         <h2 className="text-xl font-bold text-ink">
-          {language === "te"
-            ? "మీ విభాగాన్ని ఎంచుకోండి"
-            : "Choose your workspace"}
+          {getCoreText(language, "chooseWorkspaceTitle")}
         </h2>
         <p className="text-sm text-muted">
-          Separate experiences, centralized Django IAM identity, and shared
-          patient records.
+          {getCoreText(language, "chooseWorkspaceDesc")}
         </p>
       </div>
 
@@ -55,6 +52,7 @@ export function PortalGateway({ language }: { language: "en" | "te" }) {
           <PortalCard
             key={portal.slug}
             portal={portal}
+            language={language}
             onSelect={handleSelectPortal}
           />
         ))}

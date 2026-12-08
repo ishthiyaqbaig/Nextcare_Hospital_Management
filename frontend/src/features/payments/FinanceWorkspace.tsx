@@ -23,6 +23,11 @@ import { generateIdempotencyKey } from "@/features/billing/api";
 import { AuthContext } from "@/features/iam/authContextHelpers";
 import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
+import {
+  getPortalDisplayName,
+  useI18n,
+  type UiLanguage,
+} from "@/lib/i18n/translations";
 
 import {
   approveRefund,
@@ -52,7 +57,38 @@ import {
 interface FinanceWorkspaceProps {
   portal: V4PortalMeta;
   activeTab: string;
+  language?: UiLanguage;
+  onNavigateTab?: (tab: string) => void;
 }
+
+const FINANCE_TEXT = {
+  en: {
+    eyebrow: "REVENUE CYCLE • FR-PAY COLLECTIONS & APPROVALS",
+    badge: "IST Net Collections",
+    subtitle: "Gross collections, completed refunds, net IST collections, and independent refund approval queue.",
+    refresh: "Refresh",
+    refreshing: "Refreshing...",
+    openLedger: "Open Ledger",
+    openReports: "Open Reports",
+    todayTitle: "Today's Collections (IST)",
+    pendingRefundTitle: "Pending Refund Approval Queue",
+    pendingRefundDesc: "Independent Accountant authorization (maker-checker enforced; self-approval rejected).",
+    recentReceiptsTitle: "Recent Posted Receipts",
+  },
+  te: {
+    eyebrow: "ఆదాయ చక్రం • FR-PAY వసూళ్లు & ఆమోదాలు",
+    badge: "IST నికర వసూళ్లు",
+    subtitle: "మొత్తం వసూళ్లు, పూర్తయిన రీఫండ్లు, నికర IST వసూళ్లు మరియు స్వతంత్ర రీఫండ్ ఆమోద జాబితా.",
+    refresh: "రిఫ్రెష్",
+    refreshing: "రిఫ్రెష్ అవుతోంది...",
+    openLedger: "లెడ్జర్ చూడండి",
+    openReports: "నివేదికలు చూడండి",
+    todayTitle: "నేటి వసూళ్లు (IST)",
+    pendingRefundTitle: "ఆమోదం కోసం వేచి ఉన్న రీఫండ్లు",
+    pendingRefundDesc: "స్వతంత్ర అకౌంటెంట్ ఆమోదం (మేకర్-చెకర్ విధానం అమలులో ఉంది).",
+    recentReceiptsTitle: "ఇటీవలి రసీదులు",
+  },
+};
 
 function getTodayIstDateString(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -63,7 +99,10 @@ function getTodayIstDateString(): string {
   }).format(new Date());
 }
 
-export function FinanceWorkspace({ portal, activeTab }: FinanceWorkspaceProps) {
+export function FinanceWorkspace({ portal, activeTab, language, onNavigateTab }: FinanceWorkspaceProps) {
+  const { language: ctxLang } = useI18n();
+  const lang = language ?? ctxLang;
+  const ft = FINANCE_TEXT[lang];
   const authCtx = useContext(AuthContext);
   const currentUserId = authCtx?.user?.id ?? null;
 
@@ -451,24 +490,36 @@ export function FinanceWorkspace({ portal, activeTab }: FinanceWorkspaceProps) {
       >
         <div>
           <small className="text-xs font-semibold uppercase tracking-wider text-indigo-100">
-            REVENUE CYCLE • FR-PAY COLLECTIONS &amp; APPROVALS
+            {ft.eyebrow}
           </small>
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h2 className="text-2xl md:text-3xl font-bold">{portal.name} workspace</h2>
-            <StatusBadge label="IST Net Collections" tone="ok" />
+            <h2 className="text-2xl md:text-3xl font-bold">
+              {getPortalDisplayName(portal.slug, portal.name, lang)}
+            </h2>
+            <StatusBadge label={ft.badge} tone="ok" />
           </div>
           <p className="mt-2 text-sm text-indigo-50">
-            Gross collections, completed refunds, net IST collections, and independent refund approval queue.
+            {ft.subtitle}
           </p>
-          <div className="mt-4">
+          <div className="mt-4 flex flex-wrap gap-2">
             <Button
               type="button"
               variant="secondary"
               disabled={refreshing}
               onClick={() => void handleRefreshAll()}
             >
-              {refreshing ? "Refreshing..." : "Refresh"}
+              {refreshing ? ft.refreshing : ft.refresh}
             </Button>
+            {onNavigateTab && (
+              <>
+                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Ledger")}>
+                  {ft.openLedger}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Reports")}>
+                  {ft.openReports}
+                </Button>
+              </>
+            )}
           </div>
         </div>
         <PortalArt portal={portal} />
@@ -489,19 +540,19 @@ export function FinanceWorkspace({ portal, activeTab }: FinanceWorkspaceProps) {
         <div className="space-y-4">
           <Card className="space-y-3">
             <h3 className="text-base font-semibold text-ink">
-              Today&apos;s Collections (IST)
+              {ft.todayTitle}
             </h3>
-            <PaymentCollectionsSummaryGrid summary={todaySummary} />
+            <PaymentCollectionsSummaryGrid summary={todaySummary} language={lang} />
           </Card>
 
           <Card className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-semibold text-ink">
-                  Pending Refund Approval Queue
+                  {ft.pendingRefundTitle}
                 </h3>
                 <p className="text-xs text-muted">
-                  Independent Accountant authorization (maker-checker enforced; self-approval rejected).
+                  {ft.pendingRefundDesc}
                 </p>
               </div>
               <StatusBadge
@@ -522,7 +573,7 @@ export function FinanceWorkspace({ portal, activeTab }: FinanceWorkspaceProps) {
           <Card className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-semibold text-ink">
-                Recent Posted Receipts
+                {ft.recentReceiptsTitle}
               </h3>
               <span className="text-xs text-muted">
                 Showing latest {recentPayments.length} receipts

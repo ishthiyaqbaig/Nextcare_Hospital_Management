@@ -8,6 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
+import {
+  getCoreText,
+  getPortalDisplayName,
+  getPortalDisplayTagline,
+  useI18n,
+  type UiLanguage,
+} from "@/lib/i18n/translations";
 
 import {
   createDepartment,
@@ -16,6 +23,7 @@ import {
   createSpecialization,
   createTariff,
   extractApiErrorMessage,
+  listAuditEventsPage,
   listDepartments,
   listDocumentSequences,
   listIamPermissions,
@@ -33,6 +41,7 @@ import {
   type AdminServiceCatalogItem,
   type AdminSpecialization,
   type AdminTariff,
+  type AuditEventItem,
   type IamPermissionCatalogItem,
   type IamRoleCatalogItem,
   type ResolvedTariff,
@@ -45,21 +54,91 @@ type ConfigSection =
   | "tariffs"
   | "sequences";
 
-const CONFIG_SUBTABS: { key: ConfigSection; label: string }[] = [
-  { key: "departments", label: "Departments" },
-  { key: "specializations", label: "Specializations" },
-  { key: "service-catalog", label: "Service Catalog" },
-  { key: "tariffs", label: "Tariffs & Resolve" },
-  { key: "sequences", label: "Document Sequences" },
+const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string }[] = [
+  { key: "departments", label: "Departments", teLabel: "విభాగాలు" },
+  { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు" },
+  { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా" },
+  { key: "tariffs", label: "Tariffs & Resolve", teLabel: "టారిఫ్ & ధరలు" },
+  { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు" },
 ];
+
+const ADMIN_TEXT = {
+  en: {
+    depts: "Departments",
+    services: "Service Catalog",
+    tariffs: "Active Tariffs",
+    roles: "IAM Baseline Roles",
+    perms: "IAM Permissions",
+    auditTotal: "Recorded Audit Events",
+    quickActions: "Quick Governance Links",
+    openAccounts: "Accounts & Roles",
+    openAudit: "Open Audit Trail",
+    openConfig: "Master Configuration",
+    auditTitle: "Audit Trail Explorer",
+    auditSubtitle:
+      "Read-only, PHI-redacted immutable ledger enforced by FR-SYS:audit:view (Asia/Kolkata IST).",
+    auditSearchPlaceholder: "Search actor, action, module, or resource...",
+    allModules: "All modules",
+    allOutcomes: "All outcomes",
+    refresh: "Refresh",
+    loadingAudit: "Loading audit events...",
+    emptyAuditTitle: "No audit events match current filters",
+    emptyAuditDesc: "Clear or adjust filters to inspect recorded security and operational events.",
+    colTime: "Date & Time (IST)",
+    colActor: "Actor & Role",
+    colModule: "Module",
+    colAction: "Action",
+    colResource: "Resource",
+    colOutcome: "Outcome",
+    prev: "Previous",
+    next: "Next",
+  },
+  te: {
+    depts: "విభాగాలు",
+    services: "సేవల జాబితా",
+    tariffs: "సక్రియ టారిఫ్‌లు",
+    roles: "IAM పాత్రలు",
+    perms: "IAM అనుమతులు",
+    auditTotal: "నమోదైన ఆడిట్ సంఘటనలు",
+    quickActions: "త్వరిత నిర్వహణ లింకులు",
+    openAccounts: "ఖాతాలు & పాత్రలు",
+    openAudit: "ఆడిట్ లాగ్ చూడండి",
+    openConfig: "మాస్టర్ సెట్టింగులు",
+    auditTitle: "ఆడిట్ ట్రైల్ ఎక్స్‌ప్లోరర్",
+    auditSubtitle:
+      "FR-SYS:audit:view ద్వారా అనుమతించబడిన సురక్షిత మార్పులేని ఆడిట్ లాగ్ (IST).",
+    auditSearchPlaceholder: "నమోదుదారు, చర్య లేదా మాడ్యూల్ వెతకండి...",
+    allModules: "అన్ని మాడ్యూల్స్",
+    allOutcomes: "అన్ని ఫలితాలు",
+    refresh: "రిఫ్రెష్",
+    loadingAudit: "ఆడిట్ సంఘటనలు లోడ్ అవుతున్నాయి...",
+    emptyAuditTitle: "సరిపోయే ఆడిట్ సంఘటనలు లేవు",
+    emptyAuditDesc: "ఆడిట్ రికార్డులను చూడటానికి ఫిల్టర్లను మార్చండి.",
+    colTime: "తేదీ & సమయం (IST)",
+    colActor: "వినియోగదారు & పాత్ర",
+    colModule: "మాడ్యూల్",
+    colAction: "చర్య",
+    colResource: "వనరు",
+    colOutcome: "ఫలితం",
+    prev: "మునుపటి",
+    next: "తర్వాత",
+  },
+};
 
 export function AdministrationWorkspace({
   portal,
   activeTab,
+  language,
+  onNavigateTab,
 }: {
   portal: V4PortalMeta;
   activeTab: string;
+  language?: UiLanguage;
+  onNavigateTab?: (tab: string) => void;
 }) {
+  const { language: ctxLang } = useI18n();
+  const lang = language ?? ctxLang;
+  const t = ADMIN_TEXT[lang];
   const [configSection, setConfigSection] = useState<ConfigSection>("departments");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +151,14 @@ export function AdministrationWorkspace({
   const [sequences, setSequences] = useState<AdminDocumentSequence[]>([]);
   const [roles, setRoles] = useState<IamRoleCatalogItem[]>([]);
   const [permissions, setPermissions] = useState<IamPermissionCatalogItem[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AuditEventItem[]>([]);
+  const [auditCount, setAuditCount] = useState<number | null>(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [auditSearch, setAuditSearch] = useState("");
+  const [auditModuleFilter, setAuditModuleFilter] = useState("");
+  const [auditOutcomeFilter, setAuditOutcomeFilter] = useState("");
+  const [auditPage, setAuditPage] = useState(1);
 
   // Search filters
   const [deptSearch, setDeptSearch] = useState("");
@@ -143,6 +230,9 @@ export function AdministrationWorkspace({
       if (!newTariffSvcId && svcs.length > 0) {
         setNewTariffSvcId(svcs[0].id);
       }
+      listAuditEventsPage({ page: 1, page_size: 1 })
+        .then((auditRes) => setAuditCount(auditRes.totalCount))
+        .catch(() => {});
     } catch (err) {
       setError(extractApiErrorMessage(err));
     } finally {
@@ -150,9 +240,35 @@ export function AdministrationWorkspace({
     }
   }, [newTariffSvcId]);
 
+  const loadAudit = useCallback(async () => {
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      const res = await listAuditEventsPage({
+        search: auditSearch,
+        module_code: auditModuleFilter,
+        outcome: auditOutcomeFilter,
+        page: auditPage,
+        page_size: 20,
+      });
+      setAuditEvents(res.items);
+      setAuditCount(res.totalCount);
+    } catch (err) {
+      setAuditError(extractApiErrorMessage(err));
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [auditModuleFilter, auditOutcomeFilter, auditPage, auditSearch]);
+
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (activeTab === "Audit") {
+      void loadAudit();
+    }
+  }, [activeTab, loadAudit]);
 
   async function handleCreateDepartment(event: FormEvent) {
     event.preventDefault();
@@ -380,12 +496,14 @@ export function AdministrationWorkspace({
           >
             <div>
               <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-                CONNECTED CARE • ONE HOSPITAL
+                {getCoreText(lang, "heroEyebrow")}
               </small>
               <h2 className="mt-2 text-2xl md:text-3xl font-bold">
-                {portal.name} workspace
+                {getPortalDisplayName(portal.slug, portal.name, lang)}
               </h2>
-              <p className="mt-2 text-sm text-[#e1f6f6]">{portal.tagline}</p>
+              <p className="mt-2 text-sm text-[#e1f6f6]">
+                {getPortalDisplayTagline(portal.slug, portal.tagline, lang)}
+              </p>
             </div>
             <PortalArt portal={portal} />
           </section>
@@ -393,26 +511,51 @@ export function AdministrationWorkspace({
           {loading ? (
             <LoadingState message="Loading administration master registers..." />
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">Departments</p>
+                <p className="text-xs uppercase tracking-wide text-muted">{t.depts}</p>
                 <p className="text-2xl font-bold">{departments.length}</p>
               </Card>
               <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">Service Catalog</p>
+                <p className="text-xs uppercase tracking-wide text-muted">{t.services}</p>
                 <p className="text-2xl font-bold">{services.length}</p>
               </Card>
               <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">Active Tariffs</p>
+                <p className="text-xs uppercase tracking-wide text-muted">{t.tariffs}</p>
                 <p className="text-2xl font-bold">
-                  {tariffs.filter((t) => t.is_active).length}
+                  {tariffs.filter((item) => item.is_active).length}
                 </p>
               </Card>
               <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">IAM Baseline Roles</p>
+                <p className="text-xs uppercase tracking-wide text-muted">{t.roles}</p>
                 <p className="text-2xl font-bold">{roles.length}</p>
               </Card>
+              <Card className="space-y-1">
+                <p className="text-xs uppercase tracking-wide text-muted">{t.perms}</p>
+                <p className="text-2xl font-bold">{permissions.length}</p>
+              </Card>
+              <Card className="space-y-1">
+                <p className="text-xs uppercase tracking-wide text-muted">{t.auditTotal}</p>
+                <p className="text-2xl font-bold">{auditCount !== null ? auditCount : "—"}</p>
+              </Card>
             </div>
+          )}
+
+          {onNavigateTab && (
+            <Card className="space-y-3">
+              <h3 className="text-base font-semibold text-ink">{t.quickActions}</h3>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" onClick={() => onNavigateTab("Accounts")}>
+                  {t.openAccounts}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Audit")}>
+                  {t.openAudit}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Configuration")}>
+                  {t.openConfig}
+                </Button>
+              </div>
+            </Card>
           )}
 
           <Card className="space-y-2">
@@ -516,16 +659,123 @@ export function AdministrationWorkspace({
       )}
 
       {activeTab === "Audit" && (
-        <Card className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Audit Trail Explorer</h2>
-            <StatusBadge label="Planned (Phase 2 FR-SYS)" tone="warn" />
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-ink">{t.auditTitle}</h2>
+              <p className="text-xs text-muted">{t.auditSubtitle}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge label="FR-SYS • Read-Only" tone="ok" />
+              <Button type="button" variant="secondary" onClick={() => void loadAudit()}>
+                {t.refresh}
+              </Button>
+            </div>
           </div>
-          <p className="text-sm text-muted">
-            Every FR-ADM mutation and IAM permission denial writes an immutable PostgreSQL{" "}
-            <code>AuditEvent</code> record with before/after JSON snapshots. Dedicated search UI
-            is scheduled for Phase 2.
-          </p>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <SearchInput
+              id="audit-search"
+              value={auditSearch}
+              onChange={(val) => {
+                setAuditSearch(val);
+                setAuditPage(1);
+              }}
+              placeholder={t.auditSearchPlaceholder}
+              ariaLabel={t.auditSearchPlaceholder}
+            />
+            <select
+              aria-label="Filter module code"
+              value={auditModuleFilter}
+              onChange={(e) => {
+                setAuditModuleFilter(e.target.value);
+                setAuditPage(1);
+              }}
+              className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]"
+            >
+              <option value="" className="bg-canvas text-ink">{t.allModules}</option>
+              {["FR-IAM", "FR-ADM", "FR-PAT", "FR-APT", "FR-QUE", "FR-OPD", "FR-EMR", "FR-RX", "FR-NUR", "FR-BIL", "FR-PAY", "FR-SYS"].map((m) => (
+                <option key={m} value={m} className="bg-canvas text-ink">{m}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter audit outcome"
+              value={auditOutcomeFilter}
+              onChange={(e) => {
+                setAuditOutcomeFilter(e.target.value);
+                setAuditPage(1);
+              }}
+              className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]"
+            >
+              <option value="" className="bg-canvas text-ink">{t.allOutcomes}</option>
+              <option value="success" className="bg-canvas text-ink">success</option>
+              <option value="denied" className="bg-canvas text-ink">denied</option>
+              <option value="failure" className="bg-canvas text-ink">failure</option>
+            </select>
+          </div>
+
+          {auditError && <ErrorState message={auditError} onRetry={() => void loadAudit()} />}
+
+          {auditLoading ? (
+            <LoadingState message={t.loadingAudit} />
+          ) : auditEvents.length === 0 ? (
+            <EmptyState title={t.emptyAuditTitle} description={t.emptyAuditDesc} />
+          ) : (
+            <>
+              <DataTable
+                rowKey={(ev) => ev.id}
+                rows={auditEvents}
+                columns={[
+                  { key: "time", header: t.colTime, render: (ev) => <span className="text-xs">{ev.event_time_ist}</span> },
+                  {
+                    key: "actor",
+                    header: t.colActor,
+                    render: (ev) => (
+                      <span className="text-xs">
+                        {ev.actor_username} {ev.actor_role_code ? `(${ev.actor_role_code})` : ""}
+                      </span>
+                    ),
+                  },
+                  { key: "module", header: t.colModule, render: (ev) => <code>{ev.module_code}</code> },
+                  { key: "action", header: t.colAction, render: (ev) => <code>{ev.action}</code> },
+                  { key: "resource", header: t.colResource, render: (ev) => ev.resource_type },
+                  {
+                    key: "outcome",
+                    header: t.colOutcome,
+                    render: (ev) => (
+                      <StatusBadge
+                        label={ev.outcome}
+                        tone={ev.outcome === "success" ? "ok" : ev.outcome === "denied" ? "warn" : "error"}
+                      />
+                    ),
+                  },
+                ]}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                <span>
+                  {t.auditTotal}: {auditCount ?? auditEvents.length}
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={auditPage <= 1}
+                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                  >
+                    {t.prev}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={auditCount !== null ? auditPage * 20 >= auditCount : auditEvents.length < 20}
+                    onClick={() => setAuditPage((p) => p + 1)}
+                  >
+                    {t.next}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </Card>
       )}
 
@@ -541,7 +791,7 @@ export function AdministrationWorkspace({
                 variant={configSection === sub.key ? "default" : "secondary"}
                 onClick={() => setConfigSection(sub.key)}
               >
-                {sub.label}
+                {sub.key && (lang === "te" ? sub.teLabel : sub.label)}
               </Button>
             ))}
           </div>

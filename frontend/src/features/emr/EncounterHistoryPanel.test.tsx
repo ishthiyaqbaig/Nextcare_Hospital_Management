@@ -172,7 +172,7 @@ describe("EncounterHistoryPanel (B5 EMR)", () => {
 
     render(<EncounterHistoryPanel patientId="pat-1" activeEncounterId="enc-1" language="en" />);
     expect(await screen.findByText("ENC-2026-000101")).toBeInTheDocument();
-    expect(screen.getByText(/awaits Developer A URL mount/i)).toBeInTheDocument();
+    expect(screen.getByText(/full structured EMR timeline feed is unavailable/i)).toBeInTheDocument();
   });
 
   it("surfaces real authorization failures without masking with fallback", async () => {

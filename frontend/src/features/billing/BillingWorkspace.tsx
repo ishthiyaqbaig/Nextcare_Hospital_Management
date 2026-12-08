@@ -31,6 +31,13 @@ import {
 import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import {
+  getCoreText,
+  getPortalDisplayName,
+  getPortalDisplayTagline,
+  useI18n,
+  type UiLanguage,
+} from "@/lib/i18n/translations";
+import {
   completeRefund,
   downloadPaymentReceiptPdf,
   downloadRefundAcknowledgementPdf,
@@ -78,11 +85,42 @@ import {
 
 type OverviewSection = "charges" | "create-charge" | "reconciliation";
 
-const OVERVIEW_SUBTABS: { key: OverviewSection; label: string }[] = [
-  { key: "charges", label: "Charge Queue" },
-  { key: "create-charge", label: "New Manual Charge" },
-  { key: "reconciliation", label: "Rejected Reconciliation" },
+const OVERVIEW_SUBTABS: { key: OverviewSection; label: string; teLabel: string }[] = [
+  { key: "charges", label: "Charge Queue", teLabel: "ఛార్జీల జాబితా" },
+  { key: "create-charge", label: "New Manual Charge", teLabel: "కొత్త ఛార్జ్" },
+  { key: "reconciliation", label: "Rejected Reconciliation", teLabel: "రికన్సిలియేషన్" },
 ];
+
+const BILLING_TEXT = {
+  en: {
+    eyebrow: "REVENUE CYCLE • FR-BIL & FR-PAY",
+    pendingCharges: "Pending Charges",
+    unresolvedReconcile: "Unresolved Reconciliation",
+    draftInvoices: "Draft Invoices",
+    postedPayments: "Payments (Count)",
+    requestedRefunds: "Requested Refunds",
+    openInvoices: "Invoices",
+    openPayments: "Payments",
+    openRefunds: "Refunds",
+    searchChargesPlaceholder: "Search service, charge key, or module...",
+    statusLabel: "Status",
+    allStatuses: "All statuses",
+  },
+  te: {
+    eyebrow: "ఆదాయ విభాగం • బిల్లింగ్ & చెల్లింపులు",
+    pendingCharges: "పెండింగ్ ఛార్జీలు",
+    unresolvedReconcile: "పెండింగ్ రికన్సిలియేషన్",
+    draftInvoices: "డ్రాఫ్ట్ బిల్లులు",
+    postedPayments: "చెల్లింపులు (మొత్తం)",
+    requestedRefunds: "అభ్యర్థించిన రీఫండ్లు",
+    openInvoices: "బిల్లులు",
+    openPayments: "చెల్లింపులు",
+    openRefunds: "రీఫండ్లు",
+    searchChargesPlaceholder: "సేవ, ఛార్జ్ కీ లేదా మాడ్యూల్ వెతకండి...",
+    statusLabel: "స్థితి",
+    allStatuses: "అన్ని స్థితులు",
+  },
+};
 
 const SEARCH_DEBOUNCE_MS = 180;
 
@@ -106,10 +144,17 @@ function invoiceStatusTone(status: BillingInvoice["status"]): "ok" | "warn" | "e
 export function BillingWorkspace({
   portal,
   activeTab,
+  language,
+  onNavigateTab,
 }: {
   portal: V4PortalMeta;
   activeTab: string;
+  language?: UiLanguage;
+  onNavigateTab?: (tab: string) => void;
 }) {
+  const { language: ctxLang } = useI18n();
+  const lang = language ?? ctxLang;
+  const bt = BILLING_TEXT[lang];
   const [section, setSection] = useState<OverviewSection>("charges");
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshingCharges, setRefreshingCharges] = useState(false);
@@ -131,6 +176,8 @@ export function BillingWorkspace({
   const [pendingKpiCount, setPendingKpiCount] = useState(0);
   const [rejectedKpiCount, setRejectedKpiCount] = useState(0);
   const [draftInvoiceKpiCount, setDraftInvoiceKpiCount] = useState(0);
+  const [paymentTotalKpiCount, setPaymentTotalKpiCount] = useState<number | null>(null);
+  const [requestedRefundKpiCount, setRequestedRefundKpiCount] = useState<number | null>(null);
 
   // Filters & debounced server search inputs
   const [chargeSearch, setChargeSearch] = useState("");
@@ -284,18 +331,22 @@ export function BillingWorkspace({
   const fetchSummaryAndCatalog = useCallback(async () => {
     const seq = ++summaryReqSeqRef.current;
     try {
-      const [pendingSummary, rejectedSummary, draftInvSummary, pendingPool, catalogData] =
+      const [pendingSummary, rejectedSummary, draftInvSummary, pendingPool, catalogData, payCountRes, refCountRes] =
         await Promise.all([
           listBillingChargesPage({ status: "pending", page_size: "1" }),
           listRejectedReconciliationPage({ page_size: "1" }),
           listBillingInvoicesPage({ status: "draft", page_size: "1" }),
           listBillingChargesPage({ status: "pending", page_size: "100" }),
           listServiceCatalog().catch(() => [] as AdminServiceCatalogItem[]),
+          listPaymentsPage({ page_size: "1" }).catch(() => null),
+          listRefundsPage({ status: "requested", page_size: "1" }).catch(() => null),
         ]);
       if (seq !== summaryReqSeqRef.current) return;
       setPendingKpiCount(pendingSummary.totalCount);
       setRejectedKpiCount(rejectedSummary.totalCount);
       setDraftInvoiceKpiCount(draftInvSummary.totalCount);
+      if (payCountRes) setPaymentTotalKpiCount(payCountRes.totalCount);
+      if (refCountRes) setRequestedRefundKpiCount(refCountRes.totalCount);
       setPendingAssemblyCharges(pendingPool.items);
       setServices(catalogData);
       if (catalogData.length > 0) {
@@ -1163,18 +1214,61 @@ export function BillingWorkspace({
 
       {activeTab === "Overview" && (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <section
+            className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 text-white"
+            style={{ "--nc-accent": portal.accent } as CSSProperties}
+          >
+            <div>
+              <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
+                {bt.eyebrow}
+              </small>
+              <h2 className="mt-1 text-2xl font-bold">
+                {getPortalDisplayName(portal.slug, portal.name, lang)}
+              </h2>
+              <p className="mt-1 text-sm text-[#e1f6f6]">
+                {getPortalDisplayTagline(portal.slug, portal.tagline, lang)}
+              </p>
+              {onNavigateTab && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => onNavigateTab("Invoices")}>
+                    {bt.openInvoices}
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={() => onNavigateTab("Payments")}>
+                    {bt.openPayments}
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={() => onNavigateTab("Refunds")}>
+                    {bt.openRefunds}
+                  </Button>
+                </div>
+              )}
+            </div>
+            <PortalArt portal={portal} />
+          </section>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Card className="p-4">
-              <div className="text-xs text-muted uppercase">Pending Charges</div>
+              <div className="text-xs text-muted uppercase">{bt.pendingCharges}</div>
               <div className="mt-1 text-2xl font-bold">{pendingKpiCount}</div>
             </Card>
             <Card className="p-4">
-              <div className="text-xs text-muted uppercase">Unresolved Reconciliation</div>
+              <div className="text-xs text-muted uppercase">{bt.unresolvedReconcile}</div>
               <div className="mt-1 text-2xl font-bold">{rejectedKpiCount}</div>
             </Card>
             <Card className="p-4">
-              <div className="text-xs text-muted uppercase">Draft Invoices</div>
+              <div className="text-xs text-muted uppercase">{bt.draftInvoices}</div>
               <div className="mt-1 text-2xl font-bold">{draftInvoiceKpiCount}</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-xs text-muted uppercase">{bt.postedPayments}</div>
+              <div className="mt-1 text-2xl font-bold">
+                {paymentTotalKpiCount !== null ? paymentTotalKpiCount : "—"}
+              </div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-xs text-muted uppercase">{bt.requestedRefunds}</div>
+              <div className="mt-1 text-2xl font-bold">
+                {requestedRefundKpiCount !== null ? requestedRefundKpiCount : "—"}
+              </div>
             </Card>
           </div>
 
@@ -1186,13 +1280,13 @@ export function BillingWorkspace({
                 variant={section === tab.key ? "default" : "secondary"}
                 onClick={() => setSection(tab.key)}
               >
-                {tab.label}
+                {lang === "te" ? tab.teLabel : tab.label}
               </Button>
             ))}
           </div>
 
           {initialLoading ? (
-            <LoadingState message="Loading live billing data..." />
+            <LoadingState message={getCoreText(lang, "loadingDefault")} />
           ) : section === "charges" ? (
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1205,7 +1299,7 @@ export function BillingWorkspace({
                     name="chargeSearch"
                     value={chargeSearch}
                     onChange={setChargeSearch}
-                    placeholder="Search service, charge key, or module..."
+                    placeholder={bt.searchChargesPlaceholder}
                     ariaLabel="Search billing charges"
                   />
                 </div>
@@ -1216,7 +1310,7 @@ export function BillingWorkspace({
                     </span>
                   )}
                   <label htmlFor="charge-status-filter" className="text-xs text-muted">
-                    Status
+                    {bt.statusLabel}
                   </label>
                   <select
                     id="charge-status-filter"
@@ -1226,7 +1320,7 @@ export function BillingWorkspace({
                     className={SELECT_CLASS}
                   >
                     <option value="" className="bg-canvas text-ink">
-                      All statuses
+                      {bt.allStatuses}
                     </option>
                     <option value="pending" className="bg-canvas text-ink">
                       pending
