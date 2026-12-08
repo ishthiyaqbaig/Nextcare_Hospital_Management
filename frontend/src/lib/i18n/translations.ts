@@ -231,6 +231,10 @@ const TAB_TRANSLATIONS: Record<string, { en: string; te: string }> = {
   Actions: { en: "Actions", te: "చర్యలు" },
   "My reports": { en: "My reports", te: "నా నివేదికలు" },
   "My bills": { en: "My bills", te: "నా బిల్లులు" },
+  "My Profile": { en: "My Profile", te: "నా వివరాలు (Profile)" },
+  "Queue Status": { en: "Queue Status", te: "క్యూ స్థితి" },
+  "Bills & Receipts": { en: "Bills & Receipts", te: "బిల్లులు & రసీదులు" },
+  "Help & Support": { en: "Help & Support", te: "సహాయం & మద్దతు" },
   Services: { en: "Services", te: "సేవలు" },
   Contact: { en: "Contact", te: "సంప్రదించండి" },
 };

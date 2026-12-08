@@ -1,0 +1,219 @@
+import { apiRequest } from "@/lib/api/client";
+
+export interface PatientPortalProfile {
+  id: string;
+  uhid: string;
+  first_name: string | null;
+  middle_name: string | null;
+  last_name: string | null;
+  full_name: string;
+  date_of_birth: string | null;
+  approximate_age: number | null;
+  sex: string | null;
+  blood_group: string | null;
+  phone: string | null;
+  email: string | null;
+  preferred_language: string;
+  address_line: string | null;
+  village: string | null;
+  mandal: string | null;
+  district: string | null;
+  state: string | null;
+  pin_code: string | null;
+  identity_status: string;
+  registered_at: string;
+  registered_at_ist: string;
+}
+
+export interface PatientPortalAppointment {
+  id: string;
+  appointment_number: string;
+  appointment_date: string;
+  start_at: string;
+  end_at: string;
+  start_at_ist: string;
+  end_at_ist: string;
+  visit_type: string;
+  status: string;
+  department_name: string;
+  doctor_name: string;
+  consultation_room_label: string;
+}
+
+export interface PatientPortalQueueToken {
+  id: string;
+  token_number: string;
+  sequence_number: number;
+  queue_date: string;
+  department_name: string;
+  doctor_name: string;
+  counter_label: string;
+  status: string;
+  called_at: string | null;
+  called_at_ist: string | null;
+  started_at: string | null;
+  started_at_ist: string | null;
+  completed_at: string | null;
+  completed_at_ist: string | null;
+}
+
+export interface PatientPortalPrescriptionItem {
+  id: string;
+  line_number: number;
+  medicine_name_snapshot: string;
+  generic_name_snapshot: string;
+  strength_snapshot: string;
+  dosage_form_snapshot: string;
+  dose: string;
+  dose_unit: string;
+  route: string;
+  frequency: string;
+  duration: number;
+  duration_unit: string;
+  instructions: string;
+}
+
+export interface PatientPortalPrescription {
+  id: string;
+  prescription_number: string;
+  status: string;
+  prescriber_name_snapshot: string;
+  department_name_snapshot: string;
+  clinical_instructions: string;
+  valid_until: string | null;
+  finalized_at: string | null;
+  finalized_at_ist: string | null;
+  items: PatientPortalPrescriptionItem[];
+}
+
+export interface PatientPortalInvoiceItem {
+  id: string;
+  line_number: number;
+  service_code: string;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  discount_amount: string;
+  tax_amount: string;
+  net_amount: string;
+}
+
+export interface PatientPortalInvoice {
+  id: string;
+  invoice_number: string;
+  invoice_type: string;
+  gross_amount: string;
+  discount_amount: string;
+  tax_amount: string;
+  net_amount: string;
+  balance_due: string;
+  currency: string;
+  status: string;
+  finalized_at: string | null;
+  finalized_at_ist: string | null;
+  items: PatientPortalInvoiceItem[];
+}
+
+export interface PatientPortalPayment {
+  id: string;
+  payment_number: string;
+  receipt_number: string;
+  invoice_id: string;
+  invoice_number: string;
+  payment_method: string;
+  amount: string;
+  currency: string;
+  status: string;
+  paid_at: string;
+  paid_at_ist: string;
+  notes: string;
+}
+
+export interface PatientPortalOverview {
+  profile: PatientPortalProfile;
+  upcoming_appointments_count: number;
+  active_queue_tokens_count: number;
+  finalized_prescriptions_count: number;
+  finalized_invoices_count: number;
+  outstanding_balance_inr: string;
+  payments_count: number;
+  total_paid_inr: string;
+  latest_appointment: PatientPortalAppointment | null;
+  active_queue_token: PatientPortalQueueToken | null;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  totalCount: number;
+}
+
+async function listPaginated<T>(path: string, page = 1): Promise<PaginatedResult<T>> {
+  const res = await apiRequest<T[]>(`${path}?page=${page}&page_size=25`);
+  const pagination = res.meta?.pagination as { count?: unknown } | undefined;
+  const rawCount = pagination?.count;
+  const totalCount =
+    typeof rawCount === "number" ? rawCount : (res.data?.length ?? 0);
+  return {
+    items: res.data ?? [],
+    totalCount,
+  };
+}
+
+async function downloadProtectedPdf(relativePath: string, download = true): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+  const qs = download ? "?download=1" : "";
+  const response = await fetch(`${base}${relativePath}${qs}`, {
+    method: "GET",
+    headers: { Accept: "application/pdf" },
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const errPayload = await response.json().catch(() => ({
+      error: { message: `Unable to download PDF (HTTP ${response.status}).` },
+    }));
+    throw errPayload;
+  }
+  return await response.blob();
+}
+
+export async function getPatientPortalOverview(): Promise<PatientPortalOverview> {
+  const res = await apiRequest<PatientPortalOverview>("/patient/overview/");
+  return res.data;
+}
+
+export async function getPatientPortalMe(): Promise<PatientPortalProfile> {
+  const res = await apiRequest<PatientPortalProfile>("/patient/me/");
+  return res.data;
+}
+
+export function listPatientPortalAppointments(page = 1) {
+  return listPaginated<PatientPortalAppointment>("/patient/appointments/", page);
+}
+
+export function listPatientPortalQueueStatus(page = 1) {
+  return listPaginated<PatientPortalQueueToken>("/patient/queue-status/", page);
+}
+
+export function listPatientPortalPrescriptions(page = 1) {
+  return listPaginated<PatientPortalPrescription>("/patient/prescriptions/", page);
+}
+
+export function listPatientPortalInvoices(page = 1) {
+  return listPaginated<PatientPortalInvoice>("/patient/invoices/", page);
+}
+
+export function listPatientPortalPayments(page = 1) {
+  return listPaginated<PatientPortalPayment>("/patient/payments/", page);
+}
+
+export function downloadPatientPrescriptionPdf(prescriptionId: string, download = true) {
+  return downloadProtectedPdf(`/patient/prescriptions/${prescriptionId}/pdf/`, download);
+}
+
+export function downloadPatientInvoicePdf(invoiceId: string, download = true) {
+  return downloadProtectedPdf(`/patient/invoices/${invoiceId}/pdf/`, download);
+}
+
+export function downloadPatientPaymentPdf(paymentId: string, download = true) {
+  return downloadProtectedPdf(`/patient/payments/${paymentId}/pdf/`, download);
+}
