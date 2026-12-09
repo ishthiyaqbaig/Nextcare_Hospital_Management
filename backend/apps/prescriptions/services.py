@@ -700,10 +700,36 @@ def _validate_encounter_for_rx_write(
         )
 
 
+def _format_display_name(generic_name: str, brand_name: str) -> str:
+    brand_clean = brand_name.strip()
+    if brand_clean:
+        return f"{generic_name.strip()} ({brand_clean})"
+    return generic_name.strip()
+
+
 def _format_medicine_display_snapshot(med: Medicine) -> str:
-    if med.brand_name.strip():
-        return f"{med.generic_name} ({med.brand_name.strip()})"
-    return med.generic_name
+    return _format_display_name(med.generic_name, med.brand_name)
+
+
+def _serialize_item_hash(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "is_non_formulary": bool(item.get("is_non_formulary", False)),
+        "medicine_id": str(item["medicine_id"]) if item.get("medicine_id") else None,
+        "generic_name": item.get("generic_name", ""),
+        "brand_name": item.get("brand_name", ""),
+        "strength": item.get("strength", ""),
+        "dosage_form": item.get("dosage_form", ""),
+        "non_formulary_reason": item.get("non_formulary_reason", ""),
+        "dose": str(item["dose"]),
+        "dose_unit": item["dose_unit"],
+        "route": item["route"],
+        "frequency": item["frequency"],
+        "duration": item["duration"],
+        "duration_unit": item["duration_unit"],
+        "quantity": str(item["quantity"]) if item.get("quantity") is not None else None,
+        "instructions": item.get("instructions", ""),
+        "substitution_allowed": bool(item.get("substitution_allowed", False)),
+    }
 
 
 def _create_validated_items(
@@ -713,19 +739,73 @@ def _create_validated_items(
 ) -> None:
     if not items_data:
         return
-    med_ids = sorted({str(item["medicine_id"]) for item in items_data})
-    medicines_by_id = {
-        med.id: med
-        for med in Medicine.objects.select_for_update()
-        .filter(id__in=med_ids)
-        .order_by("id")
-    }
+    med_ids = sorted(
+        {
+            str(item["medicine_id"])
+            for item in items_data
+            if not item.get("is_non_formulary") and item.get("medicine_id") is not None
+        }
+    )
+    medicines_by_id = (
+        {
+            med.id: med
+            for med in Medicine.objects.select_for_update()
+            .filter(id__in=med_ids)
+            .order_by("id")
+        }
+        if med_ids
+        else {}
+    )
     for idx, item in enumerate(items_data, start=1):
-        med = medicines_by_id.get(item["medicine_id"])
+        route_val = item["route"].strip()
+        if item.get("is_non_formulary"):
+            generic_name = (item.get("generic_name") or "").strip()
+            brand_name = (item.get("brand_name") or "").strip()
+            strength = (item.get("strength") or "").strip()
+            dosage_form = (item.get("dosage_form") or "").strip().lower()
+            reason = (item.get("non_formulary_reason") or "").strip()
+            if (
+                item.get("medicine_id") is not None
+                or not generic_name
+                or not strength
+                or not dosage_form
+                or len(reason) < 3
+            ):
+                raise NextCareApiError(
+                    code="VALIDATION_ERROR",
+                    message="Non-formulary items require generic name, strength, dosage form, and reason without medicine_id.",
+                    status_code=400,
+                )
+            PrescriptionItem.objects.create(
+                prescription=prescription,
+                line_number=idx,
+                medicine=None,
+                is_non_formulary=True,
+                non_formulary_reason=reason,
+                medicine_code_snapshot="NON-FORMULARY",
+                medicine_name_snapshot=_format_display_name(generic_name, brand_name),
+                generic_name_snapshot=generic_name,
+                brand_name_snapshot=brand_name,
+                strength_snapshot=strength,
+                dosage_form_snapshot=dosage_form,
+                dose=item["dose"],
+                dose_unit=item["dose_unit"],
+                route=route_val,
+                frequency=item["frequency"],
+                duration=item["duration"],
+                duration_unit=item["duration_unit"],
+                quantity=item.get("quantity"),
+                instructions=item.get("instructions", ""),
+                substitution_allowed=bool(item.get("substitution_allowed", False)),
+            )
+            continue
+
+        med_id = item.get("medicine_id")
+        med = medicines_by_id.get(med_id) if med_id is not None else None
         if med is None:
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND",
-                message=f"Medicine '{item['medicine_id']}' was not found.",
+                message=f"Medicine '{med_id}' was not found.",
                 status_code=404,
             )
         if not med.is_active:
@@ -734,7 +814,6 @@ def _create_validated_items(
                 message=f"Medicine '{med.medicine_code}' is inactive and cannot be prescribed.",
                 status_code=409,
             )
-        route_val = item["route"].strip()
         allowed_routes = {
             r.strip().lower() for r in (med.applicable_routes or []) if r and r.strip()
         }
@@ -757,6 +836,8 @@ def _create_validated_items(
             prescription=prescription,
             line_number=idx,
             medicine=med,
+            is_non_formulary=False,
+            non_formulary_reason="",
             medicine_code_snapshot=med.medicine_code,
             medicine_name_snapshot=_format_medicine_display_snapshot(med),
             generic_name_snapshot=med.generic_name,
@@ -823,18 +904,7 @@ def create_prescription(
             else None
         ),
         "items": [
-            {
-                "medicine_id": str(i["medicine_id"]),
-                "dose": str(i["dose"]),
-                "dose_unit": i["dose_unit"],
-                "route": i["route"],
-                "frequency": i["frequency"],
-                "duration": i["duration"],
-                "duration_unit": i["duration_unit"],
-                "quantity": str(i["quantity"]) if i.get("quantity") is not None else None,
-                "instructions": i.get("instructions", ""),
-                "substitution_allowed": bool(i.get("substitution_allowed", False)),
-            }
+            _serialize_item_hash(i)
             for i in validated_data.get("items", [])
         ],
     }
@@ -1032,18 +1102,7 @@ def update_prescription(
         "has_valid_until": "valid_until" in validated_data,
         "has_items": "items" in validated_data,
         "items": [
-            {
-                "medicine_id": str(i["medicine_id"]),
-                "dose": str(i["dose"]),
-                "dose_unit": i["dose_unit"],
-                "route": i["route"],
-                "frequency": i["frequency"],
-                "duration": i["duration"],
-                "duration_unit": i["duration_unit"],
-                "quantity": str(i["quantity"]) if i.get("quantity") is not None else None,
-                "instructions": i.get("instructions", ""),
-                "substitution_allowed": bool(i.get("substitution_allowed", False)),
-            }
+            _serialize_item_hash(i)
             for i in validated_data.get("items", [])
         ]
         if "items" in validated_data
@@ -1255,6 +1314,9 @@ def finalize_prescription(
             {
                 "prescription_id": str(rx_uuid),
                 "expected_version": validated_data.get("expected_version"),
+                "non_formulary_reviewed": bool(
+                    validated_data.get("non_formulary_reviewed", False)
+                ),
             }
         ),
         pre_replay_check=_pre_check,
@@ -1357,14 +1419,55 @@ def finalize_prescription(
                             },
                         )
 
-                    med_ids = sorted({str(item.medicine_id) for item in items})
-                    meds_locked = {
-                        m.id: m
-                        for m in Medicine.objects.select_for_update()
-                        .filter(id__in=med_ids)
-                        .order_by("id")
-                    }
+                    has_non_formulary = any(item.is_non_formulary for item in items)
+                    nf_reviewed = bool(
+                        validated_data.get("non_formulary_reviewed", False)
+                    )
+                    if has_non_formulary and not nf_reviewed:
+                        raise NextCareApiError(
+                            code="VALIDATION_ERROR",
+                            message=(
+                                "Clinician safety and allergy review confirmation is required "
+                                "before finalizing prescriptions with non-formulary medicines."
+                            ),
+                            status_code=400,
+                            field_errors={
+                                "non_formulary_reviewed": [
+                                    "Confirm limited automated checks notice and clinician safety review before finalizing."
+                                ]
+                            },
+                        )
+
+                    med_ids = sorted(
+                        {
+                            str(item.medicine_id)
+                            for item in items
+                            if not item.is_non_formulary and item.medicine_id is not None
+                        }
+                    )
+                    meds_locked = (
+                        {
+                            m.id: m
+                            for m in Medicine.objects.select_for_update()
+                            .filter(id__in=med_ids)
+                            .order_by("id")
+                        }
+                        if med_ids
+                        else {}
+                    )
                     for item in items:
+                        if item.is_non_formulary:
+                            if (
+                                item.medicine_id is not None
+                                or not (item.generic_name_snapshot or "").strip()
+                                or len((item.non_formulary_reason or "").strip()) < 3
+                            ):
+                                raise NextCareApiError(
+                                    code="VALIDATION_ERROR",
+                                    message="Non-formulary item snapshot and clinical reason are incomplete.",
+                                    status_code=400,
+                                )
+                            continue
                         med = meds_locked.get(item.medicine_id)
                         if med is None or not med.is_active:
                             raise NextCareApiError(
@@ -1377,6 +1480,9 @@ def finalize_prescription(
                     prescription.status = PrescriptionStatus.FINALIZED
                     prescription.finalized_by = doctor_ctx.user
                     prescription.finalized_at = now
+                    prescription.non_formulary_review_confirmed = bool(
+                        has_non_formulary and nf_reviewed
+                    )
                     prescription.prescriber_name_snapshot = doctor_ctx.user.full_name
                     prescription.prescriber_registration_number_snapshot = (
                         doctor_ctx.doctor_profile.registration_number or ""
@@ -1405,6 +1511,8 @@ def finalize_prescription(
                             "status": prescription.status,
                             "version": prescription.version,
                             "item_count": len(items),
+                            "has_non_formulary": has_non_formulary,
+                            "non_formulary_review_confirmed": prescription.non_formulary_review_confirmed,
                         },
                     )
                     transaction.on_commit(

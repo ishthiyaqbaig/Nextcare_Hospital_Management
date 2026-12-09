@@ -82,6 +82,8 @@ const TEXT = {
     queueEmpty: "No queue tokens have been issued on your profile.",
     prescriptionsTitle: "My Finalized Prescriptions",
     prescriptionsEmpty: "No finalized prescriptions are available yet.",
+    nonFormularyBadge: "Non-Formulary",
+    nfReasonPrefix: "Reason",
     downloadPdf: "Download PDF",
     downloading: "Preparing PDF...",
     invoicesTitle: "My Finalized Invoices",
@@ -141,6 +143,8 @@ const TEXT = {
     queueEmpty: "మీ ప్రొఫైల్‌లో క్యూ టోకెన్లు లేవు.",
     prescriptionsTitle: "నా ఖరారు ప్రిస్క్రిప్షన్లు",
     prescriptionsEmpty: "ఖరారు చేసిన ప్రిస్క్రిప్షన్లు ఇంకా అందుబాటులో లేవు.",
+    nonFormularyBadge: "నాన్-ఫార్ములరీ",
+    nfReasonPrefix: "కారణం",
     downloadPdf: "PDF డౌన్‌లోడ్",
     downloading: "సిద్ధమవుతోంది...",
     invoicesTitle: "నా బిల్లులు (Invoices)",
@@ -614,13 +618,23 @@ export function PatientPortalWorkspace({
                       {downloadingId === rx.id ? t.downloading : t.downloadPdf}
                     </Button>
                   </div>
-                  <ul className="space-y-1 text-xs text-ink">
+                  <ul className="space-y-1.5 text-xs text-ink">
                     {rx.items.map((item) => (
-                      <li key={item.id}>
-                        <span className="font-semibold">{item.medicine_name_snapshot}</span>{" "}
-                        {item.strength_snapshot ? `(${item.strength_snapshot})` : ""} —{" "}
-                        {item.dose} {item.dose_unit}, {item.route}, {item.frequency},{" "}
-                        {item.duration} {item.duration_unit}
+                      <li key={item.id} className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold">{item.medicine_name_snapshot}</span>{" "}
+                          {item.strength_snapshot ? `(${item.strength_snapshot})` : ""} —{" "}
+                          {item.dose} {item.dose_unit}, {item.route}, {item.frequency},{" "}
+                          {item.duration} {item.duration_unit}
+                          {item.is_non_formulary && (
+                            <StatusBadge label={t.nonFormularyBadge} tone="warn" />
+                          )}
+                        </div>
+                        {item.is_non_formulary && item.non_formulary_reason?.trim() ? (
+                          <div className="text-muted">
+                            {t.nfReasonPrefix}: {item.non_formulary_reason.trim()}
+                          </div>
+                        ) : null}
                       </li>
                     ))}
                   </ul>

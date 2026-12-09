@@ -1007,3 +1007,332 @@ def test_rx_finalized_zero_phi_post_commit_realtime():
             assert "Confidential PHI" not in s
 
     asyncio.run(_run())
+
+
+@pytest.mark.django_db(transaction=True)
+def test_non_formulary_mixed_prescription_validation_safety_pdf_emr_and_isolation():
+    """Verify non-formulary + mixed prescribing, server validation, safety review, PDF, EMR, and RBAC."""
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+    rx_fx = _seed_rx_fixtures(fx)
+    _, enc = _checked_in_encounter(fx, hour=11, minute=15, key_suffix="nf1")
+
+    doc1 = APIClient()
+    _attach_session(doc1, fx["doc_user_1"], fx["doc1_grant"])
+    doc_peer = APIClient()
+    _attach_session(doc_peer, rx_fx["peer_doc_user"], rx_fx["peer_doc_grant"])
+    phm = APIClient()
+    _attach_session(phm, rx_fx["phm_user"], rx_fx["phm_grant"])
+
+    initial_med_count = Medicine.objects.count()
+
+    # Doctor cannot create Medicine master entries even when prescribing non-formulary
+    assert (
+        doc1.post(
+            "/api/v1/prescriptions/medicines/",
+            data={
+                "medicine_code": "MED-FAKE-01",
+                "generic_name": "Montelukast",
+                "dosage_form": "tablet",
+            },
+            format="json",
+        ).status_code
+        == 403
+    )
+
+    # Validation: non-formulary item cannot supply fake medicine_id; requires strength/dosage/reason
+    assert (
+        doc1.post(
+            "/api/v1/prescriptions/",
+            data={
+                "encounter_id": str(enc.id),
+                "items": [
+                    {
+                        "is_non_formulary": True,
+                        "medicine_id": str(rx_fx["med_para"].id),
+                        "generic_name": "Montelukast",
+                        "strength": "10 mg",
+                        "dosage_form": "tablet",
+                        "non_formulary_reason": "Unavailable strength in formulary",
+                        "dose": "1",
+                        "dose_unit": "tablet",
+                        "route": "oral",
+                        "frequency": "OD",
+                        "duration": 5,
+                        "duration_unit": "days",
+                    }
+                ],
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="rx-nf-fake-id",
+        ).status_code
+        == 400
+    )
+    assert (
+        doc1.post(
+            "/api/v1/prescriptions/",
+            data={
+                "encounter_id": str(enc.id),
+                "items": [
+                    {
+                        "is_non_formulary": True,
+                        "generic_name": "Montelukast",
+                        "strength": "",
+                        "dosage_form": "tablet",
+                        "non_formulary_reason": "",
+                        "dose": "1",
+                        "dose_unit": "tablet",
+                        "route": "oral",
+                        "frequency": "OD",
+                        "duration": 5,
+                        "duration_unit": "days",
+                    }
+                ],
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="rx-nf-missing-fields",
+        ).status_code
+        == 400
+    )
+    assert (
+        doc1.post(
+            "/api/v1/prescriptions/",
+            data={
+                "encounter_id": str(enc.id),
+                "items": [
+                    {
+                        "is_non_formulary": False,
+                        "generic_name": "Bypass Attempt",
+                        "dose": "1",
+                        "dose_unit": "tablet",
+                        "route": "oral",
+                        "frequency": "OD",
+                        "duration": 5,
+                        "duration_unit": "days",
+                    }
+                ],
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="rx-form-missing-id",
+        ).status_code
+        == 400
+    )
+    assert (
+        doc1.post(
+            "/api/v1/prescriptions/",
+            data={
+                "encounter_id": str(enc.id),
+                "patient_id": str(fx["patient_2"].id),
+                "items": [
+                    {
+                        "is_non_formulary": True,
+                        "generic_name": "Montelukast",
+                        "strength": "10 mg",
+                        "dosage_form": "tablet",
+                        "non_formulary_reason": "External procurement",
+                        "dose": "1",
+                        "dose_unit": "tablet",
+                        "route": "oral",
+                        "frequency": "OD",
+                        "duration": 5,
+                        "duration_unit": "days",
+                    }
+                ],
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="rx-nf-cross-pat",
+        ).status_code
+        == 409
+    )
+
+    # Create non-formulary-only draft
+    nf_create = doc1.post(
+        "/api/v1/prescriptions/",
+        data={
+            "encounter_id": str(enc.id),
+            "clinical_instructions": "Take at bedtime; review allergies.",
+            "items": [
+                {
+                    "is_non_formulary": True,
+                    "generic_name": "Montelukast",
+                    "brand_name": "Montair Demo",
+                    "strength": "10 mg",
+                    "dosage_form": "tablet",
+                    "non_formulary_reason": "Specific leukotriene formulation unavailable in hospital formulary",
+                    "dose": "1",
+                    "dose_unit": "tablet",
+                    "route": "oral",
+                    "frequency": "0-0-1",
+                    "duration": 10,
+                    "duration_unit": "days",
+                    "quantity": "10",
+                    "instructions": "At bedtime",
+                }
+            ],
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="rx-nf-create-1",
+    )
+    assert nf_create.status_code == 201
+    rx_id = nf_create.json()["data"]["id"]
+    assert nf_create.json()["data"]["has_non_formulary"] is True
+    assert nf_create.json()["data"]["items"][0]["medicine_id"] is None
+    assert nf_create.json()["data"]["items"][0]["is_non_formulary"] is True
+    assert Medicine.objects.count() == initial_med_count
+    # Pharmacist cannot read draft prescription
+    assert phm.get(f"/api/v1/prescriptions/{rx_id}/").status_code == 403
+    # Peer doctor cannot view or mutate
+    assert doc_peer.get(f"/api/v1/prescriptions/{rx_id}/").status_code == 403
+
+    # Update draft to mixed formulary + non-formulary items (incl. custom dosage form)
+    mixed_patch = doc1.patch(
+        f"/api/v1/prescriptions/{rx_id}/",
+        data={
+            "expected_version": 1,
+            "items": [
+                {
+                    "is_non_formulary": False,
+                    "medicine_id": str(rx_fx["med_para"].id),
+                    "dose": "1",
+                    "dose_unit": "tablet",
+                    "route": "oral",
+                    "frequency": "TID",
+                    "duration": 3,
+                    "duration_unit": "days",
+                },
+                {
+                    "is_non_formulary": True,
+                    "generic_name": "Ketoprofen",
+                    "brand_name": "KetoPatch",
+                    "strength": "30 mg",
+                    "dosage_form": "transdermal patch",
+                    "non_formulary_reason": "Transdermal dosage form unavailable in hospital catalogue",
+                    "dose": "1",
+                    "dose_unit": "patch",
+                    "route": "topical",
+                    "frequency": "OD",
+                    "duration": 7,
+                    "duration_unit": "days",
+                    "quantity": "7",
+                    "instructions": "Apply to intact skin",
+                },
+            ],
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="rx-nf-patch-mixed",
+    )
+    assert mixed_patch.status_code == 200
+    mixed_data = mixed_patch.json()["data"]
+    assert len(mixed_data["items"]) == 2
+    assert mixed_data["items"][0]["is_non_formulary"] is False
+    assert mixed_data["items"][0]["medicine_id"] == str(rx_fx["med_para"].id)
+    assert mixed_data["items"][1]["is_non_formulary"] is True
+    assert mixed_data["items"][1]["medicine_id"] is None
+    assert mixed_data["items"][1]["dosage_form_snapshot"] == "transdermal patch"
+
+    # Finalizing without explicit clinician safety review confirmation is blocked (400)
+    assert (
+        doc1.post(
+            f"/api/v1/prescriptions/{rx_id}/finalize/",
+            data={"expected_version": 2},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="rx-nf-fin-no-review",
+        ).status_code
+        == 400
+    )
+
+    # Finalize with explicit safety review confirmation -> 200 & locked
+    fin_res = doc1.post(
+        f"/api/v1/prescriptions/{rx_id}/finalize/",
+        data={"expected_version": 2, "non_formulary_reviewed": True},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="rx-nf-fin-ok",
+    )
+    assert fin_res.status_code == 200
+    fin_data = fin_res.json()["data"]
+    assert fin_data["status"] == PrescriptionStatus.FINALIZED
+    assert fin_data["non_formulary_review_confirmed"] is True
+    assert fin_data["has_non_formulary"] is True
+
+    # Finalized prescription cannot be patched
+    assert (
+        doc1.patch(
+            f"/api/v1/prescriptions/{rx_id}/",
+            data={"clinical_instructions": "Tamper", "expected_version": 3},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="rx-nf-patch-locked",
+        ).status_code
+        == 409
+    )
+
+    # Pharmacist sees finalized mixed prescription & PDF cleanly
+    phm_detail = phm.get(f"/api/v1/prescriptions/{rx_id}/")
+    assert phm_detail.status_code == 200
+    assert phm_detail.json()["data"]["items"][1]["is_non_formulary"] is True
+    assert (
+        phm_detail.json()["data"]["items"][1]["non_formulary_reason"]
+        == "Transdermal dosage form unavailable in hospital catalogue"
+    )
+    pdf_res = phm.get(f"/api/v1/prescriptions/{rx_id}/pdf/")
+    assert pdf_res.status_code == 200
+    assert pdf_res["Content-Type"] == "application/pdf"
+    assert pdf_res.content.startswith(b"%PDF-")
+
+    # EMR timeline exposes mixed + non-formulary item snapshots to assigned doctor
+    from apps.iam.models import (
+        Permission,
+        PermissionAction,
+        Role,
+        RolePermission,
+        ScopeType,
+    )
+
+    emr_view_perm, _ = Permission.objects.get_or_create(
+        module_code="FR-EMR", resource_code="patient_timeline", action=PermissionAction.VIEW
+    )
+    doc_role = Role.objects.get(code="R-03")
+    RolePermission.objects.get_or_create(
+        role=doc_role, permission=emr_view_perm, scope_type=ScopeType.DEPARTMENT
+    )
+    tl_res = doc1.get(f"/api/v1/emr/patients/{fx['patient_1'].id}/timeline/")
+    assert tl_res.status_code == 200
+    rx_feed = tl_res.json()["data"]["prescription_integration"]
+    assert rx_feed["integration_status"] == "integrated"
+    assert any(
+        any(i["is_non_formulary"] is True and i["medicine_id"] is None for i in rx["items"])
+        for rx in rx_feed["items"]
+        if rx["id"] == rx_id
+    )
+
+    # Completed encounter blocks new non-formulary draft creation (409)
+    enc.status = EncounterStatus.COMPLETED
+    enc.completed_at = timezone.now()
+    enc.save(update_fields=["status", "completed_at"])
+    assert (
+        doc1.post(
+            "/api/v1/prescriptions/",
+            data={
+                "encounter_id": str(enc.id),
+                "items": [
+                    {
+                        "is_non_formulary": True,
+                        "generic_name": "Montelukast",
+                        "strength": "10 mg",
+                        "dosage_form": "tablet",
+                        "non_formulary_reason": "Late attempt",
+                        "dose": "1",
+                        "dose_unit": "tablet",
+                        "route": "oral",
+                        "frequency": "OD",
+                        "duration": 5,
+                        "duration_unit": "days",
+                    }
+                ],
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="rx-nf-completed-enc",
+        ).status_code
+        == 409
+    )
+    assert Medicine.objects.count() == initial_med_count

@@ -9676,6 +9676,8 @@ components:
           type: string
           nullable: true
           readOnly: true
+        non_formulary_review_confirmed:
+          type: boolean
         items:
           type: array
           items:
@@ -9697,6 +9699,10 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        is_non_formulary:
+          type: boolean
+        non_formulary_reason:
+          type: string
         medicine_name_snapshot:
           type: string
           maxLength: 180
@@ -10374,6 +10380,11 @@ components:
           type: string
           format: date
           nullable: true
+        has_non_formulary:
+          type: boolean
+          readOnly: true
+        non_formulary_review_confirmed:
+          type: boolean
         finalized_by_id:
           type: string
           format: uuid
@@ -10431,6 +10442,7 @@ components:
       - encounter_status
       - finalized_by_id
       - finalized_by_name
+      - has_non_formulary
       - id
       - items
       - patient_approximate_age
@@ -10571,6 +10583,9 @@ components:
           type: integer
           minimum: 1
           nullable: true
+        non_formulary_reviewed:
+          type: boolean
+          default: false
     PrescriptionItem:
       type: object
       properties:
@@ -10586,6 +10601,11 @@ components:
           type: string
           format: uuid
           readOnly: true
+          nullable: true
+        is_non_formulary:
+          type: boolean
+        non_formulary_reason:
+          type: string
         medicine_code_snapshot:
           type: string
           maxLength: 60
@@ -10657,9 +10677,33 @@ components:
     PrescriptionItemInputRequest:
       type: object
       properties:
+        is_non_formulary:
+          type: boolean
+          default: false
         medicine_id:
           type: string
           format: uuid
+          nullable: true
+        generic_name:
+          type: string
+          default: ''
+          maxLength: 180
+        brand_name:
+          type: string
+          default: ''
+          maxLength: 180
+        strength:
+          type: string
+          default: ''
+          maxLength: 80
+        dosage_form:
+          type: string
+          default: ''
+          maxLength: 60
+        non_formulary_reason:
+          type: string
+          default: ''
+          maxLength: 1000
         dose:
           type: string
           format: decimal
@@ -10701,7 +10745,6 @@ components:
       - dose_unit
       - duration
       - frequency
-      - medicine_id
       - route
     PrescriptionStatusEnum:
       enum:

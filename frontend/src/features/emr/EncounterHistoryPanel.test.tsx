@@ -1,9 +1,54 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { NursingAssessment } from "@/features/nursing/types";
 import * as opdApi from "@/features/opd/api";
 import * as emrApi from "./api";
 import { EncounterHistoryPanel } from "./EncounterHistoryPanel";
+
+const sampleNursingAssessment: NursingAssessment = {
+  id: "nur-1",
+  assessment_number: "NUR-2026-000101",
+  encounter_id: "enc-1",
+  encounter_number: "ENC-2026-000101",
+  encounter_status: "completed",
+  patient_id: "pat-1",
+  patient_uhid: "NC-2026-001001",
+  patient_name: "Kiran Rao",
+  patient_date_of_birth: null,
+  patient_approximate_age: 34,
+  patient_sex: "male",
+  department_id: "dept-opd",
+  department_code: "OPD-GEN",
+  department_name: "General Medicine",
+  assigned_doctor_id: "doc-1",
+  assigned_doctor_name: "Dr. Arjun Sharma",
+  recorded_by_id: "u-nur",
+  recorded_by_name: "Nurse Kavya Nair",
+  completed_by_id: "u-nur",
+  completed_by_name: "Nurse Kavya Nair",
+  assessment_type: "outpatient_vitals",
+  status: "completed",
+  temperature_c: "37.80",
+  pulse_bpm: 88,
+  respiratory_rate: 18,
+  systolic_bp_mmhg: 124,
+  diastolic_bp_mmhg: 80,
+  spo2_percent: "98.00",
+  weight_kg: "70.00",
+  height_cm: null,
+  pain_score: 2,
+  observations: "Alert and oriented.",
+  escalation_flag: true,
+  escalation_note: "Prioritize fever review.",
+  handoff_confirmed: true,
+  handoff_note: "Handed off to OPD physician.",
+  recorded_at: "2026-12-06T03:02:00Z",
+  completed_at: "2026-12-06T03:04:00Z",
+  version: 2,
+  created_at: "2026-12-06T03:02:00Z",
+  updated_at: "2026-12-06T03:04:00Z",
+};
 
 describe("EncounterHistoryPanel (B5 EMR)", () => {
   beforeEach(() => {
@@ -188,5 +233,175 @@ describe("EncounterHistoryPanel (B5 EMR)", () => {
     });
     render(<EncounterHistoryPanel patientId="pat-1" language="en" />);
     expect(await screen.findByText(/Assigned doctor required/i)).toBeInTheDocument();
+  });
+
+  it("renders integrated nursing vitals summaries, escalation, nurse attribution, and unavailable placeholders", async () => {
+    vi.spyOn(emrApi, "getEmrPatientTimelineApi").mockResolvedValueOnce({
+      totalCount: 1,
+      page: 1,
+      totalPages: 1,
+      timeline: {
+        patient_id: "pat-1",
+        uhid: "NC-2026-001001",
+        patient_name: "Kiran Rao",
+        identity_status: "active",
+        has_active_allergies: false,
+        allergies: [],
+        encounters: [],
+        nursing_integration: {
+          integration_status: "integrated",
+          dependency: null,
+          items: [sampleNursingAssessment],
+        },
+        prescription_integration: {
+          integration_status: "integrated",
+          dependency: null,
+          items: [],
+        },
+      },
+    });
+
+    render(<EncounterHistoryPanel patientId="pat-1" activeEncounterId="enc-1" language="en" />);
+
+    expect(await screen.findByText("NUR-2026-000101")).toBeInTheDocument();
+    expect(screen.getByText("(ENC-2026-000101)")).toBeInTheDocument();
+    expect(screen.getByText(/Temp: 37\.80 °C/i)).toBeInTheDocument();
+    expect(screen.getByText(/BP: 124\/80 mmHg/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ht: Unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pain: 2\/10/i)).toBeInTheDocument();
+    expect(screen.getByText(/Prioritize fever review\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Alert and oriented\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Nurse Kavya Nair/i)).toBeInTheDocument();
+  });
+
+  it("shows empty nursing integration state when integrated with zero assessments", async () => {
+    vi.spyOn(emrApi, "getEmrPatientTimelineApi").mockResolvedValueOnce({
+      totalCount: 0,
+      page: 1,
+      totalPages: 1,
+      timeline: {
+        patient_id: "pat-1",
+        uhid: "NC-2026-001001",
+        patient_name: "Kiran Rao",
+        identity_status: "active",
+        has_active_allergies: false,
+        allergies: [],
+        encounters: [],
+        nursing_integration: {
+          integration_status: "integrated",
+          dependency: null,
+          items: [],
+        },
+        prescription_integration: {
+          integration_status: "integrated",
+          dependency: null,
+          items: [],
+        },
+      },
+    });
+
+    render(<EncounterHistoryPanel patientId="pat-1" language="en" />);
+    expect(
+      await screen.findByText(/No completed nursing assessments recorded for these encounters\./i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/No prescriptions recorded for these encounters\./i),
+    ).toBeInTheDocument();
+  });
+
+  it("renders integrated prescription summaries including non-formulary identification and reason", async () => {
+    vi.spyOn(emrApi, "getEmrPatientTimelineApi").mockResolvedValueOnce({
+      totalCount: 0,
+      page: 1,
+      totalPages: 1,
+      timeline: {
+        patient_id: "pat-1",
+        uhid: "NC-2026-001001",
+        patient_name: "Kiran Rao",
+        identity_status: "active",
+        has_active_allergies: false,
+        allergies: [],
+        encounters: [],
+        nursing_integration: {
+          integration_status: "integrated",
+          dependency: null,
+          items: [],
+        },
+        prescription_integration: {
+          integration_status: "integrated",
+          dependency: null,
+          items: [
+            {
+              id: "rx-emr-1",
+              prescription_number: "RX-2026-000501",
+              encounter_id: "enc-1",
+              encounter_number: "ENC-2026-000101",
+              encounter_status: "in_progress",
+              patient_id: "pat-1",
+              patient_uhid: "NC-2026-001001",
+              patient_name: "Kiran Rao",
+              patient_date_of_birth: null,
+              patient_approximate_age: 34,
+              patient_sex: "male",
+              doctor_id: "doc-1",
+              department_id: "dept-opd",
+              department_code: "OPD-GEN",
+              department_name_snapshot: "General Medicine",
+              prescribed_by_id: "u-doc",
+              prescribed_by_name: "Dr. Arjun Sharma",
+              prescriber_name_snapshot: "Dr. Arjun Sharma",
+              prescriber_registration_number_snapshot: "TSMC-1001",
+              status: "finalized",
+              clinical_instructions: "Follow up in 5 days",
+              valid_until: null,
+              has_non_formulary: true,
+              non_formulary_review_confirmed: true,
+              finalized_by_id: "u-doc",
+              finalized_by_name: "Dr. Arjun Sharma",
+              finalized_at: "2026-12-06T03:20:00Z",
+              cancelled_by_id: null,
+              cancelled_by_name: null,
+              cancelled_at: null,
+              cancellation_reason: "",
+              version: 2,
+              items: [
+                {
+                  id: "rx-item-nf",
+                  line_number: 1,
+                  medicine_id: null,
+                  is_non_formulary: true,
+                  non_formulary_reason: "Special dose unavailable in catalogue",
+                  medicine_code_snapshot: "NON-FORMULARY",
+                  medicine_name_snapshot: "Montelukast (Montair Demo)",
+                  generic_name_snapshot: "Montelukast",
+                  brand_name_snapshot: "Montair Demo",
+                  strength_snapshot: "10 mg",
+                  dosage_form_snapshot: "tablet",
+                  dose: "1.000",
+                  dose_unit: "tablet",
+                  route: "oral",
+                  frequency: "0-0-1",
+                  duration: 7,
+                  duration_unit: "days",
+                  quantity: "7.000",
+                  instructions: "Bedtime",
+                  substitution_allowed: false,
+                  created_at: "2026-12-06T03:18:00Z",
+                  updated_at: "2026-12-06T03:20:00Z",
+                },
+              ],
+              created_at: "2026-12-06T03:18:00Z",
+              updated_at: "2026-12-06T03:20:00Z",
+            },
+          ],
+        },
+      },
+    });
+
+    render(<EncounterHistoryPanel patientId="pat-1" language="en" />);
+    expect(await screen.findByText("RX-2026-000501")).toBeInTheDocument();
+    expect(screen.getByText(/Montelukast \(Montair Demo\) \(10 mg\)/i)).toBeInTheDocument();
+    expect(screen.getByText("Non-Formulary")).toBeInTheDocument();
+    expect(screen.getByText(/NF Reason: Special dose unavailable in catalogue/i)).toBeInTheDocument();
   });
 });

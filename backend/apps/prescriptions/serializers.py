@@ -27,6 +27,7 @@ IMMUTABLE_PRESCRIPTION_INPUT_FIELDS = frozenset(
         "cancelled_by_id",
         "cancelled_at",
         "cancellation_reason",
+        "non_formulary_review_confirmed",
         "doctor",
         "doctor_id",
     }
@@ -189,7 +190,7 @@ class MedicineUpdateSerializer(serializers.Serializer):
 
 
 class PrescriptionItemSerializer(serializers.ModelSerializer):
-    medicine_id = serializers.UUIDField(read_only=True)
+    medicine_id = serializers.UUIDField(read_only=True, allow_null=True)
 
     class Meta:
         model = PrescriptionItem
@@ -197,6 +198,8 @@ class PrescriptionItemSerializer(serializers.ModelSerializer):
             "id",
             "line_number",
             "medicine_id",
+            "is_non_formulary",
+            "non_formulary_reason",
             "medicine_code_snapshot",
             "medicine_name_snapshot",
             "generic_name_snapshot",
@@ -244,6 +247,7 @@ class PrescriptionSerializer(serializers.ModelSerializer):
     finalized_by_name = serializers.SerializerMethodField()
     cancelled_by_id = serializers.UUIDField(read_only=True, allow_null=True)
     cancelled_by_name = serializers.SerializerMethodField()
+    has_non_formulary = serializers.SerializerMethodField()
     items = PrescriptionItemSerializer(many=True, read_only=True)
 
     class Meta:
@@ -271,6 +275,8 @@ class PrescriptionSerializer(serializers.ModelSerializer):
             "status",
             "clinical_instructions",
             "valid_until",
+            "has_non_formulary",
+            "non_formulary_review_confirmed",
             "finalized_by_id",
             "finalized_by_name",
             "finalized_at",
@@ -300,6 +306,9 @@ class PrescriptionSerializer(serializers.ModelSerializer):
             return _display_user_name(obj.cancelled_by)
         return None
 
+    def get_has_non_formulary(self, obj: Prescription) -> bool:
+        return any(item.is_non_formulary for item in obj.items.all())
+
 
 class PrescriptionEncounterSummarySerializer(serializers.Serializer):
     encounter_id = serializers.UUIDField()
@@ -322,7 +331,23 @@ class PrescriptionEncounterSummarySerializer(serializers.Serializer):
 
 
 class PrescriptionItemInputSerializer(serializers.Serializer):
-    medicine_id = serializers.UUIDField()
+    is_non_formulary = serializers.BooleanField(required=False, default=False)
+    medicine_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    generic_name = serializers.CharField(
+        max_length=180, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    brand_name = serializers.CharField(
+        max_length=180, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    strength = serializers.CharField(
+        max_length=80, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    dosage_form = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    non_formulary_reason = serializers.CharField(
+        max_length=1000, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
     dose = serializers.DecimalField(
         max_digits=10, decimal_places=3, min_value=Decimal("0.001")
     )
@@ -359,6 +384,70 @@ class PrescriptionItemInputSerializer(serializers.Serializer):
         attrs["dose_unit"] = attrs["dose_unit"].strip()
         attrs["route"] = attrs["route"].strip()
         attrs["frequency"] = attrs["frequency"].strip()
+
+        is_nf = bool(attrs.get("is_non_formulary", False))
+        med_id = attrs.get("medicine_id")
+        generic_name = (attrs.get("generic_name") or "").strip()
+        brand_name = (attrs.get("brand_name") or "").strip()
+        strength = (attrs.get("strength") or "").strip()
+        dosage_form = (attrs.get("dosage_form") or "").strip().lower()
+        reason = (attrs.get("non_formulary_reason") or "").strip()
+
+        if is_nf:
+            errors: dict[str, list[str]] = {}
+            if med_id is not None:
+                errors["medicine_id"] = [
+                    "Non-formulary items must not supply a catalogue medicine_id."
+                ]
+            if not generic_name:
+                errors["generic_name"] = [
+                    "Generic or medicine name is required for non-formulary items."
+                ]
+            if not strength:
+                errors["strength"] = [
+                    "Strength is required for non-formulary items."
+                ]
+            if not dosage_form:
+                errors["dosage_form"] = [
+                    "Dosage form is required for non-formulary items."
+                ]
+            if len(reason) < 3:
+                errors["non_formulary_reason"] = [
+                    "Mandatory non-formulary clinical reason must be at least 3 characters."
+                ]
+            if errors:
+                raise serializers.ValidationError(errors)
+        else:
+            errors = {}
+            if med_id is None:
+                errors["medicine_id"] = [
+                    "medicine_id is required for formulary medicine items."
+                ]
+            nf_supplied = [
+                k
+                for k, v in (
+                    ("generic_name", generic_name),
+                    ("brand_name", brand_name),
+                    ("strength", strength),
+                    ("dosage_form", dosage_form),
+                    ("non_formulary_reason", reason),
+                )
+                if v
+            ]
+            if nf_supplied:
+                for key in nf_supplied:
+                    errors[key] = [
+                        "Catalogue formulary items derive snapshots from Medicine master; set is_non_formulary=true for non-formulary medicines."
+                    ]
+            if errors:
+                raise serializers.ValidationError(errors)
+
+        attrs["is_non_formulary"] = is_nf
+        attrs["generic_name"] = generic_name
+        attrs["brand_name"] = brand_name
+        attrs["strength"] = strength
+        attrs["dosage_form"] = dosage_form
+        attrs["non_formulary_reason"] = reason
         return attrs
 
 
@@ -409,6 +498,7 @@ class PrescriptionFinalizeSerializer(serializers.Serializer):
     expected_version = serializers.IntegerField(
         min_value=1, required=False, allow_null=True
     )
+    non_formulary_reviewed = serializers.BooleanField(required=False, default=False)
 
 
 class PrescriptionCancelSerializer(serializers.Serializer):
