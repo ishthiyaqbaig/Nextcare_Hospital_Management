@@ -60,6 +60,8 @@ export interface PatientPortalQueueToken {
 export interface PatientPortalPrescriptionItem {
   id: string;
   line_number: number;
+  is_non_formulary?: boolean;
+  non_formulary_reason?: string;
   medicine_name_snapshot: string;
   generic_name_snapshot: string;
   strength_snapshot: string;
@@ -83,6 +85,7 @@ export interface PatientPortalPrescription {
   valid_until: string | null;
   finalized_at: string | null;
   finalized_at_ist: string | null;
+  non_formulary_review_confirmed?: boolean;
   items: PatientPortalPrescriptionItem[];
 }
 

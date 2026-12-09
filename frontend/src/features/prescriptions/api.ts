@@ -152,15 +152,24 @@ export async function finalizePrescriptionApi(
   prescriptionId: string,
   expectedVersion: number | undefined,
   idempotencyKey: string,
+  options?: { nonFormularyReviewed?: boolean },
 ): Promise<PrescriptionRecord> {
+  const payload: {
+    expected_version?: number;
+    non_formulary_reviewed?: boolean;
+  } = {};
+  if (expectedVersion !== undefined) {
+    payload.expected_version = expectedVersion;
+  }
+  if (options?.nonFormularyReviewed) {
+    payload.non_formulary_reviewed = true;
+  }
   const res = await apiRequest<PrescriptionRecord>(
     `/prescriptions/${prescriptionId}/finalize/`,
     {
       method: "POST",
       headers: { "Idempotency-Key": idempotencyKey },
-      body: JSON.stringify(
-        expectedVersion !== undefined ? { expected_version: expectedVersion } : {},
-      ),
+      body: JSON.stringify(payload),
     },
   );
   return res.data;

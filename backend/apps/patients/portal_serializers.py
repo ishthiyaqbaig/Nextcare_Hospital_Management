@@ -138,6 +138,8 @@ class PatientPortalPrescriptionItemSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "line_number",
+            "is_non_formulary",
+            "non_formulary_reason",
             "medicine_name_snapshot",
             "generic_name_snapshot",
             "strength_snapshot",
@@ -168,6 +170,7 @@ class PatientPortalPrescriptionSerializer(serializers.ModelSerializer):
             "valid_until",
             "finalized_at",
             "finalized_at_ist",
+            "non_formulary_review_confirmed",
             "items",
         ]
 

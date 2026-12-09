@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Pill, Activity } from "lucide-react";
+import { Activity, AlertTriangle, ClipboardList, Pill } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
+import type { NursingAssessment } from "@/features/nursing/types";
+import type { PrescriptionRecord } from "@/features/prescriptions/types";
 import type { PreferredLanguage } from "@/features/patients/types";
 import type { ApiErrorEnvelope } from "@/lib/api/client";
 
@@ -28,7 +30,18 @@ const LABELS = {
     diagnosesLabel: "Diagnoses",
     notesLabel: "Clinical Notes",
     nursingHeading: "Nursing Vitals Integration",
+    nursingEmpty: "No completed nursing assessments recorded for these encounters.",
     rxHeading: "Prescriptions Integration",
+    rxEmpty: "No prescriptions recorded for these encounters.",
+    nonFormularyBadge: "Non-Formulary",
+    nfReasonLabel: "NF Reason",
+    unavailable: "Unavailable",
+    escalationFlagged: "Escalation",
+    nurseLabel: "Nurse",
+    recordedLabel: "Recorded",
+    completedLabel: "Completed",
+    observationsLabel: "Observations",
+    handoffLabel: "Handoff",
     fallbackNotice:
       "Showing canonical OPD Encounter summary; full structured EMR timeline feed is unavailable.",
   },
@@ -45,7 +58,18 @@ const LABELS = {
     diagnosesLabel: "రోగ నిర్ధారణలు",
     notesLabel: "క్లినికల్ నోట్స్",
     nursingHeading: "నర్సింగ్ వైటల్స్ ఇంటిగ్రేషన్",
+    nursingEmpty: "ఈ ఎన్కౌంటర్లకు పూర్తయిన నర్సింగ్ అంచనాలు నమోదు కాలేదు.",
     rxHeading: "ప్రిస్క్రిప్షన్స్ ఇంటిగ్రేషన్",
+    rxEmpty: "ఈ ఎన్కౌంటర్లకు ప్రిస్క్రిప్షన్లు నమోదు కాలేదు.",
+    nonFormularyBadge: "నాన్-ఫార్ములరీ",
+    nfReasonLabel: "నాన్-ఫార్ములరీ కారణం",
+    unavailable: "అందుబాటులో లేదు",
+    escalationFlagged: "ఎస్కలేషన్",
+    nurseLabel: "నర్స్",
+    recordedLabel: "నమోదు",
+    completedLabel: "పూర్తయింది",
+    observationsLabel: "పరిశీలనలు",
+    handoffLabel: "హ్యాండోవర్",
     fallbackNotice:
       "ప్రామాణిక OPD ఎన్కౌంటర్ చరిత్ర చూపబడుతోంది; పూర్తి EMR ఫీడ్ ప్రస్తుతం అందుబాటులో లేదు.",
   },
@@ -96,6 +120,221 @@ function IntegrationBanner({
         />
       </div>
       {feed.dependency ? <p className="mt-1 text-muted">{feed.dependency}</p> : null}
+    </div>
+  );
+}
+
+function formatNursingVitalsLine(
+  item: NursingAssessment,
+  unavailable: string,
+): string {
+  const hasBp =
+    item.systolic_bp_mmhg !== null || item.diastolic_bp_mmhg !== null;
+  const bpVal = hasBp
+    ? `${item.systolic_bp_mmhg ?? unavailable}/${item.diastolic_bp_mmhg ?? unavailable} mmHg`
+    : unavailable;
+  const metrics = [
+    `Temp: ${item.temperature_c !== null && item.temperature_c !== "" ? `${item.temperature_c} °C` : unavailable}`,
+    `Pulse: ${item.pulse_bpm !== null ? `${item.pulse_bpm} bpm` : unavailable}`,
+    `RR: ${item.respiratory_rate !== null ? `${item.respiratory_rate} /min` : unavailable}`,
+    `BP: ${bpVal}`,
+    `SpO2: ${item.spo2_percent !== null && item.spo2_percent !== "" ? `${item.spo2_percent}%` : unavailable}`,
+    `Wt: ${item.weight_kg !== null && item.weight_kg !== "" ? `${item.weight_kg} kg` : unavailable}`,
+    `Ht: ${item.height_cm !== null && item.height_cm !== "" ? `${item.height_cm} cm` : unavailable}`,
+    `Pain: ${item.pain_score !== null ? `${item.pain_score}/10` : unavailable}`,
+  ];
+  return metrics.join(" • ");
+}
+
+function NursingIntegrationSection({
+  title,
+  feed,
+  labels,
+}: {
+  title: string;
+  feed: EmrIntegrationFeed<NursingAssessment>;
+  labels: (typeof LABELS)["en"];
+}) {
+  if (feed.integration_status !== "integrated") {
+    return (
+      <IntegrationBanner
+        title={title}
+        feed={feed as unknown as EmrIntegrationFeed}
+        icon={Activity}
+      />
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-line bg-canvas p-3 text-xs space-y-2 sm:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-ink">
+          <Activity className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span>{title}</span>
+        </div>
+        <StatusBadge label={`${feed.items.length} record(s)`} tone="ok" />
+      </div>
+
+      {feed.items.length === 0 ? (
+        <p className="text-muted">{labels.nursingEmpty}</p>
+      ) : (
+        <ul className="space-y-2">
+          {feed.items.map((item) => (
+            <li
+              key={item.id}
+              className="rounded-lg border border-line bg-surface px-3 py-2 space-y-1"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono font-semibold text-ink">
+                    {item.assessment_number}
+                  </span>
+                  <span className="font-mono text-muted">
+                    ({item.encounter_number})
+                  </span>
+                  <StatusBadge label={item.status} tone="ok" />
+                  {item.escalation_flag ? (
+                    <StatusBadge label={labels.escalationFlagged} tone="warn" />
+                  ) : null}
+                </div>
+                <span className="text-muted">
+                  {labels.completedLabel}:{" "}
+                  {item.completed_at
+                    ? new Date(item.completed_at).toLocaleString()
+                    : item.recorded_at
+                      ? new Date(item.recorded_at).toLocaleString()
+                      : labels.unavailable}
+                </span>
+              </div>
+              <p className="font-mono text-ink">
+                {formatNursingVitalsLine(item, labels.unavailable)}
+              </p>
+              {item.escalation_flag ? (
+                <p className="flex items-center gap-1 text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{item.escalation_note?.trim() || labels.unavailable}</span>
+                </p>
+              ) : null}
+              <p className="text-muted">
+                <span className="font-medium">{labels.observationsLabel}: </span>
+                <span className="text-ink">
+                  {item.observations?.trim() || labels.unavailable}
+                </span>
+                {item.handoff_note?.trim() ? (
+                  <>
+                    {" • "}
+                    <span className="font-medium">{labels.handoffLabel}: </span>
+                    <span className="text-ink">{item.handoff_note.trim()}</span>
+                  </>
+                ) : null}
+              </p>
+              <p className="text-muted">
+                {labels.nurseLabel}:{" "}
+                <span className="text-ink">
+                  {item.completed_by_name ||
+                    item.recorded_by_name ||
+                    labels.unavailable}
+                </span>
+                {" • "}
+                {labels.recordedLabel}:{" "}
+                {item.recorded_at
+                  ? new Date(item.recorded_at).toLocaleString()
+                  : labels.unavailable}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function PrescriptionIntegrationSection({
+  title,
+  feed,
+  labels,
+}: {
+  title: string;
+  feed: EmrIntegrationFeed<PrescriptionRecord>;
+  labels: (typeof LABELS)["en"];
+}) {
+  if (feed.integration_status !== "integrated") {
+    return (
+      <IntegrationBanner
+        title={title}
+        feed={feed as unknown as EmrIntegrationFeed}
+        icon={Pill}
+      />
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-line bg-canvas p-3 text-xs space-y-2 sm:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-ink">
+          <Pill className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span>{title}</span>
+        </div>
+        <StatusBadge label={`${feed.items.length} record(s)`} tone="ok" />
+      </div>
+
+      {feed.items.length === 0 ? (
+        <p className="text-muted">{labels.rxEmpty}</p>
+      ) : (
+        <ul className="space-y-2">
+          {feed.items.map((rx) => (
+            <li
+              key={rx.id}
+              className="rounded-lg border border-line bg-surface px-3 py-2 space-y-1.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono font-semibold text-ink">
+                    {rx.prescription_number}
+                  </span>
+                  <span className="font-mono text-muted">
+                    ({rx.encounter_number})
+                  </span>
+                  <StatusBadge
+                    label={rx.status}
+                    tone={rx.status === "finalized" ? "ok" : rx.status === "cancelled" ? "neutral" : "warn"}
+                  />
+                </div>
+                <span className="text-muted">
+                  {rx.prescriber_name_snapshot || rx.prescribed_by_name} •{" "}
+                  {new Date(rx.finalized_at || rx.created_at).toLocaleString()}
+                </span>
+              </div>
+              {rx.items.length > 0 && (
+                <ul className="space-y-1 text-ink">
+                  {rx.items.map((item) => (
+                    <li key={item.id} className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium">
+                        {item.medicine_name_snapshot}
+                        {item.strength_snapshot ? ` (${item.strength_snapshot})` : ""}
+                      </span>
+                      <span>
+                        — {item.dose} {item.dose_unit}, {item.route}, {item.frequency},{" "}
+                        {item.duration} {item.duration_unit}
+                      </span>
+                      {item.is_non_formulary && (
+                        <>
+                          <StatusBadge label={labels.nonFormularyBadge} tone="warn" />
+                          {item.non_formulary_reason?.trim() ? (
+                            <span className="text-muted">
+                              ({labels.nfReasonLabel}: {item.non_formulary_reason.trim()})
+                            </span>
+                          ) : null}
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -211,15 +450,15 @@ export function EncounterHistoryPanel({
 
       {timeline ? (
         <div className="grid gap-2 sm:grid-cols-2">
-          <IntegrationBanner
+          <NursingIntegrationSection
             title={t.nursingHeading}
             feed={timeline.nursing_integration}
-            icon={Activity}
+            labels={t}
           />
-          <IntegrationBanner
+          <PrescriptionIntegrationSection
             title={t.rxHeading}
             feed={timeline.prescription_integration}
-            icon={Pill}
+            labels={t}
           />
         </div>
       ) : null}

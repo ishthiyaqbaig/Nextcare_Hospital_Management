@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as emrApi from "@/features/emr/api";
 import { PrescriptionPanel } from "./PrescriptionPanel";
 import type {
   MedicineRecord,
@@ -157,6 +158,10 @@ const FINALIZED_RX: PrescriptionRecord = {
 describe("PrescriptionPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(emrApi, "listPatientAllergiesApi").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
     mockApi.listMedicinesApi.mockResolvedValue({
       items: [MED_PARA, MED_AMOX],
       totalCount: 2,
@@ -309,5 +314,230 @@ describe("PrescriptionPanel", () => {
         screen.getByText(/Prescriptions cannot be created after consultation completion/i),
       ).toBeInTheDocument();
     });
+  });
+
+  it("supports mixed formulary and non-formulary prescribing, allergy disclosure, explicit safety review, and Telugu labels", async () => {
+    vi.spyOn(emrApi, "listPatientAllergiesApi").mockResolvedValue({
+      items: [
+        {
+          id: "alg-1",
+          patient_id: "pat-1",
+          encounter_id: "enc-1",
+          substance: "Sulfa drugs",
+          reaction: "Rash",
+          severity: "high",
+          status: "active",
+          onset_date: null,
+          recorded_by_id: "u-doc",
+          recorded_by_name: "Dr. Aravind Rao",
+          verified_by_id: null,
+          verified_by_name: null,
+          created_at: "2026-12-06T09:00:00Z",
+          updated_at: "2026-12-06T09:00:00Z",
+        },
+      ],
+      totalCount: 1,
+    });
+
+    const mixedDraft: PrescriptionRecord = {
+      ...DRAFT_RX,
+      has_non_formulary: true,
+      items: [
+        DRAFT_RX.items[0],
+        {
+          id: "item-nf-1",
+          line_number: 2,
+          medicine_id: null,
+          is_non_formulary: true,
+          non_formulary_reason: "Custom transdermal strength unavailable",
+          medicine_code_snapshot: "NON-FORMULARY",
+          medicine_name_snapshot: "Ketoprofen (KetoPatch)",
+          generic_name_snapshot: "Ketoprofen",
+          brand_name_snapshot: "KetoPatch",
+          strength_snapshot: "30 mg",
+          dosage_form_snapshot: "transdermal patch",
+          dose: "1.000",
+          dose_unit: "patch",
+          route: "topical",
+          frequency: "OD",
+          duration: 7,
+          duration_unit: "days",
+          quantity: "7",
+          instructions: "Apply at morning",
+          substitution_allowed: false,
+          created_at: "2026-12-06T09:10:00Z",
+          updated_at: "2026-12-06T09:10:00Z",
+        },
+      ],
+    };
+    const mixedFinalized: PrescriptionRecord = {
+      ...mixedDraft,
+      status: "finalized",
+      version: 2,
+      non_formulary_review_confirmed: true,
+      finalized_by_id: "user-doc-1",
+      finalized_by_name: "Dr. Aravind Rao",
+      finalized_at: "2026-12-06T09:15:00Z",
+    };
+
+    mockApi.createPrescriptionApi.mockResolvedValueOnce(mixedDraft);
+    mockApi.updatePrescriptionApi.mockResolvedValueOnce(mixedDraft);
+    mockApi.finalizePrescriptionApi.mockResolvedValueOnce(mixedFinalized);
+
+    const { rerender } = render(<PrescriptionPanel roleCode="R-03" language="en" />);
+    expect(await screen.findByText("Active Patient Allergy Alerts")).toBeInTheDocument();
+    expect(screen.getByText("Sulfa drugs")).toBeInTheDocument();
+
+    // Add formulary medicine
+    fireEvent.click(screen.getAllByRole("button", { name: /Add to Rx/i })[0]);
+
+    // Open Non-Formulary Medicine entry and validate required reason
+    fireEvent.click(screen.getByRole("button", { name: "Add Non-Formulary Medicine" }));
+    fireEvent.change(screen.getByLabelText("Medicine / Generic Name *"), {
+      target: { value: "Ketoprofen" },
+    });
+    fireEvent.change(screen.getByLabelText("Brand Name (Optional)"), {
+      target: { value: "KetoPatch" },
+    });
+    fireEvent.change(screen.getByLabelText("Strength *"), {
+      target: { value: "30 mg" },
+    });
+    fireEvent.change(screen.getByLabelText("Dosage Form *"), {
+      target: { value: "other" },
+    });
+    fireEvent.change(screen.getByLabelText("Custom Dosage Form *"), {
+      target: { value: "transdermal patch" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Non-Formulary to Rx" }));
+    expect(
+      screen.getByText(/Mandatory non-formulary clinical reason must be at least 3 characters/i),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Mandatory Non-Formulary Clinical Reason *"), {
+      target: { value: "Custom transdermal strength unavailable" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Non-Formulary to Rx" }));
+
+    expect(
+      await screen.findByText("Clinician Review Required — Non-Formulary Medication"),
+    ).toBeInTheDocument();
+
+    // Verify Telugu labels work cleanly while draft composer is active
+    rerender(<PrescriptionPanel roleCode="R-03" language="te" />);
+    expect(screen.getByText("వైద్యుడి భద్రతా సమీక్ష అవసరం — నాన్-ఫార్ములరీ మందు")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "కొత్త డ్రాఫ్ట్" })).toBeInTheDocument();
+
+    rerender(<PrescriptionPanel roleCode="R-03" language="en" />);
+    fireEvent.change(
+      screen.getByLabelText("General Clinical & Patient Instructions"),
+      { target: { value: "Hydration and monitoring" } },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));
+    await waitFor(() => {
+      expect(mockApi.createPrescriptionApi).toHaveBeenCalledWith(
+        expect.objectContaining({
+          items: [
+            expect.objectContaining({ is_non_formulary: false, medicine_id: "med-para" }),
+            expect.objectContaining({
+              is_non_formulary: true,
+              generic_name: "Ketoprofen",
+              brand_name: "KetoPatch",
+              strength: "30 mg",
+              dosage_form: "transdermal patch",
+              non_formulary_reason: "Custom transdermal strength unavailable",
+            }),
+          ],
+        }),
+        expect.any(String),
+      );
+    });
+    const sentPayload = mockApi.createPrescriptionApi.mock.calls[0][0];
+    expect(sentPayload.items[1]).not.toHaveProperty("medicine_id");
+
+    // Finalizing non-formulary prescription requires explicit checkbox
+    fireEvent.click(screen.getByRole("button", { name: "Finalize Prescription" }));
+    const confirmFinalizeBtn = screen.getByRole("button", { name: "Finalize now" });
+    expect(confirmFinalizeBtn).toBeDisabled();
+    fireEvent.click(
+      screen.getByLabelText(/I have verified patient allergies, dosing safety/i),
+    );
+    expect(confirmFinalizeBtn).toBeEnabled();
+    fireEvent.click(confirmFinalizeBtn);
+
+    await waitFor(() => {
+      expect(mockApi.finalizePrescriptionApi).toHaveBeenCalledWith(
+        "rx-1",
+        1,
+        expect.any(String),
+        { nonFormularyReviewed: true },
+      );
+    });
+    expect(await screen.findByText(/Ketoprofen \(KetoPatch\) \(30 mg\)/i)).toBeInTheDocument();
+    expect(screen.getByText("Reason: Custom transdermal strength unavailable")).toBeInTheDocument();
+  });
+
+  it("opens fresh composer cleanly on New Draft Prescription and protects unsaved changes", async () => {
+    mockApi.listPrescriptionsApi.mockResolvedValue({
+      items: [FINALIZED_RX],
+      totalCount: 1,
+    });
+
+    render(<PrescriptionPanel roleCode="R-03" language="en" />);
+    expect(await screen.findByText("Paracetamol (Dolo-500) (500 mg)")).toBeInTheDocument();
+
+    // Clicking New Draft when viewing finalized Rx opens empty composer without API DB writes
+    fireEvent.click(screen.getByRole("button", { name: "New Draft Prescription" }));
+    expect(await screen.findByText("NEW DRAFT")).toBeInTheDocument();
+    expect(screen.getByText("UHID: NC-2026-000010")).toBeInTheDocument();
+    expect(mockApi.createPrescriptionApi).not.toHaveBeenCalled();
+
+    // Add unsaved item -> clicking New Draft prompts confirmation before clearing
+    fireEvent.click(screen.getAllByRole("button", { name: /Add to Rx/i })[0]);
+    expect(screen.getByLabelText("Dose 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "New Draft Prescription" }));
+    expect(await screen.findByText("Discard unsaved prescription changes?")).toBeInTheDocument();
+
+    // Cancel preserves unsaved line; Confirm clears composer cleanly
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Dose 1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "New Draft Prescription" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard and start new draft" }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Dose 1")).not.toBeInTheDocument();
+    });
+    expect(mockApi.createPrescriptionApi).not.toHaveBeenCalled();
+  });
+
+  it("displays non-formulary identification and reason in Pharmacist read-only view", async () => {
+    mockApi.listPrescriptionsApi.mockResolvedValue({
+      items: [
+        {
+          ...FINALIZED_RX,
+          has_non_formulary: true,
+          non_formulary_review_confirmed: true,
+          items: [
+            {
+              ...FINALIZED_RX.items[0],
+              medicine_id: null,
+              is_non_formulary: true,
+              medicine_code_snapshot: "NON-FORMULARY",
+              medicine_name_snapshot: "Montelukast (Montair Demo)",
+              generic_name_snapshot: "Montelukast",
+              brand_name_snapshot: "Montair Demo",
+              strength_snapshot: "10 mg",
+              non_formulary_reason: "Patient-specific formulation",
+            },
+          ],
+        },
+      ],
+      totalCount: 1,
+    });
+
+    render(<PrescriptionPanel roleCode="R-06" readOnly language="en" />);
+    expect(await screen.findByText("Montelukast (Montair Demo) (10 mg)")).toBeInTheDocument();
+    expect(screen.getByText("Non-Formulary")).toBeInTheDocument();
+    expect(screen.getByText("Reason: Patient-specific formulation")).toBeInTheDocument();
   });
 });

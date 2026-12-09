@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
+import {
+  Activity,
+  AlertTriangle,
   CheckCircle2,
   Play,
   RefreshCw,
@@ -22,6 +31,11 @@ import { Card } from "@/components/ui/card";
 import { EmrClinicalPanel } from "@/features/emr/EmrClinicalPanel";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
 import { PortalArt } from "@/features/iam/PortalArt";
+import {
+  extractNursingApiError,
+  listNursingAssessmentsApi,
+} from "@/features/nursing/api";
+import type { NursingAssessment } from "@/features/nursing/types";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import type { PreferredLanguage } from "@/features/patients/types";
 import {
@@ -100,6 +114,30 @@ const LABELS = {
     colService: "Service Snapshot",
     colStatus: "Status",
     colAction: "Action",
+    vitalsHeading: "Nursing Vitals & Handoff",
+    vitalsLoading: "Loading completed nursing vitals...",
+    vitalsEmptyTitle: "No completed nursing handoff",
+    vitalsEmptyDesc:
+      "Vital signs and nursing observations will appear here once nursing completes and hands off the assessment.",
+    unavailable: "Unavailable",
+    tempLabel: "Temperature",
+    pulseLabel: "Pulse",
+    respLabel: "Resp. Rate",
+    bpLabel: "Blood Pressure",
+    spo2Label: "SpO2",
+    weightLabel: "Weight",
+    heightLabel: "Height",
+    painLabel: "Pain Score",
+    observationsLabel: "Nursing Observations",
+    escalationWarning: "Escalation Flagged",
+    escalationNoteLabel: "Escalation Note",
+    handoffConfirmedLabel: "Handoff confirmed",
+    handoffPendingLabel: "Handoff pending",
+    handoffNoteLabel: "Handoff Note",
+    recordedByLabel: "Recorded by",
+    completedByLabel: "Completed by",
+    recordedAtLabel: "Recorded at",
+    completedAtLabel: "Completed at",
   },
   te: {
     heading: "డాక్టర్ OPD కన్సల్టేషన్ వర్క్‌స్పేస్",
@@ -154,6 +192,30 @@ const LABELS = {
     colService: "సేవ",
     colStatus: "స్థితి",
     colAction: "చర్య",
+    vitalsHeading: "నర్సింగ్ వైటల్స్ మరియు హ్యాండోవర్",
+    vitalsLoading: "పూర్తయిన నర్సింగ్ వైటల్స్ లోడ్ అవుతున్నాయి...",
+    vitalsEmptyTitle: "పూర్తయిన నర్సింగ్ హ్యాండోవర్ లేదు",
+    vitalsEmptyDesc:
+      "నర్సింగ్ అంచనా మరియు హ్యాండోవర్ పూర్తయిన తర్వాత వైటల్స్ మరియు పరిశీలనలు ఇక్కడ కనిపిస్తాయి.",
+    unavailable: "అందుబాటులో లేదు",
+    tempLabel: "ఉష్ణోగ్రత",
+    pulseLabel: "నాడి",
+    respLabel: "శ్వాస రేటు",
+    bpLabel: "రక్తపోటు (BP)",
+    spo2Label: "ఆక్సిజన్ (SpO2)",
+    weightLabel: "బరువు",
+    heightLabel: "ఎత్తు",
+    painLabel: "నొప్పి స్కోరు",
+    observationsLabel: "నర్సింగ్ పరిశీలనలు",
+    escalationWarning: "వైద్య పరిశీలన అవసరం",
+    escalationNoteLabel: "ఎస్కలేషన్ నోట్",
+    handoffConfirmedLabel: "హ్యాండోవర్ నిర్ధారించబడింది",
+    handoffPendingLabel: "హ్యాండోవర్ పెండింగ్‌లో ఉంది",
+    handoffNoteLabel: "హ్యాండోవర్ నోట్",
+    recordedByLabel: "నమోదు చేసిన నర్స్",
+    completedByLabel: "పూర్తి చేసిన నర్స్",
+    recordedAtLabel: "నమోదు సమయం",
+    completedAtLabel: "పూర్తయిన సమయం",
   },
 };
 
@@ -220,8 +282,16 @@ export function DoctorWorkspace({
   const [transitioning, setTransitioning] = useState(false);
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [nursingAssessments, setNursingAssessments] = useState<NursingAssessment[]>([]);
+  const [loadingVitals, setLoadingVitals] = useState(false);
+  const [vitalsError, setVitalsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const selectedIdRef = useRef<string | null>(null);
+  const detailReqSeqRef = useRef(0);
+  const nursingReqSeqRef = useRef(0);
+  selectedIdRef.current = selectedId;
 
   const loadWorklist = useCallback(async () => {
     setLoadingList(true);
@@ -245,17 +315,50 @@ export function DoctorWorkspace({
   }, [listMode, statusFilter, visitTypeFilter, searchTerm]);
 
   const loadDetail = useCallback(async (encounterId: string) => {
+    const reqSeq = ++detailReqSeqRef.current;
     setLoadingDetail(true);
     setError(null);
     try {
       const res = await getOpdEncounterDetailApi(encounterId);
+      if (detailReqSeqRef.current !== reqSeq || selectedIdRef.current !== encounterId) {
+        return;
+      }
       setSelectedEncounter(res.data);
       setReasonDraft(res.data.reason || "");
       setFollowUpDraft(res.data.follow_up || "");
     } catch (err) {
+      if (detailReqSeqRef.current !== reqSeq || selectedIdRef.current !== encounterId) {
+        return;
+      }
       setError(extractErr(err));
     } finally {
-      setLoadingDetail(false);
+      if (detailReqSeqRef.current === reqSeq && selectedIdRef.current === encounterId) {
+        setLoadingDetail(false);
+      }
+    }
+  }, []);
+
+  const loadNursingVitals = useCallback(async (encounterId: string) => {
+    const reqSeq = ++nursingReqSeqRef.current;
+    setLoadingVitals(true);
+    setVitalsError(null);
+    try {
+      const res = await listNursingAssessmentsApi({ encounter_id: encounterId });
+      if (nursingReqSeqRef.current !== reqSeq || selectedIdRef.current !== encounterId) {
+        return;
+      }
+      setNursingAssessments(
+        res.items.filter((item) => item.encounter_id === encounterId),
+      );
+    } catch (err) {
+      if (nursingReqSeqRef.current !== reqSeq || selectedIdRef.current !== encounterId) {
+        return;
+      }
+      setVitalsError(extractNursingApiError(err));
+    } finally {
+      if (nursingReqSeqRef.current === reqSeq && selectedIdRef.current === encounterId) {
+        setLoadingVitals(false);
+      }
     }
   }, []);
 
@@ -264,10 +367,15 @@ export function DoctorWorkspace({
   }, [loadWorklist]);
 
   useEffect(() => {
+    setNursingAssessments([]);
+    setVitalsError(null);
     if (selectedId) {
       void loadDetail(selectedId);
+      void loadNursingVitals(selectedId);
+    } else {
+      setSelectedEncounter(null);
     }
-  }, [selectedId, loadDetail]);
+  }, [selectedId, loadDetail, loadNursingVitals]);
 
   // Scoped doctor WebSocket invalidation listener -> authoritative REST resync
   useEffect(() => {
@@ -293,6 +401,11 @@ export function DoctorWorkspace({
           if (selectedId) {
             void loadDetail(selectedId);
           }
+        } else if (msg.event_type === "nursing.assessment.completed") {
+          if (selectedId) {
+            void loadNursingVitals(selectedId);
+            setHistoryRefreshKey((k) => k + 1);
+          }
         }
       } catch {
         // Ignore malformed non-JSON messages
@@ -304,7 +417,7 @@ export function DoctorWorkspace({
     return () => {
       socket?.close();
     };
-  }, [loadWorklist, loadDetail, selectedId]);
+  }, [loadWorklist, loadDetail, loadNursingVitals, selectedId]);
 
   const handleSaveNotes = async (e: FormEvent) => {
     e.preventDefault();
@@ -508,7 +621,13 @@ export function DoctorWorkspace({
           <Button
             type="button"
             variant="secondary"
-            onClick={() => void loadWorklist()}
+            onClick={() => {
+              void loadWorklist();
+              if (selectedId) {
+                void loadNursingVitals(selectedId);
+                setHistoryRefreshKey((k) => k + 1);
+              }
+            }}
           >
             <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
             {t.refresh}
@@ -732,6 +851,230 @@ export function DoctorWorkspace({
                 </div>
               </div>
             </form>
+          </Card>
+
+          <Card className="space-y-4" aria-label={t.vitalsHeading}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
+                <h4 className="text-base font-semibold text-ink">
+                  {t.vitalsHeading}
+                </h4>
+              </div>
+              <StatusBadge label="FR-NUR • Read-only" tone="neutral" />
+            </div>
+
+            {loadingVitals ? (
+              <LoadingState message={t.vitalsLoading} />
+            ) : vitalsError ? (
+              <ErrorState
+                message={vitalsError}
+                onRetry={() => void loadNursingVitals(selectedEncounter.id)}
+              />
+            ) : (() => {
+              const encounterVitals = nursingAssessments.filter(
+                (item) => item.encounter_id === selectedEncounter.id,
+              );
+              if (encounterVitals.length === 0) {
+                return (
+                  <EmptyState
+                    title={t.vitalsEmptyTitle}
+                    description={t.vitalsEmptyDesc}
+                  />
+                );
+              }
+              return (
+                <div className="space-y-4">
+                  {encounterVitals.map((assmt) => {
+                    const hasBp =
+                      assmt.systolic_bp_mmhg !== null ||
+                      assmt.diastolic_bp_mmhg !== null;
+                    const bpDisplay = hasBp
+                      ? `${assmt.systolic_bp_mmhg ?? t.unavailable}/${assmt.diastolic_bp_mmhg ?? t.unavailable} mmHg`
+                      : t.unavailable;
+                    const vitalMetrics = [
+                      {
+                        key: "temp",
+                        label: t.tempLabel,
+                        value:
+                          assmt.temperature_c !== null &&
+                          assmt.temperature_c !== ""
+                            ? `${assmt.temperature_c} °C`
+                            : t.unavailable,
+                      },
+                      {
+                        key: "pulse",
+                        label: t.pulseLabel,
+                        value:
+                          assmt.pulse_bpm !== null
+                            ? `${assmt.pulse_bpm} bpm`
+                            : t.unavailable,
+                      },
+                      {
+                        key: "resp",
+                        label: t.respLabel,
+                        value:
+                          assmt.respiratory_rate !== null
+                            ? `${assmt.respiratory_rate} /min`
+                            : t.unavailable,
+                      },
+                      {
+                        key: "bp",
+                        label: t.bpLabel,
+                        value: bpDisplay,
+                      },
+                      {
+                        key: "spo2",
+                        label: t.spo2Label,
+                        value:
+                          assmt.spo2_percent !== null &&
+                          assmt.spo2_percent !== ""
+                            ? `${assmt.spo2_percent}%`
+                            : t.unavailable,
+                      },
+                      {
+                        key: "weight",
+                        label: t.weightLabel,
+                        value:
+                          assmt.weight_kg !== null && assmt.weight_kg !== ""
+                            ? `${assmt.weight_kg} kg`
+                            : t.unavailable,
+                      },
+                      {
+                        key: "height",
+                        label: t.heightLabel,
+                        value:
+                          assmt.height_cm !== null && assmt.height_cm !== ""
+                            ? `${assmt.height_cm} cm`
+                            : t.unavailable,
+                      },
+                      {
+                        key: "pain",
+                        label: t.painLabel,
+                        value:
+                          assmt.pain_score !== null
+                            ? `${assmt.pain_score}/10`
+                            : t.unavailable,
+                      },
+                    ];
+
+                    return (
+                      <div
+                        key={assmt.id}
+                        className="space-y-3 rounded-xl border border-line bg-canvas p-4 text-sm"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-semibold text-ink">
+                              {assmt.assessment_number}
+                            </span>
+                            <StatusBadge
+                              label={assmt.status}
+                              tone={assmt.status === "completed" ? "ok" : "warn"}
+                            />
+                            <StatusBadge
+                              label={
+                                assmt.handoff_confirmed
+                                  ? t.handoffConfirmedLabel
+                                  : t.handoffPendingLabel
+                              }
+                              tone={assmt.handoff_confirmed ? "ok" : "neutral"}
+                            />
+                          </div>
+                        </div>
+
+                        {assmt.escalation_flag ? (
+                          <div
+                            role="alert"
+                            className="flex flex-wrap items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-ink"
+                          >
+                            <AlertTriangle
+                              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                              aria-hidden="true"
+                            />
+                            <div>
+                              <div className="font-semibold">
+                                {t.escalationWarning}
+                              </div>
+                              <div>
+                                {t.escalationNoteLabel}:{" "}
+                                {assmt.escalation_note.trim() || t.unavailable}
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                          {vitalMetrics.map((metric) => (
+                            <div
+                              key={metric.key}
+                              className="rounded-lg border border-line bg-surface px-3 py-2"
+                            >
+                              <div className="text-xs text-muted">
+                                {metric.label}
+                              </div>
+                              <div className="mt-0.5 font-mono text-sm font-semibold text-ink">
+                                {metric.value}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                          <div>
+                            <span className="font-medium text-muted">
+                              {t.observationsLabel}:{" "}
+                            </span>
+                            <span className="text-ink">
+                              {assmt.observations.trim() || t.unavailable}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-medium text-muted">
+                              {t.handoffNoteLabel}:{" "}
+                            </span>
+                            <span className="text-ink">
+                              {assmt.handoff_note.trim() || t.unavailable}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 border-t border-line pt-2 text-xs text-muted sm:grid-cols-2 lg:grid-cols-4">
+                          <div>
+                            <span className="font-medium">{t.recordedByLabel}: </span>
+                            <span className="text-ink">
+                              {assmt.recorded_by_name || t.unavailable}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-medium">{t.recordedAtLabel}: </span>
+                            <span className="text-ink">
+                              {assmt.recorded_at
+                                ? new Date(assmt.recorded_at).toLocaleString()
+                                : t.unavailable}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-medium">{t.completedByLabel}: </span>
+                            <span className="text-ink">
+                              {assmt.completed_by_name || t.unavailable}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-medium">{t.completedAtLabel}: </span>
+                            <span className="text-ink">
+                              {assmt.completed_at
+                                ? new Date(assmt.completed_at).toLocaleString()
+                                : t.unavailable}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </Card>
 
           <EmrClinicalPanel

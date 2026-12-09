@@ -118,6 +118,9 @@ export interface EmrIntegrationFeed<T = Record<string, unknown>> {
   items: T[];
 }
 
+import type { NursingAssessment } from "@/features/nursing/types";
+import type { PrescriptionRecord } from "@/features/prescriptions/types";
+
 export interface EmrTimelineEncounterItem {
   id: string;
   encounter_number: string;
@@ -151,6 +154,6 @@ export interface EmrPatientTimelineResponse {
   has_active_allergies: boolean;
   allergies: PatientAllergyItem[];
   encounters: EmrTimelineEncounterItem[];
-  nursing_integration: EmrIntegrationFeed;
-  prescription_integration: EmrIntegrationFeed;
+  nursing_integration: EmrIntegrationFeed<NursingAssessment>;
+  prescription_integration: EmrIntegrationFeed<PrescriptionRecord>;
 }

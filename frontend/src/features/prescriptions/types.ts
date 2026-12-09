@@ -33,7 +33,9 @@ export interface MedicineRecord {
 export interface PrescriptionItemRecord {
   id: string;
   line_number: number;
-  medicine_id: string;
+  medicine_id: string | null;
+  is_non_formulary?: boolean;
+  non_formulary_reason?: string;
   medicine_code_snapshot: string;
   medicine_name_snapshot: string;
   generic_name_snapshot: string;
@@ -76,6 +78,8 @@ export interface PrescriptionRecord {
   status: PrescriptionStatus;
   clinical_instructions: string;
   valid_until: string | null;
+  has_non_formulary?: boolean;
+  non_formulary_review_confirmed?: boolean;
   finalized_by_id: string | null;
   finalized_by_name: string | null;
   finalized_at: string | null;
@@ -110,7 +114,13 @@ export interface PrescriptionEncounterSummary {
 }
 
 export interface PrescriptionItemInput {
-  medicine_id: string;
+  is_non_formulary?: boolean;
+  medicine_id?: string | null;
+  generic_name?: string;
+  brand_name?: string;
+  strength?: string;
+  dosage_form?: string;
+  non_formulary_reason?: string;
   dose: string;
   dose_unit: string;
   route: string;
