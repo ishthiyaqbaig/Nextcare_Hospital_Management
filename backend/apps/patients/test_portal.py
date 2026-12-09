@@ -324,10 +324,36 @@ def test_patient_portal_identity_isolation_release_gates_and_pdfs():
         frequency="BID",
         duration=5,
     )
+    PrescriptionItem.objects.create(
+        prescription=rx_a_final,
+        line_number=2,
+        medicine=None,
+        is_non_formulary=True,
+        non_formulary_reason="External allergy-safe formulation",
+        medicine_code_snapshot="NON-FORMULARY",
+        medicine_name_snapshot="Montelukast (Montair Demo)",
+        generic_name_snapshot="Montelukast",
+        brand_name_snapshot="Montair Demo",
+        strength_snapshot="10 mg",
+        dosage_form_snapshot="tablet",
+        dose=Decimal("1.000"),
+        dose_unit="tablet",
+        route="oral",
+        frequency="0-0-1",
+        duration=5,
+    )
     rx_a_final.status = PrescriptionStatus.FINALIZED
     rx_a_final.finalized_by = doc_user
     rx_a_final.finalized_at = now
-    rx_a_final.save(update_fields=["status", "finalized_by", "finalized_at"])
+    rx_a_final.non_formulary_review_confirmed = True
+    rx_a_final.save(
+        update_fields=[
+            "status",
+            "finalized_by",
+            "finalized_at",
+            "non_formulary_review_confirmed",
+        ]
+    )
     rx_a_draft = Prescription.objects.create(
         prescription_number="RX-PT-A-DRAFT",
         encounter=enc_a,
@@ -479,6 +505,11 @@ def test_patient_portal_identity_isolation_release_gates_and_pdfs():
 
     rxs = client_a.get("/api/v1/patient/prescriptions/").json()["data"]
     assert [r["prescription_number"] for r in rxs] == ["RX-PT-A-FINAL"]
+    assert rxs[0]["non_formulary_review_confirmed"] is True
+    assert len(rxs[0]["items"]) == 2
+    assert rxs[0]["items"][0]["is_non_formulary"] is False
+    assert rxs[0]["items"][1]["is_non_formulary"] is True
+    assert rxs[0]["items"][1]["non_formulary_reason"] == "External allergy-safe formulation"
 
     invs = client_a.get("/api/v1/patient/invoices/").json()["data"]
     assert [i["invoice_number"] for i in invs] == ["INV-PT-A-FINAL"]

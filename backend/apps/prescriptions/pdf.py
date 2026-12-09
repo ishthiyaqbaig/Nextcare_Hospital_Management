@@ -67,18 +67,26 @@ def render_prescription_pdf(prescription: Prescription) -> bytes:
         "Instructions",
     ]
 
+    items_list = list(prescription.items.all().order_by("line_number"))
+    has_non_formulary = any(item.is_non_formulary for item in items_list)
     table_rows: list[list[str]] = []
-    for item in prescription.items.all().order_by("line_number"):
+    for item in items_list:
         med_label = item.medicine_name_snapshot
         if item.strength_snapshot:
             med_label = f"{med_label} ({item.strength_snapshot})"
         med_label = f"{med_label} — {item.dosage_form_snapshot}"
+        if item.is_non_formulary:
+            med_label = f"[NON-FORMULARY] {med_label}"
 
         dose_str = f"{_format_decimal_clean(item.dose)} {item.dose_unit}"
         route_freq = f"{item.route} • {item.frequency}"
         dur_str = f"{item.duration} {item.duration_unit}"
         if item.quantity is not None:
             dur_str = f"{dur_str} (Qty: {_format_decimal_clean(item.quantity)})"
+
+        instr = item.instructions.strip() or "As directed"
+        if item.is_non_formulary and item.non_formulary_reason.strip():
+            instr = f"{instr} | Reason: {item.non_formulary_reason.strip()}"
 
         table_rows.append(
             [
@@ -87,7 +95,7 @@ def render_prescription_pdf(prescription: Prescription) -> bytes:
                 escape(dose_str),
                 escape(route_freq),
                 escape(dur_str),
-                escape(item.instructions.strip() or "As directed"),
+                escape(instr),
             ]
         )
 
@@ -95,7 +103,7 @@ def render_prescription_pdf(prescription: Prescription) -> bytes:
         table_rows.append(["—", "No medicine lines recorded in this draft", "—", "—", "—", "—"])
 
     summary_rows: list[tuple[str, str]] = [
-        ("Total Prescribed Items", str(len(prescription.items.all()))),
+        ("Total Prescribed Items", str(len(items_list))),
         (
             "General Instructions",
             escape(prescription.clinical_instructions.strip() or "None specified"),
@@ -107,11 +115,24 @@ def render_prescription_pdf(prescription: Prescription) -> bytes:
             ),
         ),
     ]
+    if has_non_formulary:
+        summary_rows.append(
+            (
+                "Non-Formulary Safety Review",
+                "Clinician reviewed & confirmed (limited automated formulary checks)"
+                if prescription.non_formulary_review_confirmed
+                else "Pending final clinician safety review",
+            )
+        )
 
     notes = [
         f"Prescription ID: {escape(str(prescription.id))} • Issued under Hospital FR-RX workflow.",
         "Physical / institutional clinician verification applies to printed prescriptions.",
     ]
+    if has_non_formulary:
+        notes.append(
+            "Lines marked [NON-FORMULARY] were prescribed outside the active medicine catalogue with clinician justification and limited automated checks."
+        )
 
     return build_hospital_pdf_document(
         hospital_name=hospital_name,

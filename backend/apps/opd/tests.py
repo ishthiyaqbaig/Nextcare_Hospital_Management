@@ -2005,34 +2005,56 @@ def test_b4_cd03_int02_consumer_tariffs_reconciliation_and_upgrade_migration():
     assert IntegrationInbox.objects.filter(id=res3.inbox.id, status=InboxStatus.REJECTED).exists()
 
 
+
 @pytest.mark.django_db(transaction=True)
 def test_b4_cd03_upgrade_migration_preserves_legacy_unknown_without_backfill():
     """Verify real PG schema downgrade/upgrade from opd 0001 -> 0002 keeps legacy rows legacy_unknown."""
     from django.db.migrations.executor import MigrationExecutor
 
     fx = seed_appointment_fixtures()
-    # Roll back strictly opd 0002 & appointments 0004 to simulate pre-CD03 DB, seed Encounter, then upgrade
-    executor = MigrationExecutor(connections["default"])
-    executor.migrate([("opd", "0001_initial"), ("appointments", "0003_queuetoken_encounter_queuetoken_patient_and_more")])
+    connection = connections["default"]
 
-    with connections["default"].cursor() as cur:
-        enc_id = uuid.uuid4()
-        cur.execute(
-            """
-            INSERT INTO encounters (
-                id, encounter_number, patient_id, doctor_id, department_id,
-                visit_type, status, reason, follow_up, created_at, updated_at
-            ) VALUES (%s, %s, %s, %s, %s, 'new', 'draft', 'Pre-migration row', '', NOW(), NOW())
-            """,
-            [str(enc_id), f"ENC-LEG-{uuid.uuid4().hex[:8].upper()}", str(fx["patient_1"].id), str(fx["doc_profile_1"].id), str(fx["opd_dept"].id)],
-        )
+    executor = MigrationExecutor(connection)
+    restore_targets = executor.loader.graph.leaf_nodes()
 
-    executor = MigrationExecutor(connections["default"])
-    executor.migrate([("appointments", "0004_queuetoken_uq_queue_token_active_encounter"), ("opd", "0002_encounter_consultation_service_and_more")])
+    try:
+        executor.migrate([
+            ("opd", "0001_initial"),
+            ("appointments", "0003_queuetoken_encounter_queuetoken_patient_and_more"),
+        ])
 
-    upgraded = Encounter.objects.get(id=enc_id)
-    assert upgraded.consultation_service_id is None
-    assert upgraded.consultation_service_code is None
-    assert upgraded.consultation_service_name is None
-    assert upgraded.consultation_service_snapshot_status == ConsultationServiceSnapshotStatus.LEGACY_UNKNOWN
-    assert upgraded.consultation_service_snapshot_at is None
+        with connection.cursor() as cur:
+            enc_id = uuid.uuid4()
+            cur.execute(
+                """
+                INSERT INTO encounters (
+                    id, encounter_number, patient_id, doctor_id, department_id,
+                    visit_type, status, reason, follow_up, created_at, updated_at
+                ) VALUES (%s, %s, %s, %s, %s, 'new', 'draft', 'Pre-migration row', '', NOW(), NOW())
+                """,
+                [
+                    str(enc_id),
+                    f"ENC-LEG-{uuid.uuid4().hex[:8].upper()}",
+                    str(fx["patient_1"].id),
+                    str(fx["doc_profile_1"].id),
+                    str(fx["opd_dept"].id),
+                ],
+            )
+
+        executor = MigrationExecutor(connection)
+        executor.migrate([
+            ("appointments", "0004_queuetoken_uq_queue_token_active_encounter"),
+            ("opd", "0002_encounter_consultation_service_and_more"),
+        ])
+
+        upgraded = Encounter.objects.get(id=enc_id)
+        assert upgraded.consultation_service_id is None
+        assert upgraded.consultation_service_code is None
+        assert upgraded.consultation_service_name is None
+        assert upgraded.consultation_service_snapshot_status == ConsultationServiceSnapshotStatus.LEGACY_UNKNOWN
+        assert upgraded.consultation_service_snapshot_at is None
+
+    finally:
+        # Restore all dependent migrations for subsequent tests.
+        executor = MigrationExecutor(connection)
+        executor.migrate(restore_targets)

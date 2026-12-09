@@ -174,6 +174,7 @@ class Prescription(models.Model):
     )
     clinical_instructions = models.TextField(blank=True, default="")
     valid_until = models.DateField(null=True, blank=True)
+    non_formulary_review_confirmed = models.BooleanField(default=False)
 
     finalized_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -302,6 +303,8 @@ class PrescriptionItem(models.Model):
     medicine = models.ForeignKey(
         Medicine,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="prescription_items",
     )
 
@@ -311,6 +314,8 @@ class PrescriptionItem(models.Model):
     brand_name_snapshot = models.CharField(max_length=180, blank=True, default="")
     strength_snapshot = models.CharField(max_length=80, blank=True, default="")
     dosage_form_snapshot = models.CharField(max_length=60)
+    is_non_formulary = models.BooleanField(default=False)
+    non_formulary_reason = models.TextField(blank=True, default="")
 
     dose = models.DecimalField(max_digits=10, decimal_places=3)
     dose_unit = models.CharField(max_length=40)
@@ -351,6 +356,22 @@ class PrescriptionItem(models.Model):
                 condition=Q(quantity__isnull=True) | Q(quantity__gt=0),
                 name="ck_rx_item_quantity_positive",
             ),
+            models.CheckConstraint(
+                condition=Q(is_non_formulary=False, medicine__isnull=False)
+                | Q(is_non_formulary=True, medicine__isnull=True),
+                name="ck_rx_item_formulary_ref",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_non_formulary=False)
+                | (
+                    ~Q(non_formulary_reason="")
+                    & ~Q(medicine_name_snapshot="")
+                    & ~Q(generic_name_snapshot="")
+                    & ~Q(strength_snapshot="")
+                    & ~Q(dosage_form_snapshot="")
+                ),
+                name="ck_rx_item_nf_req_fields",
+            ),
         ]
 
     @classmethod
@@ -375,4 +396,5 @@ class PrescriptionItem(models.Model):
         )
 
     def __str__(self) -> str:
-        return f"{self.prescription.prescription_number} #{self.line_number}: {self.medicine_name_snapshot}"
+        prefix = "[Non-Formulary] " if self.is_non_formulary else ""
+        return f"{self.prescription.prescription_number} #{self.line_number}: {prefix}{self.medicine_name_snapshot}"
