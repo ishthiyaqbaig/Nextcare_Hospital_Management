@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     "apps.attendance",
     # NextCare Housekeeping and Laundry Management (FR-HSK)
     "apps.housekeeping",
+    # NextCare Central Sterile Services Department (FR-CSSD)
+    "apps.cssd",
 ]
 
 MIDDLEWARE = [
@@ -237,6 +239,17 @@ SPECTACULAR_SETTINGS = {
         "HskLinenClassificationEnum": "apps.housekeeping.models.LinenClassification",
         "HskLaundryBatchStatusEnum": "apps.housekeeping.models.LaundryBatchStatus",
         "HskLinenLossTypeEnum": "apps.housekeeping.models.LinenLossType",
+        "CssdSterilizationMethodEnum": "apps.cssd.models.SterilizationMethod",
+        "CssdInstrumentProcessingStatusEnum": "apps.cssd.models.InstrumentProcessingStatus",
+        "CssdEquipmentStatusEnum": "apps.cssd.models.EquipmentStatus",
+        "CssdReceiptConditionEnum": "apps.cssd.models.ReceiptCondition",
+        "CssdReceiptStatusEnum": "apps.cssd.models.ReceiptStatus",
+        "CssdDecontaminationStatusEnum": "apps.cssd.models.DecontaminationStatus",
+        "CssdPackagingTypeEnum": "apps.cssd.models.PackagingType",
+        "CssdAssemblyStatusEnum": "apps.cssd.models.AssemblyStatus",
+        "CssdCycleStatusEnum": "apps.cssd.models.CycleStatus",
+        "CssdIndicatorResultEnum": "apps.cssd.models.IndicatorResult",
+        "CssdRecallStatusEnum": "apps.cssd.models.RecallStatus",
     },
 }
 

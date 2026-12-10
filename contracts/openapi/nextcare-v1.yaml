@@ -2685,6 +2685,614 @@ paths:
                 items:
                   $ref: '#/components/schemas/BloodRequestOutput'
           description: ''
+  /api/v1/cssd/batches/:
+    get:
+      operationId: api_v1_cssd_batches_list
+      summary: List sterilization batches
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SterilizationBatch'
+          description: ''
+    post:
+      operationId: api_v1_cssd_batches_create
+      summary: Create sterilization cycle batch
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SterilizationBatchCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SterilizationBatchCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SterilizationBatchCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SterilizationBatch'
+          description: ''
+  /api/v1/cssd/batches/{id}/advance/:
+    post:
+      operationId: api_v1_cssd_batches_advance_create
+      summary: Advance sterilization cycle and record monitoring evidence
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SterilizationCycleAdvanceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SterilizationCycleAdvanceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SterilizationCycleAdvanceRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SterilizationBatch'
+          description: ''
+  /api/v1/cssd/batches/{id}/release/:
+    post:
+      operationId: api_v1_cssd_batches_release_create
+      summary: Release or reject a sterilization batch
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchReleaseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BatchReleaseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BatchReleaseRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SterilizationBatch'
+          description: ''
+  /api/v1/cssd/categories/:
+    get:
+      operationId: api_v1_cssd_categories_list
+      summary: List instrument categories
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CssdInstrumentCategory'
+          description: ''
+    post:
+      operationId: api_v1_cssd_categories_create
+      summary: Create instrument category
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentCategoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentCategoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentCategoryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CssdInstrumentCategory'
+          description: ''
+  /api/v1/cssd/decontamination/:
+    get:
+      operationId: api_v1_cssd_decontamination_list
+      summary: List decontamination work orders
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DecontaminationWorkOrder'
+          description: ''
+  /api/v1/cssd/decontamination/{id}/advance/:
+    post:
+      operationId: api_v1_cssd_decontamination_advance_create
+      summary: Advance decontamination & inspection status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecontaminationAdvanceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DecontaminationAdvanceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DecontaminationAdvanceRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecontaminationWorkOrder'
+          description: ''
+  /api/v1/cssd/distributions/:
+    get:
+      operationId: api_v1_cssd_distributions_list
+      summary: List sterile distributions
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SterileDistribution'
+          description: ''
+    post:
+      operationId: api_v1_cssd_distributions_create
+      summary: Issue a released sterile package to a department
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SterileDistributionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SterileDistributionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SterileDistributionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SterileDistribution'
+          description: ''
+  /api/v1/cssd/equipment/:
+    get:
+      operationId: api_v1_cssd_equipment_list
+      summary: List sterilization equipment
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SterilizationEquipment'
+          description: ''
+    post:
+      operationId: api_v1_cssd_equipment_create
+      summary: Register sterilization equipment
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SterilizationEquipmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SterilizationEquipmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SterilizationEquipmentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SterilizationEquipment'
+          description: ''
+  /api/v1/cssd/instrument-sets/:
+    get:
+      operationId: api_v1_cssd_instrument_sets_list
+      summary: List instrument sets
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CssdInstrumentSet'
+          description: ''
+    post:
+      operationId: api_v1_cssd_instrument_sets_create
+      summary: Create instrument set with composition items
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentSetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentSetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentSetRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CssdInstrumentSet'
+          description: ''
+  /api/v1/cssd/instruments/:
+    get:
+      operationId: api_v1_cssd_instruments_list
+      summary: List CSSD instruments
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CssdInstrument'
+          description: ''
+    post:
+      operationId: api_v1_cssd_instruments_create
+      summary: Create CSSD instrument
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CssdInstrumentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CssdInstrument'
+          description: ''
+  /api/v1/cssd/overview/:
+    get:
+      operationId: api_v1_cssd_overview_retrieve
+      summary: Get CSSD dashboard metrics
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/cssd/packages/:
+    get:
+      operationId: api_v1_cssd_packages_list
+      summary: List assembled & packaged sets / sterile storage
+      parameters:
+      - in: query
+        name: assembly_status
+        schema:
+          type: string
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SetAssemblyPackage'
+          description: ''
+    post:
+      operationId: api_v1_cssd_packages_create
+      summary: Assemble and package an instrument set
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAssemblyPackageRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SetAssemblyPackageRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SetAssemblyPackageRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetAssemblyPackage'
+          description: ''
+  /api/v1/cssd/recalls/:
+    get:
+      operationId: api_v1_cssd_recalls_list
+      summary: List sterilization batch recalls
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CssdRecall'
+          description: ''
+    post:
+      operationId: api_v1_cssd_recalls_create
+      summary: Initiate a sterilization batch recall
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CssdRecallCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CssdRecallCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CssdRecallCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CssdRecall'
+          description: ''
+  /api/v1/cssd/receipts/:
+    get:
+      operationId: api_v1_cssd_receipts_list
+      summary: List dirty instrument receipts
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CssdReceipt'
+          description: ''
+    post:
+      operationId: api_v1_cssd_receipts_create
+      summary: Receive dirty instruments (idempotent on source_event_id)
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CssdReceiptRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CssdReceiptRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CssdReceiptRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CssdReceipt'
+          description: ''
+  /api/v1/cssd/reports/export/:
+    get:
+      operationId: api_v1_cssd_reports_export_retrieve
+      summary: Export sterilization batches report (CSV)
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/cssd/returns/:
+    get:
+      operationId: api_v1_cssd_returns_list
+      summary: List CSSD returns
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CssdReturn'
+          description: ''
+    post:
+      operationId: api_v1_cssd_returns_create
+      summary: Record returned sterile package and optionally trigger reprocessing
+      tags:
+      - FR-CSSD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CssdReturnRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CssdReturnRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CssdReturnRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CssdReturn'
+          description: ''
+  /api/v1/cssd/traceability/:
+    get:
+      operationId: api_v1_cssd_traceability_retrieve
+      summary: Trace package, batch, distribution, and recall lineage
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Package code or Batch code
+      tags:
+      - FR-CSSD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/emr/encounters/{encounter_id}/diagnoses/:
     get:
       operationId: api_v1_emr_encounters_diagnoses_list
@@ -11971,6 +12579,19 @@ components:
       - outcome
       - resource_id
       - resource_type
+    BatchReleaseRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/CssdCycleStatusEnum'
+        remarks:
+          type: string
+          default: ''
+        rejection_reason:
+          type: string
+          default: ''
+      required:
+      - decision
     BillingCharge:
       type: object
       properties:
@@ -13167,6 +13788,734 @@ components:
         * `granted` - Granted
         * `denied` - Denied
         * `withdrawn` - Withdrawn
+    CssdAssemblyStatusEnum:
+      enum:
+      - assembled
+      - incomplete_exception
+      - packaged
+      - in_cycle
+      - sterile_stored
+      - issued
+      - quarantined
+      - recalled
+      - expired
+      type: string
+      description: |-
+        * `assembled` - Assembled
+        * `incomplete_exception` - Incomplete (Approved Exception)
+        * `packaged` - Packaged
+        * `in_cycle` - In Sterilization Cycle
+        * `sterile_stored` - Sterile Storage
+        * `issued` - Issued / Distributed
+        * `quarantined` - Quarantined
+        * `recalled` - Recalled
+        * `expired` - Expired
+    CssdCycleStatusEnum:
+      enum:
+      - created
+      - loaded
+      - running
+      - completed
+      - monitoring_pending
+      - passed
+      - failed
+      - released
+      - rejected
+      - recalled
+      type: string
+      description: |-
+        * `created` - Created
+        * `loaded` - Loaded
+        * `running` - Running
+        * `completed` - Cycle Completed
+        * `monitoring_pending` - Monitoring Pending
+        * `passed` - Monitoring Passed
+        * `failed` - Failed
+        * `released` - Released for Distribution
+        * `rejected` - Rejected
+        * `recalled` - Recalled
+    CssdDecontaminationStatusEnum:
+      enum:
+      - pending
+      - in_progress
+      - completed
+      - inspection_passed
+      - inspection_failed
+      - reprocessing_required
+      type: string
+      description: |-
+        * `pending` - Pending Decontamination
+        * `in_progress` - In Decontamination
+        * `completed` - Decontamination Completed
+        * `inspection_passed` - Inspection Passed
+        * `inspection_failed` - Inspection Failed
+        * `reprocessing_required` - Reprocessing Required
+    CssdEquipmentStatusEnum:
+      enum:
+      - available
+      - in_use
+      - maintenance
+      - out_of_service
+      type: string
+      description: |-
+        * `available` - Available
+        * `in_use` - In Use
+        * `maintenance` - Under Maintenance
+        * `out_of_service` - Out of Service
+    CssdIndicatorResultEnum:
+      enum:
+      - pending
+      - pass
+      - fail
+      - not_required
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `pass` - Pass
+        * `fail` - Fail
+        * `not_required` - Not Required
+    CssdInstrument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        instrument_code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+          readOnly: true
+        manufacturer:
+          type: string
+          maxLength: 120
+        model_number:
+          type: string
+          maxLength: 80
+        serial_number:
+          type: string
+          maxLength: 80
+        processing_status:
+          $ref: '#/components/schemas/CssdInstrumentProcessingStatusEnum'
+        current_location:
+          type: string
+          maxLength: 160
+        description:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - category_name
+      - created_at
+      - id
+      - instrument_code
+      - name
+    CssdInstrumentCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+    CssdInstrumentCategoryRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    CssdInstrumentProcessingStatusEnum:
+      enum:
+      - available_sterile
+      - dirty_received
+      - in_decontamination
+      - inspected
+      - assembled
+      - packaged
+      - in_sterilization
+      - quarantined
+      - damaged
+      type: string
+      description: |-
+        * `available_sterile` - Available Sterile
+        * `dirty_received` - Dirty Received
+        * `in_decontamination` - In Decontamination
+        * `inspected` - Inspected
+        * `assembled` - Assembled
+        * `packaged` - Packaged
+        * `in_sterilization` - In Sterilization
+        * `quarantined` - Quarantined
+        * `damaged` - Damaged / Out of Service
+    CssdInstrumentRequest:
+      type: object
+      properties:
+        instrument_code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        manufacturer:
+          type: string
+          maxLength: 120
+        model_number:
+          type: string
+          maxLength: 80
+        serial_number:
+          type: string
+          maxLength: 80
+        processing_status:
+          $ref: '#/components/schemas/CssdInstrumentProcessingStatusEnum'
+        current_location:
+          type: string
+          maxLength: 160
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - category
+      - instrument_code
+      - name
+    CssdInstrumentSet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        set_code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+          readOnly: true
+        default_sterilization_method:
+          $ref: '#/components/schemas/CssdSterilizationMethodEnum'
+        description:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CssdInstrumentSetItem'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - category_name
+      - created_at
+      - id
+      - name
+      - set_code
+    CssdInstrumentSetItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        instrument:
+          type: string
+          format: uuid
+        instrument_code:
+          type: string
+          readOnly: true
+        instrument_name:
+          type: string
+          readOnly: true
+        required_quantity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_mandatory:
+          type: boolean
+      required:
+      - id
+      - instrument
+      - instrument_code
+      - instrument_name
+    CssdInstrumentSetItemRequest:
+      type: object
+      properties:
+        instrument:
+          type: string
+          format: uuid
+        required_quantity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_mandatory:
+          type: boolean
+      required:
+      - instrument
+    CssdInstrumentSetRequest:
+      type: object
+      properties:
+        set_code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        default_sterilization_method:
+          $ref: '#/components/schemas/CssdSterilizationMethodEnum'
+        description:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CssdInstrumentSetItemRequest'
+        is_active:
+          type: boolean
+      required:
+      - category
+      - name
+      - set_code
+    CssdPackagingTypeEnum:
+      enum:
+      - pouch
+      - wrap
+      - rigid_container
+      - tray
+      type: string
+      description: |-
+        * `pouch` - Sterilization Pouch
+        * `wrap` - CSR Wrap
+        * `rigid_container` - Rigid Sterilization Container
+        * `tray` - Wrapped Instrument Tray
+    CssdRecall:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        recall_code:
+          type: string
+          maxLength: 30
+        batch:
+          type: string
+          format: uuid
+        batch_code:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+        initiated_by_id:
+          type: string
+          format: uuid
+        initiated_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/CssdRecallStatusEnum'
+        affected_departments: {}
+        disposition_notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch
+      - batch_code
+      - created_at
+      - id
+      - initiated_at
+      - initiated_by_id
+      - reason
+      - recall_code
+    CssdRecallCreateRequest:
+      type: object
+      properties:
+        batch:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+      required:
+      - batch
+      - reason
+    CssdRecallStatusEnum:
+      enum:
+      - open
+      - notified
+      - quarantined
+      - closed
+      type: string
+      description: |-
+        * `open` - Open
+        * `notified` - Departments Notified
+        * `quarantined` - Quarantined
+        * `closed` - Closed
+    CssdReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        receipt_code:
+          type: string
+          readOnly: true
+        source_department:
+          type: string
+          format: uuid
+        source_department_name:
+          type: string
+          readOnly: true
+        source_location:
+          type: string
+          maxLength: 160
+        source_event_id:
+          type: string
+          maxLength: 120
+        sending_employee:
+          type: string
+          format: uuid
+          nullable: true
+        receiving_employee:
+          type: string
+          format: uuid
+          nullable: true
+        received_at:
+          type: string
+          format: date-time
+        instrument_set:
+          type: string
+          format: uuid
+          nullable: true
+        instrument_set_name:
+          type: string
+          readOnly: true
+        instrument:
+          type: string
+          format: uuid
+          nullable: true
+        instrument_name:
+          type: string
+          readOnly: true
+        expected_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        received_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        condition_on_receipt:
+          $ref: '#/components/schemas/CssdReceiptConditionEnum'
+        container_reference:
+          type: string
+          maxLength: 80
+        remarks:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CssdReceiptStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - instrument_name
+      - instrument_set_name
+      - receipt_code
+      - received_at
+      - source_department
+      - source_department_name
+      - status
+    CssdReceiptConditionEnum:
+      enum:
+      - good
+      - soiled
+      - damaged
+      - incomplete
+      type: string
+      description: |-
+        * `good` - Intact / Expected Condition
+        * `soiled` - Heavily Soiled
+        * `damaged` - Damaged
+        * `incomplete` - Missing Items
+    CssdReceiptRequest:
+      type: object
+      properties:
+        source_department:
+          type: string
+          format: uuid
+        source_location:
+          type: string
+          maxLength: 160
+        source_event_id:
+          type: string
+          maxLength: 120
+        sending_employee:
+          type: string
+          format: uuid
+          nullable: true
+        receiving_employee:
+          type: string
+          format: uuid
+          nullable: true
+        received_at:
+          type: string
+          format: date-time
+        instrument_set:
+          type: string
+          format: uuid
+          nullable: true
+        instrument:
+          type: string
+          format: uuid
+          nullable: true
+        expected_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        received_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        condition_on_receipt:
+          $ref: '#/components/schemas/CssdReceiptConditionEnum'
+        container_reference:
+          type: string
+          maxLength: 80
+        remarks:
+          type: string
+      required:
+      - received_at
+      - source_department
+    CssdReceiptStatusEnum:
+      enum:
+      - received
+      - verified
+      - discrepancy
+      type: string
+      description: |-
+        * `received` - Received
+        * `verified` - Verified
+        * `discrepancy` - Discrepancy Noted
+    CssdReturn:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        return_code:
+          type: string
+          readOnly: true
+        package:
+          type: string
+          format: uuid
+        package_code:
+          type: string
+          readOnly: true
+        returning_department:
+          type: string
+          format: uuid
+        returning_department_name:
+          type: string
+          readOnly: true
+        return_condition:
+          $ref: '#/components/schemas/CssdReceiptConditionEnum'
+        reason:
+          type: string
+        returned_at:
+          type: string
+          format: date-time
+        reprocessing_triggered:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - package
+      - package_code
+      - reason
+      - return_code
+      - returned_at
+      - returning_department
+      - returning_department_name
+    CssdReturnRequest:
+      type: object
+      properties:
+        package:
+          type: string
+          format: uuid
+        returning_department:
+          type: string
+          format: uuid
+        return_condition:
+          $ref: '#/components/schemas/CssdReceiptConditionEnum'
+        reason:
+          type: string
+          minLength: 1
+        returned_at:
+          type: string
+          format: date-time
+        reprocessing_triggered:
+          type: boolean
+      required:
+      - package
+      - reason
+      - returned_at
+      - returning_department
+    CssdSterilizationMethodEnum:
+      enum:
+      - steam
+      - eto
+      - plasma_h2o2
+      - dry_heat
+      - chemical
+      type: string
+      description: |-
+        * `steam` - Steam Sterilization (Autoclave)
+        * `eto` - Ethylene Oxide (EtO)
+        * `plasma_h2o2` - Hydrogen Peroxide Gas Plasma
+        * `dry_heat` - Dry Heat
+        * `chemical` - Chemical Sterilant
+    DecontaminationAdvanceRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/CssdDecontaminationStatusEnum'
+        assigned_employee:
+          type: string
+          format: uuid
+          nullable: true
+        inspection_notes:
+          type: string
+          default: ''
+        rejection_reason:
+          type: string
+          default: ''
+      required:
+      - status
+    DecontaminationWorkOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        order_code:
+          type: string
+          maxLength: 30
+        receipt:
+          type: string
+          format: uuid
+        receipt_code:
+          type: string
+          readOnly: true
+        workstation:
+          type: string
+          maxLength: 80
+        cleaning_method:
+          type: string
+          maxLength: 120
+        assigned_employee:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_employee_name:
+          type: string
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/CssdDecontaminationStatusEnum'
+        inspection_notes:
+          type: string
+        rejection_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_employee_name
+      - created_at
+      - id
+      - order_code
+      - receipt
+      - receipt_code
     Department:
       type: object
       properties:
@@ -21455,6 +22804,120 @@ components:
       - name
       - service_category
       - service_code
+    SetAssemblyPackage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        package_code:
+          type: string
+          readOnly: true
+        decontamination_order:
+          type: string
+          format: uuid
+          nullable: true
+        instrument_set:
+          type: string
+          format: uuid
+        instrument_set_name:
+          type: string
+          readOnly: true
+        set_composition_snapshot:
+          readOnly: true
+        assembled_by:
+          type: string
+          format: uuid
+          nullable: true
+        inspected_by:
+          type: string
+          format: uuid
+          nullable: true
+        packaged_by:
+          type: string
+          format: uuid
+          nullable: true
+        packaging_type:
+          $ref: '#/components/schemas/CssdPackagingTypeEnum'
+        indicator_strip_code:
+          type: string
+          maxLength: 60
+        assembly_status:
+          allOf:
+          - $ref: '#/components/schemas/CssdAssemblyStatusEnum'
+          readOnly: true
+        missing_items_notes:
+          type: string
+        packaged_at:
+          type: string
+          format: date-time
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assembly_status
+      - created_at
+      - id
+      - instrument_set
+      - instrument_set_name
+      - package_code
+      - packaged_at
+      - set_composition_snapshot
+    SetAssemblyPackageRequest:
+      type: object
+      properties:
+        decontamination_order:
+          type: string
+          format: uuid
+          nullable: true
+        instrument_set:
+          type: string
+          format: uuid
+        assembled_by:
+          type: string
+          format: uuid
+          nullable: true
+        inspected_by:
+          type: string
+          format: uuid
+          nullable: true
+        packaged_by:
+          type: string
+          format: uuid
+          nullable: true
+        packaging_type:
+          $ref: '#/components/schemas/CssdPackagingTypeEnum'
+        indicator_strip_code:
+          type: string
+          maxLength: 60
+        missing_items_notes:
+          type: string
+        packaged_at:
+          type: string
+          format: date-time
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        verified_item_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          writeOnly: true
+        allow_incomplete_exception:
+          type: boolean
+          writeOnly: true
+          default: false
+      required:
+      - instrument_set
+      - packaged_at
     SexEnum:
       enum:
       - male
@@ -21715,6 +23178,297 @@ components:
           default: true
       required:
       - code
+      - name
+    SterileDistribution:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        distribution_code:
+          type: string
+          readOnly: true
+        package:
+          type: string
+          format: uuid
+        package_code:
+          type: string
+          readOnly: true
+        batch:
+          type: string
+          format: uuid
+        batch_code:
+          type: string
+          readOnly: true
+        destination_department:
+          type: string
+          format: uuid
+        destination_department_name:
+          type: string
+          readOnly: true
+        destination_location:
+          type: string
+          maxLength: 160
+        issued_by:
+          type: string
+          format: uuid
+          nullable: true
+        received_by:
+          type: string
+          format: uuid
+          nullable: true
+        issued_at:
+          type: string
+          format: date-time
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch
+      - batch_code
+      - created_at
+      - destination_department
+      - destination_department_name
+      - distribution_code
+      - id
+      - issued_at
+      - package
+      - package_code
+    SterileDistributionRequest:
+      type: object
+      properties:
+        package:
+          type: string
+          format: uuid
+        batch:
+          type: string
+          format: uuid
+        destination_department:
+          type: string
+          format: uuid
+        destination_location:
+          type: string
+          maxLength: 160
+        issued_by:
+          type: string
+          format: uuid
+          nullable: true
+        received_by:
+          type: string
+          format: uuid
+          nullable: true
+        issued_at:
+          type: string
+          format: date-time
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        remarks:
+          type: string
+      required:
+      - batch
+      - destination_department
+      - issued_at
+      - package
+    SterilizationBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        batch_code:
+          type: string
+          maxLength: 30
+        equipment:
+          type: string
+          format: uuid
+        equipment_name:
+          type: string
+          readOnly: true
+        sterilization_method:
+          $ref: '#/components/schemas/CssdSterilizationMethodEnum'
+        operator:
+          type: string
+          format: uuid
+          nullable: true
+        operator_name:
+          type: string
+          readOnly: true
+        package_codes:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cycle_status:
+          $ref: '#/components/schemas/CssdCycleStatusEnum'
+        physical_params_ok:
+          type: boolean
+        chemical_indicator_result:
+          $ref: '#/components/schemas/CssdIndicatorResultEnum'
+        biological_indicator_result:
+          $ref: '#/components/schemas/CssdIndicatorResultEnum'
+        monitoring_notes:
+          type: string
+        released_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        released_at:
+          type: string
+          format: date-time
+          nullable: true
+        release_remarks:
+          type: string
+        rejection_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch_code
+      - created_at
+      - equipment
+      - equipment_name
+      - id
+      - operator_name
+      - package_codes
+    SterilizationBatchCreateRequest:
+      type: object
+      properties:
+        equipment:
+          type: string
+          format: uuid
+        sterilization_method:
+          $ref: '#/components/schemas/CssdSterilizationMethodEnum'
+        package_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        operator:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - equipment
+      - package_ids
+      - sterilization_method
+    SterilizationCycleAdvanceRequest:
+      type: object
+      properties:
+        cycle_status:
+          $ref: '#/components/schemas/CssdCycleStatusEnum'
+        physical_params_ok:
+          type: boolean
+        chemical_indicator_result:
+          $ref: '#/components/schemas/CssdIndicatorResultEnum'
+        biological_indicator_result:
+          $ref: '#/components/schemas/CssdIndicatorResultEnum'
+        monitoring_notes:
+          type: string
+          default: ''
+      required:
+      - cycle_status
+    SterilizationEquipment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        equipment_code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 160
+        sterilization_method:
+          $ref: '#/components/schemas/CssdSterilizationMethodEnum'
+        manufacturer:
+          type: string
+          maxLength: 120
+        model_number:
+          type: string
+          maxLength: 80
+        serial_number:
+          type: string
+          maxLength: 80
+        operational_status:
+          $ref: '#/components/schemas/CssdEquipmentStatusEnum'
+        last_validated_at:
+          type: string
+          format: date-time
+          nullable: true
+        next_validation_date:
+          type: string
+          format: date
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - equipment_code
+      - id
+      - name
+    SterilizationEquipmentRequest:
+      type: object
+      properties:
+        equipment_code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        sterilization_method:
+          $ref: '#/components/schemas/CssdSterilizationMethodEnum'
+        manufacturer:
+          type: string
+          maxLength: 120
+        model_number:
+          type: string
+          maxLength: 80
+        serial_number:
+          type: string
+          maxLength: 80
+        operational_status:
+          $ref: '#/components/schemas/CssdEquipmentStatusEnum'
+        last_validated_at:
+          type: string
+          format: date-time
+          nullable: true
+        next_validation_date:
+          type: string
+          format: date
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - equipment_code
       - name
     Tariff:
       type: object
