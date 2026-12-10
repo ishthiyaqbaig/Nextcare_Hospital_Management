@@ -184,6 +184,10 @@ class CleaningTaskCreateSerializer(serializers.ModelSerializer):
             "supervisor",
             "scheduled_at",
         ]
+        validators = []
+        extra_kwargs = {
+            "source_event_id": {"validators": []},
+        }
 
 
 class CleaningTaskAssignSerializer(serializers.Serializer):

@@ -9,6 +9,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.views import APIView
 
 from apps.administration.models import Department
@@ -558,7 +559,19 @@ class AttendanceCorrectionReviewView(AttendancePortalView):
         return api_success(AttendanceCorrectionSerializer(updated).data, request=request)
 
 
+class CsvTextRenderer(BaseRenderer):
+    """Allow DRF ?format=csv content negotiation alongside JSON."""
+
+    media_type = "text/csv"
+    format = "csv"
+    charset = "utf-8"
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return data
+
+
 class MonthlyAttendanceReportView(AttendancePortalView):
+    renderer_classes = [JSONRenderer, CsvTextRenderer]
     audit_module_code = "FR-ATT"
     audit_resource_type = "AttendanceReport"
     permission_map = {
