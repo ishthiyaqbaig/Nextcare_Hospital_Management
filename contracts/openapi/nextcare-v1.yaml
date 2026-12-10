@@ -1524,6 +1524,53 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/blood-bank/requests/:
+    get:
+      operationId: blood_bank_queue
+      summary: List blood requests for the authorized hospital
+      description: Requires Blood Bank workspace access and hospital-scoped FR-BBK blood request view permission.
+      security: [{cookieAuth: []}]
+      tags: [Blood Bank]
+      responses:
+        '200': {$ref: '#/components/responses/BloodRequestList'}
+        '403': {description: Access denied}
+  /api/v1/blood-bank/encounters/{encounter_id}/requests/:
+    parameters:
+    - {name: encounter_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: blood_bank_encounter_requests
+      summary: List requests for the assigned doctor's encounter
+      security: [{cookieAuth: []}]
+      tags: [Blood Bank]
+      responses:
+        '200': {$ref: '#/components/responses/BloodRequestList'}
+        '403': {description: Access denied}
+        '404': {description: Encounter unavailable}
+    post:
+      operationId: blood_bank_create_request
+      summary: Record an in-progress OPD encounter request for review
+      security: [{cookieAuth: []}]
+      tags: [Blood Bank]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [component, quantity, indication, priority, submission_id]
+              properties:
+                component: {type: string, maxLength: 120}
+                quantity: {type: integer, minimum: 1, maximum: 32767}
+                indication: {type: string, maxLength: 4000}
+                priority: {type: string, enum: [routine, urgent]}
+                submission_id: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/BloodRequestResult'}
+        '201': {$ref: '#/components/responses/BloodRequestResult'}
+        '400': {description: Invalid request data}
+        '403': {description: Access denied}
+        '404': {description: Encounter unavailable}
+        '409': {description: Encounter inactive or submission ID reused with different data}
   /api/v1/billing/charges/:
     get:
       operationId: api_v1_billing_charges_list
@@ -6204,7 +6251,43 @@ paths:
                 additionalProperties: {}
           description: ''
 components:
+  responses:
+    BloodRequestList:
+      description: Paginated blood requests
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items: {$ref: '#/components/schemas/BloodRequest'}
+              meta: {type: object}
+              links: {type: object}
+    BloodRequestResult:
+      description: Recorded pending request
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: {$ref: '#/components/schemas/BloodRequest'}
+              meta: {type: object}
+              links: {type: object, nullable: true}
   schemas:
+    BloodRequest:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        patient_uhid: {type: string}
+        encounter_number: {type: string}
+        clinician: {type: string}
+        component: {type: string}
+        quantity: {type: integer}
+        indication: {type: string}
+        priority: {type: string, enum: [routine, urgent]}
+        status: {type: string, enum: [pending_review]}
+        created_at: {type: string, format: date-time}
     AppointmentBookingRequestRequest:
       type: object
       properties:
