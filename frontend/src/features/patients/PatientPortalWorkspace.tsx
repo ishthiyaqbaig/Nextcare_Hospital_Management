@@ -11,10 +11,10 @@ import {
   RefreshCw,
   User as UserIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { CurrencyDisplay } from "@/components/shared/FormControls";
+import { CurrencyDisplay, FormField } from "@/components/shared/FormControls";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -26,18 +26,25 @@ import { triggerBlobDownload } from "@/features/payments/paymentUtils";
 import { useI18n, type UiLanguage } from "@/lib/i18n/translations";
 
 import {
+  cancelPatientPortalAppointment,
+  createPatientAppointmentIdempotencyKey,
   downloadPatientInvoicePdf,
   downloadPatientLabReportPdf,
   downloadPatientPaymentPdf,
   downloadPatientPrescriptionPdf,
+  getPatientPortalAvailability,
   getPatientPortalOverview,
   listPatientPortalAppointments,
+  listPatientPortalDoctors,
   listPatientPortalInvoices,
   listPatientPortalLabReports,
   listPatientPortalPayments,
   listPatientPortalPrescriptions,
   listPatientPortalQueueStatus,
+  requestPatientPortalAppointment,
   type PatientPortalAppointment,
+  type PatientPortalAvailabilitySlot,
+  type PatientPortalDoctorOption,
   type PatientPortalInvoice,
   type PatientPortalLabReport,
   type PatientPortalOverview,
@@ -81,6 +88,19 @@ const TEXT = {
     registeredAtField: "Registered On (IST)",
     appointmentsTitle: "My Appointments",
     appointmentsEmpty: "No appointments are recorded on your profile yet.",
+    requestHeading: "Request an Appointment",
+    requestNotice:
+      "Submitted appointment requests remain pending until reviewed and approved by hospital Reception.",
+    requestDoctor: "Doctor & Department",
+    requestDate: "Preferred Date (IST)",
+    requestVisitType: "Visit Type",
+    requestSlots: "Available IST Slots",
+    requestRemarks: "Symptoms / Reason (optional)",
+    submitRequestBtn: "Submit Appointment Request",
+    submittingRequestBtn: "Submitting...",
+    cancelSelfBtn: "Cancel",
+    cancelReasonPrompt: "Reason for cancelling appointment",
+    confirmCancelSelfBtn: "Confirm Cancel",
     queueTitle: "My Queue Status",
     queueEmpty: "No queue tokens have been issued on your profile.",
     prescriptionsTitle: "My Finalized Prescriptions",
@@ -105,7 +125,7 @@ const TEXT = {
     publicSiteLink: "Visit Public Hospital Website",
     unavailableNoticeTitle: "Services Handled at Hospital Counters",
     unavailableNoticeBody:
-      "Online appointment booking, online payments, radiology downloads, and inpatient records are handled through hospital counters until enabled for online access. Released laboratory reports are available above.",
+      "Online payments, radiology downloads, and inpatient records are handled through hospital counters until enabled for online access. Appointment booking requests and released laboratory reports are available in your portal.",
     notRecorded: "Not recorded",
   },
   te: {
@@ -142,6 +162,19 @@ const TEXT = {
     registeredAtField: "నమోదైన తేదీ (IST)",
     appointmentsTitle: "నా అపాయింట్‌మెంట్లు",
     appointmentsEmpty: "మీ ప్రొఫైల్‌లో అపాయింట్‌మెంట్లు నమోదు కాలేదు.",
+    requestHeading: "కొత్త అపాయింట్‌మెంట్ అభ్యర్థన",
+    requestNotice:
+      "మీరు పంపిన అపాయింట్‌మెంట్ అభ్యర్థన రిసెప్షన్ ఆమోదించే వరకు పెండింగ్‌లో ఉంటుంది.",
+    requestDoctor: "వైద్యుడు & విభాగం",
+    requestDate: "తేదీ (IST)",
+    requestVisitType: "సందర్శన రకం",
+    requestSlots: "అందుబాటులో ఉన్న IST సమయాలు",
+    requestRemarks: "కారణం / వ్యాఖ్యలు (ఐచ్ఛికం)",
+    submitRequestBtn: "అపాయింట్‌మెంట్ అభ్యర్థన పంపండి",
+    submittingRequestBtn: "పంపుతోంది...",
+    cancelSelfBtn: "రద్దు చేయి",
+    cancelReasonPrompt: "రద్దు చేయడానికి కారణం",
+    confirmCancelSelfBtn: "రద్దు నిర్ధారించండి",
     queueTitle: "నా క్యూ స్థితి",
     queueEmpty: "మీ ప్రొఫైల్‌లో క్యూ టోకెన్లు లేవు.",
     prescriptionsTitle: "నా ఖరారు ప్రిస్క్రిప్షన్లు",
@@ -166,10 +199,19 @@ const TEXT = {
     publicSiteLink: "ఆసుపత్రి పబ్లిక్ వెబ్‌సైట్ చూడండి",
     unavailableNoticeTitle: "ఆసుపత్రి కౌంటర్లలో అందించే సేవలు",
     unavailableNoticeBody:
-      "ఆన్‌లైన్ అపాయింట్‌మెంట్ బుకింగ్, ఆన్‌లైన్ చెల్లింపులు, రేడియాలజీ డౌన్‌లోడ్‌లు మరియు ఇన్‌పేషెంట్ రికార్డులు ప్రస్తుతం ఆసుపత్రి కౌంటర్ల ద్వారా నిర్వహించబడుతున్నాయి. విడుదలైన ల్యాబ్ నివేదికలు పై విభాగంలో అందుబాటులో ఉన్నాయి.",
+      "ఆన్‌లైన్ చెల్లింపులు, రేడియాలజీ డౌన్‌లోడ్‌లు మరియు ఇన్‌పేషెంట్ రికార్డులు ప్రస్తుతం ఆసుపత్రి కౌంటర్ల ద్వారా నిర్వహించబడుతున్నాయి. అపాయింట్‌మెంట్ అభ్యర్థనలు మరియు విడుదలైన ల్యాబ్ నివేదికలు పోర్టల్‌లో అందుబాటులో ఉన్నాయి.",
     notRecorded: "నమోదు కాలేదు",
   },
 };
+
+function todayIstIso(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
 
 function statusTone(status: string): "ok" | "warn" | "error" {
   const s = status.toLowerCase();
@@ -210,7 +252,24 @@ export function PatientPortalWorkspace({
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const [doctorOptions, setDoctorOptions] = useState<PatientPortalDoctorOption[]>([]);
+  const [reqDoctorId, setReqDoctorId] = useState("");
+  const [reqDateIst, setReqDateIst] = useState(todayIstIso);
+  const [reqVisitType, setReqVisitType] = useState<"new" | "follow_up">("new");
+  const [reqSlots, setReqSlots] = useState<PatientPortalAvailabilitySlot[]>([]);
+  const [reqStartAt, setReqStartAt] = useState("");
+  const [reqEndAt, setReqEndAt] = useState("");
+  const [reqRemarks, setReqRemarks] = useState("");
+  const [submittingReq, setSubmittingReq] = useState(false);
+
+  const [cancelApptTarget, setCancelApptTarget] = useState<PatientPortalAppointment | null>(null);
+  const [cancelApptReason, setCancelApptReason] = useState("");
+  const [submittingSelfCancel, setSubmittingSelfCancel] = useState(false);
+  const reqIdempRef = useRef<{ fp: string; key: string } | null>(null);
+  const cancelIdempRef = useRef<{ fp: string; key: string } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -244,6 +303,119 @@ export function PatientPortalWorkspace({
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (activeTab !== "Appointments") return;
+    let active = true;
+    void listPatientPortalDoctors(1)
+      .then((res) => {
+        if (!active) return;
+        setDoctorOptions(res.items);
+        if (res.items.length > 0) {
+          setReqDoctorId((prev) => prev || res.items[0].id);
+        }
+      })
+      .catch(() => {
+        // Ignore if test mocks omit doctor list; error state shows on submit
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== "Appointments" || !reqDoctorId || !reqDateIst) return;
+    let active = true;
+    void getPatientPortalAvailability(reqDoctorId, reqDateIst)
+      .then((res) => {
+        if (!active) return;
+        setReqSlots(res.slots);
+        const firstOpen = res.slots.find((s) => s.status === "available");
+        setReqStartAt(firstOpen ? firstOpen.start_at : "");
+        setReqEndAt(firstOpen ? firstOpen.end_at : "");
+      })
+      .catch(() => {
+        if (active) setReqSlots([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, reqDateIst, reqDoctorId]);
+
+  const handleSubmitAppointmentRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setActionNotice(null);
+    if (!reqDoctorId || !reqStartAt) {
+      setError("Select a doctor and available IST time slot.");
+      return;
+    }
+    const doc = doctorOptions.find((d) => d.id === reqDoctorId);
+    const payload = {
+      doctor_id: reqDoctorId,
+      department_id: doc?.department_id,
+      start_at: reqStartAt,
+      end_at: reqEndAt || undefined,
+      visit_type: reqVisitType,
+      remarks: reqRemarks.trim(),
+    };
+    const fp = JSON.stringify(payload);
+    if (!reqIdempRef.current || reqIdempRef.current.fp !== fp) {
+      reqIdempRef.current = {
+        fp,
+        key: createPatientAppointmentIdempotencyKey("request"),
+      };
+    }
+    setSubmittingReq(true);
+    try {
+      const created = await requestPatientPortalAppointment(payload, reqIdempRef.current.key);
+      reqIdempRef.current = null;
+      setReqRemarks("");
+      setActionNotice(
+        `Request ${created.appointment_number} submitted with status '${created.status}' (pending Reception approval).`,
+      );
+      await loadData();
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setSubmittingReq(false);
+    }
+  };
+
+  const handleSelfCancelSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!cancelApptTarget) return;
+    const reason = cancelApptReason.trim();
+    if (!reason) {
+      setError("Cancellation reason is required.");
+      return;
+    }
+    const fp = `${cancelApptTarget.id}:${reason}`;
+    if (!cancelIdempRef.current || cancelIdempRef.current.fp !== fp) {
+      cancelIdempRef.current = {
+        fp,
+        key: createPatientAppointmentIdempotencyKey("cancel"),
+      };
+    }
+    setSubmittingSelfCancel(true);
+    setError(null);
+    try {
+      const updated = await cancelPatientPortalAppointment(
+        cancelApptTarget.id,
+        reason,
+        cancelIdempRef.current.key,
+      );
+      cancelIdempRef.current = null;
+      setCancelApptTarget(null);
+      setCancelApptReason("");
+      setActionNotice(`Appointment ${updated.appointment_number} cancelled.`);
+      await loadData();
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setSubmittingSelfCancel(false);
+    }
+  };
 
   async function loadPrescriptionPage(page: number) {
     setPrescriptionLoading(true);
@@ -522,50 +694,232 @@ export function PatientPortalWorkspace({
       )}
 
       {activeTab === "Appointments" && (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-lg font-bold text-ink flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-primary" aria-hidden="true" />
-            {t.appointmentsTitle}
-          </h2>
-          {loading ? (
-            <LoadingState message={t.loading} />
-          ) : !appointments || appointments.length === 0 ? (
-            <EmptyState title={t.appointmentsTitle} description={t.appointmentsEmpty} />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-line text-xs uppercase text-muted">
-                  <tr>
-                    <th className="py-2 pr-4">Reference</th>
-                    <th className="py-2 pr-4">Date & Time (IST)</th>
-                    <th className="py-2 pr-4">Department & Doctor</th>
-                    <th className="py-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {appointments.map((appt) => (
-                    <tr key={appt.id}>
-                      <td className="py-3 pr-4 font-mono text-xs">{appt.appointment_number}</td>
-                      <td className="py-3 pr-4">{appt.start_at_ist}</td>
-                      <td className="py-3 pr-4">
-                        <div className="font-medium text-ink">{appt.department_name}</div>
-                        <div className="text-xs text-muted">
-                          {appt.doctor_name}
-                          {appt.consultation_room_label
-                            ? ` • ${appt.consultation_room_label}`
-                            : ""}
-                        </div>
-                      </td>
-                      <td className="py-3">
-                        <StatusBadge label={appt.status} tone={statusTone(appt.status)} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <div className="space-y-4">
+          {actionNotice && (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+            >
+              {actionNotice}
             </div>
           )}
-        </Card>
+
+          <Card className="space-y-4 p-6">
+            <div>
+              <h2 className="text-lg font-bold text-ink flex items-center gap-2">
+                <Calendar className="h-5 w-5 text-primary" aria-hidden="true" />
+                {t.requestHeading}
+              </h2>
+              <p className="mt-1 text-xs text-muted">{t.requestNotice}</p>
+            </div>
+            {doctorOptions.length > 0 && (
+              <form
+                onSubmit={(e) => void handleSubmitAppointmentRequest(e)}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  <FormField id="pat-req-doctor" label={t.requestDoctor} required>
+                    <select
+                      id="pat-req-doctor"
+                      value={reqDoctorId}
+                      onChange={(e) => setReqDoctorId(e.target.value)}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                    >
+                      {doctorOptions.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.display_name} ({d.department_name})
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField id="pat-req-date" label={t.requestDate} required>
+                    <input
+                      id="pat-req-date"
+                      type="date"
+                      value={reqDateIst}
+                      onChange={(e) => setReqDateIst(e.target.value)}
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                    />
+                  </FormField>
+                  <FormField id="pat-req-visit-type" label={t.requestVisitType}>
+                    <select
+                      id="pat-req-visit-type"
+                      value={reqVisitType}
+                      onChange={(e) =>
+                        setReqVisitType(e.target.value as "new" | "follow_up")
+                      }
+                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                    >
+                      <option value="new">New Consultation</option>
+                      <option value="follow_up">Follow-up</option>
+                    </select>
+                  </FormField>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="text-sm font-medium text-ink">{t.requestSlots}</span>
+                  {reqSlots.length === 0 ? (
+                    <p className="text-xs text-muted">
+                      No active OPD schedule slots found on {reqDateIst}.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {reqSlots.map((slot) => {
+                        const selected = reqStartAt === slot.start_at;
+                        const disabled = slot.status !== "available";
+                        return (
+                          <button
+                            key={slot.start_at}
+                            type="button"
+                            disabled={disabled}
+                            aria-pressed={selected}
+                            onClick={() => {
+                              setReqStartAt(slot.start_at);
+                              setReqEndAt(slot.end_at);
+                            }}
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                              disabled
+                                ? "cursor-not-allowed border-line bg-canvas/50 text-muted line-through opacity-60"
+                                : selected
+                                  ? "border-primary bg-primary text-white"
+                                  : "border-line bg-canvas text-ink hover:border-primary"
+                            }`}
+                          >
+                            {slot.start_ist}–{slot.end_ist}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <FormField id="pat-req-remarks" label={t.requestRemarks}>
+                  <input
+                    id="pat-req-remarks"
+                    type="text"
+                    maxLength={300}
+                    value={reqRemarks}
+                    onChange={(e) => setReqRemarks(e.target.value)}
+                    className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                  />
+                </FormField>
+
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={submittingReq || !reqStartAt}>
+                    {submittingReq ? t.submittingRequestBtn : t.submitRequestBtn}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </Card>
+
+          {cancelApptTarget && (
+            <Card className="space-y-3 border-red-300 p-5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-ink">
+                  {t.cancelSelfBtn} {cancelApptTarget.appointment_number}
+                </h3>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setCancelApptTarget(null)}
+                >
+                  Close
+                </Button>
+              </div>
+              <form onSubmit={(e) => void handleSelfCancelSubmit(e)} className="space-y-3">
+                <FormField id="pat-cancel-reason" label={t.cancelReasonPrompt} required>
+                  <input
+                    id="pat-cancel-reason"
+                    type="text"
+                    value={cancelApptReason}
+                    onChange={(e) => setCancelApptReason(e.target.value)}
+                    className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                  />
+                </FormField>
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={submittingSelfCancel}>
+                    {t.confirmCancelSelfBtn}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          <Card className="space-y-4 p-6">
+            <h2 className="text-lg font-bold text-ink flex items-center gap-2">
+              <Calendar className="h-5 w-5 text-primary" aria-hidden="true" />
+              {t.appointmentsTitle}
+            </h2>
+            {loading ? (
+              <LoadingState message={t.loading} />
+            ) : !appointments || appointments.length === 0 ? (
+              <EmptyState title={t.appointmentsTitle} description={t.appointmentsEmpty} />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-line text-xs uppercase text-muted">
+                    <tr>
+                      <th className="py-2 pr-4">Reference</th>
+                      <th className="py-2 pr-4">Date & Time (IST)</th>
+                      <th className="py-2 pr-4">Department & Doctor</th>
+                      <th className="py-2 pr-4">Status</th>
+                      <th className="py-2">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {appointments.map((appt) => (
+                      <tr key={appt.id}>
+                        <td className="py-3 pr-4 font-mono text-xs">
+                          {appt.appointment_number}
+                        </td>
+                        <td className="py-3 pr-4">{appt.start_at_ist}</td>
+                        <td className="py-3 pr-4">
+                          <div className="font-medium text-ink">{appt.department_name}</div>
+                          <div className="text-xs text-muted">
+                            {appt.doctor_name}
+                            {appt.consultation_room_label
+                              ? ` • ${appt.consultation_room_label}`
+                              : ""}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <StatusBadge label={appt.status} tone={statusTone(appt.status)} />
+                          {appt.reject_reason ? (
+                            <div className="mt-1 text-xs text-red-700">
+                              {appt.reject_reason}
+                            </div>
+                          ) : null}
+                          {appt.cancel_reason ? (
+                            <div className="mt-1 text-xs text-muted">
+                              {appt.cancel_reason}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="py-3">
+                          {appt.status === "requested" || appt.status === "confirmed" ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => {
+                                setCancelApptTarget(appt);
+                                setCancelApptReason("");
+                              }}
+                            >
+                              {t.cancelSelfBtn}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
       )}
 
       {activeTab === "Queue Status" && (

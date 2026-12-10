@@ -373,13 +373,13 @@ def check_in_appointment(
 
             DoctorProfile.objects.select_for_update(of=("self",)).get(id=appt.doctor_id)
 
-            if appt.status not in (
-                AppointmentStatus.REQUESTED,
-                AppointmentStatus.CONFIRMED,
-            ):
+            if appt.status != AppointmentStatus.CONFIRMED:
                 raise NextCareApiError(
                     code="APPOINTMENT_INVALID_TRANSITION",
-                    message=f"Appointment with status '{appt.status}' cannot be checked in.",
+                    message=(
+                        f"Appointment with status '{appt.status}' cannot be checked in; "
+                        "receptionist confirmation is required first."
+                    ),
                     status_code=409,
                 )
 
@@ -657,6 +657,15 @@ def create_queue_token_record(
                         message="Appointment patient/department does not match token request.",
                         status_code=400,
                     )
+                if appointment.status != AppointmentStatus.CONFIRMED:
+                    raise NextCareApiError(
+                        code="APPOINTMENT_INVALID_TRANSITION",
+                        message=(
+                            f"Appointment with status '{appointment.status}' cannot be queued; "
+                            "receptionist confirmation is required first."
+                        ),
+                        status_code=409,
+                    )
                 if QueueToken.objects.filter(
                     appointment=appointment, status__in=ACTIVE_QUEUE_TOKEN_STATUSES
                 ).exists():
@@ -666,6 +675,9 @@ def create_queue_token_record(
                         status_code=409,
                     )
                 encounter = ensure_encounter(appointment.id, actor_user=actor_user)
+                appointment.status = AppointmentStatus.CHECKED_IN
+                appointment.version += 1
+                appointment.save(update_fields=["status", "version", "updated_at"])
 
             counter_label = _resolve_allowlisted_counter_label(
                 raw_counter if raw_counter else None,

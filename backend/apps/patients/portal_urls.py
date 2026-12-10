@@ -1,7 +1,10 @@
 from django.urls import path
 
 from .portal_views import (
+    PatientPortalAppointmentCancelView,
     PatientPortalAppointmentListView,
+    PatientPortalAvailabilityView,
+    PatientPortalDoctorListView,
     PatientPortalInvoiceListView,
     PatientPortalInvoicePdfView,
     PatientPortalLabReportListView,
@@ -18,10 +21,21 @@ from .portal_views import (
 urlpatterns = [
     path("me/", PatientPortalMeView.as_view(), name="patient-portal-me"),
     path("overview/", PatientPortalOverviewView.as_view(), name="patient-portal-overview"),
+    path("doctors/", PatientPortalDoctorListView.as_view(), name="patient-portal-doctors"),
+    path(
+        "availability/",
+        PatientPortalAvailabilityView.as_view(),
+        name="patient-portal-availability",
+    ),
     path(
         "appointments/",
         PatientPortalAppointmentListView.as_view(),
         name="patient-portal-appointments",
+    ),
+    path(
+        "appointments/<str:appointment_id>/cancel/",
+        PatientPortalAppointmentCancelView.as_view(),
+        name="patient-portal-appointment-cancel",
     ),
     path(
         "queue-status/",

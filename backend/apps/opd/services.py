@@ -826,7 +826,12 @@ def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Enc
                 )
             return existing
 
-        if appt.status in (AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW):
+        if appt.status in (
+            AppointmentStatus.REQUESTED,
+            AppointmentStatus.REJECTED,
+            AppointmentStatus.CANCELLED,
+            AppointmentStatus.NO_SHOW,
+        ):
             raise NextCareApiError(
                 code="APPOINTMENT_INVALID_TRANSITION",
                 message=f"Cannot ensure encounter for '{appt.status}' appointment.",

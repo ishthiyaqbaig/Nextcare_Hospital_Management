@@ -945,7 +945,8 @@ paths:
   /api/v1/appointments/doctors/:
     get:
       operationId: api_v1_appointments_doctors_list
-      description: List active bookable doctors and weekly fixed schedules (`FR-APT`).
+      description: List or create active doctor profiles and weekly fixed schedules
+        (`FR-APT`).
       summary: List bookable doctors
       parameters:
       - in: query
@@ -956,6 +957,10 @@ paths:
         name: department_id
         schema:
           type: string
+      - in: query
+        name: include_inactive_schedules
+        schema:
+          type: boolean
       - in: query
         name: ordering
         schema:
@@ -1010,6 +1015,399 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+    post:
+      operationId: api_v1_appointments_doctors_create
+      description: List or create active doctor profiles and weekly fixed schedules
+        (`FR-APT`).
+      summary: Create doctor profile
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoctorProfileCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DoctorProfileCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DoctorProfileCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorProfile'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/doctors/eligible-staff/:
+    get:
+      operationId: api_v1_appointments_doctors_eligible_staff_list
+      description: List active staff accounts eligible for doctor profile assignment
+        (`FR-APT`).
+      summary: List staff users eligible for doctor profiles
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Appointments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EligibleStaffUser'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/doctors/{doctor_id}/:
+    patch:
+      operationId: api_v1_appointments_doctors_partial_update
+      description: Update an existing DoctorProfile (`FR-APT`).
+      summary: Update doctor profile
+      parameters:
+      - in: path
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/doctors/{doctor_id}/schedules/:
+    get:
+      operationId: api_v1_appointments_doctors_schedules_list
+      description: List or create weekly OPD schedule windows for a doctor (`FR-APT`).
+      summary: List schedules for a doctor
+      parameters:
+      - in: query
+        name: active_only
+        schema:
+          type: boolean
+      - in: path
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Appointments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DoctorScheduleSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_appointments_doctors_schedules_create
+      description: List or create weekly OPD schedule windows for a doctor (`FR-APT`).
+      summary: Create weekly schedule window for a doctor
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorScheduleSummary'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorScheduleSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/schedules/{schedule_id}/:
+    patch:
+      operationId: api_v1_appointments_schedules_partial_update
+      description: Update or deactivate an existing DoctorSchedule (`FR-APT`).
+      summary: Update or deactivate doctor schedule
+      parameters:
+      - in: path
+        name: schedule_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorScheduleSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/appointments/{appointment_id}/:
     get:
       operationId: api_v1_appointments_retrieve
@@ -1047,6 +1445,80 @@ paths:
                 additionalProperties: {}
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/{appointment_id}/approve/:
+    post:
+      operationId: api_v1_appointments_approve_create
+      description: Approve a pending patient appointment request into confirmed state
+        (`FR-APT`).
+      summary: Approve pending patient appointment request
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: appointment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentApproveRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppointmentApproveRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppointmentApproveRequestRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -1158,6 +1630,275 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/AppointmentCheckInRequestRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/{appointment_id}/history/:
+    get:
+      operationId: api_v1_appointments_history_retrieve
+      description: Retrieve auditable status transition history for an appointment
+        (`FR-APT`).
+      summary: Get appointment audit history
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/{appointment_id}/no-show/:
+    post:
+      operationId: api_v1_appointments_no_show_create
+      description: Mark a confirmed appointment as no_show and release active slot
+        (`FR-APT`).
+      summary: Mark confirmed appointment as no-show
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: appointment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentNoShowRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppointmentNoShowRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppointmentNoShowRequestRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/{appointment_id}/reject/:
+    post:
+      operationId: api_v1_appointments_reject_create
+      description: Reject a pending patient appointment request with mandatory reason
+        (`FR-APT`).
+      summary: Reject pending patient appointment request
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: appointment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentRejectRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppointmentRejectRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppointmentRejectRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/{appointment_id}/remind/:
+    post:
+      operationId: api_v1_appointments_remind_create
+      description: Queue an appointment reminder notification via COM IntegrationOutbox
+        (`FR-APT`).
+      summary: Queue appointment reminder notification
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: appointment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentReminderRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppointmentReminderRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppointmentReminderRequestRequest'
       security:
       - cookieAuth: []
       responses:
@@ -6350,7 +7091,7 @@ paths:
   /api/v1/patient/appointments/:
     get:
       operationId: api_v1_patient_appointments_list
-      description: List authenticated patient's own appointments.
+      description: List own appointments or submit a pending appointment request (`FR-POR`).
       summary: List own appointments (FR-POR)
       parameters:
       - in: query
@@ -6373,6 +7114,266 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/PatientPortalAppointment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_patient_appointments_create
+      description: List own appointments or submit a pending appointment request (`FR-POR`).
+      summary: Submit pending patient appointment booking request (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalAppointmentRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalAppointmentRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalAppointmentRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalAppointment'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalAppointment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/appointments/{appointment_id}/cancel/:
+    post:
+      operationId: api_v1_patient_appointments_cancel_create
+      description: Cancel authenticated patient's own pending or confirmed appointment
+        (`FR-POR`).
+      summary: Cancel own pending or confirmed appointment (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: appointment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalAppointmentCancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalAppointmentCancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalAppointmentCancelRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalAppointment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/availability/:
+    get:
+      operationId: api_v1_patient_availability_retrieve
+      description: Inspect IST slot availability for patient appointment booking requests
+        (`FR-POR`).
+      summary: Get doctor IST availability for patient appointment request (FR-POR)
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/doctors/:
+    get:
+      operationId: api_v1_patient_doctors_list
+      description: List bookable doctors and schedules for authenticated patient requests
+        (`FR-POR`).
+      summary: List bookable doctors for patient appointment request (FR-POR)
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DoctorProfile'
           description: ''
         '401':
           content:
@@ -9964,6 +10965,13 @@ components:
         * `high` - High
 
         * `critical` - Critical'
+    AppointmentApproveRequestRequest:
+      type: object
+      properties:
+        remarks:
+          type: string
+          default: ''
+          maxLength: 300
     AppointmentBookingRequestRequest:
       type: object
       properties:
@@ -10127,6 +11135,26 @@ components:
           format: uuid
           nullable: true
           readOnly: true
+        approved_by_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        rejected_by_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        rejected_at:
+          type: string
+          format: date-time
+          nullable: true
+        reject_reason:
+          type: string
         cancelled_by_id:
           type: string
           format: uuid
@@ -10153,6 +11181,7 @@ components:
       required:
       - appointment_date
       - appointment_number
+      - approved_by_id
       - booked_by_id
       - cancelled_by_id
       - consultation_room_label
@@ -10167,11 +11196,39 @@ components:
       - id
       - patient_id
       - patient_name
+      - rejected_by_id
       - schedule_id
       - service_name
       - start_at
       - uhid
       - updated_at
+    AppointmentNoShowRequestRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          default: ''
+          maxLength: 500
+    AppointmentRejectRequestRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - reason
+    AppointmentReminderRequestRequest:
+      type: object
+      properties:
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/ChannelEnum'
+          default: in_app
+        note:
+          type: string
+          default: ''
+          maxLength: 200
     AppointmentRescheduleRequestRequest:
       type: object
       properties:
@@ -10204,6 +11261,7 @@ components:
       enum:
       - requested
       - confirmed
+      - rejected
       - checked_in
       - waiting
       - in_consultation
@@ -10214,6 +11272,8 @@ components:
       description: '* `requested` - Requested
 
         * `confirmed` - Confirmed
+
+        * `rejected` - Rejected
 
         * `checked_in` - Checked In
 
@@ -10615,6 +11675,11 @@ components:
       description: '* `routine` - Routine
 
         * `urgent` - Urgent'
+    ChannelEnum:
+      enum:
+      - in_app
+      type: string
+      description: '* `in_app` - In-App'
     ClinicalDiagnosis:
       type: object
       properties:
@@ -11170,6 +12235,76 @@ components:
       - specialization_id
       - specialization_name
       - user_id
+    DoctorProfileCreateRequest:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        registration_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        department_id:
+          type: string
+          format: uuid
+        specialization_id:
+          type: string
+          format: uuid
+          nullable: true
+        consultation_duration_minutes:
+          type: integer
+          maximum: 240
+          minimum: 5
+          default: 15
+        consultation_room_label:
+          type: string
+          default: ''
+          maxLength: 40
+        default_service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        is_available_for_booking:
+          type: boolean
+          default: true
+      required:
+      - department_id
+      - registration_number
+      - user_id
+    DoctorScheduleCreateRequest:
+      type: object
+      properties:
+        weekday:
+          type: integer
+          maximum: 7
+          minimum: 1
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        slot_duration_minutes:
+          type: integer
+          maximum: 240
+          minimum: 5
+          default: 15
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - effective_from
+      - end_time
+      - start_time
+      - weekday
     DoctorScheduleSummary:
       type: object
       properties:
@@ -11320,6 +12455,23 @@ components:
       - sex
       - uhid
       - village
+    EligibleStaffUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+      required:
+      - full_name
+      - id
+      - username
     EmergencyContactInputRequest:
       type: object
       properties:
@@ -11597,6 +12749,9 @@ components:
       - adm.master_changed
       - apt.cancelled
       - apt.confirmed
+      - apt.rejected
+      - apt.requested
+      - apt.rescheduled
       - bil.charge_ready
       - bil.charge_reconciliation_required
       - bil.invoice_finalized
@@ -11623,6 +12778,12 @@ components:
         * `apt.cancelled` - apt.cancelled
 
         * `apt.confirmed` - apt.confirmed
+
+        * `apt.rejected` - apt.rejected
+
+        * `apt.requested` - apt.requested
+
+        * `apt.rescheduled` - apt.rescheduled
 
         * `bil.charge_ready` - bil.charge_ready
 
@@ -14271,6 +15432,58 @@ components:
             format: uuid
         is_active:
           type: boolean
+    PatchedDoctorProfileUpdateRequest:
+      type: object
+      properties:
+        registration_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        department_id:
+          type: string
+          format: uuid
+        specialization_id:
+          type: string
+          format: uuid
+          nullable: true
+        consultation_duration_minutes:
+          type: integer
+          maximum: 240
+          minimum: 5
+        consultation_room_label:
+          type: string
+          maxLength: 40
+        default_service_code:
+          type: string
+          maxLength: 60
+        is_available_for_booking:
+          type: boolean
+    PatchedDoctorScheduleUpdateRequest:
+      type: object
+      properties:
+        weekday:
+          type: integer
+          maximum: 7
+          minimum: 1
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        slot_duration_minutes:
+          type: integer
+          maximum: 240
+          minimum: 5
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        is_active:
+          type: boolean
     PatchedDocumentNumberSequencePatchRequest:
       type: object
       properties:
@@ -15030,8 +16243,17 @@ components:
           readOnly: true
         visit_type:
           $ref: '#/components/schemas/AppointmentVisitTypeEnum'
+        booking_source:
+          $ref: '#/components/schemas/AppointmentBookingSourceEnum'
         status:
           $ref: '#/components/schemas/AppointmentStatusEnum'
+        remarks:
+          type: string
+          maxLength: 300
+        reject_reason:
+          type: string
+        cancel_reason:
+          type: string
         department_name:
           type: string
           readOnly: true
@@ -15052,6 +16274,43 @@ components:
       - id
       - start_at
       - start_at_ist
+    PatientPortalAppointmentCancelRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - reason
+    PatientPortalAppointmentRequestRequest:
+      type: object
+      properties:
+        doctor_id:
+          type: string
+          format: uuid
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+          nullable: true
+        visit_type:
+          allOf:
+          - $ref: '#/components/schemas/AppointmentVisitTypeEnum'
+          default: new
+        remarks:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - doctor_id
+      - start_at
     PatientPortalInvoice:
       type: object
       properties:

@@ -250,4 +250,83 @@ describe("PatientPortalWorkspace", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Andhra Pradesh, India/i)).toBeInTheDocument();
   });
+
+  it("submits pending appointment request and allows self-cancellation on Appointments tab", async () => {
+    vi.spyOn(api, "listPatientPortalDoctors").mockResolvedValue({
+      items: [
+        {
+          id: "doc-1",
+          display_name: "Dr. Arjun Sharma",
+          department_id: "dept-opd",
+          department_name: "General Medicine",
+          specialization_name: "General Medicine",
+          consultation_duration_minutes: 15,
+          consultation_room_label: "OPD Room 1",
+        },
+      ],
+      totalCount: 1,
+    });
+    vi.spyOn(api, "getPatientPortalAvailability").mockResolvedValue({
+      doctor_id: "doc-1",
+      doctor_name: "Dr. Arjun Sharma",
+      department_id: "dept-opd",
+      department_name: "General Medicine",
+      date_ist: "2026-12-10",
+      timezone: "Asia/Kolkata",
+      slots: [
+        {
+          schedule_id: "sched-1",
+          start_at: "2026-12-10T03:30:00Z",
+          end_at: "2026-12-10T03:45:00Z",
+          start_ist: "09:00",
+          end_ist: "09:15",
+          status: "available",
+          remaining_capacity: 1,
+        },
+      ],
+    });
+    const reqSpy = vi.spyOn(api, "requestPatientPortalAppointment").mockResolvedValue({
+      ...mockOverview.latest_appointment!,
+      id: "appt-req-9",
+      appointment_number: "APT-2026-009999",
+      status: "requested",
+      booking_source: "portal",
+    });
+    const cancelSpy = vi.spyOn(api, "cancelPatientPortalAppointment").mockResolvedValue({
+      ...mockOverview.latest_appointment!,
+      status: "cancelled",
+      cancel_reason: "Travel postponed",
+    });
+
+    renderTab("Appointments");
+    expect(await screen.findByText("Request an Appointment")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "09:00–09:15" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit Appointment Request" }));
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          doctor_id: "doc-1",
+          department_id: "dept-opd",
+          start_at: "2026-12-10T03:30:00Z",
+          visit_type: "new",
+        }),
+        expect.stringMatching(/^pat-request-/),
+      );
+    });
+    expect(await screen.findByText(/status 'requested'/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.change(screen.getByLabelText(/Reason for cancelling appointment/i), {
+      target: { value: "Travel postponed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Cancel" }));
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledWith(
+        "appt-1",
+        "Travel postponed",
+        expect.stringMatching(/^pat-cancel-/),
+      );
+    });
+  });
 });
