@@ -4,6 +4,8 @@ from .portal_views import (
     PatientPortalAppointmentListView,
     PatientPortalInvoiceListView,
     PatientPortalInvoicePdfView,
+    PatientPortalLabReportListView,
+    PatientPortalLabReportPdfView,
     PatientPortalMeView,
     PatientPortalOverviewView,
     PatientPortalPaymentListView,
@@ -36,6 +38,8 @@ urlpatterns = [
         PatientPortalPrescriptionPdfView.as_view(),
         name="patient-portal-prescription-pdf",
     ),
+    path("lab-reports/", PatientPortalLabReportListView.as_view(), name="patient-portal-lab-reports"),
+    path("lab-reports/<str:report_id>/pdf/", PatientPortalLabReportPdfView.as_view(), name="patient-portal-lab-report-pdf"),
     path(
         "invoices/",
         PatientPortalInvoiceListView.as_view(),

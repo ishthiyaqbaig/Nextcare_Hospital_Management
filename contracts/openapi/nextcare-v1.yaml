@@ -1524,6 +1524,53 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/blood-bank/requests/:
+    get:
+      operationId: blood_bank_queue
+      summary: List blood requests for the authorized hospital
+      description: Requires Blood Bank workspace access and hospital-scoped FR-BBK blood request view permission.
+      security: [{cookieAuth: []}]
+      tags: [Blood Bank]
+      responses:
+        '200': {$ref: '#/components/responses/BloodRequestList'}
+        '403': {description: Access denied}
+  /api/v1/blood-bank/encounters/{encounter_id}/requests/:
+    parameters:
+    - {name: encounter_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: blood_bank_encounter_requests
+      summary: List requests for the assigned doctor's encounter
+      security: [{cookieAuth: []}]
+      tags: [Blood Bank]
+      responses:
+        '200': {$ref: '#/components/responses/BloodRequestList'}
+        '403': {description: Access denied}
+        '404': {description: Encounter unavailable}
+    post:
+      operationId: blood_bank_create_request
+      summary: Record an in-progress OPD encounter request for review
+      security: [{cookieAuth: []}]
+      tags: [Blood Bank]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [component, quantity, indication, priority, submission_id]
+              properties:
+                component: {type: string, maxLength: 120}
+                quantity: {type: integer, minimum: 1, maximum: 32767}
+                indication: {type: string, maxLength: 4000}
+                priority: {type: string, enum: [routine, urgent]}
+                submission_id: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/BloodRequestResult'}
+        '201': {$ref: '#/components/responses/BloodRequestResult'}
+        '400': {description: Invalid request data}
+        '403': {description: Access denied}
+        '404': {description: Encounter unavailable}
+        '409': {description: Encounter inactive or submission ID reused with different data}
   /api/v1/billing/charges/:
     get:
       operationId: api_v1_billing_charges_list
@@ -3801,11 +3848,75 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/patient/lab-reports/:
+    get:
+      operationId: api_v1_patient_lab_reports_list
+      description: List only the authenticated patient's released laboratory reports.
+      summary: List own released laboratory reports (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalLabReport'
+          description: ''
+        '401':
+          description: ''
+        '403':
+          description: ''
+  /api/v1/patient/lab-reports/{report_id}/pdf/:
+    get:
+      operationId: api_v1_patient_lab_reports_pdf_retrieve
+      description: Download or preview an owned released laboratory report.
+      summary: Download or preview own released laboratory report (FR-POR)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: report_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          description: ''
+        '403':
+          description: ''
+        '404':
+          description: ''
   /api/v1/patient/prescriptions/:
     get:
       operationId: api_v1_patient_prescriptions_list
       description: List authenticated patient's own finalized prescriptions.
-      summary: List own finalized prescriptions (FR-POR)
+      summary: List own finalized prescriptions with consistent encounter ownership (FR-POR)
       parameters:
       - in: query
         name: page
@@ -3847,7 +3958,7 @@ paths:
       operationId: api_v1_patient_prescriptions_pdf_retrieve
       description: Download/view own finalized Prescription PDF with strict ownership
         & status guard.
-      summary: Download or preview own finalized prescription PDF (FR-POR)
+      summary: Download own finalized prescription PDF with hospital identity and record version (FR-POR)
       parameters:
       - in: query
         name: download
@@ -4968,7 +5079,7 @@ paths:
     get:
       operationId: api_v1_prescriptions_list
       description: List prescriptions (`R-03`/`R-06`) or create draft (`R-03` only).
-      summary: List prescriptions (assigned doctor own rows; pharmacist finalized/cancelled)
+      summary: List prescriptions for the assigned doctor or finalized/cancelled prescriptions within the pharmacist's hospital
       tags:
       - Prescriptions
       security:
@@ -6231,7 +6342,43 @@ paths:
                 additionalProperties: {}
           description: ''
 components:
+  responses:
+    BloodRequestList:
+      description: Paginated blood requests
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items: {$ref: '#/components/schemas/BloodRequest'}
+              meta: {type: object}
+              links: {type: object}
+    BloodRequestResult:
+      description: Recorded pending request
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: {$ref: '#/components/schemas/BloodRequest'}
+              meta: {type: object}
+              links: {type: object, nullable: true}
   schemas:
+    BloodRequest:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        patient_uhid: {type: string}
+        encounter_number: {type: string}
+        clinician: {type: string}
+        component: {type: string}
+        quantity: {type: integer}
+        indication: {type: string}
+        priority: {type: string, enum: [routine, urgent]}
+        status: {type: string, enum: [pending_review]}
+        created_at: {type: string, format: date-time}
     AppointmentBookingRequestRequest:
       type: object
       properties:
@@ -9671,6 +9818,75 @@ components:
       - payment_method
       - payment_number
       - receipt_number
+    PatientPortalLabReport:
+      type: object
+      description: Patient-safe projection of a released laboratory report.
+      required:
+      - id
+      - report_number
+      - order_number
+      - status
+      - released_at
+      - results
+      properties:
+        id:
+          type: string
+          format: uuid
+        report_number:
+          type: string
+        order_number:
+          type: string
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          type: string
+        released_at:
+          type: string
+          format: date-time
+        release_date_ist:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientPortalLabResult'
+    PatientPortalLabResult:
+      type: object
+      required:
+      - result_id
+      - test_name
+      - result_value
+      - unit
+      - reference_range
+      - abnormal_flag
+      - is_critical
+      properties:
+        result_id:
+          type: string
+          format: uuid
+        test_code:
+          type: string
+        test_name:
+          type: string
+        result_value:
+          type: string
+        numeric_value:
+          type: string
+          nullable: true
+        unit:
+          type: string
+        reference_range:
+          type: object
+          additionalProperties: {}
+        abnormal_flag:
+          type: string
+        is_critical:
+          type: boolean
+        entered_at:
+          type: string
+          format: date-time
     PatientPortalPrescription:
       type: object
       properties:

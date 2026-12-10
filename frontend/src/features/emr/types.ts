@@ -156,4 +156,25 @@ export interface EmrPatientTimelineResponse {
   encounters: EmrTimelineEncounterItem[];
   nursing_integration: EmrIntegrationFeed<NursingAssessment>;
   prescription_integration: EmrIntegrationFeed<PrescriptionRecord>;
+  laboratory_integration?: EmrIntegrationFeed<EmrLaboratoryReport>;
+}
+
+export interface EmrLaboratoryResult {
+  result_id: string;
+  test_name: string;
+  result_value: string;
+  unit: string;
+  reference_range: Record<string, unknown>;
+  abnormal_flag: string;
+  is_critical: boolean;
+}
+
+export interface EmrLaboratoryReport {
+  id: string;
+  report_number: string;
+  order_number: string;
+  encounter_id: string | null;
+  status: string;
+  released_at: string;
+  results: EmrLaboratoryResult[];
 }

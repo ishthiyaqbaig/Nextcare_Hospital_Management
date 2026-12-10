@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     # NextCare persistent notifications (V3 shared backend)
     "apps.notifications",
     "apps.laboratory.apps.LaboratoryConfig",
+    "apps.blood_bank",
 ]
 
 MIDDLEWARE = [

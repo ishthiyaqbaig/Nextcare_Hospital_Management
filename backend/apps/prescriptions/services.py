@@ -118,8 +118,16 @@ def _record_denial_and_raise(
     raise PermissionDenied(message)
 
 
+def consistent_prescriptions():
+    return Prescription.objects.filter(
+        encounter__patient_id=F("patient_id"),
+        encounter__department_id=F("department_id"),
+        department__hospital_id=F("patient__hospital_id"),
+    )
+
+
 def _prescription_queryset():
-    return Prescription.objects.select_related(
+    return consistent_prescriptions().select_related(
         "encounter",
         "patient",
         "doctor",
@@ -683,6 +691,12 @@ def _validate_encounter_for_rx_write(
     supplied_department_id=None,
     allow_completed: bool = False,
 ) -> None:
+    if encounter.patient.hospital_id != encounter.department.hospital_id:
+        raise NextCareApiError(
+            code="CLINICAL_CONTEXT_MISMATCH",
+            message="Patient and encounter must belong to the same hospital.",
+            status_code=409,
+        )
     if encounter.patient.identity_status == IdentityStatus.MERGED:
         raise NextCareApiError(
             code="PATIENT_IDENTITY_MERGED",
