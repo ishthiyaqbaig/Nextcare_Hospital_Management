@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
@@ -38,6 +39,7 @@ const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "pharmacy",
   "billing",
   "finance",
+  "hrms",
   "patient",
 ]);
 
@@ -153,6 +155,13 @@ export function WorkspaceView({
           activeTab={safeActiveTab}
           language={language}
           roleCode={authorizedGrant.role_code}
+          onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "hrms" ? (
+        <HrWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
           onNavigateTab={setActiveTab}
         />
       ) : portal.slug === "patient" ? (

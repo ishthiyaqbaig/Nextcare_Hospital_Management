@@ -45,6 +45,8 @@ INSTALLED_APPS = [
     "apps.prescriptions",
     # NextCare persistent notifications (V3 shared backend)
     "apps.notifications",
+    # NextCare Human Resource Management (FR-HR)
+    "apps.hr",
 ]
 
 MIDDLEWARE = [
@@ -192,6 +194,19 @@ SPECTACULAR_SETTINGS = {
         "MedicineDosageFormEnum": "apps.prescriptions.models.MedicineDosageForm",
         "PrescriptionDurationUnitEnum": "apps.prescriptions.models.PrescriptionDurationUnit",
         "NotificationPriorityEnum": "apps.notifications.models.NotificationPriority",
+        "HrGenderEnum": "apps.hr.models.Gender",
+        "HrDesignationCategoryEnum": "apps.hr.models.DesignationCategory",
+        "HrEmploymentStatusEnum": "apps.hr.models.EmploymentStatus",
+        "HrDocumentClassificationEnum": "apps.hr.models.DocumentClassification",
+        "HrRecruitmentStatusEnum": "apps.hr.models.RecruitmentStatus",
+        "HrOnboardingStatusEnum": "apps.hr.models.OnboardingStatus",
+        "HrQualificationTypeEnum": "apps.hr.models.QualificationType",
+        "HrVerificationStatusEnum": "apps.hr.models.VerificationStatus",
+        "HrLifecycleEventTypeEnum": "apps.hr.models.LifecycleEventType",
+        "HrLeaveTypeEnum": "apps.hr.models.LeaveType",
+        "HrLeaveRecordStatusEnum": "apps.hr.models.LeaveRecordStatus",
+        "HrTrainingStatusEnum": "apps.hr.models.TrainingStatus",
+        "HrPerformanceReviewStatusEnum": "apps.hr.models.PerformanceReviewStatus",
     },
 }
 
