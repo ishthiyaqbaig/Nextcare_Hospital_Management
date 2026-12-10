@@ -1,0 +1,121 @@
+from django.urls import path
+
+from .views import (
+    CredentialVerifyView,
+    DesignationDetailPatchView,
+    DesignationListCreateView,
+    EmployeeCredentialListCreateView,
+    EmployeeDetailPatchView,
+    EmployeeDocumentDownloadView,
+    EmployeeDocumentListUploadView,
+    EmployeeEmergencyContactListCreateView,
+    EmployeeLeaveRecordListCreateView,
+    EmployeeLeaveRecordPatchView,
+    EmployeeLifecycleListCreateView,
+    EmployeeListCreateView,
+    EmployeePerformanceListCreateView,
+    EmployeeQualificationListCreateView,
+    EmployeeTrainingListCreateView,
+    EmploymentTypeListCreateView,
+    ExpiringCredentialsListView,
+    HrOverviewView,
+    OnboardingDetailPatchView,
+    OnboardingListView,
+    RecruitmentDetailPatchView,
+    RecruitmentHireView,
+    RecruitmentListCreateView,
+)
+
+urlpatterns = [
+    path("overview/", HrOverviewView.as_view(), name="hr-overview"),
+    path("designations/", DesignationListCreateView.as_view(), name="hr-designations"),
+    path(
+        "designations/<uuid:pk>/",
+        DesignationDetailPatchView.as_view(),
+        name="hr-designation-detail",
+    ),
+    path(
+        "employment-types/",
+        EmploymentTypeListCreateView.as_view(),
+        name="hr-employment-types",
+    ),
+    path("employees/", EmployeeListCreateView.as_view(), name="hr-employees"),
+    path("employees/<uuid:pk>/", EmployeeDetailPatchView.as_view(), name="hr-employee-detail"),
+    path(
+        "employees/<uuid:employee_id>/lifecycle/",
+        EmployeeLifecycleListCreateView.as_view(),
+        name="hr-employee-lifecycle",
+    ),
+    path(
+        "employees/<uuid:employee_id>/documents/",
+        EmployeeDocumentListUploadView.as_view(),
+        name="hr-employee-documents",
+    ),
+    path(
+        "documents/<uuid:document_id>/download/",
+        EmployeeDocumentDownloadView.as_view(),
+        name="hr-document-download",
+    ),
+    path(
+        "employees/<uuid:employee_id>/qualifications/",
+        EmployeeQualificationListCreateView.as_view(),
+        name="hr-employee-qualifications",
+    ),
+    path(
+        "employees/<uuid:employee_id>/credentials/",
+        EmployeeCredentialListCreateView.as_view(),
+        name="hr-employee-credentials",
+    ),
+    path(
+        "credentials/<uuid:credential_id>/verify/",
+        CredentialVerifyView.as_view(),
+        name="hr-credential-verify",
+    ),
+    path(
+        "credentials/expiring/",
+        ExpiringCredentialsListView.as_view(),
+        name="hr-credentials-expiring",
+    ),
+    path(
+        "employees/<uuid:employee_id>/leave-records/",
+        EmployeeLeaveRecordListCreateView.as_view(),
+        name="hr-employee-leave-records",
+    ),
+    path(
+        "leave-records/<uuid:pk>/",
+        EmployeeLeaveRecordPatchView.as_view(),
+        name="hr-leave-record-detail",
+    ),
+    path(
+        "employees/<uuid:employee_id>/training/",
+        EmployeeTrainingListCreateView.as_view(),
+        name="hr-employee-training",
+    ),
+    path(
+        "employees/<uuid:employee_id>/performance/",
+        EmployeePerformanceListCreateView.as_view(),
+        name="hr-employee-performance",
+    ),
+    path(
+        "employees/<uuid:employee_id>/emergency-contacts/",
+        EmployeeEmergencyContactListCreateView.as_view(),
+        name="hr-employee-emergency-contacts",
+    ),
+    path("recruitment/", RecruitmentListCreateView.as_view(), name="hr-recruitment"),
+    path(
+        "recruitment/<uuid:pk>/",
+        RecruitmentDetailPatchView.as_view(),
+        name="hr-recruitment-detail",
+    ),
+    path(
+        "recruitment/<uuid:pk>/hire/",
+        RecruitmentHireView.as_view(),
+        name="hr-recruitment-hire",
+    ),
+    path("onboarding/", OnboardingListView.as_view(), name="hr-onboarding"),
+    path(
+        "onboarding/<uuid:pk>/",
+        OnboardingDetailPatchView.as_view(),
+        name="hr-onboarding-detail",
+    ),
+]
