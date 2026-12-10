@@ -5,6 +5,7 @@ from .models import (
     ImagingModality,
     ImagingOrder,
     ImagingOrderEvent,
+    ImagingPriority,
     ImagingProcedure,
     ImagingReport,
     ImagingReportVersion,
@@ -45,7 +46,7 @@ class ImagingOrderCreateSerializer(serializers.Serializer):
     procedure_id = serializers.UUIDField()
     radiology_department_id = serializers.UUIDField(required=False)
     priority = serializers.ChoiceField(
-        choices=["routine", "urgent", "stat"], required=False, default="routine"
+        choices=ImagingPriority.choices, required=False, default=ImagingPriority.ROUTINE
     )
     clinical_indication = serializers.CharField()
     instructions = serializers.CharField(required=False, allow_blank=True, default="")
@@ -84,7 +85,7 @@ class ImagingOrderSerializer(serializers.ModelSerializer):
             "preparation_instructions",
         ]
 
-    def get_patient_name(self, obj):
+    def get_patient_name(self, obj) -> str:
         return f"{obj.patient.first_name} {obj.patient.last_name}".strip()
 
 

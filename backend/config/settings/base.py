@@ -175,6 +175,9 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "BillingChargeStatusEnum": "apps.billing.models.BillingChargeStatus",
         "BillingInvoiceStatusEnum": "apps.billing.models.InvoiceStatus",
+        "ImagingPriorityEnum": "apps.radiology.models.ImagingPriority",
+        "ImagingOrderStatusEnum": "apps.radiology.models.ImagingOrderStatus",
+        "ImagingReportStatusEnum": "apps.radiology.models.ImagingReportStatus",
         "PaymentMethodEnum": "apps.payments.models.PaymentMethod",
         "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
         "RefundStatusEnum": "apps.payments.models.RefundStatus",

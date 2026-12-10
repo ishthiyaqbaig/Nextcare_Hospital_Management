@@ -1,6 +1,9 @@
 """Patient-only released radiology report access; FR-RAD remains source of truth."""
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.views import APIView
 
 from apps.common.exceptions import NextCareApiError
@@ -11,6 +14,16 @@ from apps.radiology.models import ImagingReport, ImagingReportStatus
 from apps.radiology.pdf import render_imaging_report_pdf
 
 from .portal_views import _resolve_authenticated_patient
+
+
+class PatientRadiologyReportSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    report_number = serializers.CharField()
+    order_number = serializers.CharField()
+    procedure = serializers.CharField()
+    modality = serializers.CharField()
+    released_at = serializers.DateTimeField()
+    version = serializers.IntegerField()
 
 
 class PatientRadiologyBaseView(APIView):
@@ -27,6 +40,10 @@ class PatientRadiologyBaseView(APIView):
 
 
 class PatientPortalRadiologyReportListView(PatientRadiologyBaseView):
+    @extend_schema(
+        responses={200: PatientRadiologyReportSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
     def get(self, request):
         _, reports = self.reports(request)
         rows = [{
@@ -39,6 +56,15 @@ class PatientPortalRadiologyReportListView(PatientRadiologyBaseView):
 
 
 class PatientPortalRadiologyReportPdfView(PatientRadiologyBaseView):
+    @extend_schema(
+        responses={
+            (200, "application/pdf"): OpenApiTypes.BINARY,
+            401: dict,
+            403: dict,
+            404: dict,
+        },
+        tags=["Patient Portal"],
+    )
     def get(self, request, report_id):
         _, reports = self.reports(request)
         report = get_object_or_404(reports.select_related("hospital", "order__patient", "order__procedure"), id=report_id)

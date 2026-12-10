@@ -1,5 +1,7 @@
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework.views import APIView
 
 from apps.administration.models import Department
@@ -100,6 +102,7 @@ class ModalityListCreate(RadAPIView):
         "POST": [("FR-RAD", "procedure", "configure")],
     }
 
+    @extend_schema(responses={200: ImagingModalitySerializer(many=True)})
     def get(self, request):
         return page(
             request,
@@ -107,6 +110,7 @@ class ModalityListCreate(RadAPIView):
             ImagingModalitySerializer,
         )
 
+    @extend_schema(request=ImagingModalitySerializer, responses={201: ImagingModalitySerializer})
     def post(self, request):
         s = ImagingModalitySerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -126,6 +130,7 @@ class ProcedureListCreate(RadAPIView):
         "POST": [("FR-RAD", "procedure", "configure")],
     }
 
+    @extend_schema(responses={200: ImagingProcedureSerializer(many=True)})
     def get(self, request):
         return page(
             request,
@@ -135,6 +140,7 @@ class ProcedureListCreate(RadAPIView):
             ImagingProcedureSerializer,
         )
 
+    @extend_schema(request=ImagingProcedureSerializer, responses={201: ImagingProcedureSerializer})
     def post(self, request):
         s = ImagingProcedureSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -152,9 +158,11 @@ class OrderListCreate(RadAPIView):
         "POST": [("FR-RAD", "order", "create")],
     }
 
+    @extend_schema(operation_id="radiology_order_list", responses={200: ImagingOrderSerializer(many=True)})
     def get(self, request):
         return page(request, self.orders(), ImagingOrderSerializer)
 
+    @extend_schema(request=ImagingOrderCreateSerializer, responses={201: ImagingOrderSerializer})
     def post(self, request):
         s = ImagingOrderCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -191,6 +199,7 @@ class OrderDetail(RadAPIView):
     allowed_workspaces = ("radiology", "doctor")
     required_permissions = [("FR-RAD", "order", "view")]
 
+    @extend_schema(operation_id="radiology_order_detail", responses={200: ImagingOrderSerializer})
     def get(self, request, order_id):
         return api_success(
             ImagingOrderSerializer(get_object_or_404(self.orders(), id=order_id)).data,
@@ -202,6 +211,7 @@ class OrderHistory(RadAPIView):
     allowed_workspaces = ("radiology", "doctor")
     required_permissions = [("FR-RAD", "order", "view")]
 
+    @extend_schema(responses={200: ImagingOrderEventSerializer(many=True)})
     def get(self, request, order_id):
         return api_success(
             ImagingOrderEventSerializer(
@@ -218,6 +228,7 @@ class Schedule(RadAPIView):
     allowed_workspaces = ("radiology",)
     required_permissions = [("FR-RAD", "order", "update")]
 
+    @extend_schema(request=ScheduleSerializer, responses={200: ImagingOrderSerializer})
     def post(self, request, order_id):
         s = ScheduleSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -235,6 +246,7 @@ class Preparation(RadAPIView):
     allowed_workspaces = ("radiology",)
     required_permissions = [("FR-RAD", "order", "update")]
 
+    @extend_schema(request=PreparationSerializer, responses={200: ImagingOrderSerializer})
     def post(self, request, order_id):
         s = PreparationSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -252,6 +264,7 @@ class Complete(RadAPIView):
     allowed_workspaces = ("radiology",)
     required_permissions = [("FR-RAD", "order", "update")]
 
+    @extend_schema(request=None, responses={200: ImagingOrderSerializer})
     def post(self, request, order_id):
         return api_success(
             ImagingOrderSerializer(
@@ -270,6 +283,7 @@ class Cancel(RadAPIView):
     allowed_workspaces = ("radiology", "doctor")
     required_permissions = [("FR-RAD", "order", "cancel")]
 
+    @extend_schema(request=ReasonSerializer, responses={200: ImagingOrderSerializer})
     def post(self, request, order_id):
         s = ReasonSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -293,6 +307,7 @@ class ReportListCreate(RadAPIView):
         "POST": [("FR-RAD", "report", "create")],
     }
 
+    @extend_schema(responses={200: ImagingReportSerializer(many=True)})
     def get(self, request):
         qs = (
             ImagingReport.objects.filter(hospital_id=self.hospital_id())
@@ -305,6 +320,7 @@ class ReportListCreate(RadAPIView):
             )
         return page(request, qs, ImagingReportSerializer)
 
+    @extend_schema(request=ReportDraftSerializer, responses={201: ImagingReportSerializer})
     def post(self, request):
         s = ReportDraftSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -331,6 +347,7 @@ class ReportAction(RadAPIView):
 class Approve(ReportAction):
     required_permissions = [("FR-RAD", "report", "approve")]
 
+    @extend_schema(request=None, responses={200: ImagingReportSerializer})
     def post(self, request, report_id):
         return api_success(
             ImagingReportSerializer(
@@ -343,6 +360,7 @@ class Approve(ReportAction):
 class Release(ReportAction):
     required_permissions = [("FR-RAD", "report", "release")]
 
+    @extend_schema(request=None, responses={200: ImagingReportSerializer})
     def post(self, request, report_id):
         return api_success(
             ImagingReportSerializer(
@@ -355,6 +373,7 @@ class Release(ReportAction):
 class Amend(ReportAction):
     required_permissions = [("FR-RAD", "report", "update")]
 
+    @extend_schema(request=ReportAmendSerializer, responses={200: ImagingReportSerializer})
     def post(self, request, report_id):
         s = ReportAmendSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -370,6 +389,7 @@ class Pdf(RadAPIView):
     allowed_workspaces = ("radiology", "doctor")
     required_permissions = [("FR-RAD", "report", "view")]
 
+    @extend_schema(request=None, responses={(200, "application/pdf"): OpenApiTypes.BINARY})
     def get(self, request, report_id):
         report = get_object_or_404(
             ImagingReport.objects.filter(hospital_id=self.hospital_id()).select_related(
