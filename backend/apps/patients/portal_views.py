@@ -28,8 +28,9 @@ from apps.iam.models import AccountState, IdentityType, PermissionAction
 from apps.iam.permissions import PortalPermission
 from apps.payments.models import Payment, PaymentStatus
 from apps.payments.pdf import render_payment_receipt_pdf
-from apps.prescriptions.models import Prescription, PrescriptionStatus
+from apps.prescriptions.models import PrescriptionStatus
 from apps.prescriptions.pdf import render_prescription_pdf
+from apps.prescriptions.services import consistent_prescriptions
 
 from .models import IdentityStatus, Patient
 from .portal_serializers import (
@@ -151,7 +152,7 @@ class PatientPortalOverviewView(BasePatientPortalView):
             status__in=ACTIVE_QUEUE_TOKEN_STATUSES,
         ).order_by("priority", "sequence_number", "-created_at")
 
-        finalized_rx_count = Prescription.objects.filter(
+        finalized_rx_count = consistent_prescriptions().filter(
             patient=patient,
             status__in=PATIENT_VISIBLE_PRESCRIPTION_STATUSES,
         ).count()
@@ -247,7 +248,7 @@ class PatientPortalPrescriptionListView(BasePatientPortalView):
     def get(self, request):
         patient = _resolve_authenticated_patient(request)
         queryset = (
-            Prescription.objects.prefetch_related("items")
+            consistent_prescriptions().prefetch_related("items")
             .filter(patient=patient, status__in=PATIENT_VISIBLE_PRESCRIPTION_STATUSES)
             .order_by("-finalized_at", "-created_at")
         )
@@ -271,7 +272,7 @@ class PatientPortalPrescriptionPdfView(BasePatientPortalView):
         patient = _resolve_authenticated_patient(request)
         rx_uuid = _parse_uuid_or_404(prescription_id, "Prescription")
         rx = (
-            Prescription.objects.select_related("patient", "encounter")
+            consistent_prescriptions().select_related("patient__hospital", "encounter")
             .prefetch_related("items")
             .filter(id=rx_uuid)
             .first()

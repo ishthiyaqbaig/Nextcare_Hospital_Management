@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmrClinicalPanel } from "@/features/emr/EmrClinicalPanel";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { ConsultationPrescriptionSection } from "@/features/prescriptions/ConsultationPrescriptionSection";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
 import { PortalArt } from "@/features/iam/PortalArt";
 import {
@@ -1093,6 +1094,7 @@ export function DoctorWorkspace({
             refreshTrigger={historyRefreshKey}
             language={language}
           />
+          <ConsultationPrescriptionSection key={selectedEncounter.id} encounter={selectedEncounter} language={language} />
         </div>
       ) : null}
 

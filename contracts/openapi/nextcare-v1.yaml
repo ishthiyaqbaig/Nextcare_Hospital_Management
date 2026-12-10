@@ -3852,7 +3852,7 @@ paths:
     get:
       operationId: api_v1_patient_prescriptions_list
       description: List authenticated patient's own finalized prescriptions.
-      summary: List own finalized prescriptions (FR-POR)
+      summary: List own finalized prescriptions with consistent encounter ownership (FR-POR)
       parameters:
       - in: query
         name: page
@@ -3894,7 +3894,7 @@ paths:
       operationId: api_v1_patient_prescriptions_pdf_retrieve
       description: Download/view own finalized Prescription PDF with strict ownership
         & status guard.
-      summary: Download or preview own finalized prescription PDF (FR-POR)
+      summary: Download own finalized prescription PDF with hospital identity and record version (FR-POR)
       parameters:
       - in: query
         name: download
@@ -4988,7 +4988,7 @@ paths:
     get:
       operationId: api_v1_prescriptions_list
       description: List prescriptions (`R-03`/`R-06`) or create draft (`R-03` only).
-      summary: List prescriptions (assigned doctor own rows; pharmacist finalized/cancelled)
+      summary: List prescriptions for the assigned doctor or finalized/cancelled prescriptions within the pharmacist's hospital
       tags:
       - Prescriptions
       security:
