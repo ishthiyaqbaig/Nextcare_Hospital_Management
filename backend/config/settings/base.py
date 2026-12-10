@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     "apps.laboratory.apps.LaboratoryConfig",
     # NextCare Human Resource Management (FR-HR)
     "apps.hr",
+    # NextCare Attendance and Shift Management (FR-ATT)
+    "apps.attendance",
 ]
 
 MIDDLEWARE = [
@@ -214,6 +216,12 @@ SPECTACULAR_SETTINGS = {
         "HrLeaveRecordStatusEnum": "apps.hr.models.LeaveRecordStatus",
         "HrTrainingStatusEnum": "apps.hr.models.TrainingStatus",
         "HrPerformanceReviewStatusEnum": "apps.hr.models.PerformanceReviewStatus",
+        "AttShiftAssignmentStatusEnum": "apps.attendance.models.ShiftAssignmentStatus",
+        "AttHolidayTypeEnum": "apps.attendance.models.HolidayType",
+        "AttAttendanceStatusEnum": "apps.attendance.models.AttendanceStatus",
+        "AttAttendanceSourceEnum": "apps.attendance.models.AttendanceSource",
+        "AttGeofenceStatusEnum": "apps.attendance.models.GeofenceStatus",
+        "AttCorrectionStatusEnum": "apps.attendance.models.CorrectionStatus",
     },
 }
 

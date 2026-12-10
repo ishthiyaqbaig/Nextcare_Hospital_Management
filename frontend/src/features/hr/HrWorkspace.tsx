@@ -204,24 +204,6 @@ export function HrWorkspace({
     }
   };
 
-  if (activeTab === "Attendance") {
-    return (
-      <Card className="space-y-2">
-        <h2 className="text-lg font-semibold text-ink">Attendance &amp; Shift (FR-ATT)</h2>
-        <p className="text-sm text-muted">
-          Shift rosters, geofenced check-in/out, and leave approval workflows belong to the
-          upcoming FR-ATT module. To record HR leave history for an employee, open their
-          profile under Employees.
-        </p>
-        <div>
-          <Button type="button" variant="secondary" onClick={() => onNavigateTab("Employees")}>
-            Go to Employees
-          </Button>
-        </div>
-      </Card>
-    );
-  }
-
   if (activeTab === "Payroll") {
     return (
       <Card className="space-y-2">

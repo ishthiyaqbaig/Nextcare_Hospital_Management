@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
 import { HrWorkspace } from "@/features/hr/HrWorkspace";
@@ -156,6 +157,11 @@ export function WorkspaceView({
           language={language}
           roleCode={authorizedGrant.role_code}
           onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "hrms" && safeActiveTab === "Attendance" ? (
+        <AttendanceWorkspace
+          roleCode={authorizedGrant.role_code}
+          language={language}
         />
       ) : portal.slug === "hrms" ? (
         <HrWorkspace
