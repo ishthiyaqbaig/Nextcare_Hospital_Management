@@ -12,6 +12,10 @@ from .portal_views import (
     PatientPortalPrescriptionPdfView,
     PatientPortalQueueListView,
 )
+from .radiology_portal_views import (
+    PatientPortalRadiologyReportListView,
+    PatientPortalRadiologyReportPdfView,
+)
 
 urlpatterns = [
     path("me/", PatientPortalMeView.as_view(), name="patient-portal-me"),
@@ -56,4 +60,6 @@ urlpatterns = [
         PatientPortalPaymentPdfView.as_view(),
         name="patient-portal-payment-pdf",
     ),
+    path("radiology-reports/", PatientPortalRadiologyReportListView.as_view(), name="patient-portal-radiology-reports"),
+    path("radiology-reports/<str:report_id>/pdf/", PatientPortalRadiologyReportPdfView.as_view(), name="patient-portal-radiology-report-pdf"),
 ]
