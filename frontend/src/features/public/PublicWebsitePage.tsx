@@ -20,9 +20,11 @@ import { Link } from "react-router-dom";
 
 import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n/translations";
+import { useTheme } from "@/lib/theme/ThemeProvider";
 
 import { PortalArt } from "../iam/PortalArt";
 import { V4_PORTALS } from "../iam/portals";
+import { PublicDoctorDirectory } from "./PublicDoctorDirectory";
 
 interface VerifiedHospitalContact {
   hospitalName: string;
@@ -140,7 +142,8 @@ const COPY = {
       },
     ],
     journeyTitle: "Your Hospital Visit Journey",
-    journeyLead: "A clear, guided experience from arrival through ongoing recovery.",
+    journeyLead:
+      "A clear, guided experience from arrival through ongoing recovery.",
     journeySteps: [
       {
         step: "01",
@@ -178,7 +181,8 @@ const COPY = {
       "Patient-centred multi-speciality healthcare connecting urban, semi-urban, and rural communities.",
     footerLinksTitle: "Hospital Links",
     footerPortalsTitle: "Access Portals",
-    copyright: "© 2026 Lakshmi Kishore Super Speciality Hospital. All rights reserved.",
+    copyright:
+      "© 2026 Lakshmi Kishore Super Speciality Hospital. All rights reserved.",
     attribution: "Powered by NextCare",
   },
   te: {
@@ -239,8 +243,7 @@ const COPY = {
       },
     ],
     servicesTitle: "రోగుల సేవలు",
-    servicesLead:
-      "ఆసుపత్రి సందర్శనను సులభంగా, గౌరవప్రదంగా మరియు క్రమబద్ధంగా మార్చే సేవలు.",
+    servicesLead: "ఆసుపత్రి సందర్శనను సులభంగా, గౌరవప్రదంగా మరియు క్రమబద్ధంగా మార్చే సేవలు.",
     patientServices: [
       {
         title: "రోగి నమోదు",
@@ -305,11 +308,11 @@ const COPY = {
     portalCardTitle: "ఆసుపత్రి పోర్టల్స్",
     portalCardBody:
       "రోగులు మరియు అధికారం పొందిన ఆసుపత్రి సిబ్బంది క్రింది ప్రత్యేక లింకుల ద్వారా లాగిన్ అవ్వవచ్చు.",
-    footerDesc:
-      "పట్టణ, అర్ధ-పట్టణ మరియు గ్రామీణ ప్రజలకు నాణ్యమైన, సమన్వయ ఆరోగ్య సేవలు.",
+    footerDesc: "పట్టణ, అర్ధ-పట్టణ మరియు గ్రామీణ ప్రజలకు నాణ్యమైన, సమన్వయ ఆరోగ్య సేవలు.",
     footerLinksTitle: "ఆసుపత్రి విభాగాలు",
     footerPortalsTitle: "పోర్టల్ ప్రవేశం",
-    copyright: "© 2026 Lakshmi Kishore Super Speciality Hospital. సర్వ హక్కులు ప్రత్యేకించబడినవి.",
+    copyright:
+      "© 2026 Lakshmi Kishore Super Speciality Hospital. సర్వ హక్కులు ప్రత్యేకించబడినవి.",
     attribution: "Powered by NextCare",
   },
 };
@@ -328,22 +331,26 @@ const JOURNEY_ICONS = [ClipboardCheck, Stethoscope, Pill, CalendarCheck];
 
 export function PublicWebsitePage() {
   const { language, toggleLanguage } = useI18n();
+  const { preference, setPreference } = useTheme();
   const t = COPY[language];
   const publicPortal = V4_PORTALS[23];
   const contact = VERIFIED_HOSPITAL_CONTACT;
   const hasDirectContact = Boolean(
     contact.phone ||
-      contact.emergencyPhone ||
-      contact.email ||
-      contact.address ||
-      contact.consultationHours,
+    contact.emergencyPhone ||
+    contact.email ||
+    contact.address ||
+    contact.consultationHours,
   );
 
   return (
     <div id="home" className="flex-1 bg-canvas text-ink">
       <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1300px] flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <a href="#home" className="flex items-center gap-3 text-ink no-underline">
+          <a
+            href="#home"
+            className="flex items-center gap-3 text-ink no-underline"
+          >
             <span
               className="grid h-10 w-10 place-items-center rounded-xl text-white shadow-sm"
               style={{ backgroundColor: publicPortal.accent }}
@@ -369,10 +376,19 @@ export function PublicWebsitePage() {
             <a href="#about" className="hover:text-primary transition-colors">
               {t.navAbout}
             </a>
-            <a href="#specialities" className="hover:text-primary transition-colors">
+            <a
+              href="#specialities"
+              className="hover:text-primary transition-colors"
+            >
               {t.navSpecialities}
             </a>
-            <a href="#patient-services" className="hover:text-primary transition-colors">
+            <a href="#doctors" className="hover:text-primary transition-colors">
+              Find a Doctor
+            </a>
+            <a
+              href="#patient-services"
+              className="hover:text-primary transition-colors"
+            >
               {t.navServices}
             </a>
             <a href="#contact" className="hover:text-primary transition-colors">
@@ -389,6 +405,18 @@ export function PublicWebsitePage() {
               <Globe className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               {t.langToggle}
             </button>
+            <select
+              aria-label="Theme"
+              value={preference}
+              onChange={(event) =>
+                setPreference(event.target.value as "light" | "dark" | "system")
+              }
+              className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-xs font-medium text-ink"
+            >
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system">System</option>
+            </select>
             <Link
               to="/login/patient"
               className="inline-flex items-center rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition-opacity"
@@ -445,7 +473,9 @@ export function PublicWebsitePage() {
               <Hospital className="h-5 w-5" aria-hidden="true" />
               <h2 className="text-xl font-bold text-ink">{t.aboutTitle}</h2>
             </div>
-            <p className="text-base font-medium leading-relaxed text-ink">{t.aboutLead}</p>
+            <p className="text-base font-medium leading-relaxed text-ink">
+              {t.aboutLead}
+            </p>
             <p className="text-sm leading-relaxed text-muted">{t.aboutBody}</p>
             <div className="inline-flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs font-medium text-muted">
               <MapPin className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -461,8 +491,12 @@ export function PublicWebsitePage() {
                   key={pillar.title}
                   className="rounded-xl border border-line bg-canvas p-4 transition-colors hover:border-primary/40"
                 >
-                  <h3 className="text-sm font-semibold text-ink">{pillar.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted">{pillar.body}</p>
+                  <h3 className="text-sm font-semibold text-ink">
+                    {pillar.title}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">
+                    {pillar.body}
+                  </p>
                 </div>
               ))}
             </div>
@@ -471,7 +505,9 @@ export function PublicWebsitePage() {
 
         <section id="specialities" className="space-y-5">
           <div className="max-w-2xl space-y-1.5">
-            <h2 className="text-2xl font-bold tracking-tight text-ink">{t.specialitiesTitle}</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-ink">
+              {t.specialitiesTitle}
+            </h2>
             <p className="text-sm text-muted">{t.specialitiesLead}</p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -485,17 +521,25 @@ export function PublicWebsitePage() {
                   <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-primary dark:bg-teal-950/60">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <h3 className="text-base font-semibold text-ink">{item.title}</h3>
-                  <p className="text-sm leading-relaxed text-muted">{item.body}</p>
+                  <h3 className="text-base font-semibold text-ink">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-muted">
+                    {item.body}
+                  </p>
                 </Card>
               );
             })}
           </div>
         </section>
 
+        <PublicDoctorDirectory />
+
         <section id="patient-services" className="space-y-5">
           <div className="max-w-2xl space-y-1.5">
-            <h2 className="text-2xl font-bold tracking-tight text-ink">{t.servicesTitle}</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-ink">
+              {t.servicesTitle}
+            </h2>
             <p className="text-sm text-muted">{t.servicesLead}</p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -510,8 +554,12 @@ export function PublicWebsitePage() {
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div className="space-y-1">
-                    <h3 className="text-sm font-semibold text-ink">{svc.title}</h3>
-                    <p className="text-xs leading-relaxed text-muted">{svc.body}</p>
+                    <h3 className="text-sm font-semibold text-ink">
+                      {svc.title}
+                    </h3>
+                    <p className="text-xs leading-relaxed text-muted">
+                      {svc.body}
+                    </p>
                   </div>
                 </Card>
               );
@@ -521,7 +569,9 @@ export function PublicWebsitePage() {
 
         <section className="space-y-5">
           <div className="max-w-2xl space-y-1.5">
-            <h2 className="text-2xl font-bold tracking-tight text-ink">{t.journeyTitle}</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-ink">
+              {t.journeyTitle}
+            </h2>
             <p className="text-sm text-muted">{t.journeyLead}</p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -539,8 +589,12 @@ export function PublicWebsitePage() {
                     </span>
                     <Icon className="h-5 w-5 text-primary" aria-hidden="true" />
                   </div>
-                  <h3 className="text-base font-semibold text-ink">{stage.title}</h3>
-                  <p className="text-xs leading-relaxed text-muted">{stage.body}</p>
+                  <h3 className="text-base font-semibold text-ink">
+                    {stage.title}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted">
+                    {stage.body}
+                  </p>
                 </Card>
               );
             })}
@@ -555,20 +609,28 @@ export function PublicWebsitePage() {
             </div>
             <div className="space-y-3 text-sm">
               <div className="flex items-start gap-2.5">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <MapPin
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                     {t.locationLabel}
                   </div>
                   <div className="font-medium text-ink">
-                    {contact.address ? `${contact.address}, ${contact.region}` : contact.region}
+                    {contact.address
+                      ? `${contact.address}, ${contact.region}`
+                      : contact.region}
                   </div>
                 </div>
               </div>
 
               {contact.phone && (
                 <div className="flex items-start gap-2.5">
-                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <Phone
+                    className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                       {t.phoneLabel}
@@ -585,7 +647,10 @@ export function PublicWebsitePage() {
 
               {contact.emergencyPhone && (
                 <div className="flex items-start gap-2.5">
-                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <Phone
+                    className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                       {t.emergencyLabel}
@@ -602,7 +667,10 @@ export function PublicWebsitePage() {
 
               {contact.email && (
                 <div className="flex items-start gap-2.5">
-                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <Mail
+                    className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                       {t.emailLabel}
@@ -619,7 +687,9 @@ export function PublicWebsitePage() {
 
               {hasDirectContact && contact.consultationHours && (
                 <div className="rounded-lg border border-line bg-canvas p-3 text-xs text-ink">
-                  <span className="font-semibold text-muted">{t.hoursLabel}: </span>
+                  <span className="font-semibold text-muted">
+                    {t.hoursLabel}:{" "}
+                  </span>
                   <span>{contact.consultationHours}</span>
                 </div>
               )}
@@ -628,8 +698,12 @@ export function PublicWebsitePage() {
 
           <Card className="flex flex-col justify-between space-y-4 p-6">
             <div className="space-y-2">
-              <h2 className="text-xl font-bold text-ink">{t.portalCardTitle}</h2>
-              <p className="text-sm leading-relaxed text-muted">{t.portalCardBody}</p>
+              <h2 className="text-xl font-bold text-ink">
+                {t.portalCardTitle}
+              </h2>
+              <p className="text-sm leading-relaxed text-muted">
+                {t.portalCardBody}
+              </p>
             </div>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
@@ -661,7 +735,9 @@ export function PublicWebsitePage() {
               >
                 <Hospital className="h-4 w-4" />
               </span>
-              <span className="text-sm font-bold text-ink">{contact.hospitalName}</span>
+              <span className="text-sm font-bold text-ink">
+                {contact.hospitalName}
+              </span>
             </div>
             <p className="text-xs leading-relaxed text-muted">{t.footerDesc}</p>
             <p className="text-xs text-muted">{contact.region}</p>
@@ -701,7 +777,10 @@ export function PublicWebsitePage() {
             </h3>
             <ul className="space-y-1.5 text-xs font-medium text-ink">
               <li>
-                <Link to="/login/patient" className="text-primary hover:underline">
+                <Link
+                  to="/login/patient"
+                  className="text-primary hover:underline"
+                >
                   {t.patientLogin}
                 </Link>
               </li>
@@ -712,14 +791,20 @@ export function PublicWebsitePage() {
               </li>
               {contact.phone && (
                 <li>
-                  <a href={`tel:${contact.phone}`} className="text-primary hover:underline">
+                  <a
+                    href={`tel:${contact.phone}`}
+                    className="text-primary hover:underline"
+                  >
                     {contact.phone}
                   </a>
                 </li>
               )}
               {contact.email && (
                 <li>
-                  <a href={`mailto:${contact.email}`} className="text-primary hover:underline">
+                  <a
+                    href={`mailto:${contact.email}`}
+                    className="text-primary hover:underline"
+                  >
                     {contact.email}
                   </a>
                 </li>
