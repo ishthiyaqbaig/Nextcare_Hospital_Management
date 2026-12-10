@@ -129,10 +129,19 @@ def _create_ast_context():
     approver.set_password("StrongPass123!")
     approver.save()
 
-    UserRole.objects.create(user=mgr, role=mgr_role, assigned_by=approver)
-    UserRole.objects.create(user=approver, role=approver_role, assigned_by=approver)
-    WorkspaceGrant.objects.create(user=mgr, workspace=fac_ws, approved_by=approver)
-    WorkspaceGrant.objects.create(user=approver, workspace=fac_ws, approved_by=approver)
+    now = timezone.now()
+    mgr_ur = UserRole.objects.create(
+        user=mgr, role=mgr_role, valid_from=now, assigned_by=approver
+    )
+    app_ur = UserRole.objects.create(
+        user=approver, role=approver_role, valid_from=now, assigned_by=approver
+    )
+    WorkspaceGrant.objects.create(
+        user_role=mgr_ur, workspace=fac_ws, valid_from=now, approved_by=approver
+    )
+    WorkspaceGrant.objects.create(
+        user_role=app_ur, workspace=fac_ws, valid_from=now, approved_by=approver
+    )
 
     tech = Employee.objects.create(
         employee_code="EMP-AST-001",

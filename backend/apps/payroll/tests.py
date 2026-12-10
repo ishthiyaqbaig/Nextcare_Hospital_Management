@@ -2,6 +2,7 @@ from datetime import date, time
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.administration.models import Department, HospitalProfile
@@ -175,15 +176,32 @@ def _create_prl_context():
     emp2_user.set_password("StrongPass123!")
     emp2_user.save()
 
-    UserRole.objects.create(user=maker, role=maker_role, assigned_by=maker)
-    UserRole.objects.create(user=checker, role=checker_role, assigned_by=maker)
-    UserRole.objects.create(user=emp1_user, role=staff_role, assigned_by=maker)
-    UserRole.objects.create(user=emp2_user, role=staff_role, assigned_by=maker)
+    now = timezone.now()
+    maker_ur = UserRole.objects.create(
+        user=maker, role=maker_role, valid_from=now, assigned_by=maker
+    )
+    checker_ur = UserRole.objects.create(
+        user=checker, role=checker_role, valid_from=now, assigned_by=maker
+    )
+    emp1_ur = UserRole.objects.create(
+        user=emp1_user, role=staff_role, valid_from=now, assigned_by=maker
+    )
+    emp2_ur = UserRole.objects.create(
+        user=emp2_user, role=staff_role, valid_from=now, assigned_by=maker
+    )
 
-    WorkspaceGrant.objects.create(user=maker, workspace=hrms_ws, approved_by=maker)
-    WorkspaceGrant.objects.create(user=checker, workspace=hrms_ws, approved_by=maker)
-    WorkspaceGrant.objects.create(user=emp1_user, workspace=self_ws, approved_by=maker)
-    WorkspaceGrant.objects.create(user=emp2_user, workspace=self_ws, approved_by=maker)
+    WorkspaceGrant.objects.create(
+        user_role=maker_ur, workspace=hrms_ws, valid_from=now, approved_by=maker
+    )
+    WorkspaceGrant.objects.create(
+        user_role=checker_ur, workspace=hrms_ws, valid_from=now, approved_by=maker
+    )
+    WorkspaceGrant.objects.create(
+        user_role=emp1_ur, workspace=self_ws, valid_from=now, approved_by=maker
+    )
+    WorkspaceGrant.objects.create(
+        user_role=emp2_ur, workspace=self_ws, valid_from=now, approved_by=maker
+    )
 
     emp1 = Employee.objects.create(
         employee_code="EMP-PRL-001",
