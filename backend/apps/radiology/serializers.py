@@ -43,7 +43,7 @@ class ImagingOrderCreateSerializer(serializers.Serializer):
     patient_id = serializers.UUIDField()
     encounter_id = serializers.UUIDField()
     procedure_id = serializers.UUIDField()
-    radiology_department_id = serializers.UUIDField()
+    radiology_department_id = serializers.UUIDField(required=False)
     priority = serializers.ChoiceField(
         choices=["routine", "urgent", "stat"], required=False, default="routine"
     )

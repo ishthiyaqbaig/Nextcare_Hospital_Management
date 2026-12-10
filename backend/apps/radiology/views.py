@@ -166,7 +166,11 @@ class OrderListCreate(RadAPIView):
             ImagingProcedure, id=d["procedure_id"], hospital_id=h, is_active=True
         )
         rad_dept = get_object_or_404(
-            Department, id=d["radiology_department_id"], hospital_id=h
+            Department,
+            id=d["radiology_department_id"],
+            hospital_id=h,
+        ) if d.get("radiology_department_id") else get_object_or_404(
+            Department, code="RAD", hospital_id=h, is_active=True
         )
         obj = create_order(
             hospital_id=h,
