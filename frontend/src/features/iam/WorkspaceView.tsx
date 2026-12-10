@@ -50,7 +50,10 @@ export function WorkspaceView({
   const { slug } = useParams();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
-  const portal = findPortalBySlug(slug);
+  let portal = findPortalBySlug(slug);
+  if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
+    portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  }
   const [activeTab, setActiveTab] = useState("Overview");
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
