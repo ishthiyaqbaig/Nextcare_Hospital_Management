@@ -23,7 +23,6 @@ from apps.iam.models import (
     Workspace,
     WorkspaceGrant,
 )
-from apps.iam.services import create_user_session
 
 from .models import (
     Designation,
@@ -123,6 +122,7 @@ def _create_hr_context():
 
     hr_user = User.objects.create_user(
         username="hr.manager.test",
+        password="NextCareDev!2026",
         first_name="Meera",
         last_name="Rao",
         identity_type=IdentityType.STAFF,
@@ -133,13 +133,13 @@ def _create_hr_context():
     hr_ur = UserRole.objects.create(
         user=hr_user, role=hr_role, department=dept_adm, valid_from=now, is_active=True
     )
-    hr_grant = WorkspaceGrant.objects.create(
+    WorkspaceGrant.objects.create(
         user_role=hr_ur, workspace=hrms_ws, valid_from=now
     )
-    hr_session, _ = create_user_session(user=hr_user, grant=hr_grant)
 
     rec_user = User.objects.create_user(
         username="rec.user.test",
+        password="NextCareDev!2026",
         first_name="Kiran",
         last_name="Das",
         identity_type=IdentityType.STAFF,
@@ -149,10 +149,9 @@ def _create_hr_context():
     rec_ur = UserRole.objects.create(
         user=rec_user, role=rec_role, department=dept_adm, valid_from=now, is_active=True
     )
-    rec_grant = WorkspaceGrant.objects.create(
+    WorkspaceGrant.objects.create(
         user_role=rec_ur, workspace=rec_ws, valid_from=now
     )
-    rec_session, _ = create_user_session(user=rec_user, grant=rec_grant)
 
     # Non-confidential HR viewer (no employee_confidential grant)
     limited_role = Role.objects.create(code="R-99-HRVIEW", name="HR Viewer")
@@ -168,6 +167,7 @@ def _create_hr_context():
         )
     limited_user = User.objects.create_user(
         username="hr.viewer.test",
+        password="NextCareDev!2026",
         first_name="Viewer",
         last_name="User",
         identity_type=IdentityType.STAFF,
@@ -177,10 +177,9 @@ def _create_hr_context():
     limited_ur = UserRole.objects.create(
         user=limited_user, role=limited_role, department=dept_adm, valid_from=now, is_active=True
     )
-    limited_grant = WorkspaceGrant.objects.create(
+    WorkspaceGrant.objects.create(
         user_role=limited_ur, workspace=hrms_ws, valid_from=now
     )
-    limited_session, _ = create_user_session(user=limited_user, grant=limited_grant)
 
     return {
         "dept_adm": dept_adm,
@@ -189,26 +188,32 @@ def _create_hr_context():
         "desig_doc": desig_doc,
         "emp_type": emp_type,
         "hr_user": hr_user,
-        "hr_session": hr_session,
         "rec_user": rec_user,
-        "rec_session": rec_session,
         "limited_user": limited_user,
-        "limited_session": limited_session,
     }
 
 
-def _auth_client(session) -> APIClient:
+def _login_client(username: str, workspace_slug: str) -> APIClient:
     client = APIClient()
-    client.cookies["nextcare_sessionid"] = session.session_key
+    res = client.post(
+        "/api/v1/auth/login/",
+        {
+            "username": username,
+            "password": "NextCareDev!2026",
+            "workspace_slug": workspace_slug,
+        },
+        format="json",
+    )
+    assert res.status_code == 200, res.content
     return client
 
 
 @pytest.mark.django_db
 def test_hr_employee_lifecycle_search_confidential_and_audit():
     ctx = _create_hr_context()
-    hr_client = _auth_client(ctx["hr_session"])
-    limited_client = _auth_client(ctx["limited_session"])
-    rec_client = _auth_client(ctx["rec_session"])
+    hr_client = _login_client("hr.manager.test", "hrms")
+    limited_client = _login_client("hr.viewer.test", "hrms")
+    rec_client = _login_client("rec.user.test", "reception")
 
     # Unauthenticated request rejected
     anon_resp = APIClient().get("/api/v1/hr/employees/")
@@ -300,8 +305,8 @@ def test_hr_employee_lifecycle_search_confidential_and_audit():
 def test_hr_documents_validation_versioning_and_confidential_access(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     ctx = _create_hr_context()
-    hr_client = _auth_client(ctx["hr_session"])
-    limited_client = _auth_client(ctx["limited_session"])
+    hr_client = _login_client("hr.manager.test", "hrms")
+    limited_client = _login_client("hr.viewer.test", "hrms")
 
     emp = Employee.objects.create(
         employee_code="EMP-2026-00099",
@@ -380,7 +385,7 @@ def test_hr_documents_validation_versioning_and_confidential_access(settings, tm
 @pytest.mark.django_db
 def test_hr_credentials_expiry_recruitment_leave_training_performance_contacts():
     ctx = _create_hr_context()
-    hr_client = _auth_client(ctx["hr_session"])
+    hr_client = _login_client("hr.manager.test", "hrms")
 
     # Recruitment -> Hire -> Onboarding
     rec_resp = hr_client.post(
