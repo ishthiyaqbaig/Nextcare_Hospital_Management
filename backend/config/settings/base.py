@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     # NextCare persistent notifications (V3 shared backend)
     "apps.notifications",
     "apps.laboratory.apps.LaboratoryConfig",
+    "apps.blood_bank",
     # NextCare Human Resource Management (FR-HR)
     "apps.hr",
     # NextCare Attendance and Shift Management (FR-ATT)
