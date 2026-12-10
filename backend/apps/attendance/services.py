@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
@@ -46,6 +47,14 @@ def _haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> int
     )
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return int(round(r * c))
+
+
+def _full_clean_drf(instance) -> None:
+    try:
+        instance.full_clean()
+    except DjangoValidationError as exc:
+        detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+        raise ValidationError(detail) from exc
 
 
 def get_geofence_config() -> dict[str, Any]:
@@ -138,7 +147,7 @@ def create_shift_definition(*, request, validated_data: dict) -> ShiftDefinition
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        shift.full_clean()
+        _full_clean_drf(shift)
         shift.save()
         record_audit_event(
             request=request,
@@ -162,7 +171,7 @@ def update_shift_definition(
         for key, value in validated_data.items():
             setattr(locked, key, value)
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
         record_audit_event(
             request=request,
@@ -542,9 +551,11 @@ def check_out_employee(*, request, record: AttendanceRecord) -> AttendanceRecord
     actor = request.user
     now = timezone.now()
     with transaction.atomic():
-        locked = AttendanceRecord.objects.select_for_update().select_related(
-            "shift_assignment", "shift_assignment__shift"
-        ).get(id=record.id)
+        locked = (
+            AttendanceRecord.objects.select_for_update(of=("self",))
+            .select_related("shift_assignment", "shift_assignment__shift")
+            .get(id=record.id)
+        )
         if locked.check_out_at is not None:
             raise ValidationError({"check_out_at": "Employee has already checked out."})
         if locked.check_in_at is not None and now < locked.check_in_at:
@@ -644,11 +655,15 @@ def review_attendance_correction(
         raise ValidationError({"status": "Decision must be approved or rejected."})
 
     with transaction.atomic():
-        locked = AttendanceCorrection.objects.select_for_update().select_related(
-            "attendance_record",
-            "attendance_record__shift_assignment",
-            "attendance_record__shift_assignment__shift",
-        ).get(id=correction.id)
+        locked = (
+            AttendanceCorrection.objects.select_for_update(of=("self",))
+            .select_related(
+                "attendance_record",
+                "attendance_record__shift_assignment",
+                "attendance_record__shift_assignment__shift",
+            )
+            .get(id=correction.id)
+        )
         if locked.status != CorrectionStatus.PENDING:
             raise ValidationError({"status": "Correction has already been reviewed."})
         if locked.requested_by_id == actor.id:

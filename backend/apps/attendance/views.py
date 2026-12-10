@@ -73,8 +73,9 @@ class AttendancePortalView(APIView):
         return request.query_params.get("department_id") or None
 
 
-def _get_or_404(model, pk, *, resource_name: str):
-    instance = model.objects.filter(id=pk).first()
+def _get_or_404(model_or_qs, pk, *, resource_name: str):
+    qs = model_or_qs if hasattr(model_or_qs, "filter") else model_or_qs.objects
+    instance = qs.filter(id=pk).first()
     if instance is None:
         raise NextCareApiError(
             code="RESOURCE_NOT_FOUND",
@@ -141,7 +142,7 @@ class ShiftDefinitionListCreateView(AttendancePortalView):
     )
     def get(self, request):
         qs = ShiftDefinition.objects.select_related("department").all()
-        active_only = parse_bool_param(request.query_params.get("is_active"))
+        active_only = parse_bool_param(request, "is_active")
         if active_only is not None:
             qs = qs.filter(is_active=active_only)
         return paginate_queryset(qs, request=request, serializer_class=ShiftDefinitionSerializer)

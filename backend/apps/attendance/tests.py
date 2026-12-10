@@ -96,6 +96,8 @@ def _create_att_context():
         ("FR-ATT", "shift_assignment", PermissionAction.CREATE),
         ("FR-ATT", "shift_assignment", PermissionAction.CANCEL),
         ("FR-ATT", "report", PermissionAction.VIEW),
+        ("FR-HR", "leave_record", PermissionAction.VIEW),
+        ("FR-HR", "leave_record", PermissionAction.CREATE),
     ]
     for mod, res, act in att_perms:
         p, _ = Permission.objects.get_or_create(
