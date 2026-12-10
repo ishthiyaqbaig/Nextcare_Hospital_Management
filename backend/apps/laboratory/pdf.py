@@ -5,7 +5,7 @@ from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4, letter
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -68,7 +68,7 @@ def render_sample_label_pdf(sample):
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=12 * mm, leftMargin=12 * mm, topMargin=12 * mm, bottomMargin=12 * mm)
     styles = getSampleStyleSheet()
-    story = [Paragraph(f"<b>NextCare Laboratory</b> — Specimen Label", styles["Heading3"]), Spacer(1, 3 * mm)]
+    story = [Paragraph("<b>NextCare Laboratory</b> — Specimen Label", styles["Heading3"]), Spacer(1, 3 * mm)]
     story.append(Paragraph(f"Order: {escape(sample.order_item.order.order_number)}", styles["BodyText"]))
     story.append(Paragraph(f"Sample: {escape(sample.sample_number)}", styles["BodyText"]))
     story.append(Paragraph(f"UHID: {escape(sample.order_item.order.patient.uhid)}", styles["BodyText"]))

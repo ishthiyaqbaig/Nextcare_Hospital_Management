@@ -9,6 +9,7 @@ import type { LabResult, LabTest } from "./types";
 vi.mock("./api", () => ({
   getLabDashboard: vi.fn(),
   listLabTests: vi.fn(),
+  listLabTestsPage: vi.fn(),
   createLabTest: vi.fn(),
   updateLabTest: vi.fn(),
   listLabCategories: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("./api", () => ({
   startLabProcessing: vi.fn(),
   getLabProcessingWorklist: vi.fn(),
   listLabResults: vi.fn(),
+  listLabResultsPage: vi.fn(),
   createLabResult: vi.fn(),
   verifyLabResult: vi.fn(),
   approveLabResult: vi.fn(),
@@ -88,20 +90,20 @@ describe("DiagnosticsWorkspace", () => {
   });
 
   it("does not expose verification controls to a laboratory technician", async () => {
-    vi.mocked(labApi.listLabResults).mockResolvedValue([resultRow]);
+    vi.mocked(labApi.listLabResultsPage).mockResolvedValue({ items: [resultRow], pagination: null });
     render(<DiagnosticsWorkspace activeTab="Verification" roleCode="R-07" language="en" />);
     expect(await screen.findByText("CBC")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Verify" })).not.toBeInTheDocument();
   });
 
   it("shows verification controls to the laboratory approver", async () => {
-    vi.mocked(labApi.listLabResults).mockResolvedValue([resultRow]);
+    vi.mocked(labApi.listLabResultsPage).mockResolvedValue({ items: [resultRow], pagination: null });
     render(<DiagnosticsWorkspace activeTab="Verification" roleCode="R-08" language="en" />);
     expect(await screen.findByRole("button", { name: "Verify" })).toBeInTheDocument();
   });
 
   it("renders the configured test catalogue rather than hardcoded production rows", async () => {
-    vi.mocked(labApi.listLabTests).mockResolvedValue([testRow]);
+    vi.mocked(labApi.listLabTestsPage).mockResolvedValue({ items: [testRow], pagination: null });
     vi.mocked(labApi.listLabCategories).mockResolvedValue([{ id: "category-1", code: "HAEM", name: "Haematology", description: "", is_active: true }]);
     vi.mocked(labApi.listLabBillingServices).mockResolvedValue([{ id: "service-1", service_code: "LAB-CBC", name: "CBC Billing", tax_code: "", tariff_options: [{ payer_category: "SELF_PAY", unit_price: "350.00" }] }]);
     vi.mocked(labApi.listLabTestPackages).mockResolvedValue([]);

@@ -2,6 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.db.models import Q
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.administration.models import Tariff
@@ -10,17 +11,28 @@ from .models import (
     LabOrder,
     LabOrderItem,
     LabReport,
-    LabReportVersion,
     LabReportApproval,
+    LabReportVersion,
+    LabResult,
     LabResultApproval,
     LabResultRevision,
-    LabResult,
     LabSample,
     LabSampleEvent,
     LabTest,
     LabTestCategory,
     LabTestPackage,
 )
+
+
+class LabTariffOptionSerializer(serializers.Serializer):
+    payer_category = serializers.CharField()
+    unit_price = serializers.CharField()
+
+
+class LabTestPackageItemSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    test_code = serializers.CharField()
+    test_name = serializers.CharField()
 
 
 class LabTestCategorySerializer(serializers.ModelSerializer):
@@ -58,6 +70,7 @@ class LabTestSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "category_name", "service_code", "created_at", "updated_at"]
         validators = []
 
+    @extend_schema_field(LabTariffOptionSerializer(many=True))
     def get_tariff_options(self, obj):
         now = timezone.now()
         tariffs = Tariff.objects.filter(service=obj.service, effective_from__lte=now).filter(Q(effective_to__isnull=True) | Q(effective_to__gt=now)).order_by("payer_category")
@@ -97,7 +110,9 @@ class LabTestSerializer(serializers.ModelSerializer):
                 try:
                     numeric_bounds[key] = Decimal(str(reference_range[key]))
                 except (InvalidOperation, TypeError, ValueError):
-                    raise serializers.ValidationError({"reference_range": f"{key} must be numeric when supplied."})
+                    raise serializers.ValidationError(
+                        {"reference_range": f"{key} must be numeric when supplied."}
+                    ) from None
         if "low" in numeric_bounds and "high" in numeric_bounds and numeric_bounds["low"] > numeric_bounds["high"]:
             raise serializers.ValidationError({"reference_range": "The low reference bound cannot exceed the high bound."})
         if "critical_low" in numeric_bounds and "critical_high" in numeric_bounds and numeric_bounds["critical_low"] > numeric_bounds["critical_high"]:
@@ -143,6 +158,7 @@ class LabTestPackageSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"test_ids": "Inactive tests cannot be added to a package."})
         return attrs
 
+    @extend_schema_field(LabTestPackageItemSerializer(many=True))
     def get_tests(self, obj):
         return [{"id": str(row.test_id), "test_code": row.test.test_code, "test_name": row.test.test_name} for row in obj.items.select_related("test").all()]
 
@@ -190,6 +206,7 @@ class LabOrderSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.CharField())
     def get_patient_name(self, obj):
         return " ".join(p for p in [obj.patient.first_name, obj.patient.middle_name, obj.patient.last_name] if p)
 
@@ -311,6 +328,7 @@ class LabReportVersionSerializer(serializers.ModelSerializer):
         fields = ["id", "version", "status", "snapshot", "correction_reason", "created_at", "approved_at", "released_at", "approvals"]
         read_only_fields = fields
 
+    @extend_schema_field(LabReportApprovalSerializer(many=True))
     def get_approvals(self, obj):
         return LabReportApprovalSerializer(obj.approvals.select_related("approver").all(), many=True).data
 
@@ -327,6 +345,7 @@ class LabReportSerializer(serializers.ModelSerializer):
         fields = ["id", "report_number", "order", "encounter_id", "order_number", "patient_uhid", "status", "current_version", "current_version_detail", "versions", "approved_at", "released_at", "created_at"]
         read_only_fields = fields
 
+    @extend_schema_field(LabReportVersionSerializer(allow_null=True))
     def get_current_version_detail(self, obj):
         if self.context.get("released_only"):
             version = obj.versions.filter(status="released").order_by("-version").first()
@@ -334,6 +353,7 @@ class LabReportSerializer(serializers.ModelSerializer):
             version = obj.versions.filter(version=obj.current_version).first()
         return LabReportVersionSerializer(version).data if version else None
 
+    @extend_schema_field(LabReportVersionSerializer(many=True))
     def get_versions(self, obj):
         versions = obj.versions.all()
         if self.context.get("released_only"):
@@ -346,6 +366,14 @@ class LabReportCorrectionSerializer(serializers.Serializer):
 
 
 class LabTransitionReasonSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=2000, required=False, allow_blank=True)
+
+
+class LabResultVerifySerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(
+        choices=(("verified", "Verified"), ("rejected", "Rejected")),
+        default="verified",
+    )
     reason = serializers.CharField(max_length=2000, required=False, allow_blank=True)
 
 
@@ -365,3 +393,58 @@ class LabSampleCollectSerializer(serializers.Serializer):
     verified_patient_uhid = serializers.CharField(max_length=60, allow_blank=False)
     verified_order_number = serializers.CharField(max_length=60, allow_blank=False)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+class LabDashboardSummarySerializer(serializers.Serializer):
+    total_orders = serializers.IntegerField()
+    pending_orders = serializers.IntegerField()
+    samples_awaiting_collection = serializers.IntegerField()
+    samples_awaiting_processing = serializers.IntegerField()
+    samples_rejected = serializers.IntegerField()
+    results_awaiting_verification = serializers.IntegerField()
+    results_awaiting_approval = serializers.IntegerField()
+    reports_awaiting_approval = serializers.IntegerField()
+    released_reports = serializers.IntegerField()
+    critical_results = serializers.IntegerField()
+    average_turnaround_minutes = serializers.FloatField(allow_null=True)
+
+
+class LabBillingServiceSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    service_code = serializers.CharField()
+    name = serializers.CharField()
+    tax_code = serializers.CharField()
+    tariff_options = LabTariffOptionSerializer(many=True)
+
+
+class LabResultHistorySerializer(serializers.Serializer):
+    revisions = LabResultRevisionSerializer(many=True)
+    verification_decisions = LabResultApprovalSerializer(many=True)
+
+
+class LabReportCorrectionResultSerializer(serializers.Serializer):
+    report_id = serializers.UUIDField()
+    version = serializers.IntegerField()
+    status = serializers.CharField()
+
+
+class LabCriticalAcknowledgementResultSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    result_id = serializers.UUIDField()
+    acknowledged_at = serializers.DateTimeField()
+
+
+class LabWorkloadRowSerializer(serializers.Serializer):
+    assigned_technician_id = serializers.CharField(allow_null=True)
+    assigned_technician__first_name = serializers.CharField(allow_null=True)
+    assigned_technician__last_name = serializers.CharField(allow_null=True)
+    total_items = serializers.IntegerField()
+    pending_items = serializers.IntegerField()
+    completed_items = serializers.IntegerField()
+
+
+class LabTurnaroundRowSerializer(serializers.Serializer):
+    report_number = serializers.CharField()
+    order_number = serializers.CharField()
+    released_at = serializers.DateTimeField()
+    turnaround_minutes = serializers.FloatField()

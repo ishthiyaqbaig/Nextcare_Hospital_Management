@@ -1,4 +1,5 @@
 import uuid
+from contextlib import suppress
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -370,17 +371,25 @@ def _transition_sample(sample, *, to_status, actor, event_type, reason="", reque
     _record(request, actor, f"lab.sample.{event_type}", "LabSample", sample.id, sample.order_item.order.patient_id, before={"status": before}, after={"status": to_status, "reason": reason.strip()})
     _emit(f"lab.sample.{event_type}", "lab_sample", sample.id, sample.order_item.order.lab_department_id, to_status)
     item = sample.order_item
-    if to_status == LabSampleStatus.COLLECTED:
-        if not item.samples.exclude(status__in=[LabSampleStatus.COLLECTED, LabSampleStatus.RECEIVED, LabSampleStatus.ACCEPTED, LabSampleStatus.PROCESSING, LabSampleStatus.COMPLETED]).exists():
-            item.status = LabItemStatus.COLLECTED
-            item.save(update_fields=["status", "updated_at"])
-            _update_order_status(item.order)
-            _maybe_emit_billing_charge(item, "collected")
-    if to_status == LabSampleStatus.REJECTED:
-        if not item.samples.exclude(status=LabSampleStatus.REJECTED).exists():
-            item.status = LabItemStatus.REJECTED
-            item.save(update_fields=["status", "updated_at"])
-            _update_order_status(item.order)
+    if to_status == LabSampleStatus.COLLECTED and not item.samples.exclude(
+        status__in=[
+            LabSampleStatus.COLLECTED,
+            LabSampleStatus.RECEIVED,
+            LabSampleStatus.ACCEPTED,
+            LabSampleStatus.PROCESSING,
+            LabSampleStatus.COMPLETED,
+        ]
+    ).exists():
+        item.status = LabItemStatus.COLLECTED
+        item.save(update_fields=["status", "updated_at"])
+        _update_order_status(item.order)
+        _maybe_emit_billing_charge(item, "collected")
+    if to_status == LabSampleStatus.REJECTED and not item.samples.exclude(
+        status=LabSampleStatus.REJECTED
+    ).exists():
+        item.status = LabItemStatus.REJECTED
+        item.save(update_fields=["status", "updated_at"])
+        _update_order_status(item.order)
     if to_status == LabSampleStatus.ACCEPTED:
         item = sample.order_item
         if not item.samples.exclude(status=LabSampleStatus.ACCEPTED).exists():
@@ -446,7 +455,13 @@ def receive_sample(sample, *, actor, request=None):
 @transaction.atomic
 def accept_sample(sample, *, actor, request=None):
     sample = LabSample.objects.select_for_update().select_related("order_item__order").get(pk=sample.pk)
-    return _transition_sample(sample, to_status=LabSampleStatus.ACCEPTED, actor=actor, request=request)
+    return _transition_sample(
+        sample,
+        to_status=LabSampleStatus.ACCEPTED,
+        actor=actor,
+        event_type="accepted",
+        request=request,
+    )
 
 
 @transaction.atomic
@@ -764,7 +779,7 @@ def release_report(report, *, actor, request=None):
             _emit("lab.result.released", "lab_result", result.id, report.order.lab_department_id, "released", result.result_version)
     _update_order_status(report.order)
     _record(request, actor, "lab.report.released", "LabReport", report.id, report.order.patient_id, after={"version": version.version, "released_at": now.isoformat()})
-    try:
+    with suppress(Exception):
         create_notifications_for_users(
             recipient_users=[report.order.ordered_by],
             event_type="lab.report_released",
@@ -779,8 +794,6 @@ def release_report(report, *, actor, request=None):
             priority="normal",
             action_path="/portal/doctor",
         )
-    except Exception:
-        pass
     return report
 
 
