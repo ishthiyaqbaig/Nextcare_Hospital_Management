@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, ClipboardList, Pill } from "lucide-react";
+import { Activity, AlertTriangle, ClipboardList, FileText, Pill } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -12,6 +12,7 @@ import type { ApiErrorEnvelope } from "@/lib/api/client";
 import { getEmrPatientTimelineApi, listPatientEncounterHistoryApi } from "./api";
 import type {
   EmrIntegrationFeed,
+  EmrLaboratoryReport,
   EmrPatientTimelineResponse,
   EmrTimelineEncounterItem,
 } from "./types";
@@ -339,6 +340,56 @@ function PrescriptionIntegrationSection({
   );
 }
 
+function LaboratoryIntegrationSection({
+  feed,
+}: {
+  feed: EmrIntegrationFeed<EmrLaboratoryReport>;
+}) {
+  if (feed.integration_status !== "integrated") {
+    return <IntegrationBanner title="Laboratory Results" feed={feed} icon={FileText} />;
+  }
+  return (
+    <div className="rounded-lg border border-line bg-canvas p-3 text-xs space-y-2 sm:col-span-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-ink">
+          <FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span>Released Laboratory Results</span>
+        </div>
+        <StatusBadge label={`${feed.items.length} report(s)`} tone="ok" />
+      </div>
+      {feed.items.length === 0 ? <p className="text-muted">No released laboratory reports recorded for this patient.</p> : (
+        <ul className="space-y-2">
+          {feed.items.map((report) => (
+            <li key={report.id} className="rounded-lg border border-line bg-surface px-3 py-2 space-y-1">
+              <div className="flex flex-wrap justify-between gap-2">
+                <span className="font-mono font-semibold text-ink">{report.report_number} ({report.order_number})</span>
+                <span className="flex items-center gap-2 text-muted">
+                  {new Date(report.released_at).toLocaleString()}
+                  <a
+                    className="font-medium text-primary underline"
+                    href={`${import.meta.env.VITE_API_BASE_URL || "/api/v1"}/lab/reports/${report.id}/pdf/`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Report PDF
+                  </a>
+                </span>
+              </div>
+              {report.results.map((result) => (
+                <p key={result.result_id} className="text-ink">
+                  <span className="font-medium">{result.test_name}:</span> {result.result_value}{result.unit ? ` ${result.unit}` : ""}
+                  {Object.values(result.reference_range || {}).length ? ` (ref: ${Object.values(result.reference_range).filter(Boolean).join(" – ")})` : ""}
+                  {result.abnormal_flag ? <span className="ml-1 text-amber-700">[{result.abnormal_flag}]</span> : null}
+                </p>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function EncounterHistoryPanel({
   patientId,
   activeEncounterId,
@@ -460,6 +511,7 @@ export function EncounterHistoryPanel({
             feed={timeline.prescription_integration}
             labels={t}
           />
+          <LaboratoryIntegrationSection feed={timeline.laboratory_integration ?? { integration_status: "integrated", dependency: null, items: [] }} />
         </div>
       ) : null}
 

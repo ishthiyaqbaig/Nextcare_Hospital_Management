@@ -30,11 +30,14 @@ from apps.payments.models import Payment, PaymentStatus
 from apps.payments.pdf import render_payment_receipt_pdf
 from apps.prescriptions.models import Prescription, PrescriptionStatus
 from apps.prescriptions.pdf import render_prescription_pdf
+from apps.laboratory.models import LabReport, LabReportStatus
+from apps.laboratory.pdf import render_lab_report_pdf
 
 from .models import IdentityStatus, Patient
 from .portal_serializers import (
     PatientPortalAppointmentSerializer,
     PatientPortalInvoiceSerializer,
+    PatientPortalLabReportSerializer,
     PatientPortalOverviewSerializer,
     PatientPortalPaymentSerializer,
     PatientPortalPrescriptionSerializer,
@@ -320,6 +323,101 @@ class PatientPortalPrescriptionPdfView(BasePatientPortalView):
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'{disposition}; filename="{rx.prescription_number}.pdf"'
         response["Cache-Control"] = "no-store"
+        return response
+
+
+class PatientPortalLabReportListView(BasePatientPortalView):
+    """List only the authenticated patient's released laboratory reports."""
+
+    @extend_schema(
+        summary="List own released laboratory reports (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: PatientPortalLabReportSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        queryset = (
+            LabReport.objects.select_related("order")
+            .prefetch_related("versions")
+            .filter(
+                order__patient_id=patient.id,
+                released_at__isnull=False,
+                status__in=(LabReportStatus.RELEASED, LabReportStatus.CORRECTED),
+                versions__status=LabReportStatus.RELEASED,
+                versions__released_at__isnull=False,
+            )
+            .distinct()
+            .order_by("-released_at", "-created_at")
+        )
+        return paginate_queryset(queryset, request, PatientPortalLabReportSerializer)
+
+
+class PatientPortalLabReportPdfView(BasePatientPortalView):
+    """Render a released report only after server-side patient ownership validation."""
+
+    renderer_classes = [PdfBinaryRenderer]
+
+    @extend_schema(
+        summary="Download or preview own released laboratory report (FR-POR)",
+        parameters=[OpenApiParameter(name="download", required=False, type=bool)],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request, report_id):
+        patient = _resolve_authenticated_patient(request)
+        report_uuid = _parse_uuid_or_404(report_id, "Laboratory report")
+        report = (
+            LabReport.objects.select_related("order")
+            .prefetch_related("versions")
+            .filter(id=report_uuid)
+            .first()
+        )
+        versions = [
+            item
+            for item in report.versions.all()
+            if item.status == LabReportStatus.RELEASED and item.released_at is not None
+        ] if report else []
+        version = max(versions, key=lambda item: item.version, default=None)
+        if (
+            report is None
+            or report.order.patient_id != patient.id
+            or report.released_at is None
+            or report.status not in (LabReportStatus.RELEASED, LabReportStatus.CORRECTED)
+            or version is None
+        ):
+            record_audit_event(
+                request=request,
+                actor_user=request.user,
+                actor_role_code="R-14",
+                action="fr_por.lab_report_pdf_denied",
+                module_code="FR-POR",
+                resource_type="LabReport",
+                resource_id=report.id if report else None,
+                outcome=AuditOutcome.DENIED,
+                reason="cross_patient_or_unreleased_lab_report",
+            )
+            raise PermissionDenied("You are not authorized to access this laboratory report.")
+
+        pdf_bytes = render_lab_report_pdf(report, version)
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            actor_role_code="R-14",
+            action="fr_por.lab_report.pdf_viewed",
+            module_code="FR-POR",
+            resource_type="LabReport",
+            resource_id=report.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={"report_number": report.report_number, "version": version.version},
+        )
+        as_download = (request.query_params.get("download") or "").strip().lower() in ("1", "true", "yes")
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'{"attachment" if as_download else "inline"}; filename="{report.report_number}-v{version.version}.pdf"'
+        response["Cache-Control"] = "private, no-store"
         return response
 
 

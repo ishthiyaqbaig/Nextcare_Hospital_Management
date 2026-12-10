@@ -6,6 +6,7 @@ from apps.billing.models import Invoice, InvoiceItem
 from apps.common.pdf import format_ist_datetime
 from apps.payments.models import Payment
 from apps.prescriptions.models import Prescription, PrescriptionItem
+from apps.laboratory.models import LabReport
 
 from .models import Patient
 
@@ -176,6 +177,41 @@ class PatientPortalPrescriptionSerializer(serializers.ModelSerializer):
 
     def get_finalized_at_ist(self, obj: Prescription) -> str | None:
         return format_ist_datetime(obj.finalized_at) if obj.finalized_at else None
+
+
+class PatientPortalLabReportSerializer(serializers.ModelSerializer):
+    """Patient-safe projection of an already released laboratory report."""
+
+    order_number = serializers.CharField(source="order.order_number", read_only=True)
+    encounter_id = serializers.UUIDField(source="order.encounter_id", read_only=True, allow_null=True)
+    release_date_ist = serializers.SerializerMethodField()
+    results = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LabReport
+        fields = [
+            "id",
+            "report_number",
+            "order_number",
+            "encounter_id",
+            "status",
+            "released_at",
+            "release_date_ist",
+            "results",
+        ]
+
+    def get_release_date_ist(self, obj: LabReport) -> str | None:
+        return format_ist_datetime(obj.released_at) if obj.released_at else None
+
+    def get_results(self, obj: LabReport) -> list[dict]:
+        # Views only provide reports whose current released version has a release timestamp.
+        released_versions = [
+            candidate
+            for candidate in obj.versions.all()
+            if candidate.released_at is not None and candidate.status == "released"
+        ]
+        version = max(released_versions, key=lambda candidate: candidate.version, default=None)
+        return (version.snapshot or {}).get("results", []) if version else []
 
 
 class PatientPortalInvoiceItemSerializer(serializers.ModelSerializer):

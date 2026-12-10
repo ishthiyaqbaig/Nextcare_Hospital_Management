@@ -130,6 +130,10 @@ describe("PatientPortalWorkspace", () => {
       ],
       totalCount: 1,
     });
+    vi.spyOn(api, "listPatientPortalLabReports").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
     vi.spyOn(api, "listPatientPortalInvoices").mockResolvedValue({
       items: [
         {
