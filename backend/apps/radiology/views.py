@@ -313,6 +313,7 @@ class ReportListCreate(RadAPIView):
 
 class ReportAction(RadAPIView):
     allowed_workspaces = ("radiology",)
+    allowed_role_codes = ("R-09",)
 
     def report(self, report_id):
         return get_object_or_404(
