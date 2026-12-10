@@ -15,6 +15,7 @@ import {
   listPatientsApi,
   patchPatientApi,
 } from "./api";
+import { PatientSubResourcesSection } from "./PatientSubResourcesSection";
 import type {
   AdvisoryDuplicateCandidate,
   PatientDetail,
@@ -23,6 +24,7 @@ import type {
   PatientSex,
   PatientSummary,
   PreferredLanguage,
+  ReferralSourceType,
 } from "./types";
 
 interface EditFormValues {
@@ -43,6 +45,12 @@ interface EditFormValues {
   district: string;
   state: string;
   pinCode: string;
+  isAssistedRegistration: boolean;
+  sharedPhoneBelongsTo: string;
+  referralSourceType: ReferralSourceType | "";
+  referringPartyName: string;
+  referringContact: string;
+  referralNotes: string;
   includeGuardian: boolean;
   guardianName: string;
   guardianRelationship: string;
@@ -84,6 +92,12 @@ function detailToEditValues(detail: PatientDetail): EditFormValues {
     district: detail.district ?? "",
     state: detail.state ?? "",
     pinCode: detail.pin_code ?? "",
+    isAssistedRegistration: Boolean(detail.is_assisted_registration),
+    sharedPhoneBelongsTo: detail.shared_phone_belongs_to ?? "",
+    referralSourceType: (detail.referral_source_type as ReferralSourceType) ?? "",
+    referringPartyName: detail.referring_party_name ?? "",
+    referringContact: detail.referring_contact ?? "",
+    referralNotes: detail.referral_notes ?? "",
     includeGuardian: Boolean(primaryGuardian),
     guardianName: primaryGuardian?.full_name ?? "",
     guardianRelationship: primaryGuardian?.relationship ?? "",
@@ -306,6 +320,12 @@ export function PatientDirectoryPanel({
       district: trimOrNull(editValues.district),
       state: trimOrNull(editValues.state),
       pin_code: trimOrNull(editValues.pinCode),
+      is_assisted_registration: editValues.isAssistedRegistration,
+      shared_phone_belongs_to: trimOrNull(editValues.sharedPhoneBelongsTo),
+      referral_source_type: (editValues.referralSourceType || null) as ReferralSourceType | null,
+      referring_party_name: trimOrNull(editValues.referringPartyName),
+      referring_contact: trimOrNull(editValues.referringContact),
+      referral_notes: trimOrNull(editValues.referralNotes),
       guardian: editValues.includeGuardian
         ? {
             full_name: editValues.guardianName.trim(),
@@ -564,12 +584,14 @@ export function PatientDirectoryPanel({
             <div className="flex items-center gap-2">
               <UserCheck className="h-5 w-5 text-primary" aria-hidden="true" />
               <h3 className="text-base font-bold text-ink">
-                Patient profile & permitted demographic updates
+                {language === "te"
+                  ? "రోగి ప్రొఫైల్ & అనుమతించబడిన మార్పులు (Patient profile & updates)"
+                  : "Patient profile & permitted demographic updates"}
               </h3>
             </div>
             <Button type="button" variant="secondary" onClick={handleCloseDetail}>
               <X className="h-4 w-4 mr-1" aria-hidden="true" />
-              Close profile
+              {language === "te" ? "మూసివేయండి (Close)" : "Close profile"}
             </Button>
           </div>
 
@@ -581,6 +603,22 @@ export function PatientDirectoryPanel({
             selectedDetail &&
             editValues && (
               <div className="space-y-4">
+                {selectedDetail.identity_status === "merged" && (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:bg-amber-950/30 dark:text-amber-200"
+                  >
+                    <span>
+                      {language === "te"
+                        ? "విలీనం చేయబడిన రికార్డు (చదవడానికి మాత్రమే):"
+                        : "Merged patient record (read-only):"}
+                      {selectedDetail.merged_into_patient_id
+                        ? ` Canonical Patient ID ${selectedDetail.merged_into_patient_id}`
+                        : " Linked to surviving canonical patient record."}
+                    </span>
+                    <StatusBadge label="Merged (read-only)" tone="warn" />
+                  </div>
+                )}
                 <PatientIdentityBanner
                   uhid={selectedDetail.uhid}
                   name={selectedDetail.full_name}
@@ -772,6 +810,119 @@ export function PatientDirectoryPanel({
                         className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
                       />
                     </FormField>
+                    <FormField id="edit-mandal" label="Mandal / Taluk">
+                      <input
+                        id="edit-mandal"
+                        type="text"
+                        maxLength={120}
+                        value={editValues.mandal}
+                        onChange={(e) => updateEditField("mandal", e.target.value)}
+                        className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      />
+                    </FormField>
+                    <FormField id="edit-state" label="State">
+                      <input
+                        id="edit-state"
+                        type="text"
+                        maxLength={100}
+                        value={editValues.state}
+                        onChange={(e) => updateEditField("state", e.target.value)}
+                        className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      />
+                    </FormField>
+                    <FormField id="edit-shared-owner" label="Shared phone owner (optional)">
+                      <input
+                        id="edit-shared-owner"
+                        type="text"
+                        maxLength={80}
+                        value={editValues.sharedPhoneBelongsTo}
+                        onChange={(e) =>
+                          updateEditField("sharedPhoneBelongsTo", e.target.value)
+                        }
+                        className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      />
+                    </FormField>
+                    <FormField id="edit-ref-type" label="Referral source">
+                      <select
+                        id="edit-ref-type"
+                        value={editValues.referralSourceType}
+                        onChange={(e) =>
+                          updateEditField(
+                            "referralSourceType",
+                            e.target.value as ReferralSourceType | "",
+                          )
+                        }
+                        className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      >
+                        <option value="">Not specified</option>
+                        <option value="self">Self / Walk-in</option>
+                        <option value="doctor">Referring Doctor</option>
+                        <option value="clinic_hospital">Referring Clinic / Hospital</option>
+                        <option value="outreach_camp">Rural / Health Camp</option>
+                        <option value="government_scheme">Government Scheme / Programme</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </FormField>
+                    <FormField id="edit-ref-party" label="Referring doctor / facility">
+                      <input
+                        id="edit-ref-party"
+                        type="text"
+                        maxLength={160}
+                        value={editValues.referringPartyName}
+                        onChange={(e) => updateEditField("referringPartyName", e.target.value)}
+                        className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      />
+                    </FormField>
+                    <FormField
+                      id="edit-ref-contact"
+                      label={
+                        language === "te"
+                          ? "రిఫరల్ ఫోన్ (Referring contact)"
+                          : "Referring contact"
+                      }
+                      error={fieldErrors.referring_contact}
+                    >
+                      <input
+                        id="edit-ref-contact"
+                        type="tel"
+                        maxLength={20}
+                        value={editValues.referringContact}
+                        onChange={(e) => updateEditField("referringContact", e.target.value)}
+                        className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      />
+                    </FormField>
+                    <FormField
+                      id="edit-ref-notes"
+                      label={
+                        language === "te" ? "రిఫరల్ గమనికలు (Referral notes)" : "Referral notes"
+                      }
+                    >
+                      <input
+                        id="edit-ref-notes"
+                        type="text"
+                        maxLength={300}
+                        value={editValues.referralNotes}
+                        onChange={(e) => updateEditField("referralNotes", e.target.value)}
+                        className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      />
+                    </FormField>
+                    <div className="flex items-end pb-2 md:col-span-2">
+                      <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                        <input
+                          id="edit-assisted-reg"
+                          type="checkbox"
+                          checked={editValues.isAssistedRegistration}
+                          onChange={(e) =>
+                            updateEditField("isAssistedRegistration", e.target.checked)
+                          }
+                        />
+                        <span>
+                          {language === "te"
+                            ? "సహాయక నమోదు (స్మార్ట్‌ఫోన్ / ఇమెయిల్ లేదు)"
+                            : "Assisted registration (patient has no mobile/smartphone/email)"}
+                        </span>
+                      </label>
+                    </div>
                   </div>
 
                   <div className="space-y-3 border-t border-line pt-3">
@@ -879,8 +1030,15 @@ export function PatientDirectoryPanel({
                   </div>
 
                   <div className="flex items-center gap-3 border-t border-line pt-3">
-                    <Button type="submit" disabled={savingPatch}>
-                      {savingPatch ? "Saving changes..." : "Save changes"}
+                    <Button
+                      type="submit"
+                      disabled={savingPatch || selectedDetail.identity_status === "merged"}
+                    >
+                      {savingPatch
+                        ? "Saving changes..."
+                        : language === "te"
+                          ? "మార్పులను సేవ్ చేయండి (Save changes)"
+                          : "Save changes"}
                     </Button>
                     <Button
                       type="button"
@@ -895,6 +1053,12 @@ export function PatientDirectoryPanel({
                     </Button>
                   </div>
                 </form>
+
+                <PatientSubResourcesSection
+                  patient={selectedDetail}
+                  language={language}
+                  onUpdated={() => openPatientDetail(selectedDetail.id)}
+                />
               </div>
             )
           )}

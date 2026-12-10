@@ -12,12 +12,23 @@ from .models import (
     PatientGuardian,
     PatientIdentifier,
     PreferredLanguage,
+    ReferralSourceType,
     RegistrationSource,
     SexAtRegistration,
 )
 
 PIN_CODE_RE = re.compile(r"^[0-9]{6}$")
 PHONE_RE = re.compile(r"^[0-9+\-\s()]{6,20}$")
+ABHA_NUMBER_RE = re.compile(r"^(?:\d{14}|\d{2}-\d{4}-\d{4}-\d{4})$")
+ABHA_ADDRESS_RE = re.compile(r"^[A-Za-z0-9._-]{4,60}@[A-Za-z0-9.-]{2,30}$")
+ALLOWED_COUNTER_SOURCES = (
+    (RegistrationSource.COUNTER, RegistrationSource.COUNTER.label),
+    (RegistrationSource.RURAL, RegistrationSource.RURAL.label),
+)
+INITIAL_CONSENT_STATUS_CHOICES = (
+    (ConsentStatus.GRANTED, ConsentStatus.GRANTED.label),
+    (ConsentStatus.DENIED, ConsentStatus.DENIED.label),
+)
 
 
 def _clean_optional_str(value: str | None) -> str | None:
@@ -86,10 +97,12 @@ class EmergencyContactInputSerializer(serializers.Serializer):
 
 class ConsentInputSerializer(serializers.Serializer):
     consent_type = serializers.CharField(max_length=50, trim_whitespace=True)
-    consent_status = serializers.ChoiceField(choices=ConsentStatus.choices)
+    consent_status = serializers.ChoiceField(choices=INITIAL_CONSENT_STATUS_CHOICES)
     witness_name = serializers.CharField(
         max_length=160, required=False, allow_null=True, allow_blank=True
     )
+    valid_until = serializers.DateTimeField(required=False, allow_null=True)
+    document_id = serializers.UUIDField(required=False, allow_null=True)
 
     def validate_consent_type(self, value: str) -> str:
         cleaned = value.strip()
@@ -97,8 +110,81 @@ class ConsentInputSerializer(serializers.Serializer):
             raise serializers.ValidationError("consent_type cannot be blank.")
         return cleaned
 
+    def validate_document_id(self, value):
+        if value is not None:
+            raise serializers.ValidationError(
+                "Consent document attachments are disabled until authorized DocumentFile integration is available."
+            )
+        return None
+
     def validate(self, attrs):
         attrs["witness_name"] = _clean_optional_str(attrs.get("witness_name"))
+        return attrs
+
+
+def _validate_identifier_payload(
+    *,
+    identifier_type: str | None,
+    identifier_value: str | None,
+    valid_from,
+    valid_to,
+) -> None:
+    if (
+        identifier_type == "abha_number"
+        and identifier_value is not None
+        and not ABHA_NUMBER_RE.match(identifier_value)
+    ):
+        raise serializers.ValidationError(
+            {
+                "identifier_value": (
+                    "ABHA number must be 14 digits (or formatted XX-XXXX-XXXX-XXXX)."
+                )
+            }
+        )
+    if (
+        identifier_type == "abha_address"
+        and identifier_value is not None
+        and not ABHA_ADDRESS_RE.match(identifier_value)
+    ):
+        raise serializers.ValidationError(
+            {"identifier_value": "Enter a valid ABHA address (e.g. name@abdm)."}
+        )
+    if valid_from is not None and valid_to is not None and valid_to < valid_from:
+        raise serializers.ValidationError(
+            {"valid_to": "valid_to cannot be earlier than valid_from."}
+        )
+
+
+class IdentifierInputSerializer(serializers.Serializer):
+    identifier_type = serializers.CharField(max_length=30, trim_whitespace=True)
+    identifier_value = serializers.CharField(max_length=100, trim_whitespace=True)
+    issuing_authority = serializers.CharField(
+        max_length=100, required=False, allow_null=True, allow_blank=True
+    )
+    is_verified = serializers.BooleanField(required=False, default=False)
+    valid_from = serializers.DateField(required=False, allow_null=True)
+    valid_to = serializers.DateField(required=False, allow_null=True)
+
+    def validate_identifier_type(self, value: str) -> str:
+        cleaned = value.strip().lower()
+        if not cleaned:
+            raise serializers.ValidationError("identifier_type cannot be blank.")
+        return cleaned
+
+    def validate_identifier_value(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("identifier_value cannot be blank.")
+        return cleaned
+
+    def validate(self, attrs):
+        attrs["issuing_authority"] = _clean_optional_str(attrs.get("issuing_authority"))
+        _validate_identifier_payload(
+            identifier_type=attrs.get("identifier_type"),
+            identifier_value=attrs.get("identifier_value"),
+            valid_from=attrs.get("valid_from"),
+            valid_to=attrs.get("valid_to"),
+        )
         return attrs
 
 
@@ -165,13 +251,35 @@ class PatientRegistrationRequestSerializer(serializers.Serializer):
         max_length=6, required=False, allow_null=True, allow_blank=True
     )
     registration_source = serializers.ChoiceField(
-        choices=RegistrationSource.choices,
+        choices=ALLOWED_COUNTER_SOURCES,
         required=False,
         default=RegistrationSource.COUNTER,
     )
+    is_assisted_registration = serializers.BooleanField(required=False, default=False)
+    shared_phone_belongs_to = serializers.CharField(
+        max_length=80, required=False, allow_null=True, allow_blank=True
+    )
+    referral_source_type = serializers.ChoiceField(
+        choices=ReferralSourceType.choices,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+    )
+    referring_party_name = serializers.CharField(
+        max_length=160, required=False, allow_null=True, allow_blank=True
+    )
+    referring_contact = serializers.CharField(
+        max_length=20, required=False, allow_null=True, allow_blank=True
+    )
+    referral_notes = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True
+    )
     guardian = GuardianInputSerializer(required=False, allow_null=True)
+    guardians = GuardianInputSerializer(many=True, required=False)
     emergency_contact = EmergencyContactInputSerializer(required=False, allow_null=True)
+    emergency_contacts = EmergencyContactInputSerializer(many=True, required=False)
     consents = ConsentInputSerializer(many=True, required=False, default=list)
+    identifiers = IdentifierInputSerializer(many=True, required=False, default=list)
 
     def validate_first_name(self, value: str) -> str:
         cleaned = value.strip()
@@ -206,6 +314,11 @@ class PatientRegistrationRequestSerializer(serializers.Serializer):
             "mandal",
             "district",
             "state",
+            "shared_phone_belongs_to",
+            "referral_source_type",
+            "referring_party_name",
+            "referring_contact",
+            "referral_notes",
         ):
             attrs[key] = _clean_optional_str(attrs.get(key))
 
@@ -214,6 +327,10 @@ class PatientRegistrationRequestSerializer(serializers.Serializer):
         if attrs.get("mobile_secondary") and not PHONE_RE.match(attrs["mobile_secondary"]):
             raise serializers.ValidationError(
                 {"mobile_secondary": "Enter a valid secondary phone number."}
+            )
+        if attrs.get("referring_contact") and not PHONE_RE.match(attrs["referring_contact"]):
+            raise serializers.ValidationError(
+                {"referring_contact": "Enter a valid referring phone number."}
             )
         if attrs.get("email"):
             attrs["email"] = attrs["email"].lower()
@@ -269,7 +386,12 @@ class ConsentOutputSerializer(serializers.ModelSerializer):
             "consent_type",
             "consent_status",
             "captured_at",
+            "captured_by_id",
             "witness_name",
+            "document_id",
+            "valid_until",
+            "withdrawn_at",
+            "withdrawal_reason",
         ]
 
 
@@ -282,6 +404,13 @@ class IdentifierOutputSerializer(serializers.ModelSerializer):
             "identifier_value",
             "issuing_authority",
             "is_verified",
+            "verification_source",
+            "verified_by_id",
+            "verified_at",
+            "valid_from",
+            "valid_to",
+            "is_active",
+            "created_at",
         ]
 
 
@@ -326,6 +455,7 @@ class PatientSummarySerializer(serializers.ModelSerializer):
             "village",
             "district",
             "identity_status",
+            "merged_into_patient_id",
             "registered_at",
         ]
 
@@ -416,6 +546,25 @@ class PatientPatchRequestSerializer(serializers.Serializer):
     pin_code = serializers.CharField(
         max_length=6, required=False, allow_null=True, allow_blank=True
     )
+    is_assisted_registration = serializers.BooleanField(required=False)
+    shared_phone_belongs_to = serializers.CharField(
+        max_length=80, required=False, allow_null=True, allow_blank=True
+    )
+    referral_source_type = serializers.ChoiceField(
+        choices=ReferralSourceType.choices,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+    )
+    referring_party_name = serializers.CharField(
+        max_length=160, required=False, allow_null=True, allow_blank=True
+    )
+    referring_contact = serializers.CharField(
+        max_length=20, required=False, allow_null=True, allow_blank=True
+    )
+    referral_notes = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True
+    )
     guardian = GuardianInputSerializer(required=False, allow_null=True)
     emergency_contact = EmergencyContactInputSerializer(required=False, allow_null=True)
 
@@ -468,6 +617,11 @@ class PatientPatchRequestSerializer(serializers.Serializer):
             "mandal",
             "district",
             "state",
+            "shared_phone_belongs_to",
+            "referral_source_type",
+            "referring_party_name",
+            "referring_contact",
+            "referral_notes",
         )
         for key in optional_str_keys:
             if key in attrs:
@@ -478,6 +632,10 @@ class PatientPatchRequestSerializer(serializers.Serializer):
         if attrs.get("mobile_secondary") and not PHONE_RE.match(attrs["mobile_secondary"]):
             raise serializers.ValidationError(
                 {"mobile_secondary": "Enter a valid secondary phone number."}
+            )
+        if attrs.get("referring_contact") and not PHONE_RE.match(attrs["referring_contact"]):
+            raise serializers.ValidationError(
+                {"referring_contact": "Enter a valid referring phone number."}
             )
         if attrs.get("email"):
             attrs["email"] = attrs["email"].lower()
@@ -527,10 +685,117 @@ class PatientDetailSerializer(serializers.ModelSerializer):
             "state",
             "pin_code",
             "identity_status",
+            "merged_into_patient_id",
             "registration_source",
+            "is_assisted_registration",
+            "shared_phone_belongs_to",
+            "referral_source_type",
+            "referring_party_name",
+            "referring_contact",
+            "referral_notes",
             "registered_at",
             "guardians",
             "emergency_contacts",
             "consents",
             "identifiers",
         ]
+
+
+class GuardianPatchSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=160, trim_whitespace=True, required=False)
+    relationship = serializers.CharField(
+        max_length=40, required=False, allow_null=True, allow_blank=True
+    )
+    phone = serializers.CharField(
+        max_length=20, required=False, allow_null=True, allow_blank=True
+    )
+    email = serializers.EmailField(
+        max_length=254, required=False, allow_null=True, allow_blank=True
+    )
+    address = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True
+    )
+    is_primary = serializers.BooleanField(required=False)
+    is_legal_guardian = serializers.BooleanField(required=False)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate_full_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Guardian full_name cannot be blank.")
+        return cleaned
+
+    def validate(self, attrs):
+        for key in ("relationship", "phone", "email", "address"):
+            if key in attrs:
+                attrs[key] = _clean_optional_str(attrs.get(key))
+        if attrs.get("phone") and not PHONE_RE.match(attrs["phone"]):
+            raise serializers.ValidationError({"phone": "Enter a valid phone number."})
+        if not attrs:
+            raise serializers.ValidationError("Provide at least one guardian field to update.")
+        return attrs
+
+
+class EmergencyContactPatchSerializer(serializers.Serializer):
+    contact_name = serializers.CharField(max_length=160, trim_whitespace=True, required=False)
+    relationship = serializers.CharField(
+        max_length=40, required=False, allow_null=True, allow_blank=True
+    )
+    phone = serializers.CharField(
+        max_length=20, required=False, allow_null=True, allow_blank=True
+    )
+    priority_order = serializers.IntegerField(required=False, min_value=1, max_value=20)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate_contact_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Emergency contact_name cannot be blank.")
+        return cleaned
+
+    def validate(self, attrs):
+        for key in ("relationship", "phone"):
+            if key in attrs:
+                attrs[key] = _clean_optional_str(attrs.get(key))
+        if attrs.get("phone") and not PHONE_RE.match(attrs["phone"]):
+            raise serializers.ValidationError({"phone": "Enter a valid phone number."})
+        if not attrs:
+            raise serializers.ValidationError(
+                "Provide at least one emergency contact field to update."
+            )
+        return attrs
+
+
+class IdentifierPatchSerializer(serializers.Serializer):
+    issuing_authority = serializers.CharField(
+        max_length=100, required=False, allow_null=True, allow_blank=True
+    )
+    is_verified = serializers.BooleanField(required=False)
+    valid_from = serializers.DateField(required=False, allow_null=True)
+    valid_to = serializers.DateField(required=False, allow_null=True)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if "issuing_authority" in attrs:
+            attrs["issuing_authority"] = _clean_optional_str(attrs.get("issuing_authority"))
+        if (
+            attrs.get("valid_from") is not None
+            and attrs.get("valid_to") is not None
+            and attrs["valid_to"] < attrs["valid_from"]
+        ):
+            raise serializers.ValidationError(
+                {"valid_to": "valid_to cannot be earlier than valid_from."}
+            )
+        if not attrs:
+            raise serializers.ValidationError("Provide at least one identifier field to update.")
+        return attrs
+
+
+class ConsentWithdrawSerializer(serializers.Serializer):
+    withdrawal_reason = serializers.CharField(max_length=500, trim_whitespace=True)
+
+    def validate_withdrawal_reason(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("withdrawal_reason is required.")
+        return cleaned
