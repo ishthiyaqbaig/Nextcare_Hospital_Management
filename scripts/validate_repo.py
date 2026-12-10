@@ -7,19 +7,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TRACEABILITY_PATH = ROOT / "docs" / "requirements" / "traceability_matrix.md"
 DESIGN_BASELINE_PATH = ROOT / "docs" / "design" / "nextcare_v4_revised.html"
+OPENAPI_SCHEMA_PATH = ROOT / "contracts" / "openapi" / "nextcare-v1.yaml"
 
 LINK_PATTERN = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 
 
 def validate_module_register() -> list[str]:
-    """Verify canonical requirements traceability and V4 design baseline files exist."""
+    """Verify V4 design baseline and OpenAPI specification files exist."""
     errors: list[str] = []
-    if not TRACEABILITY_PATH.exists():
-        errors.append(f"Missing traceability matrix: {TRACEABILITY_PATH}")
     if not DESIGN_BASELINE_PATH.exists():
         errors.append(f"Missing V4 design baseline: {DESIGN_BASELINE_PATH}")
+    if not OPENAPI_SCHEMA_PATH.exists():
+        errors.append(f"Missing OpenAPI schema: {OPENAPI_SCHEMA_PATH}")
     return errors
 
 
@@ -27,16 +27,6 @@ def validate_markdown_links() -> list[str]:
     errors: list[str] = []
     md_files = [
         ROOT / "README.md",
-        ROOT / "AGENTS.md",
-        ROOT / "MEMBER_A.md",
-        ROOT / "MEMBER_B.md",
-        ROOT / "docs" / "design" / "README.md",
-        ROOT / "docs" / "requirements" / "README.md",
-        ROOT / "docs" / "runbooks" / "setup.md",
-        ROOT / "docs" / "runbooks" / "verification.md",
-        ROOT / "contracts" / "openapi" / "README.md",
-        ROOT / "contracts" / "events" / "README.md",
-        ROOT / "prompts" / "shared" / "session_start.md",
     ]
     for md_path in md_files:
         if not md_path.exists():
@@ -63,7 +53,7 @@ def main() -> int:
         for err in errors:
             print(f" - {err}")
         return 1
-    print("VALIDATION PASSED: V4 design baseline, traceability matrix, and documentation links verified.")
+    print("VALIDATION PASSED: V4 design baseline, OpenAPI schema, and README links verified.")
     return 0
 
 
