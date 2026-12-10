@@ -116,9 +116,16 @@ def _create_att_context():
         is_active=True,
     )
     hr_ur = UserRole.objects.create(
-        user=hr_user, role=hr_role, department=dept_adm, valid_from=now, is_active=True
+        user=hr_user,
+        role=hr_role,
+        department=dept_adm,
+        valid_from=now,
+        assigned_by=hr_user,
+        is_active=True,
     )
-    WorkspaceGrant.objects.create(user_role=hr_ur, workspace=hrms_ws, valid_from=now)
+    WorkspaceGrant.objects.create(
+        user_role=hr_ur, workspace=hrms_ws, valid_from=now, approved_by=hr_user
+    )
 
     approver_user = User.objects.create_user(
         username="att.director.test",
@@ -130,9 +137,16 @@ def _create_att_context():
         is_active=True,
     )
     app_ur = UserRole.objects.create(
-        user=approver_user, role=approver_role, department=dept_opd, valid_from=now, is_active=True
+        user=approver_user,
+        role=approver_role,
+        department=dept_opd,
+        valid_from=now,
+        assigned_by=hr_user,
+        is_active=True,
     )
-    WorkspaceGrant.objects.create(user_role=app_ur, workspace=doc_ws, valid_from=now)
+    WorkspaceGrant.objects.create(
+        user_role=app_ur, workspace=doc_ws, valid_from=now, approved_by=hr_user
+    )
 
     rec_user = User.objects.create_user(
         username="att.rec.test",
@@ -144,9 +158,16 @@ def _create_att_context():
         is_active=True,
     )
     rec_ur = UserRole.objects.create(
-        user=rec_user, role=rec_role, department=dept_adm, valid_from=now, is_active=True
+        user=rec_user,
+        role=rec_role,
+        department=dept_adm,
+        valid_from=now,
+        assigned_by=hr_user,
+        is_active=True,
     )
-    WorkspaceGrant.objects.create(user_role=rec_ur, workspace=rec_ws, valid_from=now)
+    WorkspaceGrant.objects.create(
+        user_role=rec_ur, workspace=rec_ws, valid_from=now, approved_by=hr_user
+    )
 
     emp = Employee.objects.create(
         employee_code="EMP-ATT-001",
