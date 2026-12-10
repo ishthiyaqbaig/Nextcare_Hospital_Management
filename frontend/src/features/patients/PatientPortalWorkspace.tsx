@@ -198,6 +198,9 @@ export function PatientPortalWorkspace({
   const [appointments, setAppointments] = useState<PatientPortalAppointment[] | null>(null);
   const [queueTokens, setQueueTokens] = useState<PatientPortalQueueToken[] | null>(null);
   const [prescriptions, setPrescriptions] = useState<PatientPortalPrescription[] | null>(null);
+  const [prescriptionPage, setPrescriptionPage] = useState(1);
+  const [prescriptionCount, setPrescriptionCount] = useState(0);
+  const [prescriptionLoading, setPrescriptionLoading] = useState(false);
   const [invoices, setInvoices] = useState<PatientPortalInvoice[] | null>(null);
   const [payments, setPayments] = useState<PatientPortalPayment[] | null>(null);
 
@@ -221,6 +224,8 @@ export function PatientPortalWorkspace({
       setAppointments(appts.items);
       setQueueTokens(qTokens.items);
       setPrescriptions(rxs.items);
+      setPrescriptionPage(1);
+      setPrescriptionCount(rxs.totalCount);
       setInvoices(invs.items);
       setPayments(pays.items);
     } catch (err) {
@@ -233,6 +238,21 @@ export function PatientPortalWorkspace({
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  async function loadPrescriptionPage(page: number) {
+    setPrescriptionLoading(true);
+    setError(null);
+    try {
+      const response = await listPatientPortalPrescriptions(page);
+      setPrescriptions(response.items);
+      setPrescriptionCount(response.totalCount);
+      setPrescriptionPage(page);
+    } catch (err) {
+      setError(extractApiErrorMessage(err));
+    } finally {
+      setPrescriptionLoading(false);
+    }
+  }
 
   const handleDownloadPdf = async (
     id: string,
@@ -581,7 +601,7 @@ export function PatientPortalWorkspace({
             <Pill className="h-5 w-5 text-primary" aria-hidden="true" />
             {t.prescriptionsTitle}
           </h2>
-          {loading ? (
+          {loading || prescriptionLoading ? (
             <LoadingState message={t.loading} />
           ) : !prescriptions || prescriptions.length === 0 ? (
             <EmptyState title={t.prescriptionsTitle} description={t.prescriptionsEmpty} />
@@ -640,6 +660,15 @@ export function PatientPortalWorkspace({
                   </ul>
                 </div>
               ))}
+            </div>
+          )}
+          {prescriptionCount > 25 && (
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" disabled={loading || prescriptionLoading || prescriptionPage === 1}
+                onClick={() => void loadPrescriptionPage(prescriptionPage - 1)}>{lang === "te" ? "మునుపటి" : "Previous"}</Button>
+              <span className="text-sm">{prescriptionPage} / {Math.ceil(prescriptionCount / 25)}</span>
+              <Button variant="secondary" disabled={loading || prescriptionLoading || prescriptionPage * 25 >= prescriptionCount}
+                onClick={() => void loadPrescriptionPage(prescriptionPage + 1)}>{lang === "te" ? "తదుపరి" : "Next"}</Button>
             </div>
           )}
         </Card>
