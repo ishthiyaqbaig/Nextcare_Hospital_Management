@@ -156,4 +156,5 @@ export interface EmrPatientTimelineResponse {
   encounters: EmrTimelineEncounterItem[];
   nursing_integration: EmrIntegrationFeed<NursingAssessment>;
   prescription_integration: EmrIntegrationFeed<PrescriptionRecord>;
+  radiology_integration: EmrIntegrationFeed<{ report_id: string; report_number: string; procedure: string; modality: string; findings: string; impression: string; recommendations: string; version: number; radiologist: string; released_at: string; completed_at: string | null }>;
 }
