@@ -56,7 +56,7 @@ def _create_ast_context():
         hospital=hospital, code="OT-AST", name="Operation Theatre", is_clinical=True
     )
     desig = Designation.objects.create(
-        code="ENG-AST", name="Biomedical Engineer", department=dept_icu, category=DesignationCategory.TECHNICAL
+        code="ENG-AST", name="Biomedical Engineer", department=dept_icu, category=DesignationCategory.SUPPORT
     )
     emp_type = EmploymentType.objects.create(code="FT-AST", name="Full-Time")
 
