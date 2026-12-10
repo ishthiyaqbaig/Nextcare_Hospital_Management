@@ -131,10 +131,15 @@ def _create_hr_context():
     )
     now = timezone.now()
     hr_ur = UserRole.objects.create(
-        user=hr_user, role=hr_role, department=dept_adm, valid_from=now, is_active=True
+        user=hr_user,
+        role=hr_role,
+        department=dept_adm,
+        valid_from=now,
+        assigned_by=hr_user,
+        is_active=True,
     )
     WorkspaceGrant.objects.create(
-        user_role=hr_ur, workspace=hrms_ws, valid_from=now
+        user_role=hr_ur, workspace=hrms_ws, valid_from=now, approved_by=hr_user
     )
 
     rec_user = User.objects.create_user(
@@ -147,10 +152,15 @@ def _create_hr_context():
         is_active=True,
     )
     rec_ur = UserRole.objects.create(
-        user=rec_user, role=rec_role, department=dept_adm, valid_from=now, is_active=True
+        user=rec_user,
+        role=rec_role,
+        department=dept_adm,
+        valid_from=now,
+        assigned_by=hr_user,
+        is_active=True,
     )
     WorkspaceGrant.objects.create(
-        user_role=rec_ur, workspace=rec_ws, valid_from=now
+        user_role=rec_ur, workspace=rec_ws, valid_from=now, approved_by=hr_user
     )
 
     # Non-confidential HR viewer (no employee_confidential grant)
@@ -175,10 +185,15 @@ def _create_hr_context():
         is_active=True,
     )
     limited_ur = UserRole.objects.create(
-        user=limited_user, role=limited_role, department=dept_adm, valid_from=now, is_active=True
+        user=limited_user,
+        role=limited_role,
+        department=dept_adm,
+        valid_from=now,
+        assigned_by=hr_user,
+        is_active=True,
     )
     WorkspaceGrant.objects.create(
-        user_role=limited_ur, workspace=hrms_ws, valid_from=now
+        user_role=limited_ur, workspace=hrms_ws, valid_from=now, approved_by=hr_user
     )
 
     return {
