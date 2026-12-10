@@ -144,6 +144,10 @@ class CssdReceiptSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "receipt_code", "status", "created_at"]
+        validators = []
+        extra_kwargs = {
+            "source_event_id": {"validators": []},
+        }
 
 
 class DecontaminationWorkOrderSerializer(serializers.ModelSerializer):
