@@ -130,6 +130,10 @@ describe("PatientPortalWorkspace", () => {
       ],
       totalCount: 1,
     });
+    vi.spyOn(api, "listPatientPortalLabReports").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
     vi.spyOn(api, "listPatientPortalInvoices").mockResolvedValue({
       items: [
         {
@@ -209,6 +213,22 @@ describe("PatientPortalWorkspace", () => {
     await waitFor(() => {
       expect(paySpy).toHaveBeenCalledWith("pay-1", true);
     });
+  });
+
+  it("loads older finalized prescriptions through the patient-scoped API", async () => {
+    const list = vi.mocked(api.listPatientPortalPrescriptions);
+    const first = await list(1);
+    const older = { ...first.items[0], id: "older-rx", prescription_number: "RX-OLDER" };
+    list.mockImplementation(async (page) => ({
+      items: page === 2 ? [older] : first.items,
+      totalCount: 26,
+    }));
+    renderTab("Prescriptions");
+    const next = await screen.findByRole("button", { name: "Next" });
+    fireEvent.click(next);
+    expect(await screen.findByText("RX-OLDER")).toBeInTheDocument();
+    expect(list).toHaveBeenCalledWith(2);
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
   it("hides fake zero KPI cards on API error and renders Telugu localization", async () => {

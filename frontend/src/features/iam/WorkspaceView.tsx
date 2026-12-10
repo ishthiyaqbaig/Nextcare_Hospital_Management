@@ -20,6 +20,7 @@ import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
 import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
+import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -49,7 +50,10 @@ export function WorkspaceView({
   const { slug } = useParams();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
-  const portal = findPortalBySlug(slug);
+  let portal = findPortalBySlug(slug);
+  if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
+    portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  }
   const [activeTab, setActiveTab] = useState("Overview");
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -147,6 +151,10 @@ export function WorkspaceView({
           portal={portal}
           onOpenOrders={() => setActiveTab("Orders")}
         />
+      ) : portal.slug === "blood-bank" ? (
+        safeActiveTab === "Units" ? (
+          <Card>{language === "te" ? "రక్త యూనిట్ల నిర్వహణకు ఆమోదిత విధానాలు అవసరం." : "Unit management requires approved screening, quarantine and release policies."}</Card>
+        ) : <BloodRequests language={language} />
       ) : portal.slug === "nursing" ? (
         <NursingWorkspace
           portal={portal}
