@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { Topbar } from "@/components/shared/Topbar";
@@ -9,25 +8,22 @@ import { PortalLogin } from "@/features/iam/PortalLogin";
 import { WorkspaceView } from "@/features/iam/WorkspaceView";
 import { PublicWebsitePage } from "@/features/public/PublicWebsitePage";
 import { I18nProvider, useI18n } from "@/lib/i18n/translations";
+import { ThemeProvider, useTheme } from "@/lib/theme/ThemeProvider";
 
 function ShellRoutes() {
   const { user, logout } = useAuth();
   const { language, toggleLanguage, t } = useI18n();
-  const [dark, setDark] = useState(false);
-
-  const toggleTheme = () => {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle("dark", next);
-  };
+  const { preference, setPreference } = useTheme();
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
       <Topbar
         language={language}
         onToggleLanguage={toggleLanguage}
-        dark={dark}
-        onToggleTheme={toggleTheme}
+        dark={preference === "dark"}
+        onToggleTheme={() =>
+          setPreference(preference === "dark" ? "light" : "dark")
+        }
         authenticatedUserName={user?.full_name || null}
         onLogout={logout}
       />
@@ -50,13 +46,15 @@ function ShellRoutes() {
 
 export function App() {
   return (
-    <I18nProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          <ShellRoutes />
-        </AuthProvider>
-      </BrowserRouter>
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <ShellRoutes />
+          </AuthProvider>
+        </BrowserRouter>
+      </I18nProvider>
+    </ThemeProvider>
   );
 }
 

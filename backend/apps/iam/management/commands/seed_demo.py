@@ -224,6 +224,7 @@ class Command(BaseCommand):
             ("FR-RAD", "report", PermissionAction.APPROVE),
             ("FR-RAD", "report", PermissionAction.RELEASE),
             ("FR-PHM", "dispensation", PermissionAction.DISPENSE),
+            ("FR-BBK", "blood_request", PermissionAction.VIEW),
             ("FR-BIL", "charge", PermissionAction.VIEW),
             ("FR-BIL", "charge", PermissionAction.CREATE),
             ("FR-BIL", "reconciliation", PermissionAction.VIEW),

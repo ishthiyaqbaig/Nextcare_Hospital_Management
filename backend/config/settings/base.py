@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.laboratory.apps.LaboratoryConfig",
     "apps.radiology.apps.RadiologyConfig",
+    "apps.blood_bank",
 ]
 
 MIDDLEWARE = [

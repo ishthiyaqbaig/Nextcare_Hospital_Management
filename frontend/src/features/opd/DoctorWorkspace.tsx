@@ -30,6 +30,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmrClinicalPanel } from "@/features/emr/EmrClinicalPanel";
 import { DoctorRadiologyOrderPanel } from "@/features/radiology/DoctorRadiologyOrderPanel";
+import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { ConsultationPrescriptionSection } from "@/features/prescriptions/ConsultationPrescriptionSection";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
 import { PortalArt } from "@/features/iam/PortalArt";
 import {
@@ -1078,6 +1080,8 @@ export function DoctorWorkspace({
             })()}
           </Card>
 
+          <BloodRequests key={selectedEncounter.id} encounterId={selectedEncounter.id}
+            language={language} canSubmit={selectedEncounter.status === "in_progress"} />
           <EmrClinicalPanel
             encounter={selectedEncounter}
             refreshTrigger={historyRefreshKey}
@@ -1093,6 +1097,7 @@ export function DoctorWorkspace({
             refreshTrigger={historyRefreshKey}
             language={language}
           />
+          <ConsultationPrescriptionSection key={selectedEncounter.id} encounter={selectedEncounter} language={language} />
         </div>
       ) : null}
 
