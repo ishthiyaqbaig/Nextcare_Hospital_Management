@@ -88,15 +88,6 @@
 /frontend/src/features/billing/         @ishthiyaqbaig @Abhiramtshetty
 /docs/design/                           @Abhiramtshetty
 
-# Shared API & event contracts and governance (Non-author peer review + explicit A+B agreement required)
+# Shared API & event contracts
 /contracts/                             @ishthiyaqbaig @Abhiramtshetty
 /README.md                              @ishthiyaqbaig @Abhiramtshetty
-/AGENTS.md                              @ishthiyaqbaig @Abhiramtshetty
-/MEMBER_A.md                            @ishthiyaqbaig @Abhiramtshetty
-/MEMBER_B.md                            @ishthiyaqbaig @Abhiramtshetty
-/docs/specifications/                   @ishthiyaqbaig @Abhiramtshetty
-/docs/adr/                              @ishthiyaqbaig @Abhiramtshetty
-/docs/requirements/                     @ishthiyaqbaig @Abhiramtshetty
-/docs/runbooks/                         @ishthiyaqbaig @Abhiramtshetty
-/prompts/                               @ishthiyaqbaig @Abhiramtshetty
-/docs/module_register.csv               @ishthiyaqbaig @Abhiramtshetty
