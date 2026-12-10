@@ -51,6 +51,8 @@ INSTALLED_APPS = [
     "apps.hr",
     # NextCare Attendance and Shift Management (FR-ATT)
     "apps.attendance",
+    # NextCare Housekeeping and Laundry Management (FR-HSK)
+    "apps.housekeeping",
 ]
 
 MIDDLEWARE = [
@@ -223,6 +225,18 @@ SPECTACULAR_SETTINGS = {
         "AttAttendanceSourceEnum": "apps.attendance.models.AttendanceSource",
         "AttGeofenceStatusEnum": "apps.attendance.models.GeofenceStatus",
         "AttCorrectionStatusEnum": "apps.attendance.models.CorrectionStatus",
+        "HskAreaTypeEnum": "apps.housekeeping.models.AreaType",
+        "HskScheduleFrequencyEnum": "apps.housekeeping.models.ScheduleFrequency",
+        "HskTaskSourceEnum": "apps.housekeeping.models.TaskSource",
+        "HskTaskPriorityEnum": "apps.housekeeping.models.TaskPriority",
+        "HskTaskStatusEnum": "apps.housekeeping.models.TaskStatus",
+        "HskBedCleaningStatusEnum": "apps.housekeeping.models.BedCleaningStatus",
+        "HskIncidentCategoryEnum": "apps.housekeeping.models.IncidentCategory",
+        "HskIncidentStatusEnum": "apps.housekeeping.models.IncidentStatus",
+        "HskLinenCategoryEnum": "apps.housekeeping.models.LinenCategory",
+        "HskLinenClassificationEnum": "apps.housekeeping.models.LinenClassification",
+        "HskLaundryBatchStatusEnum": "apps.housekeeping.models.LaundryBatchStatus",
+        "HskLinenLossTypeEnum": "apps.housekeeping.models.LinenLossType",
     },
 }
 

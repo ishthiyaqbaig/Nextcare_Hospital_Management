@@ -2608,6 +2608,83 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/blood-bank/encounters/{encounter_id}/requests/:
+    get:
+      operationId: api_v1_blood_bank_encounters_requests_list
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Blood Bank
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
+    post:
+      operationId: api_v1_blood_bank_encounters_requests_create
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Blood Bank
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BloodRequestInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BloodRequestInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BloodRequestInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
+  /api/v1/blood-bank/requests/:
+    get:
+      operationId: api_v1_blood_bank_requests_list
+      tags:
+      - Blood Bank
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
   /api/v1/emr/encounters/{encounter_id}/diagnoses/:
     get:
       operationId: api_v1_emr_encounters_diagnoses_list
@@ -3117,6 +3194,635 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+          description: ''
+  /api/v1/housekeeping/categories/:
+    get:
+      operationId: api_v1_housekeeping_categories_list
+      summary: List cleaning categories
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CleaningCategory'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_categories_create
+      summary: Create cleaning category
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleaningCategoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CleaningCategoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CleaningCategoryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleaningCategory'
+          description: ''
+  /api/v1/housekeeping/checklists/:
+    get:
+      operationId: api_v1_housekeeping_checklists_list
+      summary: List cleaning checklists
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CleaningChecklist'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_checklists_create
+      summary: Create cleaning checklist with items
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleaningChecklistRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CleaningChecklistRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CleaningChecklistRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleaningChecklist'
+          description: ''
+  /api/v1/housekeeping/incidents/:
+    get:
+      operationId: api_v1_housekeeping_incidents_list
+      summary: List housekeeping incidents
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HousekeepingIncident'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_incidents_create
+      summary: Report housekeeping incident
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HousekeepingIncidentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HousekeepingIncidentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HousekeepingIncidentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HousekeepingIncident'
+          description: ''
+  /api/v1/housekeeping/incidents/{id}/:
+    patch:
+      operationId: api_v1_housekeeping_incidents_partial_update
+      summary: Update or resolve housekeeping incident
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedHousekeepingIncidentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedHousekeepingIncidentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedHousekeepingIncidentRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HousekeepingIncident'
+          description: ''
+  /api/v1/housekeeping/laundry/batches/:
+    get:
+      operationId: api_v1_housekeeping_laundry_batches_list
+      summary: List laundry batches
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LaundryBatch'
+          description: ''
+  /api/v1/housekeeping/laundry/batches/{id}/advance/:
+    post:
+      operationId: api_v1_housekeeping_laundry_batches_advance_create
+      summary: Advance laundry batch lifecycle and reconcile quantities
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaundryBatchAdvanceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LaundryBatchAdvanceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LaundryBatchAdvanceRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaundryBatch'
+          description: ''
+  /api/v1/housekeeping/linen/collections/:
+    get:
+      operationId: api_v1_housekeeping_linen_collections_list
+      summary: List dirty linen collections
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LinenCollection'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_linen_collections_create
+      summary: Record dirty linen collection
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinenCollectionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LinenCollectionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinenCollectionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinenCollection'
+          description: ''
+  /api/v1/housekeeping/linen/damage-loss/:
+    get:
+      operationId: api_v1_housekeeping_linen_damage_loss_list
+      summary: List linen damage and loss records
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LinenDamageLossRecord'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_linen_damage_loss_create
+      summary: Record damaged or missing linen
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinenDamageLossRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LinenDamageLossRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinenDamageLossRecordRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinenDamageLossRecord'
+          description: ''
+  /api/v1/housekeeping/linen/distributions/:
+    get:
+      operationId: api_v1_housekeeping_linen_distributions_list
+      summary: List clean linen distributions
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LinenDistribution'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_linen_distributions_create
+      summary: Issue clean linen to a department
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinenDistributionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LinenDistributionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinenDistributionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinenDistribution'
+          description: ''
+  /api/v1/housekeeping/linen/items/:
+    get:
+      operationId: api_v1_housekeeping_linen_items_list
+      summary: List linen items and stock
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LinenItem'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_linen_items_create
+      summary: Create linen item master
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinenItemRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LinenItemRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinenItemRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinenItem'
+          description: ''
+  /api/v1/housekeeping/overview/:
+    get:
+      operationId: api_v1_housekeeping_overview_retrieve
+      summary: Get Housekeeping and Laundry operational overview metrics
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/housekeeping/reports/export/:
+    get:
+      operationId: api_v1_housekeeping_reports_export_retrieve
+      summary: Export housekeeping tasks report (CSV)
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/housekeeping/schedules/:
+    get:
+      operationId: api_v1_housekeeping_schedules_list
+      summary: List cleaning schedules
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CleaningSchedule'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_schedules_create
+      summary: Create cleaning schedule
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleaningScheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CleaningScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CleaningScheduleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleaningSchedule'
+          description: ''
+  /api/v1/housekeeping/schedules/run-due/:
+    post:
+      operationId: api_v1_housekeeping_schedules_run_due_create
+      summary: Generate tasks for due cleaning schedules
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/housekeeping/tasks/:
+    get:
+      operationId: api_v1_housekeeping_tasks_list
+      summary: List and filter cleaning tasks
+      parameters:
+      - in: query
+        name: assigned_employee_id
+        schema:
+          type: string
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: priority
+        schema:
+          type: string
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CleaningTask'
+          description: ''
+    post:
+      operationId: api_v1_housekeeping_tasks_create
+      summary: Create cleaning task (idempotent on source_event_id)
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleaningTask'
+          description: ''
+  /api/v1/housekeeping/tasks/{id}/:
+    get:
+      operationId: api_v1_housekeeping_tasks_retrieve
+      summary: Get cleaning task detail
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-HSK
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleaningTask'
+          description: ''
+  /api/v1/housekeeping/tasks/{id}/assign/:
+    post:
+      operationId: api_v1_housekeeping_tasks_assign_create
+      summary: Assign or reassign a cleaning task
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskAssignRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleaningTask'
+          description: ''
+  /api/v1/housekeeping/tasks/{id}/transition/:
+    post:
+      operationId: api_v1_housekeeping_tasks_transition_create
+      summary: Execute or verify/reject a cleaning task
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-HSK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskTransitionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskTransitionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CleaningTaskTransitionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleaningTask'
           description: ''
   /api/v1/hr/credentials/{credential_id}/verify/:
     post:
@@ -11467,6 +12173,90 @@ components:
         * `AB-` - AB-
         * `O+` - O+
         * `O-` - O-
+    BloodRequestInputPriorityEnum:
+      enum:
+      - routine
+      - urgent
+      type: string
+      description: |-
+        * `routine` - routine
+        * `urgent` - urgent
+    BloodRequestInputRequest:
+      type: object
+      properties:
+        component:
+          type: string
+          minLength: 1
+          maxLength: 120
+        quantity:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        indication:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        priority:
+          $ref: '#/components/schemas/BloodRequestInputPriorityEnum'
+        submission_id:
+          type: string
+          format: uuid
+      required:
+      - component
+      - indication
+      - priority
+      - quantity
+      - submission_id
+    BloodRequestOutput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+        encounter_number:
+          type: string
+        clinician:
+          type: string
+        component:
+          type: string
+          maxLength: 120
+        quantity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        indication:
+          type: string
+        priority:
+          $ref: '#/components/schemas/BloodRequestOutputPriorityEnum'
+        status:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - clinician
+      - component
+      - created_at
+      - encounter_number
+      - id
+      - indication
+      - patient_uhid
+      - priority
+      - quantity
+      - status
+    BloodRequestOutputPriorityEnum:
+      enum:
+      - routine
+      - urgent
+      type: string
+      description: |-
+        * `routine` - Routine
+        * `urgent` - Urgent
     CheckInRequest:
       type: object
       properties:
@@ -11489,6 +12279,509 @@ components:
           default: ''
       required:
       - employee
+    CleaningCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        requires_verification:
+          type: boolean
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+    CleaningCategoryRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+        requires_verification:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    CleaningChecklist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+          readOnly: true
+        area_type:
+          $ref: '#/components/schemas/HskAreaTypeEnum'
+        description:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CleaningChecklistItem'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - category_name
+      - code
+      - created_at
+      - id
+      - name
+    CleaningChecklistItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        sequence:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        description:
+          type: string
+          maxLength: 250
+        is_mandatory:
+          type: boolean
+        requires_verification:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - description
+      - id
+    CleaningChecklistItemRequest:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        description:
+          type: string
+          minLength: 1
+          maxLength: 250
+        is_mandatory:
+          type: boolean
+        requires_verification:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - description
+    CleaningChecklistRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        area_type:
+          $ref: '#/components/schemas/HskAreaTypeEnum'
+        description:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CleaningChecklistItemRequest'
+        is_active:
+          type: boolean
+      required:
+      - category
+      - code
+      - name
+    CleaningSchedule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        area_type:
+          $ref: '#/components/schemas/HskAreaTypeEnum'
+        location_label:
+          type: string
+          maxLength: 160
+        frequency:
+          $ref: '#/components/schemas/HskScheduleFrequencyEnum'
+        scheduled_time:
+          type: string
+          format: time
+        next_run_date:
+          type: string
+          format: date
+        assigned_team:
+          type: string
+          maxLength: 80
+        default_assignee:
+          type: string
+          format: uuid
+          nullable: true
+        default_assignee_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - category_name
+      - created_at
+      - default_assignee_name
+      - department
+      - department_name
+      - id
+      - location_label
+      - next_run_date
+      - scheduled_time
+      - title
+    CleaningScheduleRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        area_type:
+          $ref: '#/components/schemas/HskAreaTypeEnum'
+        location_label:
+          type: string
+          minLength: 1
+          maxLength: 160
+        frequency:
+          $ref: '#/components/schemas/HskScheduleFrequencyEnum'
+        scheduled_time:
+          type: string
+          format: time
+        next_run_date:
+          type: string
+          format: date
+        assigned_team:
+          type: string
+          maxLength: 80
+        default_assignee:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - category
+      - department
+      - location_label
+      - next_run_date
+      - scheduled_time
+      - title
+    CleaningTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        task_code:
+          type: string
+          maxLength: 30
+        category:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+          readOnly: true
+        checklist:
+          type: string
+          format: uuid
+          nullable: true
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        area_type:
+          $ref: '#/components/schemas/HskAreaTypeEnum'
+        location_label:
+          type: string
+          maxLength: 160
+        external_bed_id:
+          type: string
+          format: uuid
+          nullable: true
+        external_room_id:
+          type: string
+          format: uuid
+          nullable: true
+        source:
+          $ref: '#/components/schemas/HskTaskSourceEnum'
+        source_event_id:
+          type: string
+          maxLength: 120
+        priority:
+          $ref: '#/components/schemas/HskTaskPriorityEnum'
+        instructions:
+          type: string
+        assigned_employee:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_employee_name:
+          type: string
+          readOnly: true
+        assigned_team:
+          type: string
+          maxLength: 80
+        supervisor:
+          type: string
+          format: uuid
+          nullable: true
+        scheduled_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        verified_at:
+          type: string
+          format: date-time
+          nullable: true
+        verified_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: '#/components/schemas/HskTaskStatusEnum'
+        bed_readiness_status:
+          $ref: '#/components/schemas/HskBedCleaningStatusEnum'
+        checklist_snapshot: {}
+        completion_remarks:
+          type: string
+        verification_remarks:
+          type: string
+        rejection_reason:
+          type: string
+        status_history:
+          type: array
+          items:
+            $ref: '#/components/schemas/CleaningTaskStatusHistory'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_employee_name
+      - category
+      - category_name
+      - created_at
+      - department
+      - department_name
+      - id
+      - location_label
+      - scheduled_at
+      - status_history
+      - task_code
+    CleaningTaskAssignRequest:
+      type: object
+      properties:
+        assigned_employee:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_team:
+          type: string
+          default: ''
+        priority:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/HskTaskPriorityEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        remarks:
+          type: string
+          default: ''
+    CleaningTaskCreateRequest:
+      type: object
+      properties:
+        category:
+          type: string
+          format: uuid
+        checklist:
+          type: string
+          format: uuid
+          nullable: true
+        department:
+          type: string
+          format: uuid
+        area_type:
+          $ref: '#/components/schemas/HskAreaTypeEnum'
+        location_label:
+          type: string
+          minLength: 1
+          maxLength: 160
+        external_bed_id:
+          type: string
+          format: uuid
+          nullable: true
+        external_room_id:
+          type: string
+          format: uuid
+          nullable: true
+        source:
+          $ref: '#/components/schemas/HskTaskSourceEnum'
+        source_event_id:
+          type: string
+          maxLength: 120
+        priority:
+          $ref: '#/components/schemas/HskTaskPriorityEnum'
+        instructions:
+          type: string
+        assigned_employee:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_team:
+          type: string
+          maxLength: 80
+        supervisor:
+          type: string
+          format: uuid
+          nullable: true
+        scheduled_at:
+          type: string
+          format: date-time
+      required:
+      - category
+      - department
+      - location_label
+      - scheduled_at
+    CleaningTaskStatusHistory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        from_status:
+          type: string
+          maxLength: 24
+        to_status:
+          type: string
+          maxLength: 24
+        changed_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_to:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_to_name:
+          type: string
+          readOnly: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_to_name
+      - created_at
+      - id
+      - to_status
+    CleaningTaskTransitionRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/HskTaskStatusEnum'
+        checklist_updates:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        remarks:
+          type: string
+          default: ''
+        rejection_reason:
+          type: string
+          default: ''
+      required:
+      - status
     ClinicalDiagnosis:
       type: object
       properties:
@@ -13555,6 +14848,106 @@ components:
       required:
       - holiday_date
       - name
+    HousekeepingIncident:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        incident_code:
+          type: string
+          readOnly: true
+        incident_category:
+          $ref: '#/components/schemas/HskIncidentCategoryEnum'
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        location_label:
+          type: string
+          maxLength: 160
+        related_task:
+          type: string
+          format: uuid
+          nullable: true
+        related_task_code:
+          type: string
+          readOnly: true
+        priority:
+          $ref: '#/components/schemas/HskTaskPriorityEnum'
+        description:
+          type: string
+        reported_by:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_supervisor:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: '#/components/schemas/HskIncidentStatusEnum'
+        resolution_notes:
+          type: string
+        resolved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department
+      - department_name
+      - description
+      - id
+      - incident_code
+      - location_label
+      - related_task_code
+      - resolved_at
+    HousekeepingIncidentRequest:
+      type: object
+      properties:
+        incident_category:
+          $ref: '#/components/schemas/HskIncidentCategoryEnum'
+        department:
+          type: string
+          format: uuid
+        location_label:
+          type: string
+          minLength: 1
+          maxLength: 160
+        related_task:
+          type: string
+          format: uuid
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/HskTaskPriorityEnum'
+        description:
+          type: string
+          minLength: 1
+        reported_by:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_supervisor:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: '#/components/schemas/HskIncidentStatusEnum'
+        resolution_notes:
+          type: string
+      required:
+      - department
+      - description
+      - location_label
     HrDesignationCategoryEnum:
       enum:
       - medical
@@ -13773,6 +15166,222 @@ components:
         * `verified` - Verified
         * `rejected` - Rejected
         * `expired` - Expired
+    HskAreaTypeEnum:
+      enum:
+      - ward
+      - room
+      - bed
+      - ot
+      - icu
+      - lab
+      - radiology
+      - pharmacy
+      - common
+      - other
+      type: string
+      description: |-
+        * `ward` - Ward
+        * `room` - Room
+        * `bed` - Bed
+        * `ot` - Operation Theatre
+        * `icu` - Intensive Care Unit
+        * `lab` - Laboratory
+        * `radiology` - Radiology
+        * `pharmacy` - Pharmacy
+        * `common` - Common Area
+        * `other` - Other
+    HskBedCleaningStatusEnum:
+      enum:
+      - not_applicable
+      - cleaning_requested
+      - cleaning_pending
+      - cleaning_in_progress
+      - cleaning_completed
+      - cleaning_verified
+      type: string
+      description: |-
+        * `not_applicable` - Not Applicable
+        * `cleaning_requested` - Cleaning Requested
+        * `cleaning_pending` - Cleaning Pending
+        * `cleaning_in_progress` - Cleaning In Progress
+        * `cleaning_completed` - Cleaning Completed
+        * `cleaning_verified` - Cleaning Verified
+    HskIncidentCategoryEnum:
+      enum:
+      - cleaning_delay
+      - incomplete_cleaning
+      - equipment_damage
+      - supply_shortage
+      - spill
+      - missed_schedule
+      - inspection_failure
+      - complaint
+      type: string
+      description: |-
+        * `cleaning_delay` - Cleaning Delay
+        * `incomplete_cleaning` - Incomplete Cleaning
+        * `equipment_damage` - Damaged Equipment
+        * `supply_shortage` - Supply Shortage
+        * `spill` - Spill Incident
+        * `missed_schedule` - Missed Schedule
+        * `inspection_failure` - Inspection Failure
+        * `complaint` - Repeated Cleaning Complaint
+    HskIncidentStatusEnum:
+      enum:
+      - open
+      - in_progress
+      - escalated
+      - resolved
+      - closed
+      type: string
+      description: |-
+        * `open` - Open
+        * `in_progress` - In Progress
+        * `escalated` - Escalated
+        * `resolved` - Resolved
+        * `closed` - Closed
+    HskLaundryBatchStatusEnum:
+      enum:
+      - collected
+      - received
+      - sorting
+      - washing
+      - drying
+      - inspection
+      - ready_for_distribution
+      - dispatched
+      - rejected
+      type: string
+      description: |-
+        * `collected` - Collected
+        * `received` - Received
+        * `sorting` - Sorting
+        * `washing` - Washing
+        * `drying` - Drying
+        * `inspection` - Inspection
+        * `ready_for_distribution` - Ready for Distribution
+        * `dispatched` - Dispatched
+        * `rejected` - Rejected
+    HskLinenCategoryEnum:
+      enum:
+      - bed_sheet
+      - pillow_cover
+      - patient_gown
+      - staff_uniform
+      - ot_linen
+      - icu_linen
+      - towel
+      - blanket
+      - curtain
+      - other
+      type: string
+      description: |-
+        * `bed_sheet` - Bed Sheet
+        * `pillow_cover` - Pillow Cover
+        * `patient_gown` - Patient Gown
+        * `staff_uniform` - Staff Uniform
+        * `ot_linen` - OT Linen
+        * `icu_linen` - ICU Linen
+        * `towel` - Towel
+        * `blanket` - Blanket
+        * `curtain` - Curtain
+        * `other` - Other
+    HskLinenClassificationEnum:
+      enum:
+      - clean
+      - used
+      - soiled
+      - infectious
+      - rejected
+      - damaged
+      - pending_inspection
+      type: string
+      description: |-
+        * `clean` - Clean Linen
+        * `used` - Used Linen
+        * `soiled` - Soiled Linen
+        * `infectious` - Potentially Infectious Linen
+        * `rejected` - Rejected Linen
+        * `damaged` - Damaged Linen
+        * `pending_inspection` - Pending Inspection
+    HskLinenLossTypeEnum:
+      enum:
+      - missing
+      - damaged
+      - unusable
+      - condemned
+      - sent_for_repair
+      type: string
+      description: |-
+        * `missing` - Missing Linen
+        * `damaged` - Damaged Linen
+        * `unusable` - Unusable Linen
+        * `condemned` - Condemned Linen
+        * `sent_for_repair` - Sent for Repair
+    HskScheduleFrequencyEnum:
+      enum:
+      - once
+      - daily
+      - weekly
+      - monthly
+      type: string
+      description: |-
+        * `once` - One-Time
+        * `daily` - Daily
+        * `weekly` - Weekly
+        * `monthly` - Monthly
+    HskTaskPriorityEnum:
+      enum:
+      - low
+      - normal
+      - high
+      - urgent
+      type: string
+      description: |-
+        * `low` - Low
+        * `normal` - Normal
+        * `high` - High
+        * `urgent` - Urgent
+    HskTaskSourceEnum:
+      enum:
+      - manual
+      - scheduled
+      - discharge
+      - transfer
+      - department_request
+      - emergency
+      type: string
+      description: |-
+        * `manual` - Manual Request
+        * `scheduled` - Scheduled Cleaning
+        * `discharge` - Patient Discharge
+        * `transfer` - Patient Transfer
+        * `department_request` - Department Request
+        * `emergency` - Emergency Cleaning
+    HskTaskStatusEnum:
+      enum:
+      - pending
+      - assigned
+      - accepted
+      - in_progress
+      - completed
+      - verification_pending
+      - verified
+      - rejected
+      - reopened
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `assigned` - Assigned
+        * `accepted` - Accepted
+        * `in_progress` - In Progress
+        * `completed` - Completed
+        * `verification_pending` - Verification Pending
+        * `verified` - Verified
+        * `rejected` - Rejected
+        * `reopened` - Reopened
+        * `cancelled` - Cancelled
     IdentifierOutput:
       type: object
       properties:
@@ -15402,6 +17011,452 @@ components:
       - completed_items
       - pending_items
       - total_items
+    LaundryBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        batch_code:
+          type: string
+          maxLength: 30
+        linen_item:
+          type: string
+          format: uuid
+        linen_item_name:
+          type: string
+          readOnly: true
+        collection:
+          type: string
+          format: uuid
+          nullable: true
+        received_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        processed_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        clean_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        rejected_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        damaged_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        dispatched_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/HskLaundryBatchStatusEnum'
+        responsible_employee:
+          type: string
+          format: uuid
+          nullable: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch_code
+      - created_at
+      - id
+      - linen_item
+      - linen_item_name
+      - received_quantity
+    LaundryBatchAdvanceRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/HskLaundryBatchStatusEnum'
+        clean_quantity:
+          type: integer
+          minimum: 0
+        rejected_quantity:
+          type: integer
+          minimum: 0
+        damaged_quantity:
+          type: integer
+          minimum: 0
+        remarks:
+          type: string
+          default: ''
+      required:
+      - status
+    LinenCollection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        collection_code:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        location_label:
+          type: string
+          maxLength: 160
+        linen_item:
+          type: string
+          format: uuid
+        linen_item_name:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        classification:
+          $ref: '#/components/schemas/HskLinenClassificationEnum'
+        bag_reference:
+          type: string
+          maxLength: 60
+        collected_by:
+          type: string
+          format: uuid
+          nullable: true
+        received_by:
+          type: string
+          format: uuid
+          nullable: true
+        collected_at:
+          type: string
+          format: date-time
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - collected_at
+      - collection_code
+      - created_at
+      - department
+      - department_name
+      - id
+      - linen_item
+      - linen_item_name
+      - quantity
+    LinenCollectionRequest:
+      type: object
+      properties:
+        department:
+          type: string
+          format: uuid
+        location_label:
+          type: string
+          maxLength: 160
+        linen_item:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        classification:
+          $ref: '#/components/schemas/HskLinenClassificationEnum'
+        bag_reference:
+          type: string
+          maxLength: 60
+        collected_by:
+          type: string
+          format: uuid
+          nullable: true
+        received_by:
+          type: string
+          format: uuid
+          nullable: true
+        collected_at:
+          type: string
+          format: date-time
+        remarks:
+          type: string
+        create_batch:
+          type: boolean
+          writeOnly: true
+          default: true
+      required:
+      - collected_at
+      - department
+      - linen_item
+      - quantity
+    LinenDamageLossRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        linen_item:
+          type: string
+          format: uuid
+        linen_item_name:
+          type: string
+          readOnly: true
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+        record_type:
+          $ref: '#/components/schemas/HskLinenLossTypeEnum'
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        reason:
+          type: string
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        recorded_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_by_id
+      - created_at
+      - id
+      - linen_item
+      - linen_item_name
+      - quantity
+      - reason
+      - recorded_at
+    LinenDamageLossRecordRequest:
+      type: object
+      properties:
+        linen_item:
+          type: string
+          format: uuid
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+        record_type:
+          $ref: '#/components/schemas/HskLinenLossTypeEnum'
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        reason:
+          type: string
+          minLength: 1
+        recorded_at:
+          type: string
+          format: date-time
+      required:
+      - linen_item
+      - quantity
+      - reason
+      - recorded_at
+    LinenDistribution:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        distribution_code:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        linen_item:
+          type: string
+          format: uuid
+        linen_item_name:
+          type: string
+          readOnly: true
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        issued_by:
+          type: string
+          format: uuid
+          nullable: true
+        received_by:
+          type: string
+          format: uuid
+          nullable: true
+        issued_at:
+          type: string
+          format: date-time
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department
+      - department_name
+      - distribution_code
+      - id
+      - issued_at
+      - linen_item
+      - linen_item_name
+      - quantity
+    LinenDistributionRequest:
+      type: object
+      properties:
+        department:
+          type: string
+          format: uuid
+        linen_item:
+          type: string
+          format: uuid
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        issued_by:
+          type: string
+          format: uuid
+          nullable: true
+        received_by:
+          type: string
+          format: uuid
+          nullable: true
+        issued_at:
+          type: string
+          format: date-time
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        remarks:
+          type: string
+      required:
+      - department
+      - issued_at
+      - linen_item
+      - quantity
+    LinenItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 160
+        category:
+          $ref: '#/components/schemas/HskLinenCategoryEnum'
+        unit_of_measure:
+          type: string
+          maxLength: 20
+        total_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        clean_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        in_laundry_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        damaged_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        description:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+    LinenItemRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          $ref: '#/components/schemas/HskLinenCategoryEnum'
+        unit_of_measure:
+          type: string
+          minLength: 1
+          maxLength: 20
+        total_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        clean_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        in_laundry_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        damaged_stock:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
     LoginRequestRequest:
       type: object
       properties:
@@ -16497,6 +18552,39 @@ components:
           type: string
         is_active:
           type: boolean
+    PatchedHousekeepingIncidentRequest:
+      type: object
+      properties:
+        incident_category:
+          $ref: '#/components/schemas/HskIncidentCategoryEnum'
+        department:
+          type: string
+          format: uuid
+        location_label:
+          type: string
+          minLength: 1
+          maxLength: 160
+        related_task:
+          type: string
+          format: uuid
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/HskTaskPriorityEnum'
+        description:
+          type: string
+          minLength: 1
+        reported_by:
+          type: string
+          format: uuid
+          nullable: true
+        assigned_supervisor:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: '#/components/schemas/HskIncidentStatusEnum'
+        resolution_notes:
+          type: string
     PatchedLabResultUpdateRequest:
       type: object
       properties:

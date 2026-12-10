@@ -10,6 +10,7 @@ import { AdministrationWorkspace } from "@/features/administration/Administratio
 import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { HousekeepingWorkspace } from "@/features/housekeeping/HousekeepingWorkspace";
 import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
@@ -175,6 +176,8 @@ export function WorkspaceView({
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
+        <HousekeepingWorkspace portal={portal} />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}
