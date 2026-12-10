@@ -1,7 +1,7 @@
 # NextCare Canonical Requirements Traceability, Dependency & Approval Register
 
 > **Authoritative Source:** `TN-LKSH-NC-BRD-FRD-001` v1.0 (local private `.docx` ignored by Git per [docs/requirements/README.md](README.md))<br>
-> **Task:** 03E-R Domain-Based Full-Stack Reconciliation (`22` Developer A / `22` Developer B) | **Baseline:** NextCare V4 (`nextcare_v4_revised.html`, `ADR-001`–`003`) | **Register:** [module_register.csv](../module_register.csv) | **Contracts:** [integration_register.md](../../contracts/events/integration_register.md)
+> **Task:** 03E-R Domain-Based Full-Stack Reconciliation (`22` Developer A / `22` Developer B) | **Baseline:** NextCare V4 (`nextcare_v4_revised.html`, `ADR-001`–`003`) | **Contracts:** [integration_register.md](../../contracts/events/integration_register.md)
 
 ---
 

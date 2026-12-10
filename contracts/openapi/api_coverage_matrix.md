@@ -53,7 +53,7 @@ The `-12` difference between `480` deduplicated Spec `02` operations and the `46
 
 ## 3. Canonical 44-Module API Coverage Matrix (`Task 03E-R` Domain-Based Full-Stack)
 
-*Owner key:* `A` = Developer A (`@ishthiyaqbaig`, ERP & Shared Platform full-stack); `B` = Developer B (`@Abhiramtshetty`, Clinical HMS & Shared Frontend full-stack). Phases follow `Task 03E-R` (`Phases 0–9`) in [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md). Cross-module boundaries live in [contracts/events/integration_register.md](../events/integration_register.md).
+*Owner key:* `A` = Developer A (`@ishthiyaqbaig`, ERP & Shared Platform full-stack); `B` = Developer B (`@Abhiramtshetty`, Clinical HMS & Shared Frontend full-stack). Phases follow `Task 03E-R` (`Phases 0–9`) in [traceability_matrix.md](../../docs/requirements/traceability_matrix.md). Cross-module boundaries live in [contracts/events/integration_register.md](../events/integration_register.md).
 *Status key:* `IMPL+TEST` = Implemented & tested in backend; `CON-DRAFT` = Reconciled Sprint 1 draft contract awaiting formal `G2` sign-off; `CON-FINAL` = Contract finalized ONLY after formal `G2` approval (none of Sprint 1 is `CON-FINAL` yet); `SPEC-BASE` = Baseline routes defined in `02_api_and_socket_specs.md` (detailed request/response schemas to be finalized at pre-phase contract gate); `EXT-COND` = Subject to external provider/equipment approval.
 
 | § | Module ID | Owner | planned Spec § (`02`) | Unique Planned Endpoints | Key Paths / Operation Summary | Auth / Scope & Critical Controls | Internal Services / Events / Tasks | Option B Phase | Contract & Implementation Status |
@@ -107,7 +107,7 @@ The `-12` difference between `480` deduplicated Spec `02` operations and the `46
 
 ### 3.1 Explicit Slice Assignment for Extended `FR-PAT` / `FR-APT` / `FR-QUE` Operations (Active Phase `0–9` Mapping)
 
-`02_api_and_socket_specs.md` §§5.1, 6.1, 6.2 define `43` total routes (`20` in `sprint1_reception_contracts.md` + `23` extended routes — previously summarized as `18` after subtracting §1 overlaps). Legacy sprint numbers (`Sprints 2, 5, 9, 10`) are mapped explicitly below to the active **Phase `0–9`** roadmap ([option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md)) without deleting any operations or adding a 10th phase:
+`02_api_and_socket_specs.md` §§5.1, 6.1, 6.2 define `43` total routes (`20` in `sprint1_reception_contracts.md` + `23` extended routes — previously summarized as `18` after subtracting §1 overlaps). Legacy sprint numbers (`Sprints 2, 5, 9, 10`) are mapped explicitly below to the active **Phase `0–9`** roadmap ([traceability_matrix.md](../../docs/requirements/traceability_matrix.md)) without deleting any operations or adding a 10th phase:
 
 | Module | Extended Operation (`METHOD path`) | Active Phase (Legacy Sprint Equiv) | Rationale |
 |---|---|---|---|

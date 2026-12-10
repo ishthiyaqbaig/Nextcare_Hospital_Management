@@ -1,10 +1,8 @@
 # V4 alignment addendum (authoritative for conflicts — confirmed by ADR-001)
 
-> **V4 Baseline Confirmed (`ADR-001` / `ADR-002` / `Task 03E-R`):** **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html) historical baseline; [nextcare_v4_revised.html](../design/nextcare_v4_revised.html) revised baseline removing only the `Pause motion` button and toggle handler while keeping `prefers-reduced-motion`; and [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md)) is the final selected design baseline. Proposed V4.1 and V5 consolidation are rejected (`ADR-001`, `ADR-003`). Staff portals preserve V4 department-specific login screens backed by one centralized Django IAM service (`ADR-002`). Canonical §44 module ID is **`FR-POR`**. Historical V2/V3.2 notes below are retained for reference.
+> **V4 Baseline Confirmed (`ADR-001` / `ADR-002` / `Task 03E-R`):** **NextCare V4** ([nextcare_v4_revised.html](../design/nextcare_v4_revised.html) baseline removing only the `Pause motion` button and toggle handler while keeping `prefers-reduced-motion`) is the final selected design baseline. Proposed V4.1 and V5 consolidation are rejected (`ADR-001`, `ADR-003`). Staff portals preserve V4 department-specific login screens backed by one centralized Django IAM service (`ADR-002`). Canonical §44 module ID is **`FR-POR`**. Historical V2/V3.2 notes below are retained for reference.
 
-Use #F8FAFC light background, #087F80 primary, #102D43 secondary, #16A34A success, #F59E0B warning, #DC2626 error. Inter or accessible equivalent. Distinguish semantic severity from portal accents. Limit motion in clinical screens; provide reduced-motion control. Add searchable registers, identity/allergy banners, print layouts, approved Telugu translations and per-screen accessibility tests. V4 traceability report maps all 44 sections; preview coverage is not implementation coverage.
-
-See NextCare_V4_traceability.md for prototype limitations.
+Use #F8FAFC light background, #087F80 primary, #102D43 secondary, #16A34A success, #F59E0B warning, #DC2626 error. Inter or accessible equivalent. Distinguish semantic severity from portal accents. Limit motion in clinical screens; provide reduced-motion control. Add searchable registers, identity/allergy banners, print layouts, approved Telugu translations and per-screen accessibility tests. Preview coverage is not implementation coverage.
 
 ---
 
@@ -371,7 +369,7 @@ No screen is done solely because its happy path renders. Require lint, type chec
 
 ## 20. Module screen inventory
 
-The following proposed screens map the 44 FRD modules. Note: historical `Owner` values (`A`/`B`) in the table below reflect legacy File 05 domain accountability; under approved **`Task 03E-R` Domain-Based Full-Stack Parallel**, see [docs/module_register.csv](../module_register.csv) and [traceability_matrix.md](../requirements/traceability_matrix.md) for the authoritative `22` Developer A (ERP + Shared) / `22` Developer B (Clinical HMS + Shared UI) full-stack ownership split. They are a minimum implementation inventory, not a replacement for the full functional requirements. Every screen inherits the shared loading, empty, error, authorization, accessibility and audit conventions.
+The following proposed screens map the 44 FRD modules. Note: historical `Owner` values (`A`/`B`) in the table below reflect legacy File 05 domain accountability; under approved **`Task 03E-R` Domain-Based Full-Stack Parallel**, see [traceability_matrix.md](../requirements/traceability_matrix.md) for the authoritative `22` Developer A (ERP + Shared) / `22` Developer B (Clinical HMS + Shared UI) full-stack ownership split. They are a minimum implementation inventory, not a replacement for the full functional requirements. Every screen inherits the shared loading, empty, error, authorization, accessibility and audit conventions.
 
   ------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   FRD section / ID   Owner             Screens and principal actions                                                 Key UI acceptance

@@ -3,9 +3,9 @@
 You are implementing NextCare for a single hospital (Lakshmi Kishore Super Speciality Hospital, INR, `Asia/Kolkata`).
 Read:
 - [AGENTS.md](../../AGENTS.md)
-- [docs/module_register.csv](../../docs/module_register.csv)
+- [docs/requirements/traceability_matrix.md](../../docs/requirements/traceability_matrix.md)
 - [docs/specifications/01_architecture_and_db.md](../../docs/specifications/01_architecture_and_db.md) through [07_diagnostic_imaging_and_radiology.md](../../docs/specifications/07_diagnostic_imaging_and_radiology.md)
-- [docs/design/nextcare_v4.html](../../docs/design/nextcare_v4.html) (historical), [docs/design/nextcare_v4_revised.html](../../docs/design/nextcare_v4_revised.html) (revised baseline), and [docs/design/NextCare_V4_traceability.md](../../docs/design/NextCare_V4_traceability.md)
+- [docs/design/nextcare_v4_revised.html](../../docs/design/nextcare_v4_revised.html) (active V4 visual baseline)
 - [docs/adr/ADR-001](../../docs/adr/ADR-001-v4-baseline-and-spec-reconciliation.md), [ADR-002](../../docs/adr/ADR-002-centralized-iam-and-custom-user-model.md), [ADR-003](../../docs/adr/ADR-003-accelerated-demo-scope-and-stack.md)
 - [contracts/events/integration_register.md](../../contracts/events/integration_register.md)
 

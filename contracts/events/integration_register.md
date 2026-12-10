@@ -8,7 +8,7 @@
 ## 1. Implementation Status Legend & Reliability Guarantees
 
 - **Implemented Foundation (`IMPL-BASE`):** Infrastructure primitives already present in `backend/` (`IntegrationOutbox`, `IntegrationInbox`, `AuditEvent`, `iam.User`, `NextCareSessionAuthentication`, `ServiceCatalog`, `Tariff`, `DocumentNumberSequence`, `realtime.envelope.v1` JSON schema, `billing.charge_requested.v1` JSON schema).
-- **Planned Contract (`PLAN-PHASE-N`):** Domain producer/consumer handlers and module endpoints scheduled for Phases 1–8 of [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md). Zero `PLAN-PHASE-N` domain interfaces are claimed as implemented yet.
+- **Planned Contract (`PLAN-PHASE-N`):** Domain producer/consumer handlers and module endpoints scheduled for Phases 1–8 per [traceability_matrix.md](../../docs/requirements/traceability_matrix.md) and [api_coverage_matrix.md](../openapi/api_coverage_matrix.md). Zero `PLAN-PHASE-N` domain interfaces are claimed as implemented yet.
 
 | Standard | Contract Rule |
 |---|---|

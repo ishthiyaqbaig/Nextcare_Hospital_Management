@@ -1,7 +1,7 @@
 # NextCare HMS/ERP — Specification 07: Diagnostic Imaging & Radiology Reconciliation (`FR-RAD`)
 
-> **Task 03D / 03D.1 Specification** | **Module:** `FR-RAD` (§25) | **Option B Scope:** Complete **Sprint 3** Delivery (Deferred `P2` / Preview in Dec 7–8 Demo)<br>
-> **Companion Master Plan:** [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md)<br>
+> **Task 03D / 03D.1 Specification** | **Module:** `FR-RAD` (§25) | **Option B Scope:** Complete **Sprint 3** Delivery<br>
+> **Companion Traceability:** [traceability_matrix.md](../requirements/traceability_matrix.md)<br>
 > **Reconciles Across:** `FR-PAT` (§11), `FR-OPD` (§14), `FR-EMR` (§15), `FR-ER` (§17), `FR-IPD` (§18), `FR-LAB` (§24), `FR-RAD` (§25), `FR-BIL` (§28), `FR-POR` (§44), `FR-COM` (§46), `FR-MRD` (§48), `FR-SYS` (§52)
 
 ---
@@ -10,7 +10,7 @@
 
 ### 1.1 Verification Baseline & Custody
 - Verified directly against the confidential original source **`D:\Nextcare-private-requirements\LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL.docx`** (`TN-LKSH-NC-BRD-FRD-001` v1.0, kept outside the repository per [docs/requirements/README.md](../requirements/README.md)) and its verbatim extracted blocks in [05_team_implementation_and_prompts.md](05_team_implementation_and_prompts.md) (`5.3`, `5.6`, `5.7`, `5.9`, `5.10`, `5.16`, `5.17`, `5.20`, `5.36`, `5.38`, `5.40`, `5.44`).
-- Cross-checked against Specifications `01`–`04`, `docs/module_register.csv`, `contracts/events/`, and [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md).
+- Cross-checked against Specifications `01`–`04`, [traceability_matrix.md](../requirements/traceability_matrix.md), and `contracts/events/`.
 - **Cross-Module Integration Scope (`FR-PAT`, `FR-COM`, `FR-MRD`, `FR-SYS`):** `FR-PAT` provides canonical patient UHID/identity; `FR-COM` delivers released-report availability alerts (no sensitive clinical text in external notifications); `FR-MRD` governs record indexing, legal disclosure, and retention scheduling; `FR-SYS` provides `document_files`, immutable `audit_events`, and synchronized backup/restore controls.
 
 ### 1.2 Identified Specification Gaps & Task 03D Resolutions
@@ -30,8 +30,7 @@
 
 ## 2. Sprint Assignment & Option B Alignment
 
-- **Dec 7–8, 2026 Demo:** `FR-RAD` remains `P2` (`Preview only` on V4 Portal 11 `Radiology` shell) per `docs/module_register.csv` and [accelerated_dec7_sprint_plan.md](../archive/accelerated_dec7_sprint_plan.md).
-- **Option B Master Plan & Ownership (`Task 03E-R`):** Complete `FR-RAD` full-stack functionality (backend domain models, migrations, file security pipeline, ReportLab PDF, `billing.charge_requested.v1` emission, EMR/portal integration, V4 Portal 11 UI, and full positive + negative backend/frontend tests) is owned full-stack by **Developer B (`@Abhiramtshetty`, Clinical HMS & Diagnostics Domain Lead)** in **Phase 3**, with Developer A reviewing migrations, file security/shared storage boundaries, and `FR-BIL` charge contract consumption in [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md).
+- **Demo Priority & Ownership (`Task 03E-R`):** `FR-RAD` remains `P2` (`Preview only` on V4 Portal 11 `Radiology` shell) per [traceability_matrix.md](../requirements/traceability_matrix.md); full implementation is scheduled in Phase 3 with **Developer B (`@Abhiramtshetty`, Clinical HMS & Diagnostics Domain Lead)** owning `FR-RAD` and Developer A reviewing migrations, file security/shared storage boundaries, and `FR-BIL` charge contract consumption.
 
 ---
 
@@ -260,7 +259,7 @@ Source §25 states: *"DICOM and PACS integration shall be supported where compat
 - Payload includes `event_id`, `idempotency_key` (`rad-order-{order.id}`), `source_module: "FR-RAD"`, `radiology_order_id`, `patient_id`, `encounter_id`, `admission_id`, `service_catalog_id`, `quantity: 1`, `currency: "INR"`.
 
 ### 7.3 V4 Screen Mappings (Portal 11 `Radiology` & Cross-Portal)
-- **Portal 11 (`Radiology`, accent `#6755A5`, [NextCare_V4_traceability.md](../design/NextCare_V4_traceability.md)):**
+- **Portal 11 (`Radiology`, accent `#6755A5`):**
   - `Orders` tab: Modality filters (`All`, `X-Ray`, `US`, `CT`, `MRI`), STAT highlight badges, prep instructions drawer, status actions (`Schedule`, `Start`, `Mark Performed`, `Cancel`).
   - `Schedule` tab: Modality room slots, IPD portable flags, prep checklist.
   - `Reports` tab: Worklist of `performed` / `reported` / `final` / `amended` studies, multi-attachment upload & secure inline preview gallery (JPEG/PNG/PDF), findings & impression editor, `Approve & Release` button (`R-09` only), `Create Amendment` modal, version history selector, `Download Report PDF` button, and optional conditional `Open PACS Study` button (hidden unless DICOM study linked).

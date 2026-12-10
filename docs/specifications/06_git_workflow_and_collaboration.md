@@ -2,7 +2,7 @@
 
 **NextCare | Lakshmi Kishore Super Speciality Hospital | NextCare V4 baseline (`ADR-001`)**
 
-> **V4 Reconciliation Note (`ADR-001` / `ADR-002` / `ADR-003`):** The project owner selected **NextCare V4** (`docs/design/nextcare_v4.html` and `docs/design/NextCare_V4_traceability.md`) as the final UI/UX baseline. V4.1 is removed as an active requirement. V4 department-specific login interfaces authenticate against one centralized Django IAM backend (`ADR-002`). See [accelerated_dec7_sprint_plan.md](../archive/accelerated_dec7_sprint_plan.md) for the temporary Dec 7–8 demo allocation; File 05/06 long-term ownership remains preserved below.
+> **V4 Reconciliation Note (`ADR-001` / `ADR-002` / `ADR-003`):** The project owner selected **NextCare V4** (`docs/design/nextcare_v4_revised.html`) as the final UI/UX baseline. V4.1 is removed as an active requirement. V4 department-specific login interfaces authenticate against one centralized Django IAM backend (`ADR-002`); File 05/06 long-term ownership remains preserved below.
 
 ## 1. Authority and scope
 
@@ -51,7 +51,7 @@ A publishes reviewed OpenAPI and event contracts before B integrates. B uses syn
 
 ## 6. Canonical module ownership
 
-> **Active Option B Ownership (`Task 03E-R` Domain-Based Full-Stack Parallel):** The historical File 05 register rows below are superseded as an ownership assignment. Authoritative full-stack ownership (`22` Developer A / `22` Developer B) and Phase `0–9` sequencing live in [docs/module_register.csv](../module_register.csv), [traceability_matrix.md](../requirements/traceability_matrix.md), and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md). Every sprint/phase requires the 13-step Dual Session C checkpoint execution, 14-stage [sprint_audit_protocol.md](../runbooks/sprint_audit_protocol.md), and independent [post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md).
+> **Active Option B Ownership (`Task 03E-R` Domain-Based Full-Stack Parallel):** The historical File 05 register rows below are superseded as an ownership assignment. Authoritative full-stack ownership (`22` Developer A / `22` Developer B) and Phase `0–9` sequencing live in [traceability_matrix.md](../requirements/traceability_matrix.md) and [api_coverage_matrix.md](../../contracts/openapi/api_coverage_matrix.md). Every sprint/phase requires the checkpoint execution, 14-stage [sprint_audit_protocol.md](../runbooks/sprint_audit_protocol.md), and [post_merge_sprint_audit.md](../../prompts/shared/post_merge_sprint_audit.md).
 
 The following register is copied from File 05, with A/B accountable leads. B delivers UI for A-led modules; A reviews B backend, financial, stock, security and migration changes. Sections 9, 10, 52 are shared foundation (A accountable); section 50 is shared reporting (B accountable). Ownership does not grant runtime permissions.
 

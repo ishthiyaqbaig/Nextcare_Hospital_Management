@@ -1,62 +1,25 @@
-"""Validate NextCare repository documentation links and canonical 44-module register."""
+"""Validate NextCare repository baseline artifacts and documentation links."""
 
 from __future__ import annotations
 
-import csv
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REGISTER_PATH = ROOT / "docs" / "module_register.csv"
+TRACEABILITY_PATH = ROOT / "docs" / "requirements" / "traceability_matrix.md"
+DESIGN_BASELINE_PATH = ROOT / "docs" / "design" / "nextcare_v4_revised.html"
 
-EXPECTED_SECTIONS = set(range(9, 53))
 LINK_PATTERN = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 
 
 def validate_module_register() -> list[str]:
+    """Verify canonical requirements traceability and V4 design baseline files exist."""
     errors: list[str] = []
-    if not REGISTER_PATH.exists():
-        return [f"Missing module register: {REGISTER_PATH}"]
-
-    with REGISTER_PATH.open(newline="", encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh))
-
-    if len(rows) != 44:
-        errors.append(f"Expected 44 module rows, found {len(rows)}")
-
-    sections: set[int] = set()
-    module_ids: set[str] = set()
-    portal_indexes: set[int] = set()
-
-    for row in rows:
-        sec = int(row["frd_section"])
-        mod_id = row["module_id"].strip()
-        p_idx = int(row["v4_portal_index"])
-        prio = row["demo_priority"].strip()
-
-        if sec in sections:
-            errors.append(f"Duplicate FRD section: {sec}")
-        sections.add(sec)
-
-        if mod_id in module_ids:
-            errors.append(f"Duplicate module_id: {mod_id}")
-        module_ids.add(mod_id)
-
-        if prio not in {"P0", "P1", "P2"}:
-            errors.append(f"Invalid demo_priority '{prio}' for {mod_id}")
-
-        if not (0 <= p_idx <= 23):
-            errors.append(f"Portal index out of range (0..23): {p_idx} for {mod_id}")
-        portal_indexes.add(p_idx)
-
-        if sec == 44 and mod_id != "FR-POR":
-            errors.append(f"Section 44 must use canonical module_id FR-POR, got {mod_id}")
-
-    missing_sections = sorted(EXPECTED_SECTIONS - sections)
-    if missing_sections:
-        errors.append(f"Missing FRD sections: {missing_sections}")
-
+    if not TRACEABILITY_PATH.exists():
+        errors.append(f"Missing traceability matrix: {TRACEABILITY_PATH}")
+    if not DESIGN_BASELINE_PATH.exists():
+        errors.append(f"Missing V4 design baseline: {DESIGN_BASELINE_PATH}")
     return errors
 
 
@@ -100,7 +63,7 @@ def main() -> int:
         for err in errors:
             print(f" - {err}")
         return 1
-    print("VALIDATION PASSED: 44-module register (FRD 9-52, FR-POR canonical) and documentation links verified.")
+    print("VALIDATION PASSED: V4 design baseline, traceability matrix, and documentation links verified.")
     return 0
 
 

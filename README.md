@@ -34,7 +34,7 @@ NextCare is a full-stack Hospital Management System (HMS) and Enterprise Resourc
 
 - **Explicitly Deferred from Sprint 1:** **`FR-LAB` (§24 Laboratory Information System)**.
 - **Planned in Phases 2–9 (`31` remaining modules):** `FR-ER` (§17), `FR-IPD` (§18), `FR-BED` (§19), `FR-ICU` (§21), `FR-OT` (§22), `FR-MAT` (§23), `FR-RAD` (§25), `FR-PHM` (§26), `FR-BBK` (§27), `FR-INS` (§30), `FR-GOV` (§31), `FR-FIN` (§32), `FR-HR` (§33), `FR-ATT` (§34), `FR-PRL` (§35), `FR-PRO` (§36), `FR-INV` (§37), `FR-AST` (§38), `FR-HSK` (§39), `FR-DIE` (§40), `FR-CSSD` (§41), `FR-AMB` (§42), `FR-MOR` (§43), `FR-POR` (§44), `FR-TEL` (§45), `FR-COM` (§46), `FR-RUR` (§47), `FR-MRD` (§48), `FR-QLT` (§49), `FR-RPT` (§50), `FR-WEB` (§51).
-- Non-implemented V4 workspaces remain explicitly marked preview-only per [module_register.csv](docs/module_register.csv) and [option_b_master_implementation_plan.md](prompts/sprint/option_b_master_implementation_plan.md).
+- Non-implemented V4 workspaces remain explicitly marked preview-only per [traceability_matrix.md](docs/requirements/traceability_matrix.md) and [api_coverage_matrix.md](contracts/openapi/api_coverage_matrix.md).
 
 ---
 
@@ -283,13 +283,12 @@ Nextcare/
 ├── docs/
 │   ├── adr/                  # ADR-001..003
 │   ├── archive/              # Superseded historical docs (00_SHARED_REPO_PROTOCOL, Sprint 1 prompts/plans)
-│   ├── design/               # nextcare_v4_revised.html (baseline), nextcare_v4.html, NextCare_V4_traceability.md
+│   ├── design/               # nextcare_v4_revised.html (baseline)
 │   ├── requirements/         # README.md, traceability_matrix.md, hospital_policy_register.md
 │   ├── runbooks/             # setup.md, sprint_audit_protocol.md, verification.md
-│   ├── specifications/       # 01..07 technical specifications
-│   └── module_register.csv   # Canonical 44-module register
+│   └── specifications/       # 01..07 technical specifications
 ├── infra/                    # Dockerfiles and Nginx configuration
-├── prompts/                  # member_a/, member_b/, shared/, sprint/ (Option B roadmap & prompts)
+├── prompts/                  # member_a/, member_b/, shared/
 ├── scripts/                  # validate_repo.py, check_env.ps1
 ├── tests/                    # Contract / integration / E2E placeholders
 ├── .env.example              # Safe environment variable template
@@ -328,14 +327,13 @@ npm run build
 
 - **Repository Rules & Leads:** [AGENTS.md](AGENTS.md) · [MEMBER_A.md](MEMBER_A.md) · [MEMBER_B.md](MEMBER_B.md)
 - **Architecture & Decisions:** [ADR-001](docs/adr/ADR-001-v4-baseline-and-spec-reconciliation.md) · [ADR-002](docs/adr/ADR-002-centralized-iam-and-custom-user-model.md) · [ADR-003](docs/adr/ADR-003-accelerated-demo-scope-and-stack.md) · [01–07 Specifications](docs/specifications/01_architecture_and_db.md)
-- **Requirements & Traceability:** [module_register.csv](docs/module_register.csv) · [traceability_matrix.md](docs/requirements/traceability_matrix.md) · [hospital_policy_register.md](docs/requirements/hospital_policy_register.md)
+- **Requirements & Traceability:** [traceability_matrix.md](docs/requirements/traceability_matrix.md) · [hospital_policy_register.md](docs/requirements/hospital_policy_register.md)
 - **Contracts:** [OpenAPI Contracts](contracts/openapi/README.md) · [Integration Register](contracts/events/integration_register.md)
 - **Runbooks & Audit Protocol:** [Setup Guide](docs/runbooks/setup.md) · [Sprint Audit Protocol](docs/runbooks/sprint_audit_protocol.md) · [Verification Log](docs/runbooks/verification.md)
-- **Master Roadmap & Archive:** [Option B Master Plan](prompts/sprint/option_b_master_implementation_plan.md) · [Option B Prompts](prompts/sprint/option_b_sprint_prompts.md) · [Historical Archive Notice](docs/archive/00_SHARED_REPO_PROTOCOL.md)
 
 ---
 
 ## 16. Custody of Confidential Sources & Offline Archives
 
 - **Original Hospital BRD/FRD Source:** Stored strictly outside this Git repository under `D:\Nextcare-private-requirements\` (`*.docx` ignored in `.gitignore`). Never commit real patient data (PHI), hospital financials, credentials, `.env*`, `secrets/`, or database dumps.
-- **Historical & Closure Artifacts:** Sprint 1 closure checkpoints are archived offline at `D:\Nextcare-archive\Sprint-01-Closure-2026-12-07.zip` (outside Git), while superseded repository planning docs are preserved under `docs/archive/` for audit traceability.
+- **Historical & Closure Artifacts:** Sprint 1 closure checkpoints are archived offline under `D:\Nextcare\local-backups\` / `Sprint-01-Closure-2026-12-07.zip` (outside Git tracking); superseded historical markdown archives were cleaned from the repository on `next_implementations`.

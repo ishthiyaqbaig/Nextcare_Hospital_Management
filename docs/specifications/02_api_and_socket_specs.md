@@ -1,6 +1,6 @@
 # NextCare — API and WebSocket Contract Specification
 
-> **V4 Baseline Reconciliation (`ADR-001` / `ADR-002`):** The project owner selected **NextCare V4** ([nextcare_v4.html](../design/nextcare_v4.html)) as the final UI/UX baseline. All V4 department-specific staff login routes submit `workspace_slug` to centralized `POST /api/v1/auth/login/` using `HttpOnly` session cookies and CSRF, returning `403` when the user lacks an active workspace/department grant. Patient (`FR-POR`) and public (`FR-WEB`) entries remain separate. Historical V2/V3.2 notes below remain preserved for auditability.
+> **V4 Baseline Reconciliation (`ADR-001` / `ADR-002`):** The project owner selected **NextCare V4** ([nextcare_v4_revised.html](../design/nextcare_v4_revised.html)) as the final UI/UX baseline. All V4 department-specific staff login routes submit `workspace_slug` to centralized `POST /api/v1/auth/login/` using `HttpOnly` session cookies and CSRF, returning `403` when the user lacks an active workspace/department grant. Patient (`FR-POR`) and public (`FR-WEB`) entries remain separate. Historical V2/V3.2 notes below remain preserved for auditability.
 
 | Document property | Value |
 |---|---|
@@ -642,7 +642,7 @@ The source requires test volumes, pending investigations and turnaround reportin
 
 ## 14. Radiology APIs — Member A (`FR-RAD`, Complete Scope: Sprint 3 Option B)
 
-> **Task 03D Reconciliation:** Full request/response contracts, JPEG/PNG/PDF security validation rules, ReportLab PDF rendering, DICOM/PACS adapter boundary, and `FR-EMR`/`FR-POR`/`FR-BIL` linkages are specified in [07_diagnostic_imaging_and_radiology.md](07_diagnostic_imaging_and_radiology.md) §5–§7 and [option_b_master_implementation_plan.md](../../prompts/sprint/option_b_master_implementation_plan.md).
+> **Task 03D Reconciliation:** Full request/response contracts, JPEG/PNG/PDF security validation rules, ReportLab PDF rendering, DICOM/PACS adapter boundary, and `FR-EMR`/`FR-POR`/`FR-BIL` linkages are specified in [07_diagnostic_imaging_and_radiology.md](07_diagnostic_imaging_and_radiology.md) §5–§7 and [traceability_matrix.md](../requirements/traceability_matrix.md).
 
 | Method | Endpoint | Purpose |
 |---|---|---|
