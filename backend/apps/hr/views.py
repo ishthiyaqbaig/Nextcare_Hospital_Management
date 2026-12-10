@@ -83,8 +83,9 @@ from .services import (
 HR_WORKSPACES = ("hrms", "administration")
 
 
-def _get_or_404(model, pk, *, resource_name: str):
-    instance = model.objects.filter(id=pk).first()
+def _get_or_404(model_or_qs, pk, *, resource_name: str):
+    qs = model_or_qs if hasattr(model_or_qs, "filter") else model_or_qs.objects
+    instance = qs.filter(id=pk).first()
     if instance is None:
         raise NextCareApiError(
             code="RESOURCE_NOT_FOUND",
@@ -187,7 +188,7 @@ class DesignationListCreateView(APIView):
     @extend_schema(tags=["FR-HR"], summary="List designations", responses=DesignationSerializer(many=True))
     def get(self, request):
         qs = Designation.objects.select_related("department").all()
-        active_only = parse_bool_param(request.query_params.get("is_active"))
+        active_only = parse_bool_param(request, "is_active")
         if active_only is not None:
             qs = qs.filter(is_active=active_only)
         dept_id = request.query_params.get("department_id")
@@ -258,7 +259,7 @@ class EmploymentTypeListCreateView(APIView):
     @extend_schema(tags=["FR-HR"], summary="List employment types", responses=EmploymentTypeSerializer(many=True))
     def get(self, request):
         qs = EmploymentType.objects.all()
-        active_only = parse_bool_param(request.query_params.get("is_active"))
+        active_only = parse_bool_param(request, "is_active")
         if active_only is not None:
             qs = qs.filter(is_active=active_only)
         return paginate_queryset(
@@ -324,7 +325,7 @@ class EmployeeListCreateView(APIView):
         emp_status = request.query_params.get("employment_status")
         if emp_status:
             qs = qs.filter(employment_status=emp_status)
-        is_active = parse_bool_param(request.query_params.get("is_active"))
+        is_active = parse_bool_param(request, "is_active")
         if is_active is not None:
             qs = qs.filter(is_active=is_active)
 
@@ -705,7 +706,7 @@ class ExpiringCredentialsListView(APIView):
         except ValueError:
             within_days = 30
         within_days = max(0, min(within_days, 365))
-        include_expired = parse_bool_param(request.query_params.get("include_expired"))
+        include_expired = parse_bool_param(request, "include_expired")
         if include_expired is None:
             include_expired = True
         qs = get_expiring_credentials_queryset(
