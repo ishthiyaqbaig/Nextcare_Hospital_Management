@@ -34,8 +34,9 @@ def _resolve_patient_summary(patient_id) -> tuple[str, str]:
     return full_name, patient.uhid or "UHID Pending"
 
 
-def _resolve_hospital_header() -> tuple[str, list[str]]:
-    hospital = HospitalProfile.objects.filter(is_active=True).order_by("created_at").first()
+def _resolve_hospital_header(hospital: HospitalProfile | None = None) -> tuple[str, list[str]]:
+    if hospital is None:
+        hospital = HospitalProfile.objects.filter(is_active=True).order_by("created_at").first()
     if hospital is None:
         return "NextCare Hospital", []
 

@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.prescriptions",
     # NextCare persistent notifications (V3 shared backend)
     "apps.notifications",
+    "apps.laboratory.apps.LaboratoryConfig",
 ]
 
 MIDDLEWARE = [
@@ -186,6 +187,12 @@ SPECTACULAR_SETTINGS = {
         "EmrNoteStatusEnum": "apps.emr.models.NoteStatus",
         "EmrNoteVersionApprovalStatusEnum": "apps.emr.models.NoteVersionApprovalStatus",
         "QueueTokenStatusEnum": "apps.appointments.models.QueueTokenStatus",
+        "LabOrderStatusEnum": "apps.laboratory.models.LabOrderStatus",
+        "LabSampleStatusEnum": "apps.laboratory.models.LabSampleStatus",
+        "LabResultStatusEnum": "apps.laboratory.models.LabResultStatus",
+        "LabResultApprovalDecisionEnum": "apps.laboratory.models.LabResultApproval.Decision",
+        "LabReportApprovalDecisionEnum": "apps.laboratory.models.LabReportApproval.Decision",
+        "LabReportStatusEnum": "apps.laboratory.models.LabReportStatus",
         "NursingAssessmentStatusEnum": "apps.nursing.models.NursingAssessmentStatus",
         "NursingAssessmentTypeEnum": "apps.nursing.models.AssessmentType",
         "PrescriptionStatusEnum": "apps.prescriptions.models.PrescriptionStatus",
