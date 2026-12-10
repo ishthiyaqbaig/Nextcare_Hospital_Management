@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.prescriptions",
     # NextCare persistent notifications (V3 shared backend)
     "apps.notifications",
+    "apps.laboratory.apps.LaboratoryConfig",
 ]
 
 MIDDLEWARE = [
