@@ -4,9 +4,9 @@ from rest_framework import serializers
 from apps.appointments.models import Appointment, QueueToken
 from apps.billing.models import Invoice, InvoiceItem
 from apps.common.pdf import format_ist_datetime
+from apps.laboratory.models import LabReport
 from apps.payments.models import Payment
 from apps.prescriptions.models import Prescription, PrescriptionItem
-from apps.laboratory.models import LabReport
 
 from .models import Patient
 

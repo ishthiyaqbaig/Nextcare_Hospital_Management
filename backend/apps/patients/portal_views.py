@@ -26,12 +26,12 @@ from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import AccountState, IdentityType, PermissionAction
 from apps.iam.permissions import PortalPermission
+from apps.laboratory.models import LabReport, LabReportStatus
+from apps.laboratory.pdf import render_lab_report_pdf
 from apps.payments.models import Payment, PaymentStatus
 from apps.payments.pdf import render_payment_receipt_pdf
 from apps.prescriptions.models import PrescriptionStatus
 from apps.prescriptions.pdf import render_prescription_pdf
-from apps.laboratory.models import LabReport, LabReportStatus
-from apps.laboratory.pdf import render_lab_report_pdf
 from apps.prescriptions.services import consistent_prescriptions
 
 from .models import IdentityStatus, Patient
