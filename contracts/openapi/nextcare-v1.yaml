@@ -10571,6 +10571,567 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/payroll/accounting-batches/:
+    get:
+      operationId: api_v1_payroll_accounting_batches_list
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PayrollAccountingBatch'
+          description: ''
+  /api/v1/payroll/compensations/:
+    get:
+      operationId: api_v1_payroll_compensations_list
+      parameters:
+      - in: query
+        name: employee_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmployeeCompensation'
+          description: ''
+    post:
+      operationId: api_v1_payroll_compensations_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignCompensationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssignCompensationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssignCompensationRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeCompensation'
+          description: ''
+  /api/v1/payroll/components/:
+    get:
+      operationId: api_v1_payroll_components_list
+      parameters:
+      - in: query
+        name: component_type
+        schema:
+          type: string
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SalaryComponent'
+          description: ''
+    post:
+      operationId: api_v1_payroll_components_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalaryComponentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SalaryComponentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SalaryComponentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalaryComponent'
+          description: ''
+  /api/v1/payroll/deductions/:
+    get:
+      operationId: api_v1_payroll_deductions_list
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmployeeDeductionAdvance'
+          description: ''
+    post:
+      operationId: api_v1_payroll_deductions_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeDeductionAdvanceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmployeeDeductionAdvanceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmployeeDeductionAdvanceRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeDeductionAdvance'
+          description: ''
+  /api/v1/payroll/overview/:
+    get:
+      operationId: api_v1_payroll_overview_retrieve
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/payroll/payments/:
+    get:
+      operationId: api_v1_payroll_payments_list
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PayrollPayment'
+          description: ''
+    post:
+      operationId: api_v1_payroll_payments_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordPayrollPaymentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RecordPayrollPaymentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RecordPayrollPaymentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollPayment'
+          description: ''
+  /api/v1/payroll/periods/:
+    get:
+      operationId: api_v1_payroll_periods_list
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PayrollPeriod'
+          description: ''
+    post:
+      operationId: api_v1_payroll_periods_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayrollPeriodRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PayrollPeriodRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PayrollPeriodRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollPeriod'
+          description: ''
+  /api/v1/payroll/profiles/:
+    get:
+      operationId: api_v1_payroll_profiles_list
+      parameters:
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmployeePayrollProfile'
+          description: ''
+    post:
+      operationId: api_v1_payroll_profiles_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeePayrollProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmployeePayrollProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmployeePayrollProfileRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeePayrollProfile'
+          description: ''
+  /api/v1/payroll/records/:
+    get:
+      operationId: api_v1_payroll_records_list
+      parameters:
+      - in: query
+        name: employee_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: payroll_run_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PayrollEmployeeRecord'
+          description: ''
+  /api/v1/payroll/records/{record_id}/payslip.pdf:
+    get:
+      operationId: api_v1_payroll_records_payslip.pdf_retrieve
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/payroll/runs/:
+    get:
+      operationId: api_v1_payroll_runs_list
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PayrollRun'
+          description: ''
+    post:
+      operationId: api_v1_payroll_runs_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayrollRunCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PayrollRunCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PayrollRunCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRun'
+          description: ''
+  /api/v1/payroll/runs/{run_id}/{action_name}/:
+    post:
+      operationId: prl_run_action
+      parameters:
+      - in: path
+        name: action_name
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: run_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayrollRunRejectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PayrollRunRejectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PayrollRunRejectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRun'
+          description: ''
+  /api/v1/payroll/runs/{run_id}/register.csv:
+    get:
+      operationId: api_v1_payroll_runs_register.csv_retrieve
+      parameters:
+      - in: path
+        name: run_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+          description: ''
+  /api/v1/payroll/statutory-configs/:
+    get:
+      operationId: api_v1_payroll_statutory_configs_list
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StatutoryConfiguration'
+          description: ''
+    post:
+      operationId: api_v1_payroll_statutory_configs_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatutoryConfigurationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StatutoryConfigurationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StatutoryConfigurationRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatutoryConfiguration'
+          description: ''
+  /api/v1/payroll/structures/:
+    get:
+      operationId: api_v1_payroll_structures_list
+      tags:
+      - Payroll (FR-PRL)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SalaryStructure'
+          description: ''
+    post:
+      operationId: api_v1_payroll_structures_create
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalaryStructureRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SalaryStructureRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SalaryStructureRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalaryStructure'
+          description: ''
+  /api/v1/payroll/structures/{structure_id}/components/:
+    post:
+      operationId: api_v1_payroll_structures_components_create
+      parameters:
+      - in: path
+        name: structure_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Payroll (FR-PRL)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalaryStructureComponentUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SalaryStructureComponentUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SalaryStructureComponentUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalaryStructureComponent'
+          description: ''
   /api/v1/prescriptions/:
     get:
       operationId: api_v1_prescriptions_list
@@ -12149,6 +12710,31 @@ components:
       - id
       - leave_type
       - start_date
+    AssignCompensationRequest:
+      type: object
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        salary_structure_id:
+          type: string
+          format: uuid
+        base_monthly_salary:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        effective_from:
+          type: string
+          format: date
+        revision_reason:
+          type: string
+          default: ''
+          maxLength: 240
+      required:
+      - base_monthly_salary
+      - effective_from
+      - employee_id
+      - salary_structure_id
     AttAttendanceSourceEnum:
       enum:
       - manual
@@ -14911,6 +15497,80 @@ components:
       required:
       - contact_name
       - id
+    EmployeeCompensation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        employee:
+          type: string
+          format: uuid
+        employee_code:
+          type: string
+          readOnly: true
+        employee_name:
+          type: string
+          readOnly: true
+        salary_structure:
+          type: string
+          format: uuid
+        structure_code:
+          type: string
+          readOnly: true
+        structure_name:
+          type: string
+          readOnly: true
+        base_monthly_salary:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        revision_reason:
+          type: string
+          maxLength: 240
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_current:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by_id
+      - base_monthly_salary
+      - created_at
+      - effective_from
+      - effective_to
+      - employee
+      - employee_code
+      - employee_name
+      - id
+      - is_current
+      - salary_structure
+      - structure_code
+      - structure_name
     EmployeeCreateRequest:
       type: object
       properties:
@@ -15013,6 +15673,112 @@ components:
       - first_name
       - joining_date
       - phone
+    EmployeeDeductionAdvance:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        employee:
+          type: string
+          format: uuid
+        employee_code:
+          type: string
+          readOnly: true
+        employee_name:
+          type: string
+          readOnly: true
+        reference_code:
+          type: string
+          maxLength: 40
+        deduction_type:
+          $ref: '#/components/schemas/PrlDeductionAdvanceTypeEnum'
+        description:
+          type: string
+          maxLength: 240
+        total_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        monthly_installment:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        recovered_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        status:
+          $ref: '#/components/schemas/PrlDeductionAdvanceStatusEnum'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - description
+      - employee
+      - employee_code
+      - employee_name
+      - id
+      - monthly_installment
+      - recovered_amount
+      - reference_code
+      - start_date
+      - total_amount
+    EmployeeDeductionAdvanceRequest:
+      type: object
+      properties:
+        employee:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        deduction_type:
+          $ref: '#/components/schemas/PrlDeductionAdvanceTypeEnum'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+        total_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        monthly_installment:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        status:
+          $ref: '#/components/schemas/PrlDeductionAdvanceStatusEnum'
+        is_active:
+          type: boolean
+      required:
+      - description
+      - employee
+      - monthly_installment
+      - reference_code
+      - start_date
+      - total_amount
     EmployeeDetail:
       type: object
       properties:
@@ -15487,6 +16253,145 @@ components:
       required:
       - effective_date
       - event_type
+    EmployeePayrollProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        employee:
+          type: string
+          format: uuid
+        employee_code:
+          type: string
+          readOnly: true
+        employee_name:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+          default: ''
+        payroll_code:
+          type: string
+          maxLength: 40
+        is_payroll_eligible:
+          type: boolean
+        payment_mode:
+          $ref: '#/components/schemas/PrlPaymentModeEnum'
+        bank_name:
+          type: string
+          maxLength: 120
+        bank_account_masked:
+          type: string
+          maxLength: 32
+        ifsc_code:
+          type: string
+          maxLength: 20
+        pf_uan:
+          type: string
+          maxLength: 32
+        esi_number:
+          type: string
+          maxLength: 32
+        tax_regime:
+          $ref: '#/components/schemas/PrlTaxRegimeEnum'
+        declared_monthly_tds:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        pf_applicable:
+          type: boolean
+        esi_applicable:
+          type: boolean
+        pt_applicable:
+          type: boolean
+        overtime_hourly_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        night_shift_allowance_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        notes:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department_name
+      - employee
+      - employee_code
+      - employee_name
+      - id
+      - payroll_code
+      - updated_at
+    EmployeePayrollProfileRequest:
+      type: object
+      properties:
+        employee:
+          type: string
+          format: uuid
+        payroll_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        is_payroll_eligible:
+          type: boolean
+        payment_mode:
+          $ref: '#/components/schemas/PrlPaymentModeEnum'
+        bank_name:
+          type: string
+          maxLength: 120
+        bank_account_masked:
+          type: string
+          maxLength: 32
+        ifsc_code:
+          type: string
+          maxLength: 20
+        pf_uan:
+          type: string
+          maxLength: 32
+        esi_number:
+          type: string
+          maxLength: 32
+        tax_regime:
+          $ref: '#/components/schemas/PrlTaxRegimeEnum'
+        declared_monthly_tds:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        pf_applicable:
+          type: boolean
+        esi_applicable:
+          type: boolean
+        pt_applicable:
+          type: boolean
+        overtime_hourly_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        night_shift_allowance_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        notes:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - employee
+      - payroll_code
     EmployeePerformanceReview:
       type: object
       properties:
@@ -21456,6 +22361,512 @@ components:
         * `reversed` - Reversed
         * `refunded` - Refunded
         * `failed` - Failed
+    PayrollAccountingBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        batch_reference:
+          type: string
+          maxLength: 48
+        payroll_run:
+          type: string
+          format: uuid
+        run_number:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/PrlAccountingBatchStatusEnum'
+        journal_lines: {}
+        total_debit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        total_credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        external_finance_reference:
+          type: string
+          maxLength: 120
+        exported_at:
+          type: string
+          format: date-time
+          nullable: true
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch_reference
+      - created_at
+      - id
+      - payroll_run
+      - run_number
+    PayrollEmployeeRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        payroll_run:
+          type: string
+          format: uuid
+        run_number:
+          type: string
+          readOnly: true
+        run_status:
+          type: string
+          readOnly: true
+        period:
+          type: string
+          format: uuid
+        period_code:
+          type: string
+          readOnly: true
+        employee:
+          type: string
+          format: uuid
+        employee_code:
+          type: string
+          readOnly: true
+        employee_name:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+          default: ''
+        designation_name:
+          type: string
+          readOnly: true
+          default: ''
+        payslip_number:
+          type: string
+          maxLength: 48
+        working_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        payable_days:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        present_days:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        paid_leave_days:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        unpaid_leave_days:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        absent_days:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        overtime_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        night_shifts_count:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        attendance_snapshot: {}
+        leave_snapshot: {}
+        validation_flags: {}
+        has_blocking_flags:
+          type: boolean
+        earnings_breakdown: {}
+        deductions_breakdown: {}
+        employer_contributions_breakdown: {}
+        base_salary:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        gross_earnings:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        statutory_deductions:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        other_deductions:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        total_deductions:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        net_pay:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        employer_contributions:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        is_paid:
+          type: boolean
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        adjustment_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department_name
+      - designation_name
+      - employee
+      - employee_code
+      - employee_name
+      - id
+      - payroll_run
+      - payslip_number
+      - period
+      - period_code
+      - run_number
+      - run_status
+    PayrollPayment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        payment_reference:
+          type: string
+          maxLength: 48
+        payroll_record:
+          type: string
+          format: uuid
+        payslip_number:
+          type: string
+          readOnly: true
+        employee_code:
+          type: string
+          readOnly: true
+        employee_name:
+          type: string
+          readOnly: true
+        payroll_run:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        payment_mode:
+          $ref: '#/components/schemas/PrlPaymentModeEnum'
+        payment_date:
+          type: string
+          format: date
+        transaction_reference:
+          type: string
+          maxLength: 120
+        status:
+          $ref: '#/components/schemas/PrlPaymentStatusEnum'
+        paid_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - employee_code
+      - employee_name
+      - id
+      - payment_date
+      - payment_reference
+      - payroll_record
+      - payroll_run
+      - payslip_number
+    PayrollPeriod:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        period_year:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        period_month:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        payment_due_date:
+          type: string
+          format: date
+          nullable: true
+        standard_working_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PrlPeriodStatusEnum'
+          readOnly: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        closed_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reopened_reason:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - closed_at
+      - closed_by_id
+      - code
+      - created_at
+      - end_date
+      - id
+      - name
+      - period_month
+      - period_year
+      - start_date
+      - status
+    PayrollPeriodRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        period_year:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        period_month:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        payment_due_date:
+          type: string
+          format: date
+          nullable: true
+        standard_working_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        reopened_reason:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - end_date
+      - name
+      - period_month
+      - period_year
+      - start_date
+    PayrollRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        run_number:
+          type: string
+          readOnly: true
+        period:
+          type: string
+          format: uuid
+        period_code:
+          type: string
+          readOnly: true
+        period_name:
+          type: string
+          readOnly: true
+        is_adjustment_run:
+          type: boolean
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PrlRunStatusEnum'
+          readOnly: true
+        prepared_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        prepared_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        submitted_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejected_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        rejected_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejection_reason:
+          type: string
+        employee_count:
+          type: integer
+          readOnly: true
+        flagged_count:
+          type: integer
+          readOnly: true
+        total_gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        total_deductions:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        total_net_pay:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        total_employer_contributions:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by_id
+      - created_at
+      - employee_count
+      - flagged_count
+      - id
+      - period
+      - period_code
+      - period_name
+      - prepared_at
+      - prepared_by_id
+      - rejected_at
+      - rejected_by_id
+      - run_number
+      - status
+      - submitted_at
+      - submitted_by_id
+      - total_deductions
+      - total_employer_contributions
+      - total_gross
+      - total_net_pay
+      - updated_at
+    PayrollRunCreateRequest:
+      type: object
+      properties:
+        period_id:
+          type: string
+          format: uuid
+        is_adjustment_run:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+      required:
+      - period_id
+    PayrollRunRejectRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+      required:
+      - reason
     PermissionCatalog:
       type: object
       properties:
@@ -21966,6 +23377,144 @@ components:
         * `draft` - Draft
         * `finalized` - Finalized
         * `cancelled` - Cancelled
+    PrlAccountingBatchStatusEnum:
+      enum:
+      - ready_for_posting
+      - exported
+      - posted
+      type: string
+      description: |-
+        * `ready_for_posting` - Ready for Finance Posting
+        * `exported` - Exported for Finance
+        * `posted` - Posted to Finance GL
+    PrlCalculationMethodEnum:
+      enum:
+      - fixed
+      - percent_of_basic
+      - percent_of_gross
+      - per_hour_overtime
+      - per_shift_night
+      type: string
+      description: |-
+        * `fixed` - Fixed Monthly Amount
+        * `percent_of_basic` - Percentage of Basic
+        * `percent_of_gross` - Percentage of Gross
+        * `per_hour_overtime` - Per Hour Overtime Rate
+        * `per_shift_night` - Per Night Shift Allowance
+    PrlComponentTypeEnum:
+      enum:
+      - earning
+      - deduction
+      type: string
+      description: |-
+        * `earning` - Earning
+        * `deduction` - Deduction
+    PrlDeductionAdvanceStatusEnum:
+      enum:
+      - active
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `active` - Active
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    PrlDeductionAdvanceTypeEnum:
+      enum:
+      - salary_advance
+      - staff_loan
+      - other_recovery
+      type: string
+      description: |-
+        * `salary_advance` - Salary Advance
+        * `staff_loan` - Staff Loan Recovery
+        * `other_recovery` - Other Authorized Recovery
+    PrlPaymentModeEnum:
+      enum:
+      - bank_transfer
+      - cheque
+      - cash
+      type: string
+      description: |-
+        * `bank_transfer` - Bank Transfer (NEFT/RTGS/IMPS)
+        * `cheque` - Cheque
+        * `cash` - Cash
+    PrlPaymentStatusEnum:
+      enum:
+      - pending
+      - completed
+      - failed
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `completed` - Completed
+        * `failed` - Failed
+    PrlPeriodStatusEnum:
+      enum:
+      - draft
+      - in_progress
+      - under_review
+      - approved
+      - partially_paid
+      - paid
+      - closed
+      - reopened
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `in_progress` - In Progress
+        * `under_review` - Under Review
+        * `approved` - Approved
+        * `partially_paid` - Partially Paid
+        * `paid` - Paid
+        * `closed` - Closed
+        * `reopened` - Reopened
+    PrlRunStatusEnum:
+      enum:
+      - draft
+      - data_collection
+      - calculated
+      - under_review
+      - rejected
+      - approved
+      - partially_paid
+      - paid
+      - closed
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `data_collection` - Data Collection
+        * `calculated` - Calculated
+        * `under_review` - Under Review
+        * `rejected` - Rejected
+        * `approved` - Approved
+        * `partially_paid` - Partially Paid
+        * `paid` - Paid
+        * `closed` - Closed
+    PrlStatutoryTypeEnum:
+      enum:
+      - none
+      - pf
+      - esi
+      - pt
+      - tds
+      - other_statutory
+      type: string
+      description: |-
+        * `none` - Non-Statutory
+        * `pf` - Provident Fund (PF)
+        * `esi` - Employee State Insurance (ESI)
+        * `pt` - Professional Tax (PT)
+        * `tds` - Income Tax / TDS
+        * `other_statutory` - Other Statutory
+    PrlTaxRegimeEnum:
+      enum:
+      - new
+      - old
+      type: string
+      description: |-
+        * `new` - New Tax Regime
+        * `old` - Old Tax Regime
     ProfessionalCredential:
       type: object
       properties:
@@ -22273,6 +23822,29 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    RecordPayrollPaymentRequest:
+      type: object
+      properties:
+        payroll_record_id:
+          type: string
+          format: uuid
+        payment_mode:
+          allOf:
+          - $ref: '#/components/schemas/PrlPaymentModeEnum'
+          default: bank_transfer
+        payment_date:
+          type: string
+          format: date
+          nullable: true
+        transaction_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        remarks:
+          type: string
+          default: ''
+      required:
+      - payroll_record_id
     RecruitmentRecord:
       type: object
       properties:
@@ -22737,6 +24309,288 @@ components:
       - id
       - is_active
       - name
+    SalaryComponent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        component_type:
+          $ref: '#/components/schemas/PrlComponentTypeEnum'
+        calculation_method:
+          $ref: '#/components/schemas/PrlCalculationMethodEnum'
+        default_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        is_taxable:
+          type: boolean
+        is_prorated:
+          type: boolean
+        statutory_type:
+          $ref: '#/components/schemas/PrlStatutoryTypeEnum'
+        effective_from:
+          type: string
+          format: date
+          nullable: true
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+      - updated_at
+    SalaryComponentRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+        component_type:
+          $ref: '#/components/schemas/PrlComponentTypeEnum'
+        calculation_method:
+          $ref: '#/components/schemas/PrlCalculationMethodEnum'
+        default_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        is_taxable:
+          type: boolean
+        is_prorated:
+          type: boolean
+        statutory_type:
+          $ref: '#/components/schemas/PrlStatutoryTypeEnum'
+        effective_from:
+          type: string
+          format: date
+          nullable: true
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    SalaryStructure:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 140
+        description:
+          type: string
+        designation:
+          type: string
+          format: uuid
+          nullable: true
+        designation_name:
+          type: string
+          readOnly: true
+          default: ''
+        employment_type:
+          type: string
+          format: uuid
+          nullable: true
+        employment_type_name:
+          type: string
+          readOnly: true
+          default: ''
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        is_active:
+          type: boolean
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/SalaryStructureComponent'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - components
+      - created_at
+      - designation_name
+      - effective_from
+      - employment_type_name
+      - id
+      - name
+      - updated_at
+    SalaryStructureComponent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        component:
+          type: string
+          format: uuid
+        component_code:
+          type: string
+          readOnly: true
+        component_name:
+          type: string
+          readOnly: true
+        component_type:
+          type: string
+          readOnly: true
+        calculation_method:
+          $ref: '#/components/schemas/PrlCalculationMethodEnum'
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+      required:
+      - component
+      - component_code
+      - component_name
+      - component_type
+      - id
+      - value
+    SalaryStructureComponentRequest:
+      type: object
+      properties:
+        component:
+          type: string
+          format: uuid
+        calculation_method:
+          $ref: '#/components/schemas/PrlCalculationMethodEnum'
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+      required:
+      - component
+      - value
+    SalaryStructureComponentUpsertRequest:
+      type: object
+      properties:
+        component_id:
+          type: string
+          format: uuid
+        calculation_method:
+          $ref: '#/components/schemas/PrlCalculationMethodEnum'
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        display_order:
+          type: integer
+          maximum: 999
+          minimum: 1
+          default: 10
+      required:
+      - calculation_method
+      - component_id
+      - value
+    SalaryStructureRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 140
+        description:
+          type: string
+        designation:
+          type: string
+          format: uuid
+          nullable: true
+        employment_type:
+          type: string
+          format: uuid
+          nullable: true
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        is_active:
+          type: boolean
+      required:
+      - code
+      - effective_from
+      - name
     ServiceCatalog:
       type: object
       properties:
@@ -23178,6 +25032,127 @@ components:
           default: true
       required:
       - code
+      - name
+    StatutoryConfiguration:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 140
+        statutory_type:
+          $ref: '#/components/schemas/PrlStatutoryTypeEnum'
+        employee_rate_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        employer_rate_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        wage_ceiling:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        flat_monthly_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        applies_above_gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        applies_up_to_gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        notes:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - effective_from
+      - id
+      - name
+      - updated_at
+    StatutoryConfigurationRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 140
+        statutory_type:
+          $ref: '#/components/schemas/PrlStatutoryTypeEnum'
+        employee_rate_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        employer_rate_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        wage_ceiling:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        flat_monthly_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        applies_above_gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        applies_up_to_gross:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        notes:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - effective_from
       - name
     SterileDistribution:
       type: object

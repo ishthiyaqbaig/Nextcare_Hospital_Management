@@ -272,6 +272,6 @@ describe("HrWorkspace (FR-HR)", () => {
         onNavigateTab={vi.fn()}
       />,
     );
-    expect(await screen.findByText(/upcoming FR-PRL module/)).toBeInTheDocument();
+    expect(await screen.findByText(/Hospital Payroll, Statutory & Payslips/)).toBeInTheDocument();
   });
 });

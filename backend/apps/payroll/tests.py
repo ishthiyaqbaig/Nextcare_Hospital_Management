@@ -1,0 +1,520 @@
+from datetime import date, time
+from decimal import Decimal
+
+import pytest
+from rest_framework.test import APIClient
+
+from apps.administration.models import Department, HospitalProfile
+from apps.attendance.models import (
+    AttendanceRecord,
+    AttendanceStatus,
+    ShiftAssignment,
+    ShiftAssignmentStatus,
+    ShiftDefinition,
+)
+from apps.audit.models import AuditEvent
+from apps.hr.models import (
+    Designation,
+    DesignationCategory,
+    Employee,
+    EmployeeLeaveRecord,
+    EmploymentType,
+    LeaveRecordStatus,
+    LeaveType,
+)
+from apps.iam.models import (
+    AccountState,
+    IdentityType,
+    Permission,
+    PermissionAction,
+    Role,
+    RolePermission,
+    ScopeType,
+    User,
+    UserRole,
+    Workspace,
+    WorkspaceGrant,
+)
+
+from .models import (
+    AccountingBatchStatus,
+    CalculationMethod,
+    ComponentType,
+    DeductionAdvanceStatus,
+    DeductionAdvanceType,
+    EmployeeDeductionAdvance,
+    EmployeePayrollProfile,
+    PayrollAccountingBatch,
+    PayrollEmployeeRecord,
+    PayrollPayment,
+    PayrollPeriod,
+    PayrollRun,
+    PayrollRunStatus,
+    SalaryComponent,
+    SalaryStructure,
+    SalaryStructureComponent,
+    StatutoryConfiguration,
+    StatutoryType,
+)
+
+
+def _create_prl_context():
+    hospital = HospitalProfile.objects.create(
+        hospital_code="LKSH-PRL-TEST",
+        hospital_name="Lakshmi Kishore Super Speciality Hospital",
+        currency_code="INR",
+        timezone_name="Asia/Kolkata",
+    )
+    dept_med = Department.objects.create(
+        hospital=hospital, code="MED-PRL", name="General Medicine", is_clinical=True
+    )
+    desig_doc = Designation.objects.create(
+        code="CON-PRL", name="Consultant", department=dept_med, category=DesignationCategory.MEDICAL
+    )
+    emp_type_ft = EmploymentType.objects.create(code="FT-PRL", name="Full-Time")
+
+    hrms_ws = Workspace.objects.create(
+        slug="hrms",
+        portal_index=17,
+        name="HRMS",
+        audience="staff",
+        accent_hex="#52638c",
+        requires_grant=True,
+    )
+    self_ws = Workspace.objects.create(
+        slug="staff_self_service",
+        portal_index=18,
+        name="Staff Self Service",
+        audience="staff",
+        accent_hex="#087f80",
+        requires_grant=True,
+    )
+
+    prl_perms = {}
+    for res, act in [
+        ("master_data", PermissionAction.VIEW),
+        ("master_data", PermissionAction.CONFIGURE),
+        ("profile", PermissionAction.VIEW),
+        ("profile", PermissionAction.CREATE),
+        ("compensation", PermissionAction.VIEW),
+        ("compensation", PermissionAction.UPDATE),
+        ("payroll_run", PermissionAction.VIEW),
+        ("payroll_run", PermissionAction.CREATE),
+        ("payroll_run", PermissionAction.UPDATE),
+        ("payroll_run", PermissionAction.APPROVE),
+        ("payroll_run", PermissionAction.REJECT),
+        ("payslip", PermissionAction.VIEW),
+        ("payment", PermissionAction.VIEW),
+        ("payment", PermissionAction.CREATE),
+        ("report", PermissionAction.VIEW),
+    ]:
+        prl_perms[(res, act)] = Permission.objects.create(
+            module_code="FR-PRL", resource_code=res, action=act
+        )
+
+    maker_role = Role.objects.create(code="PRL-MAKER", name="Payroll Preparer")
+    checker_role = Role.objects.create(code="PRL-CHECKER", name="Payroll Approver")
+    staff_role = Role.objects.create(code="PRL-STAFF", name="Staff Self Payslip")
+
+    for res, act in prl_perms:
+        if act in {PermissionAction.APPROVE, PermissionAction.REJECT}:
+            RolePermission.objects.create(
+                role=checker_role, permission=prl_perms[(res, act)], scope_type=ScopeType.HOSPITAL
+            )
+        else:
+            RolePermission.objects.create(
+                role=maker_role, permission=prl_perms[(res, act)], scope_type=ScopeType.HOSPITAL
+            )
+            RolePermission.objects.create(
+                role=checker_role, permission=prl_perms[(res, act)], scope_type=ScopeType.HOSPITAL
+            )
+
+    RolePermission.objects.create(
+        role=staff_role,
+        permission=prl_perms[("payslip", PermissionAction.VIEW)],
+        scope_type=ScopeType.SELF,
+    )
+
+    maker = User.objects.create(
+        username="prl_maker",
+        email="maker@lksh.test",
+        identity_type=IdentityType.STAFF,
+        account_state=AccountState.ACTIVE,
+        is_staff=True,
+    )
+    maker.set_password("StrongPass123!")
+    maker.save()
+
+    checker = User.objects.create(
+        username="prl_checker",
+        email="checker@lksh.test",
+        identity_type=IdentityType.STAFF,
+        account_state=AccountState.ACTIVE,
+        is_staff=True,
+    )
+    checker.set_password("StrongPass123!")
+    checker.save()
+
+    emp1_user = User.objects.create(
+        username="emp1_user",
+        email="emp1@lksh.test",
+        identity_type=IdentityType.STAFF,
+        account_state=AccountState.ACTIVE,
+        is_staff=True,
+    )
+    emp1_user.set_password("StrongPass123!")
+    emp1_user.save()
+
+    emp2_user = User.objects.create(
+        username="emp2_user",
+        email="emp2@lksh.test",
+        identity_type=IdentityType.STAFF,
+        account_state=AccountState.ACTIVE,
+        is_staff=True,
+    )
+    emp2_user.set_password("StrongPass123!")
+    emp2_user.save()
+
+    UserRole.objects.create(user=maker, role=maker_role, assigned_by=maker)
+    UserRole.objects.create(user=checker, role=checker_role, assigned_by=maker)
+    UserRole.objects.create(user=emp1_user, role=staff_role, assigned_by=maker)
+    UserRole.objects.create(user=emp2_user, role=staff_role, assigned_by=maker)
+
+    WorkspaceGrant.objects.create(user=maker, workspace=hrms_ws, approved_by=maker)
+    WorkspaceGrant.objects.create(user=checker, workspace=hrms_ws, approved_by=maker)
+    WorkspaceGrant.objects.create(user=emp1_user, workspace=self_ws, approved_by=maker)
+    WorkspaceGrant.objects.create(user=emp2_user, workspace=self_ws, approved_by=maker)
+
+    emp1 = Employee.objects.create(
+        employee_code="EMP-PRL-001",
+        user=emp1_user,
+        first_name="Asha",
+        last_name="Rao",
+        phone="9876543210",
+        department=dept_med,
+        designation=desig_doc,
+        employment_type=emp_type_ft,
+        joining_date=date(2025, 1, 1),
+    )
+    emp2 = Employee.objects.create(
+        employee_code="EMP-PRL-002",
+        user=emp2_user,
+        first_name="Vikram",
+        last_name="Nair",
+        phone="9876543211",
+        department=dept_med,
+        designation=desig_doc,
+        employment_type=emp_type_ft,
+        joining_date=date(2025, 1, 1),
+    )
+
+    return {
+        "dept_med": dept_med,
+        "desig_doc": desig_doc,
+        "emp_type_ft": emp_type_ft,
+        "maker": maker,
+        "checker": checker,
+        "emp1_user": emp1_user,
+        "emp2_user": emp2_user,
+        "emp1": emp1,
+        "emp2": emp2,
+    }
+
+
+def _login_client(username: str, workspace: str = "hrms") -> APIClient:
+    client = APIClient()
+    resp = client.post(
+        "/api/v1/auth/login/",
+        {"username": username, "password": "StrongPass123!"},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.data
+    client.credentials(HTTP_X_ACTIVE_WORKSPACE=workspace)
+    return client
+
+
+@pytest.mark.django_db
+def test_prl_end_to_end_calculation_maker_checker_payment_and_pdf():
+    ctx = _create_prl_context()
+    maker_client = _login_client("prl_maker", "hrms")
+    checker_client = _login_client("prl_checker", "hrms")
+
+    # 1. Configure components, structure, and statutory parameters
+    basic = SalaryComponent.objects.create(
+        code="BASIC",
+        name="Basic Salary",
+        component_type=ComponentType.EARNING,
+        calculation_method=CalculationMethod.FIXED,
+        is_prorated=True,
+    )
+    hra = SalaryComponent.objects.create(
+        code="HRA",
+        name="House Rent Allowance",
+        component_type=ComponentType.EARNING,
+        calculation_method=CalculationMethod.PERCENT_OF_BASIC,
+        default_value=Decimal("40.00"),
+    )
+    ot = SalaryComponent.objects.create(
+        code="OT",
+        name="Overtime Pay",
+        component_type=ComponentType.EARNING,
+        calculation_method=CalculationMethod.PER_HOUR_OVERTIME,
+        default_value=Decimal("500.00"),
+    )
+    night_allow = SalaryComponent.objects.create(
+        code="NIGHT",
+        name="Night Duty Allowance",
+        component_type=ComponentType.EARNING,
+        calculation_method=CalculationMethod.PER_SHIFT_NIGHT,
+        default_value=Decimal("400.00"),
+    )
+
+    structure = SalaryStructure.objects.create(
+        code="STR-DOC-01",
+        name="Medical Consultant Structure",
+        designation=ctx["desig_doc"],
+        employment_type=ctx["emp_type_ft"],
+        effective_from=date(2026, 1, 1),
+    )
+    SalaryStructureComponent.objects.create(
+        structure=structure, component=basic, calculation_method=CalculationMethod.FIXED, value=Decimal("0.00"), display_order=1
+    )
+    SalaryStructureComponent.objects.create(
+        structure=structure, component=hra, calculation_method=CalculationMethod.PERCENT_OF_BASIC, value=Decimal("40.00"), display_order=2
+    )
+    SalaryStructureComponent.objects.create(
+        structure=structure, component=ot, calculation_method=CalculationMethod.PER_HOUR_OVERTIME, value=Decimal("500.00"), display_order=3
+    )
+    SalaryStructureComponent.objects.create(
+        structure=structure, component=night_allow, calculation_method=CalculationMethod.PER_SHIFT_NIGHT, value=Decimal("400.00"), display_order=4
+    )
+
+    StatutoryConfiguration.objects.create(
+        code="PF-2026",
+        name="Provident Fund 12%",
+        statutory_type=StatutoryType.PF,
+        employee_rate_percent=Decimal("12.00"),
+        employer_rate_percent=Decimal("12.00"),
+        wage_ceiling=Decimal("15000.00"),
+        effective_from=date(2026, 1, 1),
+    )
+    StatutoryConfiguration.objects.create(
+        code="PT-KA-2026",
+        name="Professional Tax",
+        statutory_type=StatutoryType.PT,
+        flat_monthly_amount=Decimal("200.00"),
+        applies_above_gross=Decimal("15000.00"),
+        effective_from=date(2026, 1, 1),
+    )
+
+    # 2. Create payroll profiles & assign compensation
+    EmployeePayrollProfile.objects.create(
+        employee=ctx["emp1"],
+        payroll_code="PRL-001",
+        pf_applicable=True,
+        pt_applicable=True,
+        overtime_hourly_rate=Decimal("500.00"),
+        night_shift_allowance_rate=Decimal("400.00"),
+    )
+    resp = maker_client.post(
+        "/api/v1/payroll/compensations/",
+        {
+            "employee_id": str(ctx["emp1"].id),
+            "salary_structure_id": str(structure.id),
+            "base_monthly_salary": "50000.00",
+            "effective_from": "2026-03-01",
+            "revision_reason": "Initial appointment",
+        },
+        format="json",
+    )
+    assert resp.status_code == 201, resp.data
+
+    # Active staff advance of 5000 with 1000 monthly recovery
+    adv = EmployeeDeductionAdvance.objects.create(
+        employee=ctx["emp1"],
+        reference_code="ADV-001",
+        deduction_type=DeductionAdvanceType.SALARY_ADVANCE,
+        description="Emergency Advance",
+        total_amount=Decimal("5000.00"),
+        monthly_installment=Decimal("1000.00"),
+        start_date=date(2026, 3, 1),
+    )
+
+    # 3. Attendance & night shift integration from FR-ATT
+    night_shift = ShiftDefinition.objects.create(
+        code="NIGHT-1",
+        name="Night Shift",
+        start_time=time(20, 0),
+        end_time=time(8, 0),
+        is_overnight=True,
+        effective_from=date(2026, 1, 1),
+    )
+    ShiftAssignment.objects.create(
+        employee=ctx["emp1"],
+        shift=night_shift,
+        department=ctx["dept_med"],
+        assignment_date=date(2026, 3, 5),
+        status=ShiftAssignmentStatus.ACTIVE,
+    )
+    AttendanceRecord.objects.create(
+        employee=ctx["emp1"],
+        department=ctx["dept_med"],
+        attendance_date=date(2026, 3, 5),
+        status=AttendanceStatus.PRESENT,
+        worked_minutes=480,
+        overtime_minutes=120,  # 2 hours OT -> 1000.00
+    )
+
+    # 4. Create period & run, calculate, submit
+    period = PayrollPeriod.objects.create(
+        code="2026-03",
+        name="March 2026",
+        period_year=2026,
+        period_month=3,
+        start_date=date(2026, 3, 1),
+        end_date=date(2026, 3, 31),
+        standard_working_days=1,
+    )
+    run_resp = maker_client.post(
+        "/api/v1/payroll/runs/",
+        {"period_id": str(period.id), "notes": "March regular payroll"},
+        format="json",
+    )
+    assert run_resp.status_code == 201, run_resp.data
+    run_id = run_resp.data["data"]["id"]
+
+    # Duplicate regular run blocked
+    dup_run = maker_client.post(
+        "/api/v1/payroll/runs/",
+        {"period_id": str(period.id)},
+        format="json",
+    )
+    assert dup_run.status_code == 409
+
+    calc_resp = maker_client.post(f"/api/v1/payroll/runs/{run_id}/calculate/", {}, format="json")
+    assert calc_resp.status_code == 200, calc_resp.data
+    assert calc_resp.data["data"]["status"] == PayrollRunStatus.CALCULATED
+    assert calc_resp.data["data"]["employee_count"] == 1
+
+    rec = PayrollEmployeeRecord.objects.get(payroll_run_id=run_id, employee=ctx["emp1"])
+    # Basic 50000 + HRA 20000 + OT 1000 + Night 400 = 71400.00
+    assert rec.gross_earnings == Decimal("71400.00")
+    # PF = 12% of 15000 ceiling = 1800.00; PT = 200.00; Advance = 1000.00 => Total deductions = 3000.00
+    assert rec.statutory_deductions == Decimal("2000.00")
+    assert rec.other_deductions == Decimal("1000.00")
+    assert rec.net_pay == Decimal("68400.00")
+
+    submit_resp = maker_client.post(f"/api/v1/payroll/runs/{run_id}/submit/", {}, format="json")
+    assert submit_resp.status_code == 200, submit_resp.data
+
+    # 5. Maker-checker: maker cannot approve own run (403)
+    self_app = maker_client.post(f"/api/v1/payroll/runs/{run_id}/approve/", {}, format="json")
+    assert self_app.status_code == 403
+
+    # Checker approves
+    app_resp = checker_client.post(f"/api/v1/payroll/runs/{run_id}/approve/", {}, format="json")
+    assert app_resp.status_code == 200, app_resp.data
+    assert app_resp.data["data"]["status"] == PayrollRunStatus.APPROVED
+
+    adv.refresh_from_db()
+    assert adv.recovered_amount == Decimal("1000.00")
+    assert adv.status == DeductionAdvanceStatus.ACTIVE
+
+    batch = PayrollAccountingBatch.objects.get(payroll_run_id=run_id)
+    assert batch.status == AccountingBatchStatus.READY_FOR_POSTING
+    assert batch.total_debit == batch.total_credit
+
+    # 6. Payment & duplicate-payment prevention
+    pay_resp = checker_client.post(
+        "/api/v1/payroll/payments/",
+        {"payroll_record_id": str(rec.id), "transaction_reference": "UTR123456"},
+        format="json",
+    )
+    assert pay_resp.status_code == 201, pay_resp.data
+    dup_pay = checker_client.post(
+        "/api/v1/payroll/payments/",
+        {"payroll_record_id": str(rec.id)},
+        format="json",
+    )
+    assert dup_pay.status_code == 409
+
+    # 7. PDF Payslip & CSV register export
+    pdf_resp = checker_client.get(f"/api/v1/payroll/records/{rec.id}/payslip.pdf")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp["Content-Type"] == "application/pdf"
+    assert pdf_resp.content.startswith(b"%PDF-")
+
+    csv_resp = checker_client.get(f"/api/v1/payroll/runs/{run_id}/register.csv")
+    assert csv_resp.status_code == 200
+    assert "EMP-PRL-001" in csv_resp.content.decode("utf-8")
+
+    # 8. Hard delete protection & audit events
+    with pytest.raises(PermissionError):
+        rec.delete()
+    with pytest.raises(PermissionError):
+        PayrollRun.objects.get(pk=run_id).delete()
+    with pytest.raises(PermissionError):
+        PayrollPayment.objects.get(payroll_record=rec).delete()
+
+    assert AuditEvent.objects.filter(
+        module_code="FR-PRL", action="PAYROLL_RUN_APPROVED"
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_prl_blocks_unapproved_leave_and_enforces_self_payslip_isolation():
+    ctx = _create_prl_context()
+    maker_client = _login_client("prl_maker", "hrms")
+    emp1_client = _login_client("emp1_user", "staff_self_service")
+    emp2_client = _login_client("emp2_user", "staff_self_service")
+
+    EmployeePayrollProfile.objects.create(employee=ctx["emp1"], payroll_code="PRL-001")
+    structure = SalaryStructure.objects.create(
+        code="STR-GEN", name="General", effective_from=date(2026, 1, 1)
+    )
+    maker_client.post(
+        "/api/v1/payroll/compensations/",
+        {
+            "employee_id": str(ctx["emp1"].id),
+            "salary_structure_id": str(structure.id),
+            "base_monthly_salary": "30000.00",
+            "effective_from": "2026-04-01",
+        },
+        format="json",
+    )
+
+    # Unapproved leave record in FR-HR must block submission
+    EmployeeLeaveRecord.objects.create(
+        employee=ctx["emp1"],
+        leave_type=LeaveType.CASUAL,
+        start_date=date(2026, 4, 10),
+        end_date=date(2026, 4, 10),
+        days_count=Decimal("1.0"),
+        status=LeaveRecordStatus.RECORDED,
+    )
+    period = PayrollPeriod.objects.create(
+        code="2026-04",
+        name="April 2026",
+        period_year=2026,
+        period_month=4,
+        start_date=date(2026, 4, 1),
+        end_date=date(2026, 4, 30),
+        standard_working_days=30,
+    )
+    run_id = maker_client.post(
+        "/api/v1/payroll/runs/", {"period_id": str(period.id)}, format="json"
+    ).data["data"]["id"]
+
+    maker_client.post(f"/api/v1/payroll/runs/{run_id}/calculate/", {}, format="json")
+    rec = PayrollEmployeeRecord.objects.get(payroll_run_id=run_id, employee=ctx["emp1"])
+    assert rec.has_blocking_flags is True
+
+    # Submit blocked due to unapproved leave
+    sub_resp = maker_client.post(f"/api/v1/payroll/runs/{run_id}/submit/", {}, format="json")
+    assert sub_resp.status_code == 400
+
+    # Employee 1 can download own payslip; Employee 2 is denied (403)
+    own_pdf = emp1_client.get(f"/api/v1/payroll/records/{rec.id}/payslip.pdf")
+    assert own_pdf.status_code == 200
+    other_pdf = emp2_client.get(f"/api/v1/payroll/records/{rec.id}/payslip.pdf")
+    assert other_pdf.status_code == 403

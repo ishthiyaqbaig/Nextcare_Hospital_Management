@@ -55,6 +55,8 @@ INSTALLED_APPS = [
     "apps.housekeeping",
     # NextCare Central Sterile Services Department (FR-CSSD)
     "apps.cssd",
+    # NextCare Payroll Management (FR-PRL)
+    "apps.payroll",
 ]
 
 MIDDLEWARE = [
@@ -250,6 +252,17 @@ SPECTACULAR_SETTINGS = {
         "CssdCycleStatusEnum": "apps.cssd.models.CycleStatus",
         "CssdIndicatorResultEnum": "apps.cssd.models.IndicatorResult",
         "CssdRecallStatusEnum": "apps.cssd.models.RecallStatus",
+        "PrlComponentTypeEnum": "apps.payroll.models.ComponentType",
+        "PrlCalculationMethodEnum": "apps.payroll.models.CalculationMethod",
+        "PrlStatutoryTypeEnum": "apps.payroll.models.StatutoryType",
+        "PrlTaxRegimeEnum": "apps.payroll.models.TaxRegime",
+        "PrlPaymentModeEnum": "apps.payroll.models.PayrollPaymentMode",
+        "PrlPeriodStatusEnum": "apps.payroll.models.PayrollPeriodStatus",
+        "PrlRunStatusEnum": "apps.payroll.models.PayrollRunStatus",
+        "PrlDeductionAdvanceTypeEnum": "apps.payroll.models.DeductionAdvanceType",
+        "PrlDeductionAdvanceStatusEnum": "apps.payroll.models.DeductionAdvanceStatus",
+        "PrlPaymentStatusEnum": "apps.payroll.models.PayrollPaymentStatus",
+        "PrlAccountingBatchStatusEnum": "apps.payroll.models.AccountingBatchStatus",
     },
 }
 

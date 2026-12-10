@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { EmployeeProfilePanel } from "./EmployeeProfilePanel";
 import { RecruitmentOnboardingPanel } from "./RecruitmentOnboardingPanel";
+import { PayrollWorkspace } from "@/features/payroll/PayrollWorkspace";
 import {
   HR_INPUT_CLASS,
   type HrCredential,
@@ -205,15 +206,7 @@ export function HrWorkspace({
   };
 
   if (activeTab === "Payroll") {
-    return (
-      <Card className="space-y-2">
-        <h2 className="text-lg font-semibold text-ink">Payroll Management (FR-PRL)</h2>
-        <p className="text-sm text-muted">
-          Salary structures, statutory deductions, and payroll runs belong to the upcoming
-          FR-PRL module.
-        </p>
-      </Card>
-    );
+    return <PayrollWorkspace portal={portal} />;
   }
 
   if (activeTab === "Overview") {
