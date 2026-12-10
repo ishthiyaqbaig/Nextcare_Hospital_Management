@@ -2,20 +2,31 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.administration.models import Department, ServiceCatalog
-from apps.iam.models import Permission, PermissionAction, Role, RolePermission, ScopeType, User, UserRole, Workspace, WorkspaceGrant
+from apps.iam.models import (
+    Permission,
+    PermissionAction,
+    Role,
+    RolePermission,
+    ScopeType,
+    User,
+    UserRole,
+    Workspace,
+    WorkspaceGrant,
+)
 from apps.patients.models import Patient
 from apps.patients.tests import _attach_session, _seed_iam_patient_fixtures
 
 from .models import (
     LabCriticalAcknowledgement,
     LabItemStatus,
-    LabResultRevision,
     LabReport,
     LabReportStatus,
     LabReportVersion,
+    LabResultRevision,
     LabResultStatus,
     LabSampleEvent,
     LabSampleStatus,
@@ -126,19 +137,11 @@ def test_order_creation_is_idempotent_and_rejects_payload_reuse(lab_domain):
     assert replay.id == order.id
 
     other_patient = Patient.objects.create(
-    hospital=lab_domain["hospital"],
-    uhid="NC-LAB-000002",
-    first_name="Other",
-    age_years_estimate=35,
-
-
-    foreign_patient = Patient.objects.create(
-    hospital=other_hospital,
-    uhid="OTHER-0001",
-    first_name="Foreign",
-    age_years_estimate=35,
-)
-)
+        hospital=lab_domain["hospital"],
+        uhid="NC-LAB-000002",
+        first_name="Other",
+        age_years_estimate=35,
+    )
     with pytest.raises(LabWorkflowError, match="Idempotency-Key"):
         create_lab_order(
             hospital_id=lab_domain["hospital"].id,
@@ -163,7 +166,7 @@ def test_sample_lifecycle_requires_valid_transitions_and_rejection_reason(lab_do
         collect_sample(sample, actor=lab_domain["doc_user"], verified_patient_uhid="WRONG-UHID", verified_order_number=order.order_number)
 
     collect_sample(sample, actor=lab_domain["doc_user"], verified_patient_uhid=lab_domain["patient"].uhid, verified_order_number=order.order_number)
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError, match="A rejection reason is required"):
         reject_sample(sample, actor=lab_domain["doc_user"], reason="")
     reject_sample(sample, actor=lab_domain["doc_user"], reason="Insufficient specimen volume")
     replacement = recollect_sample(sample, actor=lab_domain["doc_user"])
@@ -282,6 +285,7 @@ def test_technician_cannot_approve_report_and_cannot_read_other_hospital_orders(
         last_name="Technician",
         identity_type="staff",
         account_state="active",
+        is_active=True,
     )
     user_role = UserRole.objects.create(user=technician, role=role, department=lab_domain["lab_department"], assigned_by=lab_domain["rec_user"], valid_from=now - timedelta(days=1), is_active=True)
     grant = WorkspaceGrant.objects.create(user_role=user_role, workspace=workspace, approved_by=lab_domain["rec_user"], valid_from=now - timedelta(days=1))

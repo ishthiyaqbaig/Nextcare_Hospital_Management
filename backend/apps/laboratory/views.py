@@ -4,13 +4,13 @@ from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
 from rest_framework.views import APIView
 
 from apps.administration.models import Department, ServiceCatalog, Tariff
-from apps.common.exceptions import NextCareApiError
-from apps.common.audit import record_audit_event
 from apps.audit.models import AuditOutcome
+from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
 from apps.common.pagination import NextCarePageNumberPagination
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
@@ -19,6 +19,7 @@ from apps.iam.services import active_grants_for_user
 from .models import (
     LabOrder,
     LabOrderItem,
+    LabOrderStatus,
     LabReport,
     LabReportStatus,
     LabReportVersion,
@@ -32,17 +33,23 @@ from .models import (
 from .pdf import render_lab_report_pdf, render_sample_label_pdf
 from .permissions import LaboratoryPortalPermission
 from .serializers import (
+    LabBillingServiceSerializer,
+    LabCriticalAcknowledgementResultSerializer,
     LabCriticalAcknowledgementSerializer,
+    LabDashboardSummarySerializer,
     LabOrderCreateSerializer,
     LabOrderSerializer,
+    LabReportCorrectionResultSerializer,
     LabReportCorrectionSerializer,
-    LabResultApprovalSerializer,
-    LabResultRevisionSerializer,
     LabReportSerializer,
     LabResultAmendSerializer,
+    LabResultApprovalSerializer,
     LabResultCreateSerializer,
+    LabResultHistorySerializer,
+    LabResultRevisionSerializer,
     LabResultSerializer,
     LabResultUpdateSerializer,
+    LabResultVerifySerializer,
     LabSampleCollectSerializer,
     LabSampleEventSerializer,
     LabSampleSerializer,
@@ -50,13 +57,15 @@ from .serializers import (
     LabTestPackageSerializer,
     LabTestSerializer,
     LabTransitionReasonSerializer,
+    LabTurnaroundRowSerializer,
+    LabWorkloadRowSerializer,
 )
 from .services import (
     accept_sample,
     acknowledge_critical_result,
     amend_released_result,
-    approve_result,
     approve_report,
+    approve_result,
     cancel_lab_order,
     collect_sample,
     correct_report,
@@ -146,6 +155,28 @@ def _paginate(request, queryset, serializer_class):
     return paginator.get_paginated_response(serializer_class(page, many=True).data)
 
 
+def _lab_schema(
+    operation_id,
+    response,
+    *,
+    request=None,
+    parameters=None,
+    success_status=200,
+):
+    success_statuses = (
+        success_status if isinstance(success_status, tuple) else (success_status,)
+    )
+    responses = {status: response for status in success_statuses}
+    responses.update({status: dict for status in (400, 401, 403, 404, 422)})
+    return extend_schema(
+        operation_id=operation_id,
+        request=request,
+        responses=responses,
+        parameters=parameters or [],
+        tags=["Laboratory"],
+    )
+
+
 def _search_order_queryset(qs, search):
     if not search:
         return qs
@@ -164,7 +195,10 @@ class LabDashboardView(LabAPIView):
     allowed_role_codes = ("R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_workspace", PermissionAction.VIEW)]
 
-    @extend_schema(summary="Get live laboratory operational dashboard", tags=["Laboratory"])
+    @_lab_schema(
+        "lab_dashboard_retrieve",
+        LabDashboardSummarySerializer,
+    )
     def get(self, request):
         return api_success(dashboard_summary(hospital_id=self.get_hospital_id(), department_id=self.get_department_id()), request=request)
 
@@ -177,12 +211,27 @@ class LabTestCategoryListCreateView(LabAPIView):
         "POST": [("FR-LAB", "lab_test", PermissionAction.CONFIGURE)],
     }
 
+    @_lab_schema(
+        "lab_test_category_list",
+        LabTestCategorySerializer(many=True),
+        parameters=[
+            OpenApiParameter("active", bool),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = LabTestCategory.objects.filter(hospital_id=self.get_hospital_id())
         if request.query_params.get("active") in ("true", "false"):
             qs = qs.filter(is_active=request.query_params["active"] == "true")
         return _paginate(request, qs, LabTestCategorySerializer)
 
+    @_lab_schema(
+        "lab_test_category_create",
+        LabTestCategorySerializer,
+        request=LabTestCategorySerializer,
+        success_status=201,
+    )
     def post(self, request):
         serializer = LabTestCategorySerializer(data=request.data, context={"hospital_id": self.get_hospital_id()})
         serializer.is_valid(raise_exception=True)
@@ -196,6 +245,11 @@ class LabTestCategoryDetailView(LabAPIView):
     allowed_role_codes = ("R-01", "R-08")
     required_permissions = [("FR-LAB", "lab_test", PermissionAction.CONFIGURE)]
 
+    @_lab_schema(
+        "lab_test_category_update",
+        LabTestCategorySerializer,
+        request=LabTestCategorySerializer,
+    )
     def patch(self, request, category_id):
         category = get_object_or_404(LabTestCategory, id=category_id, hospital_id=self.get_hospital_id())
         serializer = LabTestCategorySerializer(category, data=request.data, partial=True, context={"hospital_id": self.get_hospital_id()})
@@ -210,6 +264,10 @@ class LabBillingServiceListView(LabAPIView):
     allowed_role_codes = ("R-01", "R-08")
     required_permissions = [("FR-LAB", "lab_test", PermissionAction.VIEW)]
 
+    @_lab_schema(
+        "lab_billing_service_list",
+        LabBillingServiceSerializer(many=True),
+    )
     def get(self, request):
         qs = ServiceCatalog.objects.filter(service_category__iexact="LABORATORY", is_active=True).filter(
             Q(department__hospital_id=self.get_hospital_id()) | Q(department__isnull=True)
@@ -236,7 +294,17 @@ class LabTestListCreateView(LabAPIView):
         "POST": [("FR-LAB", "lab_test", PermissionAction.CONFIGURE)],
     }
 
-    @extend_schema(parameters=[OpenApiParameter("search", str), OpenApiParameter("category", str), OpenApiParameter("active", bool)], tags=["Laboratory"])
+    @_lab_schema(
+        "lab_test_list",
+        LabTestSerializer(many=True),
+        parameters=[
+            OpenApiParameter("search", str),
+            OpenApiParameter("category", str),
+            OpenApiParameter("active", bool),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = LabTest.objects.filter(hospital_id=self.get_hospital_id()).select_related("category", "service")
         search = request.query_params.get("search", "").strip()
@@ -248,6 +316,12 @@ class LabTestListCreateView(LabAPIView):
             qs = qs.filter(is_active=request.query_params["active"] == "true")
         return _paginate(request, qs, LabTestSerializer)
 
+    @_lab_schema(
+        "lab_test_create",
+        LabTestSerializer,
+        request=LabTestSerializer,
+        success_status=201,
+    )
     def post(self, request):
         serializer = LabTestSerializer(data=request.data, context={"hospital_id": self.get_hospital_id()})
         serializer.is_valid(raise_exception=True)
@@ -261,10 +335,16 @@ class LabTestDetailView(LabAPIView):
     allowed_role_codes_map = {"GET": ("R-01", "R-03", "R-07", "R-08"), "PATCH": ("R-01",)}
     permission_map = {"GET": [("FR-LAB", "lab_test", PermissionAction.VIEW)], "PATCH": [("FR-LAB", "lab_test", PermissionAction.CONFIGURE)]}
 
+    @_lab_schema("lab_test_retrieve", LabTestSerializer)
     def get(self, request, test_id):
         test = get_object_or_404(LabTest.objects.select_related("category", "service"), id=test_id, hospital_id=self.get_hospital_id())
         return api_success(LabTestSerializer(test).data, request=request)
 
+    @_lab_schema(
+        "lab_test_update",
+        LabTestSerializer,
+        request=LabTestSerializer,
+    )
     def patch(self, request, test_id):
         test = get_object_or_404(LabTest, id=test_id, hospital_id=self.get_hospital_id())
         serializer = LabTestSerializer(test, data=request.data, partial=True, context={"hospital_id": self.get_hospital_id()})
@@ -282,10 +362,24 @@ class LabTestPackageListCreateView(LabAPIView):
         "POST": [("FR-LAB", "lab_test", PermissionAction.CONFIGURE)],
     }
 
+    @_lab_schema(
+        "lab_test_package_list",
+        LabTestPackageSerializer(many=True),
+        parameters=[
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = LabTestPackage.objects.filter(hospital_id=self.get_hospital_id()).prefetch_related("items__test")
         return _paginate(request, qs, LabTestPackageSerializer)
 
+    @_lab_schema(
+        "lab_test_package_create",
+        LabTestPackageSerializer,
+        request=LabTestPackageSerializer,
+        success_status=201,
+    )
     def post(self, request):
         serializer = LabTestPackageSerializer(data=request.data, context={"hospital_id": self.get_hospital_id()})
         serializer.is_valid(raise_exception=True)
@@ -299,6 +393,11 @@ class LabTestPackageDetailView(LabAPIView):
     allowed_role_codes = ("R-01", "R-08")
     required_permissions = [("FR-LAB", "lab_test", PermissionAction.CONFIGURE)]
 
+    @_lab_schema(
+        "lab_test_package_update",
+        LabTestPackageSerializer,
+        request=LabTestPackageSerializer,
+    )
     def patch(self, request, package_id):
         package = get_object_or_404(LabTestPackage, id=package_id, hospital_id=self.get_hospital_id())
         serializer = LabTestPackageSerializer(package, data=request.data, partial=True, context={"hospital_id": self.get_hospital_id()})
@@ -316,7 +415,19 @@ class LabOrderListCreateView(LabAPIView):
         "POST": [("FR-LAB", "lab_order", PermissionAction.CREATE)],
     }
 
-    @extend_schema(parameters=[OpenApiParameter("search", str), OpenApiParameter("status", str), OpenApiParameter("priority", str), OpenApiParameter("date_from", str), OpenApiParameter("date_to", str)], tags=["Laboratory"])
+    @_lab_schema(
+        "lab_order_list",
+        LabOrderSerializer(many=True),
+        parameters=[
+            OpenApiParameter("search", str),
+            OpenApiParameter("status", str),
+            OpenApiParameter("priority", str),
+            OpenApiParameter("date_from", str),
+            OpenApiParameter("date_to", str),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = self.scoped_orders()
         qs = _search_order_queryset(qs, request.query_params.get("search", "").strip())
@@ -330,6 +441,12 @@ class LabOrderListCreateView(LabAPIView):
             qs = qs.filter(ordered_at__date__lte=request.query_params["date_to"])
         return _paginate(request, qs.distinct(), LabOrderSerializer)
 
+    @_lab_schema(
+        "lab_order_create",
+        LabOrderSerializer,
+        request=LabOrderCreateSerializer,
+        success_status=(200, 201),
+    )
     def post(self, request):
         serializer = LabOrderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -363,6 +480,7 @@ class LabOrderDetailView(LabAPIView):
     allowed_role_codes = ("R-03", "R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_order", PermissionAction.VIEW)]
 
+    @_lab_schema("lab_order_retrieve", LabOrderSerializer)
     def get(self, request, order_id):
         order = get_object_or_404(self.scoped_orders(), id=order_id)
         return api_success(LabOrderSerializer(order).data, request=request)
@@ -373,6 +491,11 @@ class LabOrderCancelView(LabAPIView):
     allowed_role_codes = ("R-03",)
     required_permissions = [("FR-LAB", "lab_order", PermissionAction.CANCEL)]
 
+    @_lab_schema(
+        "lab_order_cancel",
+        LabOrderSerializer,
+        request=LabTransitionReasonSerializer,
+    )
     def post(self, request, order_id):
         order = get_object_or_404(self.scoped_orders(), id=order_id)
         serializer = LabTransitionReasonSerializer(data=request.data)
@@ -386,7 +509,18 @@ class LabSampleListView(LabAPIView):
     allowed_role_codes = ("R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.VIEW)]
 
-    @extend_schema(parameters=[OpenApiParameter("search", str), OpenApiParameter("status", str), OpenApiParameter("date_from", str), OpenApiParameter("date_to", str)], tags=["Laboratory"])
+    @_lab_schema(
+        "lab_sample_list",
+        LabSampleSerializer(many=True),
+        parameters=[
+            OpenApiParameter("search", str),
+            OpenApiParameter("status", str),
+            OpenApiParameter("date_from", str),
+            OpenApiParameter("date_to", str),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = self.scoped_samples()
         search = request.query_params.get("search", "").strip()
@@ -406,6 +540,10 @@ class LabSampleHistoryView(LabAPIView):
     allowed_role_codes = ("R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.VIEW)]
 
+    @_lab_schema(
+        "lab_sample_history_list",
+        LabSampleEventSerializer(many=True),
+    )
     def get(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         events = sample.events.select_related("actor").order_by("occurred_at", "id")
@@ -417,6 +555,7 @@ class LabSampleDetailView(LabAPIView):
     allowed_role_codes = ("R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.VIEW)]
 
+    @_lab_schema("lab_sample_retrieve", LabSampleSerializer)
     def get(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         return api_success(LabSampleSerializer(sample).data, request=request)
@@ -427,6 +566,11 @@ class LabSampleCollectView(LabAPIView):
     allowed_role_codes = ("R-07",)
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.CREATE)]
 
+    @_lab_schema(
+        "lab_sample_collect",
+        LabSampleSerializer,
+        request=LabSampleCollectSerializer,
+    )
     def post(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         serializer = LabSampleCollectSerializer(data=request.data)
@@ -440,6 +584,7 @@ class LabSampleReceiveView(LabAPIView):
     allowed_role_codes = ("R-07",)
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.UPDATE)]
 
+    @_lab_schema("lab_sample_receive", LabSampleSerializer)
     def post(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         return api_success(LabSampleSerializer(receive_sample(sample, actor=request.user, request=request)).data, request=request)
@@ -450,6 +595,7 @@ class LabSampleAcceptView(LabAPIView):
     allowed_role_codes = ("R-07",)
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.UPDATE)]
 
+    @_lab_schema("lab_sample_accept", LabSampleSerializer)
     def post(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         return api_success(LabSampleSerializer(accept_sample(sample, actor=request.user, request=request)).data, request=request)
@@ -460,6 +606,11 @@ class LabSampleRejectView(LabAPIView):
     allowed_role_codes = ("R-07",)
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.REJECT)]
 
+    @_lab_schema(
+        "lab_sample_reject",
+        LabSampleSerializer,
+        request=LabTransitionReasonSerializer,
+    )
     def post(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         serializer = LabTransitionReasonSerializer(data=request.data)
@@ -473,6 +624,11 @@ class LabSampleRecollectView(LabAPIView):
     allowed_role_codes = ("R-07",)
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.CREATE)]
 
+    @_lab_schema(
+        "lab_sample_recollect",
+        LabSampleSerializer,
+        success_status=201,
+    )
     def post(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         replacement = recollect_sample(sample, actor=request.user, request=request)
@@ -484,6 +640,11 @@ class LabSampleLabelPdfView(LabAPIView):
     allowed_role_codes = ("R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.VIEW)]
 
+    @extend_schema(
+        operation_id="lab_sample_label_download",
+        responses={200: OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Laboratory"],
+    )
     def get(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         response = HttpResponse(render_sample_label_pdf(sample), content_type="application/pdf")
@@ -497,6 +658,14 @@ class LabProcessingWorklistView(LabAPIView):
     allowed_role_codes = ("R-07",)
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.VIEW)]
 
+    @_lab_schema(
+        "lab_processing_worklist_list",
+        LabSampleSerializer(many=True),
+        parameters=[
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = self.scoped_samples().filter(status__in=[LabSampleStatus.ACCEPTED, LabSampleStatus.PROCESSING])
         return _paginate(request, qs, LabSampleSerializer)
@@ -507,6 +676,7 @@ class LabStartProcessingView(LabAPIView):
     allowed_role_codes = ("R-07",)
     required_permissions = [("FR-LAB", "lab_sample", PermissionAction.UPDATE)]
 
+    @_lab_schema("lab_sample_start_processing", LabSampleSerializer)
     def post(self, request, sample_id):
         sample = get_object_or_404(self.scoped_samples(), id=sample_id)
         updated = start_sample_processing(sample, actor=request.user, request=request)
@@ -521,6 +691,16 @@ class LabResultListCreateView(LabAPIView):
         "POST": [("FR-LAB", "lab_result", PermissionAction.CREATE)],
     }
 
+    @_lab_schema(
+        "lab_result_list",
+        LabResultSerializer(many=True),
+        parameters=[
+            OpenApiParameter("status", str),
+            OpenApiParameter("search", str),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = self.scoped_results()
         status = request.query_params.get("status", "")
@@ -535,6 +715,12 @@ class LabResultListCreateView(LabAPIView):
             qs = qs.filter(Q(order_item__order__order_number__icontains=search) | Q(order_item__order__patient__uhid__icontains=search) | Q(order_item__test_name_snapshot__icontains=search))
         return _paginate(request, qs, LabResultSerializer)
 
+    @_lab_schema(
+        "lab_result_create",
+        LabResultSerializer,
+        request=LabResultCreateSerializer,
+        success_status=201,
+    )
     def post(self, request):
         serializer = LabResultCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -554,10 +740,16 @@ class LabResultDetailView(LabAPIView):
         "PATCH": [("FR-LAB", "lab_result", PermissionAction.UPDATE)],
     }
 
+    @_lab_schema("lab_result_retrieve", LabResultSerializer)
     def get(self, request, result_id):
         result = get_object_or_404(self.scoped_results(), id=result_id)
         return api_success(LabResultSerializer(result).data, request=request)
 
+    @_lab_schema(
+        "lab_result_update",
+        LabResultSerializer,
+        request=LabResultUpdateSerializer,
+    )
     def patch(self, request, result_id):
         result = get_object_or_404(self.scoped_results(), id=result_id)
         serializer = LabResultUpdateSerializer(data=request.data)
@@ -571,6 +763,10 @@ class LabResultHistoryView(LabAPIView):
     allowed_role_codes = ("R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_result", PermissionAction.VIEW)]
 
+    @_lab_schema(
+        "lab_result_history_retrieve",
+        LabResultHistorySerializer,
+    )
     def get(self, request, result_id):
         result = get_object_or_404(self.scoped_results(), id=result_id)
         revisions = result.revisions.select_related("changed_by").all()
@@ -586,6 +782,11 @@ class LabResultAmendView(LabAPIView):
     allowed_role_codes = ("R-08",)
     required_permissions = [("FR-LAB", "lab_result", PermissionAction.UPDATE)]
 
+    @_lab_schema(
+        "lab_result_amend",
+        LabResultSerializer,
+        request=LabResultAmendSerializer,
+    )
     def post(self, request, result_id):
         result = get_object_or_404(self.scoped_results(), id=result_id)
         serializer = LabResultAmendSerializer(data=request.data)
@@ -601,6 +802,7 @@ class LabResultApproveView(LabAPIView):
     allowed_role_codes = ("R-08",)
     required_permissions = [("FR-LAB", "lab_result", PermissionAction.RELEASE)]
 
+    @_lab_schema("lab_result_approve", LabResultSerializer)
     def post(self, request, result_id):
         result = get_object_or_404(self.scoped_results(), id=result_id)
         updated = approve_result(result, actor=request.user, request=request)
@@ -612,12 +814,22 @@ class LabResultVerifyView(LabAPIView):
     allowed_role_codes = ("R-08",)
     required_permissions = [("FR-LAB", "lab_result", PermissionAction.APPROVE)]
 
+    @_lab_schema(
+        "lab_result_verify",
+        LabResultSerializer,
+        request=LabResultVerifySerializer,
+    )
     def post(self, request, result_id):
         result = get_object_or_404(self.scoped_results(), id=result_id)
-        serializer = LabTransitionReasonSerializer(data=request.data)
+        serializer = LabResultVerifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        decision = request.data.get("decision", "verified")
-        updated = verify_result(result, actor=request.user, request=request, decision=decision, reason=serializer.validated_data.get("reason", ""))
+        updated = verify_result(
+            result,
+            actor=request.user,
+            request=request,
+            decision=serializer.validated_data["decision"],
+            reason=serializer.validated_data.get("reason", ""),
+        )
         return api_success(LabResultSerializer(updated).data, request=request)
 
 
@@ -626,6 +838,16 @@ class LabReportListView(LabAPIView):
     allowed_role_codes = ("R-03", "R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.VIEW)]
 
+    @_lab_schema(
+        "lab_report_list",
+        LabReportSerializer(many=True),
+        parameters=[
+            OpenApiParameter("status", str),
+            OpenApiParameter("search", str),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = self.scoped_reports()
         if self.get_role_code() == "R-03":
@@ -645,6 +867,7 @@ class LabReportDetailView(LabAPIView):
     allowed_role_codes = ("R-03", "R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.VIEW)]
 
+    @_lab_schema("lab_report_retrieve", LabReportSerializer)
     def get(self, request, report_id):
         report = get_object_or_404(self.scoped_reports(), id=report_id)
         if self.get_role_code() == "R-03" and report.released_at is None:
@@ -657,6 +880,7 @@ class LabReportApproveView(LabAPIView):
     allowed_role_codes = ("R-08",)
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.APPROVE)]
 
+    @_lab_schema("lab_report_approve", LabReportSerializer)
     def post(self, request, report_id):
         report = get_object_or_404(self.scoped_reports(), id=report_id)
         updated = approve_report(report, actor=request.user, request=request)
@@ -668,6 +892,7 @@ class LabReportReleaseView(LabAPIView):
     allowed_role_codes = ("R-08",)
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.RELEASE)]
 
+    @_lab_schema("lab_report_release", LabReportSerializer)
     def post(self, request, report_id):
         report = get_object_or_404(self.scoped_reports(), id=report_id)
         updated = release_report(report, actor=request.user, request=request)
@@ -679,6 +904,12 @@ class LabReportCorrectView(LabAPIView):
     allowed_role_codes = ("R-08",)
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.UPDATE)]
 
+    @_lab_schema(
+        "lab_report_correct",
+        LabReportCorrectionResultSerializer,
+        request=LabReportCorrectionSerializer,
+        success_status=201,
+    )
     def post(self, request, report_id):
         report = get_object_or_404(self.scoped_reports(), id=report_id)
         serializer = LabReportCorrectionSerializer(data=request.data)
@@ -692,6 +923,12 @@ class LabReportPdfView(LabAPIView):
     allowed_role_codes = ("R-03", "R-07", "R-08")
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.VIEW)]
 
+    @extend_schema(
+        operation_id="lab_report_pdf_download",
+        parameters=[OpenApiParameter("version", int)],
+        responses={200: OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Laboratory"],
+    )
     def get(self, request, report_id):
         report = get_object_or_404(self.scoped_reports(), id=report_id)
         if self.get_role_code() == "R-03":
@@ -712,6 +949,14 @@ class LabCriticalResultListView(LabAPIView):
     allowed_role_codes = ("R-03", "R-08")
     required_permissions = [("FR-LAB", "lab_critical", PermissionAction.VIEW)]
 
+    @_lab_schema(
+        "lab_critical_result_list",
+        LabResultSerializer(many=True),
+        parameters=[
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
     def get(self, request):
         qs = self.scoped_results().filter(is_critical=True).select_related("order_item__order__ordered_by")
         return _paginate(request, qs, LabResultSerializer)
@@ -722,6 +967,12 @@ class LabCriticalAcknowledgeView(LabAPIView):
     allowed_role_codes = ("R-03",)
     required_permissions = [("FR-LAB", "lab_critical", PermissionAction.UPDATE)]
 
+    @_lab_schema(
+        "lab_critical_result_acknowledge",
+        LabCriticalAcknowledgementResultSerializer,
+        request=LabCriticalAcknowledgementSerializer,
+        success_status=201,
+    )
     def post(self, request, result_id):
         result = get_object_or_404(self.scoped_results().filter(is_critical=True), id=result_id)
         serializer = LabCriticalAcknowledgementSerializer(data=request.data)
@@ -735,6 +986,10 @@ class LabWorkloadView(LabAPIView):
     allowed_role_codes = ("R-01", "R-08")
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.EXPORT)]
 
+    @_lab_schema(
+        "lab_workload_list",
+        LabWorkloadRowSerializer(many=True),
+    )
     def get(self, request):
         qs = LabOrderItem.objects.filter(order__hospital_id=self.get_hospital_id())
         if self.get_department_id():
@@ -756,6 +1011,14 @@ class LabTurnaroundView(LabAPIView):
     allowed_role_codes = ("R-01", "R-08")
     required_permissions = [("FR-LAB", "lab_report", PermissionAction.EXPORT)]
 
+    @_lab_schema(
+        "lab_turnaround_list",
+        LabTurnaroundRowSerializer(many=True),
+        parameters=[
+            OpenApiParameter("date_from", str),
+            OpenApiParameter("date_to", str),
+        ],
+    )
     def get(self, request):
         try:
             date_from = date.fromisoformat(request.query_params["date_from"]) if request.query_params.get("date_from") else None

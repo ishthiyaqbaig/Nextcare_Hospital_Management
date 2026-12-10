@@ -131,9 +131,13 @@ class LabTest(BaseUUIDModel):
         super().clean()
         if self.category_id and self.hospital_id and self.category.hospital_id != self.hospital_id:
             raise ValidationError({"category": "Category must belong to the same hospital."})
-        if self.service_id and self.hospital_id and self.service.department_id:
-            if self.service.department.hospital_id != self.hospital_id:
-                raise ValidationError({"service": "Billing service must belong to the same hospital."})
+        if (
+            self.service_id
+            and self.hospital_id
+            and self.service.department_id
+            and self.service.department.hospital_id != self.hospital_id
+        ):
+            raise ValidationError({"service": "Billing service must belong to the same hospital."})
         if not isinstance(self.reference_range, dict):
             raise ValidationError({"reference_range": "Reference range configuration must be an object."})
 
@@ -327,7 +331,10 @@ class LabResult(BaseUUIDModel):
             if previous:
                 prior_status = previous["status"]
                 allowed = {
-                    LabResultStatus.VERIFIED: {LabResultStatus.RELEASED},
+                    LabResultStatus.VERIFIED: {
+                        LabResultStatus.APPROVED,
+                        LabResultStatus.RELEASED,
+                    },
                     LabResultStatus.RELEASED: {LabResultStatus.AMENDED},
                     LabResultStatus.AMENDED: {LabResultStatus.VERIFIED, LabResultStatus.DRAFT},
                     LabResultStatus.APPROVED: {LabResultStatus.RELEASED},

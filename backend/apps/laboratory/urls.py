@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    LabBillingServiceListView,
     LabCriticalAcknowledgeView,
     LabCriticalResultListView,
     LabDashboardView,
@@ -23,8 +24,8 @@ from .views import (
     LabSampleAcceptView,
     LabSampleCollectView,
     LabSampleDetailView,
-    LabSampleLabelPdfView,
     LabSampleHistoryView,
+    LabSampleLabelPdfView,
     LabSampleListView,
     LabSampleReceiveView,
     LabSampleRecollectView,
@@ -32,7 +33,6 @@ from .views import (
     LabStartProcessingView,
     LabTestCategoryDetailView,
     LabTestCategoryListCreateView,
-    LabBillingServiceListView,
     LabTestDetailView,
     LabTestListCreateView,
     LabTestPackageDetailView,

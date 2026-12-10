@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from django.apps import apps as django_apps
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Prefetch, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from redis.exceptions import RedisError
@@ -118,8 +118,16 @@ def _record_denial_and_raise(
     raise PermissionDenied(message)
 
 
+def consistent_prescriptions():
+    return Prescription.objects.filter(
+        encounter__patient_id=F("patient_id"),
+        encounter__department_id=F("department_id"),
+        department__hospital_id=F("patient__hospital_id"),
+    )
+
+
 def _prescription_queryset():
-    return Prescription.objects.select_related(
+    return consistent_prescriptions().select_related(
         "encounter",
         "patient",
         "doctor",
@@ -521,13 +529,17 @@ def list_prescriptions_queryset(request):
                 )
             qs = qs.filter(encounter_id=enc_uuid)
     elif role_code == "R-06":
-        _resolve_active_pharmacist_or_admin_context(
+        _, grant = _resolve_active_pharmacist_or_admin_context(
             request=request,
             allowed_roles=("R-06",),
             required_permission=("FR-RX", "prescription", PermissionAction.VIEW),
             audit_resource_type="Prescription",
         )
+        department = grant.user_role.department
+        if department is None:
+            return qs.none()
         qs = qs.filter(
+            patient__hospital_id=department.hospital_id,
             status__in=[PrescriptionStatus.FINALIZED, PrescriptionStatus.CANCELLED]
         )
         if enc_uuid is not None:
@@ -627,12 +639,17 @@ def get_authorized_prescription(
         return prescription
 
     if allow_pharmacist_read and role_code == "R-06":
-        _resolve_active_pharmacist_or_admin_context(
+        _, grant = _resolve_active_pharmacist_or_admin_context(
             request=request,
             allowed_roles=("R-06",),
             required_permission=("FR-RX", "prescription", PermissionAction.VIEW),
             audit_resource_type="Prescription",
         )
+        department = grant.user_role.department
+        if department is None or prescription.patient.hospital_id != department.hospital_id:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND", message="Prescription was not found.", status_code=404
+            )
         if prescription.status not in (
             PrescriptionStatus.FINALIZED,
             PrescriptionStatus.CANCELLED,
@@ -665,6 +682,12 @@ def _validate_encounter_for_rx_write(
     supplied_department_id=None,
     allow_completed: bool = False,
 ) -> None:
+    if encounter.patient.hospital_id != encounter.department.hospital_id:
+        raise NextCareApiError(
+            code="CLINICAL_CONTEXT_MISMATCH",
+            message="Patient and encounter must belong to the same hospital.",
+            status_code=409,
+        )
     if encounter.patient.identity_status == IdentityStatus.MERGED:
         raise NextCareApiError(
             code="PATIENT_IDENTITY_MERGED",
