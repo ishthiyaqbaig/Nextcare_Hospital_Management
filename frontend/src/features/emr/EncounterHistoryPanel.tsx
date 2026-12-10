@@ -93,13 +93,13 @@ function extractErr(err: unknown): string {
   return "Unable to reach NextCare EMR clinical timeline endpoint.";
 }
 
-function IntegrationBanner({
+function IntegrationBanner<T>({
   title,
   feed,
   icon: Icon,
 }: {
   title: string;
-  feed: EmrIntegrationFeed;
+  feed: EmrIntegrationFeed<T>;
   icon: typeof Activity;
 }) {
   return (
@@ -160,7 +160,7 @@ function NursingIntegrationSection({
     return (
       <IntegrationBanner
         title={title}
-        feed={feed as unknown as EmrIntegrationFeed}
+        feed={feed}
         icon={Activity}
       />
     );
@@ -263,7 +263,7 @@ function PrescriptionIntegrationSection({
     return (
       <IntegrationBanner
         title={title}
-        feed={feed as unknown as EmrIntegrationFeed}
+        feed={feed}
         icon={Pill}
       />
     );
