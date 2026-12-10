@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from django.apps import apps as django_apps
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -34,6 +35,15 @@ from .models import (
 )
 
 MAX_HR_DOCUMENT_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+def _full_clean_drf(instance) -> None:
+    try:
+        instance.full_clean()
+    except DjangoValidationError as exc:
+        if hasattr(exc, "message_dict"):
+            raise ValidationError(exc.message_dict) from exc
+        raise ValidationError(exc.messages) from exc
 
 # Allowed extensions -> (expected MIME types, magic-byte prefixes)
 ALLOWED_DOCUMENT_FORMATS: dict[str, tuple[set[str], tuple[bytes, ...]]] = {
@@ -117,7 +127,7 @@ def create_designation(*, request, validated_data: dict) -> Designation:
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        desig.full_clean()
+        _full_clean_drf(desig)
         desig.save()
         record_audit_event(
             request=request,
@@ -139,7 +149,7 @@ def update_designation(*, request, designation: Designation, validated_data: dic
         for key, value in validated_data.items():
             setattr(locked, key, value)
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
         record_audit_event(
             request=request,
@@ -162,7 +172,7 @@ def create_employment_type(*, request, validated_data: dict) -> EmploymentType:
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        emp_type.full_clean()
+        _full_clean_drf(emp_type)
         emp_type.save()
         record_audit_event(
             request=request,
@@ -198,7 +208,7 @@ def register_employee(*, request, validated_data: dict) -> Employee:
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        emp.full_clean()
+        _full_clean_drf(emp)
         emp.save()
 
         if doctor_profile_id is not None:
@@ -243,7 +253,7 @@ def update_employee(*, request, employee: Employee, validated_data: dict) -> Emp
         for key, value in validated_data.items():
             setattr(locked, key, value)
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
 
         if "doctor_profile_id" in validated_data:
@@ -357,7 +367,7 @@ def transition_employee_lifecycle(
             locked.designation = to_designation
 
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
 
         EmployeeLifecycleEvent.objects.create(
@@ -506,7 +516,7 @@ def create_recruitment_record(*, request, validated_data: dict) -> RecruitmentRe
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        rec.full_clean()
+        _full_clean_drf(rec)
         rec.save()
         record_audit_event(
             request=request,
@@ -534,7 +544,7 @@ def update_recruitment_record(
         for key, value in validated_data.items():
             setattr(locked, key, value)
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
         record_audit_event(
             request=request,
@@ -638,7 +648,7 @@ def update_onboarding_record(
             locked.completed_at = timezone.now()
             locked.completed_by_id = actor.id
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
         record_audit_event(
             request=request,
@@ -665,7 +675,7 @@ def create_qualification(*, request, employee: Employee, validated_data: dict) -
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        qual.full_clean()
+        _full_clean_drf(qual)
         qual.save()
         record_audit_event(
             request=request,
@@ -691,7 +701,7 @@ def create_credential(*, request, employee: Employee, validated_data: dict) -> P
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        cred.full_clean()
+        _full_clean_drf(cred)
         cred.save()
         record_audit_event(
             request=request,
@@ -727,7 +737,7 @@ def verify_credential(
             locked.verified_by_id = actor.id
             locked.verified_at = timezone.now()
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
         record_audit_event(
             request=request,
@@ -765,7 +775,7 @@ def create_leave_record(*, request, employee: Employee, validated_data: dict) ->
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        leave.full_clean()
+        _full_clean_drf(leave)
         leave.save()
         record_audit_event(
             request=request,
@@ -794,7 +804,7 @@ def update_leave_record(
         for key, value in validated_data.items():
             setattr(locked, key, value)
         locked.updated_by_id = actor.id
-        locked.full_clean()
+        _full_clean_drf(locked)
         locked.save()
         record_audit_event(
             request=request,
@@ -820,7 +830,7 @@ def create_training_record(
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        training.full_clean()
+        _full_clean_drf(training)
         training.save()
         record_audit_event(
             request=request,
@@ -849,7 +859,7 @@ def create_performance_review(
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        review.full_clean()
+        _full_clean_drf(review)
         review.save()
         record_audit_event(
             request=request,
@@ -882,7 +892,7 @@ def create_emergency_contact(
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
-        contact.full_clean()
+        _full_clean_drf(contact)
         contact.save()
         record_audit_event(
             request=request,
