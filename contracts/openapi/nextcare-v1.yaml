@@ -1277,6 +1277,674 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/assets/assets/:
+    get:
+      operationId: api_v1_assets_assets_list
+      parameters:
+      - in: query
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: operational_status
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Asset'
+          description: ''
+    post:
+      operationId: api_v1_assets_assets_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+          description: ''
+  /api/v1/assets/assets/{asset_id}/:
+    get:
+      operationId: api_v1_assets_assets_retrieve
+      parameters:
+      - in: path
+        name: asset_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/assets/assets/{asset_id}/allocate/:
+    post:
+      operationId: api_v1_assets_assets_allocate_create
+      parameters:
+      - in: path
+        name: asset_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetAllocateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetAllocateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetAllocateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetAllocation'
+          description: ''
+  /api/v1/assets/assets/{asset_id}/status/:
+    post:
+      operationId: api_v1_assets_assets_status_create
+      parameters:
+      - in: path
+        name: asset_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetStatusTransitionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetStatusTransitionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetStatusTransitionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+          description: ''
+  /api/v1/assets/assets/register.csv:
+    get:
+      operationId: api_v1_assets_assets_register.csv_retrieve
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+          description: ''
+  /api/v1/assets/breakdowns/:
+    get:
+      operationId: api_v1_assets_breakdowns_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BreakdownRecord'
+          description: ''
+    post:
+      operationId: api_v1_assets_breakdowns_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakdownCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BreakdownCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BreakdownCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakdownRecord'
+          description: ''
+  /api/v1/assets/calibrations/:
+    get:
+      operationId: api_v1_assets_calibrations_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CalibrationRecord'
+          description: ''
+    post:
+      operationId: api_v1_assets_calibrations_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalibrationRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CalibrationRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CalibrationRecordRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalibrationRecord'
+          description: ''
+  /api/v1/assets/categories/:
+    get:
+      operationId: api_v1_assets_categories_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssetCategory'
+          description: ''
+    post:
+      operationId: api_v1_assets_categories_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetCategoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetCategoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetCategoryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetCategory'
+          description: ''
+  /api/v1/assets/contracts/:
+    get:
+      operationId: api_v1_assets_contracts_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WarrantyAmcContract'
+          description: ''
+    post:
+      operationId: api_v1_assets_contracts_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarrantyAmcContractRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WarrantyAmcContractRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WarrantyAmcContractRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarrantyAmcContract'
+          description: ''
+  /api/v1/assets/disposals/:
+    get:
+      operationId: api_v1_assets_disposals_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssetDisposalRecord'
+          description: ''
+    post:
+      operationId: api_v1_assets_disposals_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetDisposalRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetDisposalRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetDisposalRecordRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetDisposalRecord'
+          description: ''
+  /api/v1/assets/disposals/{disposal_id}/approve/:
+    post:
+      operationId: ast_disposal_approve
+      parameters:
+      - in: path
+        name: disposal_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetDisposalRecord'
+          description: ''
+  /api/v1/assets/maintenance-plans/:
+    get:
+      operationId: api_v1_assets_maintenance_plans_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaintenancePlan'
+          description: ''
+    post:
+      operationId: api_v1_assets_maintenance_plans_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenancePlanRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaintenancePlanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaintenancePlanRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenancePlan'
+          description: ''
+  /api/v1/assets/maintenance-plans/generate-due/:
+    post:
+      operationId: api_v1_assets_maintenance_plans_generate_due_create
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaintenanceWorkOrder'
+          description: ''
+  /api/v1/assets/overview/:
+    get:
+      operationId: api_v1_assets_overview_retrieve
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/assets/transfers/:
+    get:
+      operationId: api_v1_assets_transfers_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssetTransfer'
+          description: ''
+    post:
+      operationId: api_v1_assets_transfers_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetTransferRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetTransferRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetTransferRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetTransfer'
+          description: ''
+  /api/v1/assets/transfers/{transfer_id}/{action_name}/:
+    post:
+      operationId: ast_transfer_action
+      parameters:
+      - in: path
+        name: action_name
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetTransfer'
+          description: ''
+  /api/v1/assets/verification-results/:
+    post:
+      operationId: api_v1_assets_verification_results_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetVerificationResultRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetVerificationResultRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetVerificationResultRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetVerificationResult'
+          description: ''
+  /api/v1/assets/verifications/:
+    get:
+      operationId: api_v1_assets_verifications_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssetVerification'
+          description: ''
+    post:
+      operationId: api_v1_assets_verifications_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetVerificationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssetVerificationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssetVerificationRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetVerification'
+          description: ''
+  /api/v1/assets/work-orders/:
+    get:
+      operationId: api_v1_assets_work_orders_list
+      tags:
+      - Assets (FR-AST)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaintenanceWorkOrder'
+          description: ''
+    post:
+      operationId: api_v1_assets_work_orders_create
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceWorkOrderRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaintenanceWorkOrderRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaintenanceWorkOrderRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceWorkOrder'
+          description: ''
+  /api/v1/assets/work-orders/{work_order_id}/close/:
+    post:
+      operationId: api_v1_assets_work_orders_close_create
+      parameters:
+      - in: path
+        name: work_order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Assets (FR-AST)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkOrderCloseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WorkOrderCloseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WorkOrderCloseRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceWorkOrder'
+          description: ''
   /api/v1/attendance/corrections/:
     get:
       operationId: api_v1_attendance_corrections_list
@@ -12710,6 +13378,740 @@ components:
       - id
       - leave_type
       - start_date
+    Asset:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        asset_code:
+          type: string
+          maxLength: 40
+        asset_tag_number:
+          type: string
+          maxLength: 60
+        serial_number:
+          type: string
+          nullable: true
+          maxLength: 100
+        barcode_value:
+          type: string
+          maxLength: 120
+        qr_code_payload:
+          type: string
+          maxLength: 240
+        name:
+          type: string
+          maxLength: 200
+        category:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+          readOnly: true
+        asset_type:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        manufacturer:
+          type: string
+          maxLength: 140
+        model_number:
+          type: string
+          maxLength: 140
+        acquisition_source:
+          $ref: '#/components/schemas/AstAcquisitionSourceEnum'
+        procurement_reference:
+          type: string
+          maxLength: 80
+        invoice_reference:
+          type: string
+          maxLength: 80
+        supplier_name:
+          type: string
+          maxLength: 160
+        purchase_date:
+          type: string
+          format: date
+          nullable: true
+        commissioning_date:
+          type: string
+          format: date
+          nullable: true
+        acquisition_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        useful_life_years:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        residual_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        depreciation_method:
+          $ref: '#/components/schemas/AstDepreciationMethodEnum'
+        accumulated_depreciation:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        net_book_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        current_department:
+          type: string
+          format: uuid
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+          default: ''
+        location_label:
+          type: string
+          maxLength: 200
+        responsible_employee:
+          type: string
+          format: uuid
+          nullable: true
+        responsible_employee_name:
+          type: string
+          readOnly: true
+          default: ''
+        operational_status:
+          $ref: '#/components/schemas/AstAssetStatusEnum'
+        condition:
+          $ref: '#/components/schemas/AstAssetConditionEnum'
+        linked_cssd_equipment_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - category_name
+      - created_at
+      - department_name
+      - id
+      - name
+      - net_book_value
+      - responsible_employee_name
+      - updated_at
+    AssetAllocateRequest:
+      type: object
+      properties:
+        department_id:
+          type: string
+          format: uuid
+        location_label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        responsible_employee_id:
+          type: string
+          format: uuid
+          nullable: true
+        allocation_date:
+          type: string
+          format: date
+          nullable: true
+        remarks:
+          type: string
+          default: ''
+      required:
+      - department_id
+      - location_label
+    AssetAllocation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        location_label:
+          type: string
+          maxLength: 200
+        responsible_employee:
+          type: string
+          format: uuid
+          nullable: true
+        allocation_date:
+          type: string
+          format: date
+        handover_acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_current:
+          type: boolean
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - allocation_date
+      - asset
+      - asset_code
+      - created_at
+      - department
+      - department_name
+      - id
+      - location_label
+    AssetCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 140
+        description:
+          type: string
+        requires_calibration:
+          type: boolean
+        default_useful_life_years:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        default_depreciation_method:
+          $ref: '#/components/schemas/AstDepreciationMethodEnum'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+    AssetCategoryRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 140
+        description:
+          type: string
+        requires_calibration:
+          type: boolean
+        default_useful_life_years:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        default_depreciation_method:
+          $ref: '#/components/schemas/AstDepreciationMethodEnum'
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    AssetDisposalRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        disposal_number:
+          type: string
+          readOnly: true
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        disposal_method:
+          $ref: '#/components/schemas/AstDisposalMethodEnum'
+        reason:
+          type: string
+        book_value_at_disposal:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        disposal_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RefundStatusEnum'
+          readOnly: true
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        disposal_date:
+          type: string
+          format: date
+          nullable: true
+        finance_posting_reference:
+          type: string
+          readOnly: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by_id
+      - asset
+      - asset_code
+      - asset_name
+      - book_value_at_disposal
+      - created_at
+      - disposal_number
+      - finance_posting_reference
+      - id
+      - reason
+      - requested_by_id
+      - status
+    AssetDisposalRecordRequest:
+      type: object
+      properties:
+        asset:
+          type: string
+          format: uuid
+        disposal_method:
+          $ref: '#/components/schemas/AstDisposalMethodEnum'
+        reason:
+          type: string
+          minLength: 1
+        disposal_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        disposal_date:
+          type: string
+          format: date
+          nullable: true
+        remarks:
+          type: string
+      required:
+      - asset
+      - reason
+    AssetRequest:
+      type: object
+      properties:
+        asset_code:
+          type: string
+          maxLength: 40
+        asset_tag_number:
+          type: string
+          maxLength: 60
+        serial_number:
+          type: string
+          nullable: true
+          maxLength: 100
+        barcode_value:
+          type: string
+          maxLength: 120
+        qr_code_payload:
+          type: string
+          maxLength: 240
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        category:
+          type: string
+          format: uuid
+        asset_type:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        manufacturer:
+          type: string
+          maxLength: 140
+        model_number:
+          type: string
+          maxLength: 140
+        acquisition_source:
+          $ref: '#/components/schemas/AstAcquisitionSourceEnum'
+        procurement_reference:
+          type: string
+          maxLength: 80
+        invoice_reference:
+          type: string
+          maxLength: 80
+        supplier_name:
+          type: string
+          maxLength: 160
+        purchase_date:
+          type: string
+          format: date
+          nullable: true
+        commissioning_date:
+          type: string
+          format: date
+          nullable: true
+        acquisition_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        useful_life_years:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        residual_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        depreciation_method:
+          $ref: '#/components/schemas/AstDepreciationMethodEnum'
+        accumulated_depreciation:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        current_department:
+          type: string
+          format: uuid
+          nullable: true
+        location_label:
+          type: string
+          maxLength: 200
+        responsible_employee:
+          type: string
+          format: uuid
+          nullable: true
+        operational_status:
+          $ref: '#/components/schemas/AstAssetStatusEnum'
+        condition:
+          $ref: '#/components/schemas/AstAssetConditionEnum'
+        linked_cssd_equipment_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - category
+      - name
+    AssetStatusTransitionRequest:
+      type: object
+      properties:
+        new_status:
+          $ref: '#/components/schemas/AstAssetStatusEnum'
+        new_condition:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/AstAssetConditionEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        reason:
+          type: string
+          default: ''
+      required:
+      - new_status
+    AssetTransfer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        transfer_number:
+          type: string
+          readOnly: true
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        source_department:
+          type: string
+          format: uuid
+          nullable: true
+        source_department_name:
+          type: string
+          readOnly: true
+          default: ''
+        destination_department:
+          type: string
+          format: uuid
+        destination_department_name:
+          type: string
+          readOnly: true
+        source_location:
+          type: string
+          maxLength: 200
+        destination_location:
+          type: string
+          maxLength: 200
+        reason:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AstTransferStatusEnum'
+          readOnly: true
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        received_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejection_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by_id
+      - asset
+      - asset_code
+      - asset_name
+      - created_at
+      - destination_department
+      - destination_department_name
+      - destination_location
+      - id
+      - reason
+      - received_at
+      - received_by_id
+      - requested_by_id
+      - source_department_name
+      - status
+      - transfer_number
+    AssetTransferRequest:
+      type: object
+      properties:
+        asset:
+          type: string
+          format: uuid
+        source_department:
+          type: string
+          format: uuid
+          nullable: true
+        destination_department:
+          type: string
+          format: uuid
+        source_location:
+          type: string
+          maxLength: 200
+        destination_location:
+          type: string
+          minLength: 1
+          maxLength: 200
+        reason:
+          type: string
+          minLength: 1
+        rejection_reason:
+          type: string
+      required:
+      - asset
+      - destination_department
+      - destination_location
+      - reason
+    AssetVerification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        verification_code:
+          type: string
+          maxLength: 40
+        audit_period:
+          type: string
+          maxLength: 80
+        department:
+          type: string
+          format: uuid
+          nullable: true
+        verified_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        verification_date:
+          type: string
+          format: date
+        notes:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetVerificationResult'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - audit_period
+      - created_at
+      - id
+      - results
+      - verification_code
+      - verification_date
+      - verified_by_id
+    AssetVerificationRequest:
+      type: object
+      properties:
+        verification_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        audit_period:
+          type: string
+          minLength: 1
+          maxLength: 80
+        department:
+          type: string
+          format: uuid
+          nullable: true
+        verification_date:
+          type: string
+          format: date
+        notes:
+          type: string
+      required:
+      - audit_period
+      - verification_code
+      - verification_date
+    AssetVerificationResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        verification:
+          type: string
+          format: uuid
+        asset:
+          type: string
+          format: uuid
+          nullable: true
+        asset_code:
+          type: string
+          readOnly: true
+          default: ''
+        observed_location:
+          type: string
+          maxLength: 200
+        observed_condition:
+          oneOf:
+          - $ref: '#/components/schemas/AstAssetConditionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        outcome:
+          $ref: '#/components/schemas/AstVerificationOutcomeEnum'
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - asset_code
+      - created_at
+      - id
+      - verification
+    AssetVerificationResultRequest:
+      type: object
+      properties:
+        verification:
+          type: string
+          format: uuid
+        asset:
+          type: string
+          format: uuid
+          nullable: true
+        observed_location:
+          type: string
+          maxLength: 200
+        observed_condition:
+          oneOf:
+          - $ref: '#/components/schemas/AstAssetConditionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        outcome:
+          $ref: '#/components/schemas/AstVerificationOutcomeEnum'
+        remarks:
+          type: string
+      required:
+      - verification
     AssignCompensationRequest:
       type: object
       properties:
@@ -12735,6 +14137,236 @@ components:
       - effective_from
       - employee_id
       - salary_structure_id
+    AstAcquisitionSourceEnum:
+      enum:
+      - purchase
+      - donation
+      - lease
+      - transfer
+      - other
+      type: string
+      description: |-
+        * `purchase` - Purchase
+        * `donation` - Donation
+        * `lease` - Lease
+        * `transfer` - Inter-Organization Transfer
+        * `other` - Other
+    AstAssetConditionEnum:
+      enum:
+      - excellent
+      - good
+      - fair
+      - poor
+      - damaged
+      - unusable
+      type: string
+      description: |-
+        * `excellent` - Excellent
+        * `good` - Good
+        * `fair` - Fair
+        * `poor` - Poor
+        * `damaged` - Damaged
+        * `unusable` - Unusable
+    AstAssetStatusEnum:
+      enum:
+      - available
+      - allocated
+      - operational
+      - under_maintenance
+      - under_repair
+      - out_of_service
+      - temporarily_unavailable
+      - quarantined
+      - retired
+      - disposed
+      type: string
+      description: |-
+        * `available` - Available
+        * `allocated` - Allocated
+        * `operational` - Operational
+        * `under_maintenance` - Under Maintenance
+        * `under_repair` - Under Repair
+        * `out_of_service` - Out of Service
+        * `temporarily_unavailable` - Temporarily Unavailable
+        * `quarantined` - Quarantined
+        * `retired` - Retired
+        * `disposed` - Disposed
+    AstBreakdownStatusEnum:
+      enum:
+      - reported
+      - assigned
+      - diagnosis
+      - repair_in_progress
+      - awaiting_parts
+      - awaiting_external_service
+      - resolved
+      - verified
+      - closed
+      type: string
+      description: |-
+        * `reported` - Reported
+        * `assigned` - Assigned
+        * `diagnosis` - Under Diagnosis
+        * `repair_in_progress` - Repair in Progress
+        * `awaiting_parts` - Awaiting Spare Parts
+        * `awaiting_external_service` - Awaiting External Service
+        * `resolved` - Resolved
+        * `verified` - Verified
+        * `closed` - Closed
+    AstCalibrationResultEnum:
+      enum:
+      - passed
+      - failed
+      - conditional
+      type: string
+      description: |-
+        * `passed` - Passed
+        * `failed` - Failed (Quarantine)
+        * `conditional` - Conditional Pass
+    AstContractStatusEnum:
+      enum:
+      - active
+      - expiring_soon
+      - expired
+      - renewed
+      - cancelled
+      type: string
+      description: |-
+        * `active` - Active
+        * `expiring_soon` - Expiring Soon
+        * `expired` - Expired
+        * `renewed` - Renewed
+        * `cancelled` - Cancelled
+    AstContractTypeEnum:
+      enum:
+      - warranty
+      - amc
+      - cmc
+      type: string
+      description: |-
+        * `warranty` - Manufacturer Warranty
+        * `amc` - Annual Maintenance Contract (AMC)
+        * `cmc` - Comprehensive Maintenance Contract (CMC)
+    AstDepreciationMethodEnum:
+      enum:
+      - none
+      - straight_line
+      - written_down_value
+      type: string
+      description: |-
+        * `none` - Non-Depreciable / Policy Exempt
+        * `straight_line` - Straight Line (SLM)
+        * `written_down_value` - Written Down Value (WDV)
+    AstDisposalMethodEnum:
+      enum:
+      - sale
+      - scrap
+      - donation
+      - return_to_supplier
+      - other
+      type: string
+      description: |-
+        * `sale` - Sale
+        * `scrap` - Scrap
+        * `donation` - Donation
+        * `return_to_supplier` - Return to Supplier
+        * `other` - Other Approved Method
+    AstMaintenanceFrequencyEnum:
+      enum:
+      - daily
+      - weekly
+      - monthly
+      - quarterly
+      - half_yearly
+      - annual
+      - usage_based
+      type: string
+      description: |-
+        * `daily` - Daily
+        * `weekly` - Weekly
+        * `monthly` - Monthly
+        * `quarterly` - Quarterly
+        * `half_yearly` - Half-Yearly
+        * `annual` - Annual
+        * `usage_based` - Usage Based
+    AstMaintenancePriorityEnum:
+      enum:
+      - low
+      - medium
+      - high
+      - critical
+      type: string
+      description: |-
+        * `low` - Low Priority
+        * `medium` - Medium Priority
+        * `high` - High Priority
+        * `critical` - Critical Priority
+    AstMaintenanceTypeEnum:
+      enum:
+      - preventive
+      - corrective
+      - calibration
+      - inspection
+      type: string
+      description: |-
+        * `preventive` - Preventive Maintenance
+        * `corrective` - Corrective Maintenance
+        * `calibration` - Calibration
+        * `inspection` - Safety Inspection
+    AstTransferStatusEnum:
+      enum:
+      - draft
+      - requested
+      - pending_approval
+      - approved
+      - in_transit
+      - received
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `requested` - Requested
+        * `pending_approval` - Pending Approval
+        * `approved` - Approved
+        * `in_transit` - In Transit
+        * `received` - Received
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    AstVerificationOutcomeEnum:
+      enum:
+      - verified
+      - location_mismatch
+      - condition_mismatch
+      - not_found
+      - damaged
+      - unregistered_asset
+      type: string
+      description: |-
+        * `verified` - Verified
+        * `location_mismatch` - Location Mismatch
+        * `condition_mismatch` - Condition Mismatch
+        * `not_found` - Not Found / Missing
+        * `damaged` - Damaged
+        * `unregistered_asset` - Unregistered Asset
+    AstWorkOrderStatusEnum:
+      enum:
+      - open
+      - in_progress
+      - awaiting_parts
+      - completed
+      - verified
+      - closed
+      - cancelled
+      type: string
+      description: |-
+        * `open` - Open
+        * `in_progress` - In Progress
+        * `awaiting_parts` - Awaiting Parts
+        * `completed` - Completed
+        * `verified` - Verified
+        * `closed` - Closed
+        * `cancelled` - Cancelled
     AttAttendanceSourceEnum:
       enum:
       - manual
@@ -13464,6 +15096,188 @@ components:
       description: |-
         * `routine` - Routine
         * `urgent` - Urgent
+    BreakdownCreateRequest:
+      type: object
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        problem_description:
+          type: string
+          minLength: 3
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/AstMaintenancePriorityEnum'
+          default: high
+      required:
+      - asset_id
+      - problem_description
+    BreakdownRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        breakdown_number:
+          type: string
+          readOnly: true
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        location_label:
+          type: string
+          readOnly: true
+        reported_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        problem_description:
+          type: string
+        severity:
+          $ref: '#/components/schemas/AstMaintenancePriorityEnum'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AstBreakdownStatusEnum'
+          readOnly: true
+        downtime_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        resolution_summary:
+          type: string
+        resolved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - asset
+      - asset_code
+      - asset_name
+      - breakdown_number
+      - created_at
+      - department
+      - id
+      - location_label
+      - problem_description
+      - reported_by_id
+      - resolved_at
+      - status
+    CalibrationRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        calibration_number:
+          type: string
+          readOnly: true
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        calibration_type:
+          type: string
+          maxLength: 120
+        calibration_date:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+        provider_name:
+          type: string
+          maxLength: 160
+        result:
+          $ref: '#/components/schemas/AstCalibrationResultEnum'
+        certificate_reference:
+          type: string
+          maxLength: 120
+        performed_by_name:
+          type: string
+          maxLength: 140
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_by_id
+      - asset
+      - asset_code
+      - asset_name
+      - calibration_date
+      - calibration_number
+      - calibration_type
+      - created_at
+      - due_date
+      - id
+      - provider_name
+    CalibrationRecordRequest:
+      type: object
+      properties:
+        asset:
+          type: string
+          format: uuid
+        calibration_type:
+          type: string
+          minLength: 1
+          maxLength: 120
+        calibration_date:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+        provider_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        result:
+          $ref: '#/components/schemas/AstCalibrationResultEnum'
+        certificate_reference:
+          type: string
+          maxLength: 120
+        performed_by_name:
+          type: string
+          maxLength: 140
+        remarks:
+          type: string
+      required:
+      - asset
+      - calibration_date
+      - calibration_type
+      - due_date
+      - provider_name
     CheckInRequest:
       type: object
       properties:
@@ -19731,6 +21545,256 @@ components:
       - password
       - username
       - workspace_slug
+    MaintenancePlan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        plan_code:
+          type: string
+          maxLength: 40
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        frequency:
+          $ref: '#/components/schemas/AstMaintenanceFrequencyEnum'
+        priority:
+          $ref: '#/components/schemas/AstMaintenancePriorityEnum'
+        next_due_date:
+          type: string
+          format: date
+        assigned_technician:
+          type: string
+          format: uuid
+          nullable: true
+        service_provider_name:
+          type: string
+          maxLength: 160
+        instructions:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - asset
+      - asset_code
+      - asset_name
+      - created_at
+      - id
+      - next_due_date
+      - plan_code
+      - title
+    MaintenancePlanRequest:
+      type: object
+      properties:
+        plan_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        asset:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        frequency:
+          $ref: '#/components/schemas/AstMaintenanceFrequencyEnum'
+        priority:
+          $ref: '#/components/schemas/AstMaintenancePriorityEnum'
+        next_due_date:
+          type: string
+          format: date
+        assigned_technician:
+          type: string
+          format: uuid
+          nullable: true
+        service_provider_name:
+          type: string
+          maxLength: 160
+        instructions:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - asset
+      - next_due_date
+      - plan_code
+      - title
+    MaintenanceWorkOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        work_order_number:
+          type: string
+          readOnly: true
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        maintenance_type:
+          $ref: '#/components/schemas/AstMaintenanceTypeEnum'
+        maintenance_plan:
+          type: string
+          format: uuid
+          nullable: true
+        breakdown:
+          type: string
+          format: uuid
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/AstMaintenancePriorityEnum'
+        description:
+          type: string
+        assigned_technician:
+          type: string
+          format: uuid
+          nullable: true
+        service_provider_name:
+          type: string
+          maxLength: 160
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AstWorkOrderStatusEnum'
+          readOnly: true
+        planned_date:
+          type: string
+          format: date
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        work_performed:
+          type: string
+        spare_parts_summary:
+          type: string
+        labor_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        parts_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        service_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        total_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+        verified_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        closure_remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - asset
+      - asset_code
+      - asset_name
+      - created_at
+      - description
+      - id
+      - status
+      - total_cost
+      - verified_by_id
+      - work_order_number
+    MaintenanceWorkOrderRequest:
+      type: object
+      properties:
+        asset:
+          type: string
+          format: uuid
+        maintenance_type:
+          $ref: '#/components/schemas/AstMaintenanceTypeEnum'
+        maintenance_plan:
+          type: string
+          format: uuid
+          nullable: true
+        breakdown:
+          type: string
+          format: uuid
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/AstMaintenancePriorityEnum'
+        description:
+          type: string
+          minLength: 1
+        assigned_technician:
+          type: string
+          format: uuid
+          nullable: true
+        service_provider_name:
+          type: string
+          maxLength: 160
+        planned_date:
+          type: string
+          format: date
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        work_performed:
+          type: string
+        spare_parts_summary:
+          type: string
+        labor_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        parts_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        service_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        closure_remarks:
+          type: string
+      required:
+      - asset
+      - description
     Medicine:
       type: object
       properties:
@@ -25563,6 +27627,143 @@ components:
           default: ''
       required:
       - verification_status
+    WarrantyAmcContract:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        contract_number:
+          type: string
+          maxLength: 40
+        asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        contract_type:
+          $ref: '#/components/schemas/AstContractTypeEnum'
+        provider_name:
+          type: string
+          maxLength: 160
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        renewal_date:
+          type: string
+          format: date
+          nullable: true
+        contract_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        service_frequency:
+          type: string
+          maxLength: 80
+        coverage_details:
+          type: string
+        contact_info:
+          type: string
+          maxLength: 200
+        status:
+          $ref: '#/components/schemas/AstContractStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - asset
+      - asset_code
+      - asset_name
+      - contract_number
+      - created_at
+      - end_date
+      - id
+      - provider_name
+      - start_date
+    WarrantyAmcContractRequest:
+      type: object
+      properties:
+        contract_number:
+          type: string
+          minLength: 1
+          maxLength: 40
+        asset:
+          type: string
+          format: uuid
+        contract_type:
+          $ref: '#/components/schemas/AstContractTypeEnum'
+        provider_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        renewal_date:
+          type: string
+          format: date
+          nullable: true
+        contract_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        service_frequency:
+          type: string
+          maxLength: 80
+        coverage_details:
+          type: string
+        contact_info:
+          type: string
+          maxLength: 200
+        status:
+          $ref: '#/components/schemas/AstContractStatusEnum'
+      required:
+      - asset
+      - contract_number
+      - end_date
+      - provider_name
+      - start_date
+    WorkOrderCloseRequest:
+      type: object
+      properties:
+        work_performed:
+          type: string
+          minLength: 3
+        spare_parts_summary:
+          type: string
+          default: ''
+        labor_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          default: '0.00'
+        parts_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          default: '0.00'
+        service_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          default: '0.00'
+        closure_remarks:
+          type: string
+          default: ''
+      required:
+      - work_performed
     WorkspaceGrantSummary:
       type: object
       properties:

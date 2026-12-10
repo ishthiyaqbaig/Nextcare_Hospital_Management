@@ -312,6 +312,28 @@ class Command(BaseCommand):
             ("FR-PRL", "payment", PermissionAction.VIEW),
             ("FR-PRL", "payment", PermissionAction.CREATE),
             ("FR-PRL", "report", PermissionAction.VIEW),
+            ("FR-AST", "master_data", PermissionAction.VIEW),
+            ("FR-AST", "master_data", PermissionAction.CONFIGURE),
+            ("FR-AST", "asset", PermissionAction.VIEW),
+            ("FR-AST", "asset", PermissionAction.CREATE),
+            ("FR-AST", "asset", PermissionAction.UPDATE),
+            ("FR-AST", "transfer", PermissionAction.VIEW),
+            ("FR-AST", "transfer", PermissionAction.CREATE),
+            ("FR-AST", "transfer", PermissionAction.UPDATE),
+            ("FR-AST", "transfer", PermissionAction.APPROVE),
+            ("FR-AST", "maintenance", PermissionAction.VIEW),
+            ("FR-AST", "maintenance", PermissionAction.CREATE),
+            ("FR-AST", "maintenance", PermissionAction.UPDATE),
+            ("FR-AST", "calibration", PermissionAction.VIEW),
+            ("FR-AST", "calibration", PermissionAction.CREATE),
+            ("FR-AST", "contract", PermissionAction.VIEW),
+            ("FR-AST", "contract", PermissionAction.CREATE),
+            ("FR-AST", "verification", PermissionAction.VIEW),
+            ("FR-AST", "verification", PermissionAction.CREATE),
+            ("FR-AST", "disposal", PermissionAction.VIEW),
+            ("FR-AST", "disposal", PermissionAction.CREATE),
+            ("FR-AST", "disposal", PermissionAction.APPROVE),
+            ("FR-AST", "report", PermissionAction.VIEW),
         ]
         perms: dict[tuple[str, str, str], Permission] = {}
         for mod, res, act in perm_defs:
@@ -492,6 +514,8 @@ class Command(BaseCommand):
             ("R-15", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-PAY", "refund", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-AST", "asset", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-AST", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(

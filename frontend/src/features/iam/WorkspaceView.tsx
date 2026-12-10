@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
 import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
@@ -177,6 +178,8 @@ export function WorkspaceView({
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "facilities" && safeActiveTab === "Assets" ? (
+        <AssetWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
         <HousekeepingWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "CSSD" ? (

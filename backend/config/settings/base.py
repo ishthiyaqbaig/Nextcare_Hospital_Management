@@ -57,6 +57,8 @@ INSTALLED_APPS = [
     "apps.cssd",
     # NextCare Payroll Management (FR-PRL)
     "apps.payroll",
+    # NextCare Asset & Equipment Management (FR-AST)
+    "apps.assets",
 ]
 
 MIDDLEWARE = [
@@ -263,6 +265,21 @@ SPECTACULAR_SETTINGS = {
         "PrlDeductionAdvanceStatusEnum": "apps.payroll.models.DeductionAdvanceStatus",
         "PrlPaymentStatusEnum": "apps.payroll.models.PayrollPaymentStatus",
         "PrlAccountingBatchStatusEnum": "apps.payroll.models.AccountingBatchStatus",
+        "AstAcquisitionSourceEnum": "apps.assets.models.AcquisitionSource",
+        "AstAssetStatusEnum": "apps.assets.models.AssetStatus",
+        "AstAssetConditionEnum": "apps.assets.models.AssetCondition",
+        "AstDepreciationMethodEnum": "apps.assets.models.DepreciationMethod",
+        "AstTransferStatusEnum": "apps.assets.models.TransferStatus",
+        "AstMaintenanceFrequencyEnum": "apps.assets.models.MaintenanceFrequency",
+        "AstMaintenanceTypeEnum": "apps.assets.models.MaintenanceType",
+        "AstMaintenancePriorityEnum": "apps.assets.models.MaintenancePriority",
+        "AstBreakdownStatusEnum": "apps.assets.models.BreakdownStatus",
+        "AstWorkOrderStatusEnum": "apps.assets.models.WorkOrderStatus",
+        "AstCalibrationResultEnum": "apps.assets.models.CalibrationResult",
+        "AstContractTypeEnum": "apps.assets.models.ContractType",
+        "AstContractStatusEnum": "apps.assets.models.ContractStatus",
+        "AstVerificationOutcomeEnum": "apps.assets.models.VerificationOutcome",
+        "AstDisposalMethodEnum": "apps.assets.models.DisposalMethod",
     },
 }
 

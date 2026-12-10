@@ -1,0 +1,71 @@
+from django.urls import path
+
+from .views import (
+    AssetAllocateView,
+    AssetCategoryListCreateView,
+    AssetDetailView,
+    AssetDisposalApproveView,
+    AssetDisposalListCreateView,
+    AssetListCreateView,
+    AssetOverviewView,
+    AssetRegisterCsvExportView,
+    AssetStatusTransitionView,
+    AssetTransferActionView,
+    AssetTransferListCreateView,
+    AssetVerificationListCreateView,
+    AssetVerificationResultCreateView,
+    BreakdownListCreateView,
+    CalibrationListCreateView,
+    GenerateDuePreventiveWorkOrdersView,
+    MaintenancePlanListCreateView,
+    WarrantyAmcContractListCreateView,
+    WorkOrderCloseView,
+    WorkOrderListCreateView,
+)
+
+urlpatterns = [
+    path("overview/", AssetOverviewView.as_view(), name="ast-overview"),
+    path("categories/", AssetCategoryListCreateView.as_view(), name="ast-categories"),
+    path("assets/", AssetListCreateView.as_view(), name="ast-assets"),
+    path("assets/register.csv", AssetRegisterCsvExportView.as_view(), name="ast-register-csv"),
+    path("assets/<uuid:asset_id>/", AssetDetailView.as_view(), name="ast-asset-detail"),
+    path("assets/<uuid:asset_id>/allocate/", AssetAllocateView.as_view(), name="ast-asset-allocate"),
+    path(
+        "assets/<uuid:asset_id>/status/",
+        AssetStatusTransitionView.as_view(),
+        name="ast-asset-status",
+    ),
+    path("transfers/", AssetTransferListCreateView.as_view(), name="ast-transfers"),
+    path(
+        "transfers/<uuid:transfer_id>/<str:action_name>/",
+        AssetTransferActionView.as_view(),
+        name="ast-transfer-action",
+    ),
+    path("maintenance-plans/", MaintenancePlanListCreateView.as_view(), name="ast-plans"),
+    path(
+        "maintenance-plans/generate-due/",
+        GenerateDuePreventiveWorkOrdersView.as_view(),
+        name="ast-plans-generate",
+    ),
+    path("breakdowns/", BreakdownListCreateView.as_view(), name="ast-breakdowns"),
+    path("work-orders/", WorkOrderListCreateView.as_view(), name="ast-work-orders"),
+    path(
+        "work-orders/<uuid:work_order_id>/close/",
+        WorkOrderCloseView.as_view(),
+        name="ast-work-order-close",
+    ),
+    path("calibrations/", CalibrationListCreateView.as_view(), name="ast-calibrations"),
+    path("contracts/", WarrantyAmcContractListCreateView.as_view(), name="ast-contracts"),
+    path("verifications/", AssetVerificationListCreateView.as_view(), name="ast-verifications"),
+    path(
+        "verification-results/",
+        AssetVerificationResultCreateView.as_view(),
+        name="ast-verification-results",
+    ),
+    path("disposals/", AssetDisposalListCreateView.as_view(), name="ast-disposals"),
+    path(
+        "disposals/<uuid:disposal_id>/approve/",
+        AssetDisposalApproveView.as_view(),
+        name="ast-disposal-approve",
+    ),
+]
