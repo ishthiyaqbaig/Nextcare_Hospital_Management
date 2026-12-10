@@ -1,10 +1,15 @@
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.views import APIView
 
+from apps.common.audit import record_audit_event
 from apps.common.pagination import NextCarePageNumberPagination
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
+from apps.radiology.pdf import render_imaging_report_pdf
 
 from .permissions import EmrPortalPermission
 from .serializers import (
@@ -27,6 +32,7 @@ from .services import (
     list_encounter_diagnoses,
     list_patient_allergies,
     prepare_patient_timeline_queryset,
+    released_radiology_versions,
 )
 
 
@@ -63,6 +69,35 @@ class EmrPatientTimelineView(APIView):
         )
         serialized = EmrPatientTimelineSerializer(payload).data
         return paginator.get_paginated_response(serialized)
+
+
+class EmrRadiologyPdfView(EmrPatientTimelineView):
+    @extend_schema(
+        summary="Download a released radiology report version for an authorized encounter",
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 403: dict, 404: dict},
+        tags=["EMR"],
+    )
+    def get(self, request, patient_id, report_id, version):
+        patient, actor, encounters = prepare_patient_timeline_queryset(request, str(patient_id))
+        row = get_object_or_404(
+            released_radiology_versions(
+                patient=patient, encounter_ids=encounters.values("id")
+            ).select_related("report__hospital", "report__order__patient", "report__order__procedure"),
+            report_id=report_id,
+            version=version,
+        )
+        response = HttpResponse(
+            render_imaging_report_pdf(row.report, row), content_type="application/pdf"
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["Content-Disposition"] = f'attachment; filename="radiology-{report_id}-v{version}.pdf"'
+        record_audit_event(
+            request=request, actor_user=actor.user, actor_role_code=actor.role_code,
+            action="emr.radiology_pdf.downloaded", module_code="FR-EMR",
+            resource_type="ImagingReport", resource_id=report_id,
+            after_snapshot={"version": version},
+        )
+        return response
 
 
 class EmrPatientAllergyCollectionView(APIView):

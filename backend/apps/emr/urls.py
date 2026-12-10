@@ -6,9 +6,15 @@ from .views import (
     EmrEncounterNoteCollectionView,
     EmrPatientAllergyCollectionView,
     EmrPatientTimelineView,
+    EmrRadiologyPdfView,
 )
 
 urlpatterns = [
+    path(
+        "patients/<uuid:patient_id>/radiology-reports/<uuid:report_id>/versions/<int:version>/pdf/",
+        EmrRadiologyPdfView.as_view(),
+        name="emr-radiology-report-pdf",
+    ),
     path(
         "patients/<str:patient_id>/timeline/",
         EmrPatientTimelineView.as_view(),

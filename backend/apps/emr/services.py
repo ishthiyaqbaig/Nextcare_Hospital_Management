@@ -1797,35 +1797,36 @@ def _read_canonical_prescription_integration(
         }
 
 
+def released_radiology_versions(*, patient, encounter_ids):
+    from apps.radiology.models import ImagingReportStatus, ImagingReportVersion
+
+    return ImagingReportVersion.objects.filter(
+        report__hospital_id=patient.hospital_id,
+        report__order__hospital_id=patient.hospital_id,
+        report__order__patient_id=patient.id,
+        report__order__encounter_id__in=encounter_ids,
+        status__in=[ImagingReportStatus.RELEASED, ImagingReportStatus.SUPERSEDED],
+        released_at__isnull=False,
+        approved_at__isnull=False,
+        approved_by__isnull=False,
+    )
+
+
 def _read_released_radiology_integration(
     *, patient: Patient, encounter_ids: list[uuid.UUID]
 ) -> dict[str, Any]:
     """Read the released FR-RAD source-of-truth without creating an EMR projection."""
     if not encounter_ids:
         return {"integration_status": "integrated", "dependency": None, "items": []}
-    from apps.radiology.models import ImagingReport, ImagingReportStatus
-
-    reports = (
-        ImagingReport.objects.filter(
-            hospital_id=patient.hospital_id,
-            order__patient_id=patient.id,
-            order__encounter_id__in=encounter_ids,
-            status=ImagingReportStatus.RELEASED,
-            released_at__isnull=False,
-        )
-        .select_related("order__procedure__modality", "approved_by")
-        .prefetch_related("versions")
-        .order_by("-released_at")
+    versions = (
+        released_radiology_versions(patient=patient, encounter_ids=encounter_ids)
+        .order_by("report_id", "-version")
+        .distinct("report_id")
+        .select_related("report__order__procedure__modality", "approved_by")
     )
     items = []
-    for report in reports[:50]:
-        version = (
-            report.versions.filter(status=ImagingReportStatus.RELEASED)
-            .order_by("-version")
-            .first()
-        )
-        if version is None:
-            continue
+    for version in sorted(versions, key=lambda row: row.released_at, reverse=True):
+        report = version.report
         items.append(
             {
                 "report_id": str(report.id),
@@ -1838,10 +1839,8 @@ def _read_released_radiology_integration(
                 "impression": version.impression,
                 "recommendations": version.recommendations,
                 "version": version.version,
-                "radiologist": report.approved_by.full_name
-                if report.approved_by_id
-                else "",
-                "released_at": report.released_at,
+                "radiologist": version.approved_by.full_name,
+                "released_at": version.released_at,
                 "completed_at": report.order.completed_at,
             }
         )

@@ -2536,6 +2536,29 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/emr/patients/{patient_id}/radiology-reports/{report_id}/versions/{version}/pdf/:
+    get:
+      operationId: emr_radiology_report_version_pdf
+      summary: Download an authorized released radiology report version
+      description: Requires EMR timeline access to the patient and originating encounter. Only previously approved and released versions are eligible.
+      tags: [EMR]
+      parameters:
+      - {name: patient_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: report_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer}}
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Private PDF download
+          headers:
+            Cache-Control:
+              schema: {type: string, example: 'private, no-store'}
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '403': {description: Clinical access denied}
+        '404': {description: Patient or released report version unavailable in scope}
   /api/v1/emr/patients/{patient_id}/timeline/:
     get:
       operationId: api_v1_emr_patients_timeline_retrieve
@@ -7532,6 +7555,9 @@ components:
         nursing_integration:
           $ref: '#/components/schemas/EmrIntegrationFeed'
         prescription_integration:
+          $ref: '#/components/schemas/EmrIntegrationFeed'
+        radiology_integration:
+          description: Latest released version per report for encounters on this page.
           $ref: '#/components/schemas/EmrIntegrationFeed'
       required:
       - allergies
