@@ -213,6 +213,7 @@ def _safe_emit_bed_realtime(
     try:
         envelope = validate_realtime_envelope(
             {
+                "event_id": str(uuid.uuid4()),
                 "event_type": event_type,
                 "schema_version": 1,
                 "resource_type": resource_type,
