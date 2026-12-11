@@ -28,7 +28,9 @@ That command bypassed `backend/pytest.ini`, which specifies `config.settings.tes
 |---|---|
 | Django system check, migration consistency, Ruff | Previously passed on isolated infrastructure; no related source change after that execution |
 | Relevant backend integration suite | `apps/integration/tests.py`: 6 passed |
+| Complete backend regression | 196 passed in 448.42 seconds using `config.settings.test` |
 | Routing + Developer C frontend tests | 6 files, 18 passed: App 3, Diagnostics 6, Radiology EMR report 1, Prescription 6, Pharmacy 1, Blood Bank 1 |
+| Complete frontend regression | 28 files, 100 tests passed |
 | ESLint | 0 errors, 7 existing warnings (Fast Refresh in `App.tsx`, `PublicCare.tsx`, `ThemeProvider.tsx`; four Diagnostics hook-dependency warnings) |
 | TypeScript/production build | passed; 1,682 modules transformed; existing >500 kB bundle-size warning |
 
