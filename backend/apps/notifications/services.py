@@ -59,6 +59,12 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "lab.order_created",
         "lab.report_released",
         "lab.result_critical",
+        "amb.request_created",
+        "amb.dispatched",
+        "amb.trip_completed",
+        "amb.trip_cancelled",
+        "amb.maintenance_due",
+        "amb.document_expiry",
     }
 )
 
