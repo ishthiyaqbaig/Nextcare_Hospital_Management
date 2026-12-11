@@ -2,6 +2,7 @@ from datetime import date, time
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.administration.models import Department, HospitalProfile
@@ -132,58 +133,75 @@ def _create_prl_context():
     RolePermission.objects.create(
         role=staff_role,
         permission=prl_perms[("payslip", PermissionAction.VIEW)],
-        scope_type=ScopeType.SELF,
+        scope_type=ScopeType.HOSPITAL,
     )
 
-    maker = User.objects.create(
+    maker = User.objects.create_user(
         username="prl_maker",
         email="maker@lksh.test",
+        password="StrongPass123!",
         identity_type=IdentityType.STAFF,
         account_state=AccountState.ACTIVE,
         is_staff=True,
+        is_active=True,
     )
-    maker.set_password("StrongPass123!")
-    maker.save()
 
-    checker = User.objects.create(
+    checker = User.objects.create_user(
         username="prl_checker",
         email="checker@lksh.test",
+        password="StrongPass123!",
         identity_type=IdentityType.STAFF,
         account_state=AccountState.ACTIVE,
         is_staff=True,
+        is_active=True,
     )
-    checker.set_password("StrongPass123!")
-    checker.save()
 
-    emp1_user = User.objects.create(
+    emp1_user = User.objects.create_user(
         username="emp1_user",
         email="emp1@lksh.test",
+        password="StrongPass123!",
         identity_type=IdentityType.STAFF,
         account_state=AccountState.ACTIVE,
         is_staff=True,
+        is_active=True,
     )
-    emp1_user.set_password("StrongPass123!")
-    emp1_user.save()
 
-    emp2_user = User.objects.create(
+    emp2_user = User.objects.create_user(
         username="emp2_user",
         email="emp2@lksh.test",
+        password="StrongPass123!",
         identity_type=IdentityType.STAFF,
         account_state=AccountState.ACTIVE,
         is_staff=True,
+        is_active=True,
     )
-    emp2_user.set_password("StrongPass123!")
-    emp2_user.save()
 
-    UserRole.objects.create(user=maker, role=maker_role, assigned_by=maker)
-    UserRole.objects.create(user=checker, role=checker_role, assigned_by=maker)
-    UserRole.objects.create(user=emp1_user, role=staff_role, assigned_by=maker)
-    UserRole.objects.create(user=emp2_user, role=staff_role, assigned_by=maker)
+    now = timezone.now()
+    maker_ur = UserRole.objects.create(
+        user=maker, role=maker_role, valid_from=now, assigned_by=maker
+    )
+    checker_ur = UserRole.objects.create(
+        user=checker, role=checker_role, valid_from=now, assigned_by=maker
+    )
+    emp1_ur = UserRole.objects.create(
+        user=emp1_user, role=staff_role, valid_from=now, assigned_by=maker
+    )
+    emp2_ur = UserRole.objects.create(
+        user=emp2_user, role=staff_role, valid_from=now, assigned_by=maker
+    )
 
-    WorkspaceGrant.objects.create(user=maker, workspace=hrms_ws, approved_by=maker)
-    WorkspaceGrant.objects.create(user=checker, workspace=hrms_ws, approved_by=maker)
-    WorkspaceGrant.objects.create(user=emp1_user, workspace=self_ws, approved_by=maker)
-    WorkspaceGrant.objects.create(user=emp2_user, workspace=self_ws, approved_by=maker)
+    WorkspaceGrant.objects.create(
+        user_role=maker_ur, workspace=hrms_ws, valid_from=now, approved_by=maker
+    )
+    WorkspaceGrant.objects.create(
+        user_role=checker_ur, workspace=hrms_ws, valid_from=now, approved_by=maker
+    )
+    WorkspaceGrant.objects.create(
+        user_role=emp1_ur, workspace=self_ws, valid_from=now, approved_by=maker
+    )
+    WorkspaceGrant.objects.create(
+        user_role=emp2_ur, workspace=self_ws, valid_from=now, approved_by=maker
+    )
 
     emp1 = Employee.objects.create(
         employee_code="EMP-PRL-001",
@@ -225,7 +243,7 @@ def _login_client(username: str, workspace: str = "hrms") -> APIClient:
     client = APIClient()
     resp = client.post(
         "/api/v1/auth/login/",
-        {"username": username, "password": "StrongPass123!"},
+        {"username": username, "password": "StrongPass123!", "workspace_slug": workspace},
         format="json",
     )
     assert resp.status_code == 200, resp.data
@@ -347,13 +365,13 @@ def test_prl_end_to_end_calculation_maker_checker_payment_and_pdf():
         start_time=time(20, 0),
         end_time=time(8, 0),
         is_overnight=True,
-        effective_from=date(2026, 1, 1),
     )
     ShiftAssignment.objects.create(
         employee=ctx["emp1"],
         shift=night_shift,
         department=ctx["dept_med"],
-        assignment_date=date(2026, 3, 5),
+        effective_from=date(2026, 3, 5),
+        effective_to=date(2026, 3, 5),
         status=ShiftAssignmentStatus.ACTIVE,
     )
     AttendanceRecord.objects.create(

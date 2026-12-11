@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import pytest
-from django.db import IntegrityError, close_old_connections
+from django.db import IntegrityError, close_old_connections, connections
 from rest_framework.test import APIClient
 
 from apps.appointments.models import Appointment, AppointmentStatus
@@ -22,24 +22,27 @@ def test_concurrent_same_slot_booking_allows_single_winner_under_pg():
 
     def attempt_book(idx: int):
         close_old_connections()
-        client = APIClient()
-        _attach_session(client, fx["rec_user"], fx["rec_grant"])
-        patient = fx["patient_1"] if idx == 1 else fx["patient_2"]
-        return client.post(
-            "/api/v1/appointments/",
-            data={
-                "patient_id": str(patient.id),
-                "doctor_id": str(fx["doc_profile_1"].id),
-                "department_id": str(fx["opd_dept"].id),
-                "start_at": _ist_iso(mon, 10, 0),
-                "end_at": _ist_iso(mon, 10, 15),
-                "visit_type": "new",
-                "booking_source": "counter",
-                "service_code": "CONS-OPD-GEN",
-            },
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"pg-conc-slot-{idx}",
-        )
+        try:
+            client = APIClient()
+            _attach_session(client, fx["rec_user"], fx["rec_grant"])
+            patient = fx["patient_1"] if idx == 1 else fx["patient_2"]
+            return client.post(
+                "/api/v1/appointments/",
+                data={
+                    "patient_id": str(patient.id),
+                    "doctor_id": str(fx["doc_profile_1"].id),
+                    "department_id": str(fx["opd_dept"].id),
+                    "start_at": _ist_iso(mon, 10, 0),
+                    "end_at": _ist_iso(mon, 10, 15),
+                    "visit_type": "new",
+                    "booking_source": "counter",
+                    "service_code": "CONS-OPD-GEN",
+                },
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"pg-conc-slot-{idx}",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(attempt_book, [1, 2]))
@@ -131,14 +134,17 @@ def test_concurrent_same_idempotency_key_booking_produces_one_record():
 
     def attempt_replay(_idx: int):
         close_old_connections()
-        client = APIClient()
-        _attach_session(client, fx["rec_user"], fx["rec_grant"])
-        return client.post(
-            "/api/v1/appointments/",
-            data=payload,
-            format="json",
-            HTTP_IDEMPOTENCY_KEY="pg-conc-same-key-1",
-        )
+        try:
+            client = APIClient()
+            _attach_session(client, fx["rec_user"], fx["rec_grant"])
+            return client.post(
+                "/api/v1/appointments/",
+                data=payload,
+                format="json",
+                HTTP_IDEMPOTENCY_KEY="pg-conc-same-key-1",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(attempt_replay, [1, 2]))
