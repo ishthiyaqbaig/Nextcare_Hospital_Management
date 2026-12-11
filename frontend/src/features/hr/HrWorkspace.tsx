@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { EmployeeProfilePanel } from "./EmployeeProfilePanel";
 import { RecruitmentOnboardingPanel } from "./RecruitmentOnboardingPanel";
+import { PayrollWorkspace } from "@/features/payroll/PayrollWorkspace";
 import {
   HR_INPUT_CLASS,
   type HrCredential,
@@ -232,6 +233,8 @@ export function HrWorkspace({
         </p>
       </Card>
     );
+  if (activeTab === "Payroll") {
+    return <PayrollWorkspace portal={portal} />;
   }
 
   if (activeTab === "Overview") {

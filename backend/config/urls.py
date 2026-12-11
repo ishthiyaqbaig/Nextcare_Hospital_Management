@@ -3,6 +3,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.blood_bank.views import BloodBankQueueView, EncounterBloodRequestsView
 from apps.common.views import HealthCheckView, ReadinessCheckView
+from apps.prescriptions.pharmacy import PharmacyQueueView
 
 urlpatterns = [
     path(
@@ -37,8 +38,15 @@ urlpatterns = [
     path("api/v1/emr/", include("apps.emr.urls")),
     path("api/v1/nursing/", include("apps.nursing.urls")),
     path("api/v1/prescriptions/", include("apps.prescriptions.urls")),
+    path("api/v1/pharmacy/queue/", PharmacyQueueView.as_view(), name="pharmacy-queue"),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/hr/", include("apps.hr.urls")),
     path("api/v1/lab/", include("apps.laboratory.urls")),
+    path("api/v1/hr/", include("apps.hr.urls")),
+    path("api/v1/attendance/", include("apps.attendance.urls")),
+    path("api/v1/housekeeping/", include("apps.housekeeping.urls")),
+    path("api/v1/cssd/", include("apps.cssd.urls")),
+    path("api/v1/payroll/", include("apps.payroll.urls")),
+    path("api/v1/assets/", include("apps.assets.urls")),
     path("api/v1/radiology/", include("apps.radiology.urls")),
 ]

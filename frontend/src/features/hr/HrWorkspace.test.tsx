@@ -265,6 +265,14 @@ describe("HrWorkspace (FR-HR)", () => {
       />,
     );
     expect(await screen.findByText(/upcoming FR-ATT module/)).toBeInTheDocument();
+  it("renders the FR-PRL boundary notice", async () => {
+    const { rerender } = render(
+      <HrWorkspace
+        portal={hrmsPortal}
+        activeTab="Overview"
+        onNavigateTab={vi.fn()}
+      />,
+    );
 
     rerender(
       <HrWorkspace
@@ -274,5 +282,6 @@ describe("HrWorkspace (FR-HR)", () => {
       />,
     );
     expect(await screen.findByText(/upcoming FR-PRL module/)).toBeInTheDocument();
+    expect(await screen.findByText(/Hospital Payroll, Statutory & Payslips/)).toBeInTheDocument();
   });
 });

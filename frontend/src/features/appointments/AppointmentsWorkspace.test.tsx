@@ -231,4 +231,80 @@ describe("AppointmentsWorkspace (FR-APT)", () => {
       );
     });
   });
+
+  it("reviews pending patient requests (approve/reject without premature check-in) and renders history", async () => {
+    const pendingAppt: AppointmentItem = {
+      ...sampleAppointment,
+      id: "apt-req-1",
+      appointment_number: "APT-2026-009001",
+      booking_source: "portal",
+      status: "requested",
+    };
+    vi.spyOn(aptApi, "listAppointmentsApi").mockResolvedValue({
+      items: [pendingAppt],
+      totalCount: 1,
+    });
+    const approveSpy = vi.spyOn(aptApi, "approveAppointmentApi").mockResolvedValue({
+      data: { ...pendingAppt, status: "confirmed" },
+      meta: { request_id: "6", timestamp: "", pagination: null },
+      links: null,
+    });
+    const rejectSpy = vi.spyOn(aptApi, "rejectAppointmentApi").mockResolvedValue({
+      data: { ...pendingAppt, status: "rejected", reject_reason: "Schedule blocked" },
+      meta: { request_id: "7", timestamp: "", pagination: null },
+      links: null,
+    });
+    vi.spyOn(aptApi, "getAppointmentHistoryApi").mockResolvedValue({
+      data: {
+        appointment: pendingAppt,
+        events: [
+          {
+            id: "ev-1",
+            action: "appointment.requested",
+            outcome: "success",
+            actor_role_code: "R-14",
+            occurred_at: "2026-12-07T03:00:00Z",
+            reason: "",
+            before_snapshot: null,
+            after_snapshot: { status: "requested" },
+          },
+        ],
+      },
+      meta: { request_id: "8", timestamp: "", pagination: null },
+      links: null,
+    });
+
+    render(<AppointmentsWorkspace language="en" />);
+    expect(await screen.findByText("APT-2026-009001")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check in" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(await screen.findByText("appointment.requested")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
+    expect(await screen.findByText("Rejection reason is required.")).toBeInTheDocument();
+    expect(rejectSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Rejection reason/i), {
+      target: { value: "Schedule blocked" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
+    await waitFor(() => {
+      expect(rejectSpy).toHaveBeenCalledWith(
+        "apt-req-1",
+        { reason: "Schedule blocked" },
+        expect.stringMatching(/^reject-/),
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => {
+      expect(approveSpy).toHaveBeenCalledWith(
+        "apt-req-1",
+        {},
+        expect.stringMatching(/^approve-/),
+      );
+    });
+  });
 });
