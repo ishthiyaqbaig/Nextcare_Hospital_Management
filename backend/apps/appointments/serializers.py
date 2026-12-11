@@ -65,6 +65,17 @@ class DoctorProfileSerializer(serializers.ModelSerializer):
         return obj.default_service.service_code if obj.default_service_id else None
 
 
+class PublicDoctorDirectorySerializer(serializers.ModelSerializer):
+    """Deliberately limited public doctor information; no staff identifiers or schedules."""
+    display_name = serializers.CharField(read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True)
+    specialization_name = serializers.CharField(source="specialization.name", read_only=True, allow_null=True)
+
+    class Meta:
+        model = DoctorProfile
+        fields = ["id", "display_name", "department_name", "specialization_name"]
+
+
 class EligibleStaffUserSerializer(serializers.Serializer):
     id = serializers.UUIDField(read_only=True)
     username = serializers.CharField(read_only=True)

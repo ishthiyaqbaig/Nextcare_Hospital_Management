@@ -1,10 +1,12 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 
+from .models import DoctorProfile
 from .permissions import AppointmentPortalPermission
 from .serializers import (
     AppointmentApproveRequestSerializer,
@@ -22,6 +24,7 @@ from .serializers import (
     DoctorScheduleSummarySerializer,
     DoctorScheduleUpdateSerializer,
     EligibleStaffUserSerializer,
+    PublicDoctorDirectorySerializer,
 )
 from .services import (
     approve_appointment,
@@ -257,6 +260,16 @@ class DoctorScheduleDetailPatchView(APIView):
         serializer.is_valid(raise_exception=True)
         payload = update_doctor_schedule(request, schedule_id, serializer.validated_data)
         return api_success(payload, request=request)
+
+
+class PublicDoctorDirectoryView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(summary="List publicly bookable doctors", responses={200: dict}, tags=["Appointments"])
+    def get(self, request):
+        queryset = DoctorProfile.objects.filter(is_available_for_booking=True).select_related("user", "department", "specialization")
+        return paginate_queryset(queryset, request, PublicDoctorDirectorySerializer)
 
 
 class AppointmentAvailabilityView(APIView):

@@ -378,6 +378,42 @@ def authenticate_portal_login(
     return user, matching_grant, user_session
 
 
+def authenticate_unified_login(
+    request, *, identifier: str, password: str, audience: str
+) -> tuple[User, WorkspaceGrant, UserSession]:
+    """Sign in by email or username and select an already-authorised workspace.
+
+    This intentionally never invents a role: the selected workspace is an existing,
+    active grant for the authenticated identity and is then processed by the same
+    lockout, session rotation and audit path as portal login.
+    """
+    normalized_identifier = identifier.strip()
+    user = User.objects.filter(
+        Q(username=normalized_identifier) | Q(email__iexact=normalized_identifier)
+    ).first()
+    if user is None:
+        raise LoginError("INVALID_CREDENTIALS", "Invalid credentials.", 401)
+
+    grants = active_grants_for_user(user).filter(
+        workspace__audience=audience or user.identity_type,
+        workspace__is_enabled=True,
+        workspace__requires_grant=True,
+    ).select_related("workspace").order_by("workspace__portal_index")
+    grant = grants.first()
+    if grant is None:
+        raise LoginError(
+            "WORKSPACE_ACCESS_DENIED",
+            "No authorised workspace is available for this sign-in.",
+            403,
+        )
+    return authenticate_portal_login(
+        request,
+        username=user.username,
+        password=password,
+        workspace_slug=grant.workspace.slug,
+    )
+
+
 def logout_session(request) -> None:
     raw_token = request.session.get("nc_session_token")
     now = timezone.now()

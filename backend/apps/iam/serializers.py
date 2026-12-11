@@ -7,6 +7,16 @@ class LoginRequestSerializer(serializers.Serializer):
     workspace_slug = serializers.SlugField(max_length=60)
 
 
+class UnifiedLoginRequestSerializer(serializers.Serializer):
+    """Email/username sign-in that lets the server select an authorised grant."""
+
+    identifier = serializers.CharField(max_length=254)
+    password = serializers.CharField(write_only=True, style={"input_type": "password"})
+    audience = serializers.ChoiceField(
+        choices=("patient", "staff"), required=False, default=None
+    )
+
+
 class WorkspaceSelectSerializer(serializers.Serializer):
     grant_id = serializers.UUIDField()
 

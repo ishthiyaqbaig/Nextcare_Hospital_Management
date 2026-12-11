@@ -1,0 +1,2 @@
+.login-links { display:flex; justify-content:space-between; gap:12px; margin-top:16px; }
+.login-links button { border:0; padding:0; background:transparent; color:var(--teal); font-size:12px; font-weight:800; }
