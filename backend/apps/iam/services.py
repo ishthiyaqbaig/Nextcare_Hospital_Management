@@ -395,7 +395,7 @@ def authenticate_unified_login(
         raise LoginError("INVALID_CREDENTIALS", "Invalid credentials.", 401)
 
     grants = active_grants_for_user(user).filter(
-        workspace__audience=audience,
+        workspace__audience=audience or user.identity_type,
         workspace__is_enabled=True,
         workspace__requires_grant=True,
     ).select_related("workspace").order_by("workspace__portal_index")

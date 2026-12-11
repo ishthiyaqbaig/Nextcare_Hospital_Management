@@ -13,7 +13,7 @@ class UnifiedLoginRequestSerializer(serializers.Serializer):
     identifier = serializers.CharField(max_length=254)
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
     audience = serializers.ChoiceField(
-        choices=("patient", "staff"), required=False, default="patient"
+        choices=("patient", "staff"), required=False, default=None
     )
 
 

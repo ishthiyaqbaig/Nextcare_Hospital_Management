@@ -11,7 +11,11 @@ from .views import (
     PublicDoctorDirectoryView,
 )
 
+from .phone_booking import RequestCallback, ReceptionCallbacks
+
 urlpatterns = [
+    path("phone-requests/", RequestCallback.as_view()),
+    path("reception-callbacks/", ReceptionCallbacks.as_view()),
     path("public-doctors/", PublicDoctorDirectoryView.as_view(), name="appointments-public-doctors"),
     path("doctors/", DoctorListView.as_view(), name="appointments-doctors"),
     path(
