@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as diagnosticsApi from "@/features/diagnostics/api";
 import * as emrApi from "@/features/emr/api";
 import * as nursingApi from "@/features/nursing/api";
 import type { NursingAssessment } from "@/features/nursing/types";
+import * as paymentUtils from "@/features/payments/paymentUtils";
 import * as opdApi from "./api";
 import { DoctorWorkspace } from "./DoctorWorkspace";
 import type { OpdEncounterItem } from "./types";
@@ -177,6 +179,50 @@ describe("DoctorWorkspace (FR-OPD)", () => {
     vi.spyOn(nursingApi, "listNursingAssessmentsApi").mockResolvedValue({
       items: [],
       totalCount: 0,
+    });
+    vi.spyOn(diagnosticsApi, "listLabTests").mockResolvedValue([]);
+    vi.spyOn(diagnosticsApi, "listLabTestPackages").mockResolvedValue([]);
+    vi.spyOn(diagnosticsApi, "listCriticalLabResults").mockResolvedValue([]);
+    vi.spyOn(diagnosticsApi, "listLabReports").mockResolvedValue([]);
+    vi.spyOn(opdApi, "listOpdReferralTargetsApi").mockResolvedValue({
+      data: {
+        departments: [
+          { id: "dept-opd", code: "OPD-GEN", name: "General Medicine" },
+          { id: "dept-card", code: "CARD", name: "Cardiology" },
+        ],
+        doctors: [
+          {
+            id: "doc-2",
+            display_name: "Dr. Meera Nair",
+            specialization_name: "Cardiology",
+            department_id: "dept-card",
+            department_code: "CARD",
+            department_name: "Cardiology",
+          },
+        ],
+      },
+      meta: { request_id: "t1", timestamp: "", pagination: null },
+      links: null,
+    });
+    vi.spyOn(opdApi, "listEncounterReferralsApi").mockResolvedValue({
+      data: [],
+      meta: { request_id: "r0", timestamp: "", pagination: null },
+      links: null,
+    });
+    vi.spyOn(opdApi, "listEncounterAdmissionRecommendationsApi").mockResolvedValue({
+      data: [],
+      meta: { request_id: "a0", timestamp: "", pagination: null },
+      links: null,
+    });
+    vi.spyOn(opdApi, "listEncounterCertificatesApi").mockResolvedValue({
+      data: [],
+      meta: { request_id: "c0", timestamp: "", pagination: null },
+      links: null,
+    });
+    vi.spyOn(opdApi, "getOpdFollowUpPlanApi").mockResolvedValue({
+      data: null,
+      meta: { request_id: "f1", timestamp: "", pagination: null },
+      links: null,
     });
   });
 
@@ -392,5 +438,288 @@ describe("DoctorWorkspace (FR-OPD)", () => {
       expect(timelineSpy.mock.calls.length).toBeGreaterThan(initialTimelineCalls);
     });
     expect(await screen.findByText("38.20 °C")).toBeInTheDocument();
+  });
+
+  it("downloads consultation summary PDF and saves structured follow-up plan", async () => {
+    const inProgressEncounter: OpdEncounterItem = {
+      ...sampleDraftEncounter,
+      status: "in_progress",
+      started_at: "2026-12-06T03:10:00Z",
+    };
+    vi.spyOn(opdApi, "listOpdWorklistApi").mockResolvedValue({
+      items: [inProgressEncounter],
+      totalCount: 1,
+    });
+    vi.spyOn(opdApi, "getOpdEncounterDetailApi").mockResolvedValue({
+      data: inProgressEncounter,
+      meta: { request_id: "1", timestamp: "", pagination: null },
+      links: null,
+    });
+    const pdfBlob = new Blob(["%PDF-1.4\n"], { type: "application/pdf" });
+    const summarySpy = vi
+      .spyOn(opdApi, "downloadOpdSummaryPdfApi")
+      .mockResolvedValue(pdfBlob);
+    const downloadSpy = vi
+      .spyOn(paymentUtils, "triggerBlobDownload")
+      .mockImplementation(() => {});
+    const fuSpy = vi.spyOn(opdApi, "upsertOpdFollowUpPlanApi").mockResolvedValue({
+      data: {
+        id: "fu-1",
+        encounter_id: "enc-1",
+        patient_id: "pat-1",
+        doctor_id: "doc-1",
+        department_id: "dept-opd",
+        follow_up_date: "2026-12-20",
+        follow_up_department_id: "dept-opd",
+        follow_up_department_name: "General Medicine",
+        instructions: "Review CBC and fever chart",
+        warning_signs: "High fever > 102F",
+        status: "scheduled",
+        created_at: "2026-12-06T03:15:00Z",
+        updated_at: "2026-12-06T03:15:00Z",
+      },
+      meta: { request_id: "fu-1", timestamp: "", pagination: null },
+      links: null,
+    });
+
+    const { container } = render(<DoctorWorkspace language="en" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open consultation" }));
+
+    expect(
+      await screen.findByText("Consultation Documents & Structured Follow-Up"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Download Consultation Summary PDF/i }),
+    );
+    await waitFor(() => {
+      expect(summarySpy).toHaveBeenCalledWith("enc-1");
+      expect(downloadSpy).toHaveBeenCalledWith(pdfBlob, "ENC-2026-000101-summary.pdf");
+    });
+
+    fireEvent.change(screen.getByLabelText(/Follow-up Date \(IST\)/i), {
+      target: { value: "2026-12-20" },
+    });
+    fireEvent.change(container.querySelector("#opd-fu-instr")!, {
+      target: { value: "Review CBC and fever chart" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save Follow-Up Plan" }));
+
+    await waitFor(() => {
+      expect(fuSpy).toHaveBeenCalledWith(
+        "enc-1",
+        expect.objectContaining({
+          follow_up_date: "2026-12-20",
+          instructions: "Review CBC and fever chart",
+        }),
+      );
+    });
+    expect(
+      await screen.findByText(/Follow-up scheduled for 2026-12-20\./i),
+    ).toBeInTheDocument();
+  });
+
+  it("creates and cancels referrals, recommends admission, issues certificate PDF, and supports Telugu", async () => {
+    const inProgressEncounter: OpdEncounterItem = {
+      ...sampleDraftEncounter,
+      status: "in_progress",
+      started_at: "2026-12-06T03:10:00Z",
+    };
+    vi.spyOn(opdApi, "listOpdWorklistApi").mockResolvedValue({
+      items: [inProgressEncounter],
+      totalCount: 1,
+    });
+    vi.spyOn(opdApi, "getOpdEncounterDetailApi").mockResolvedValue({
+      data: inProgressEncounter,
+      meta: { request_id: "1", timestamp: "", pagination: null },
+      links: null,
+    });
+    const refSpy = vi.spyOn(opdApi, "createOpdReferralApi").mockResolvedValue({
+      data: {
+        id: "ref-1",
+        referral_number: "REF-2026-000001",
+        encounter_id: "enc-1",
+        encounter_number: "ENC-2026-000101",
+        patient_id: "pat-1",
+        uhid: "NC-2026-001001",
+        patient_name: "Kiran Rao",
+        referring_doctor_id: "doc-1",
+        referring_doctor_name: "Dr. Arjun Sharma",
+        referring_department_id: "dept-opd",
+        referring_department_name: "General Medicine",
+        referral_type: "internal_department",
+        target_department_id: "dept-card",
+        target_department_name: "Cardiology",
+        target_doctor_id: null,
+        target_doctor_name: null,
+        external_specialist_name: "",
+        external_facility_name: "",
+        urgency: "urgent",
+        reason: "Evaluate persistent tachycardia",
+        clinical_summary: "",
+        status: "active",
+        acknowledgement_note: "",
+        acknowledged_at: null,
+        cancel_reason: "",
+        cancelled_at: null,
+        created_at: "2026-12-06T03:15:00Z",
+        updated_at: "2026-12-06T03:15:00Z",
+      },
+      meta: { request_id: "r1", timestamp: "", pagination: null },
+      links: null,
+    });
+    const cancelRefSpy = vi.spyOn(opdApi, "cancelOpdReferralApi").mockResolvedValue({
+      data: {
+        id: "ref-1",
+        referral_number: "REF-2026-000001",
+        encounter_id: "enc-1",
+        encounter_number: "ENC-2026-000101",
+        patient_id: "pat-1",
+        uhid: "NC-2026-001001",
+        patient_name: "Kiran Rao",
+        referring_doctor_id: "doc-1",
+        referring_doctor_name: "Dr. Arjun Sharma",
+        referring_department_id: "dept-opd",
+        referring_department_name: "General Medicine",
+        referral_type: "internal_department",
+        target_department_id: "dept-card",
+        target_department_name: "Cardiology",
+        target_doctor_id: null,
+        target_doctor_name: null,
+        external_specialist_name: "",
+        external_facility_name: "",
+        urgency: "urgent",
+        reason: "Evaluate persistent tachycardia",
+        clinical_summary: "",
+        status: "cancelled",
+        acknowledgement_note: "",
+        acknowledged_at: null,
+        cancel_reason: "Entered for wrong department",
+        cancelled_at: "2026-12-06T03:18:00Z",
+        created_at: "2026-12-06T03:15:00Z",
+        updated_at: "2026-12-06T03:18:00Z",
+      },
+      meta: { request_id: "r2", timestamp: "", pagination: null },
+      links: null,
+    });
+    const admSpy = vi
+      .spyOn(opdApi, "createAdmissionRecommendationApi")
+      .mockResolvedValue({
+        data: {
+          id: "adm-1",
+          recommendation_number: "ADMREC-2026-000001",
+          encounter_id: "enc-1",
+          encounter_number: "ENC-2026-000101",
+          patient_id: "pat-1",
+          uhid: "NC-2026-001001",
+          patient_name: "Kiran Rao",
+          recommended_by_doctor_id: "doc-1",
+          recommended_by_doctor_name: "Dr. Arjun Sharma",
+          originating_department_id: "dept-opd",
+          originating_department_name: "General Medicine",
+          recommended_department_id: "dept-opd",
+          recommended_department_name: "General Medicine",
+          admission_type: "urgent",
+          preferred_ward_type: "general",
+          provisional_diagnosis: "Acute dengue fever",
+          clinical_indication: "Falling platelets and dehydration",
+          estimated_length_of_stay_days: 3,
+          isolation_required: false,
+          status: "recommended",
+          cancel_reason: "",
+          cancelled_at: null,
+          created_at: "2026-12-06T03:16:00Z",
+          updated_at: "2026-12-06T03:16:00Z",
+        },
+        meta: { request_id: "a1", timestamp: "", pagination: null },
+        links: null,
+      });
+    const certSpy = vi.spyOn(opdApi, "createMedicalCertificateApi").mockResolvedValue({
+      data: {
+        id: "cert-1",
+        certificate_number: "CERT-2026-000001",
+        encounter_id: "enc-1",
+        encounter_number: "ENC-2026-000101",
+        patient_id: "pat-1",
+        uhid: "NC-2026-001001",
+        patient_name: "Kiran Rao",
+        doctor_id: "doc-1",
+        department_id: "dept-opd",
+        doctor_name_snapshot: "Dr. Arjun Sharma",
+        doctor_registration_snapshot: "MED-001",
+        department_name_snapshot: "General Medicine",
+        certificate_type: "sick_leave",
+        valid_from: "2026-12-06",
+        valid_to: "2026-12-08",
+        rest_days: 3,
+        fitness_status: "",
+        clinical_remarks: "Needs 3 days home rest",
+        status: "issued",
+        issued_at: "2026-12-06T03:17:00Z",
+        cancel_reason: "",
+        cancelled_at: null,
+        created_at: "2026-12-06T03:17:00Z",
+        updated_at: "2026-12-06T03:17:00Z",
+      },
+      meta: { request_id: "c1", timestamp: "", pagination: null },
+      links: null,
+    });
+    const certPdfSpy = vi
+      .spyOn(opdApi, "downloadMedicalCertificatePdfApi")
+      .mockResolvedValue(new Blob(["%PDF-1.4\n"], { type: "application/pdf" }));
+    vi.spyOn(paymentUtils, "triggerBlobDownload").mockImplementation(() => {});
+
+    const { container, rerender } = render(<DoctorWorkspace language="en" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open consultation" }));
+
+    // Referral create + inline cancel
+    fireEvent.change(await screen.findByLabelText(/Referral Reason/i), {
+      target: { value: "Evaluate persistent tachycardia" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create Referral" }));
+    expect(await screen.findAllByText(/REF-2026-000001/i)).not.toHaveLength(0);
+    expect(refSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.change(
+      screen.getByPlaceholderText("Mandatory cancellation reason"),
+      { target: { value: "Entered for wrong department" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm cancel" }));
+    await waitFor(() => {
+      expect(cancelRefSpy).toHaveBeenCalledWith(
+        "ref-1",
+        "Entered for wrong department",
+      );
+    });
+
+    // Admission recommendation
+    fireEvent.change(container.querySelector("#opd-adm-diag")!, {
+      target: { value: "Acute dengue fever" },
+    });
+    fireEvent.change(container.querySelector("#opd-adm-ind")!, {
+      target: { value: "Falling platelets and dehydration" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Recommend Admission" }));
+    expect(await screen.findAllByText(/ADMREC-2026-000001/i)).not.toHaveLength(0);
+    expect(admSpy).toHaveBeenCalledTimes(1);
+
+    // Medical certificate + PDF
+    fireEvent.change(container.querySelector("#opd-cert-remarks")!, {
+      target: { value: "Needs 3 days home rest" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Issue Certificate" }));
+    expect(await screen.findAllByText(/CERT-2026-000001/i)).not.toHaveLength(0);
+    expect(certSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Download Certificate PDF" }));
+    await waitFor(() => {
+      expect(certPdfSpy).toHaveBeenCalledWith("cert-1");
+    });
+
+    rerender(<DoctorWorkspace language="te" />);
+    expect(
+      await screen.findByText("సంప్రదింపు పత్రాలు మరియు తదుపరి ప్లాన్"),
+    ).toBeInTheDocument();
   });
 });

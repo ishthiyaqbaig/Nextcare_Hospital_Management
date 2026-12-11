@@ -6783,6 +6783,211 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/opd/admission-recommendations/{recommendation_id}/cancel/:
+    post:
+      operationId: api_v1_opd_admission_recommendations_cancel_create
+      description: Cancel recommended inpatient admission with mandatory reason.
+      summary: Cancel OPD admission recommendation
+      parameters:
+      - in: path
+        name: recommendation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdAdmissionRecommendation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/certificates/{certificate_id}/cancel/:
+    post:
+      operationId: api_v1_opd_certificates_cancel_create
+      description: Cancel an issued OPD medical certificate with mandatory reason.
+      summary: Cancel OPD medical certificate
+      parameters:
+      - in: path
+        name: certificate_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdMedicalCertificate'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/certificates/{certificate_id}/pdf/:
+    get:
+      operationId: api_v1_opd_certificates_pdf_retrieve
+      description: Download/preview ReportLab Medical Certificate PDF.
+      summary: Download OPD medical certificate PDF (FR-OPD)
+      parameters:
+      - in: path
+        name: certificate_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/opd/encounters/:
     get:
       operationId: api_v1_opd_encounters_list
@@ -6957,6 +7162,256 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/opd/encounters/{encounter_id}/admission-recommendation/:
+    get:
+      operationId: api_v1_opd_encounters_admission_recommendation_list
+      description: List or create inpatient admission recommendation on an assigned
+        OPD Encounter.
+      summary: List admission recommendations for an encounter
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpdAdmissionRecommendation'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_opd_encounters_admission_recommendation_create
+      description: List or create inpatient admission recommendation on an assigned
+        OPD Encounter.
+      summary: Recommend inpatient admission and emit IPD handoff outbox event
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdAdmissionRecommendationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdAdmissionRecommendationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdAdmissionRecommendationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdAdmissionRecommendation'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdAdmissionRecommendation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/encounters/{encounter_id}/certificates/:
+    get:
+      operationId: api_v1_opd_encounters_certificates_list
+      description: List or issue OPD medical certificates for an assigned Encounter.
+      summary: List OPD medical certificates for an encounter
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpdMedicalCertificate'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_opd_encounters_certificates_create
+      description: List or issue OPD medical certificates for an assigned Encounter.
+      summary: Issue printable OPD medical certificate
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdMedicalCertificateCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdMedicalCertificateCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdMedicalCertificateCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdMedicalCertificate'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdMedicalCertificate'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/opd/encounters/{encounter_id}/complete/:
     post:
       operationId: api_v1_opd_encounters_complete_create
@@ -7008,6 +7463,241 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/opd/encounters/{encounter_id}/follow-up-plan/:
+    get:
+      operationId: api_v1_opd_encounters_follow_up_plan_retrieve
+      description: Retrieve or save structured OPD follow-up plan on an assigned Encounter.
+      summary: Get structured OPD follow-up plan
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdFollowUpPlan'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: api_v1_opd_encounters_follow_up_plan_update
+      description: Retrieve or save structured OPD follow-up plan on an assigned Encounter.
+      summary: Create or update structured OPD follow-up plan
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdFollowUpPlanUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdFollowUpPlanUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdFollowUpPlanUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdFollowUpPlan'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/encounters/{encounter_id}/referrals/:
+    get:
+      operationId: api_v1_opd_encounters_referrals_list
+      description: List or create specialist referrals on an assigned OPD Encounter.
+      summary: List specialist referrals for an encounter
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpdReferral'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_opd_encounters_referrals_create
+      description: List or create specialist referrals on an assigned OPD Encounter.
+      summary: Create specialist referral during active OPD consultation
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdReferralCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdReferralCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdReferralCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdReferral'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdReferral'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/opd/encounters/{encounter_id}/start/:
     post:
       operationId: api_v1_opd_encounters_start_create
@@ -7029,6 +7719,279 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OpdEncounterDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/encounters/{encounter_id}/summary-pdf/:
+    get:
+      operationId: api_v1_opd_encounters_summary_pdf_retrieve
+      description: Download/preview official ReportLab OPD Consultation Summary PDF.
+      summary: Download OPD consultation summary PDF (FR-OPD)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/referral-targets/:
+    get:
+      operationId: api_v1_opd_referral_targets_retrieve
+      description: List clinical departments and specialist doctors available for
+        internal referral.
+      summary: List active clinical departments and specialists for OPD referral
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdReferralTargets'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/referrals/:
+    get:
+      operationId: api_v1_opd_referrals_list
+      description: List outgoing or incoming specialist referrals for current doctor.
+      summary: List outgoing/incoming specialist referrals for active doctor
+      parameters:
+      - in: query
+        name: direction
+        schema:
+          type: string
+      tags:
+      - OPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpdReferral'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/referrals/{referral_id}/acknowledge/:
+    post:
+      operationId: api_v1_opd_referrals_acknowledge_create
+      description: Target specialist or target department R-03 acknowledgement for
+        incoming referrals.
+      summary: Accept or complete an incoming internal specialist referral
+      parameters:
+      - in: path
+        name: referral_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdReferralAcknowledgeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdReferralAcknowledgeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdReferralAcknowledgeRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdReferral'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/opd/referrals/{referral_id}/cancel/:
+    post:
+      operationId: api_v1_opd_referrals_cancel_create
+      description: Cancel an active OPD specialist referral with mandatory reason.
+      summary: Cancel active OPD specialist referral
+      parameters:
+      - in: path
+        name: referral_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - OPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpdCancelReasonRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpdReferral'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
         '401':
           content:
@@ -11776,6 +12739,18 @@ components:
         * `low` - Low
         * `high` - High
         * `critical` - Critical
+    AdmissionTypeEnum:
+      enum:
+      - elective
+      - urgent
+      - emergency
+      - day_care
+      type: string
+      description: |-
+        * `elective` - Elective
+        * `urgent` - Urgent
+        * `emergency` - Emergency
+        * `day_care` - Day Care
     AppointmentApproveRequestRequest:
       type: object
       properties:
@@ -12438,6 +13413,18 @@ components:
       description: |-
         * `routine` - Routine
         * `urgent` - Urgent
+    CertificateTypeEnum:
+      enum:
+      - sick_leave
+      - fitness
+      - attendance
+      - medical_unfitness
+      type: string
+      description: |-
+        * `sick_leave` - Medical / Sick Leave Certificate
+        * `fitness` - Medical Fitness Certificate
+        * `attendance` - OPD Attendance Certificate
+        * `medical_unfitness` - Medical Unfitness / Rest Certificate
     ChannelEnum:
       enum:
       - in_app
@@ -13517,7 +14504,9 @@ components:
       - lab.report_released
       - lab.result_critical
       - nur.completed
+      - opd.admission_recommended
       - opd.completed
+      - opd.referral
       - pat.registered
       - pay.payment_recorded
       - pay.refund_approved
@@ -13545,7 +14534,9 @@ components:
         * `lab.report_released` - lab.report_released
         * `lab.result_critical` - lab.result_critical
         * `nur.completed` - nur.completed
+        * `opd.admission_recommended` - opd.admission_recommended
         * `opd.completed` - opd.completed
+        * `opd.referral` - opd.referral
         * `pat.registered` - pat.registered
         * `pay.payment_recorded` - pay.payment_recorded
         * `pay.refund_approved` - pay.refund_approved
@@ -16369,6 +17360,160 @@ components:
       - reason
       - started_at
       - visit_type
+    OpdAdmissionRecommendation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        recommendation_number:
+          type: string
+          maxLength: 32
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_number:
+          type: string
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        recommended_by_doctor_id:
+          type: string
+          format: uuid
+          readOnly: true
+        recommended_by_doctor_name:
+          type: string
+          readOnly: true
+        originating_department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        originating_department_name:
+          type: string
+          readOnly: true
+        recommended_department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        recommended_department_name:
+          type: string
+          readOnly: true
+        admission_type:
+          $ref: '#/components/schemas/AdmissionTypeEnum'
+        preferred_ward_type:
+          $ref: '#/components/schemas/PreferredWardTypeEnum'
+        provisional_diagnosis:
+          type: string
+          maxLength: 300
+        clinical_indication:
+          type: string
+        estimated_length_of_stay_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        isolation_required:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/OpdAdmissionRecommendationStatusEnum'
+        cancel_reason:
+          type: string
+          maxLength: 300
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - clinical_indication
+      - created_at
+      - encounter_id
+      - encounter_number
+      - id
+      - originating_department_id
+      - originating_department_name
+      - patient_id
+      - patient_name
+      - provisional_diagnosis
+      - recommendation_number
+      - recommended_by_doctor_id
+      - recommended_by_doctor_name
+      - recommended_department_id
+      - recommended_department_name
+      - uhid
+      - updated_at
+    OpdAdmissionRecommendationCreateRequest:
+      type: object
+      properties:
+        recommended_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_type:
+          allOf:
+          - $ref: '#/components/schemas/AdmissionTypeEnum'
+          default: elective
+        preferred_ward_type:
+          allOf:
+          - $ref: '#/components/schemas/PreferredWardTypeEnum'
+          default: general
+        provisional_diagnosis:
+          type: string
+          minLength: 1
+          maxLength: 300
+        clinical_indication:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        estimated_length_of_stay_days:
+          type: integer
+          maximum: 365
+          minimum: 1
+          nullable: true
+        isolation_required:
+          type: boolean
+          default: false
+      required:
+      - clinical_indication
+      - provisional_diagnosis
+    OpdAdmissionRecommendationStatusEnum:
+      enum:
+      - recommended
+      - ipd_acknowledged
+      - admitted
+      - cancelled
+      type: string
+      description: |-
+        * `recommended` - Recommended
+        * `ipd_acknowledged` - IPD Acknowledged
+        * `admitted` - Admitted
+        * `cancelled` - Cancelled
+    OpdCancelReasonRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - reason
     OpdEncounterDetail:
       type: object
       description: Canonical OPD Encounter & Worklist representation backed by prefetched
@@ -16508,6 +17653,433 @@ components:
       - queue_token_status
       - uhid
       - updated_at
+    OpdFollowUpPlan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        doctor_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        follow_up_date:
+          type: string
+          format: date
+        follow_up_department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        follow_up_department_name:
+          type: string
+          nullable: true
+          readOnly: true
+        instructions:
+          type: string
+        warning_signs:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpdFollowUpPlanStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department_id
+      - doctor_id
+      - encounter_id
+      - follow_up_date
+      - follow_up_department_id
+      - follow_up_department_name
+      - id
+      - instructions
+      - patient_id
+      - updated_at
+    OpdFollowUpPlanStatusEnum:
+      enum:
+      - scheduled
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    OpdFollowUpPlanUpsertRequest:
+      type: object
+      properties:
+        follow_up_date:
+          type: string
+          format: date
+        follow_up_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        instructions:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        warning_signs:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - follow_up_date
+      - instructions
+    OpdMedicalCertificate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        certificate_number:
+          type: string
+          maxLength: 32
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_number:
+          type: string
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        doctor_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        certificate_type:
+          $ref: '#/components/schemas/CertificateTypeEnum'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+          nullable: true
+        rest_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        fitness_status:
+          type: string
+          maxLength: 160
+        clinical_remarks:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpdMedicalCertificateStatusEnum'
+        doctor_name_snapshot:
+          type: string
+          maxLength: 200
+        doctor_registration_snapshot:
+          type: string
+          maxLength: 80
+        department_name_snapshot:
+          type: string
+          maxLength: 160
+        issued_at:
+          type: string
+          format: date-time
+        cancel_reason:
+          type: string
+          maxLength: 300
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - certificate_number
+      - clinical_remarks
+      - created_at
+      - department_id
+      - department_name_snapshot
+      - doctor_id
+      - doctor_name_snapshot
+      - encounter_id
+      - encounter_number
+      - id
+      - patient_id
+      - patient_name
+      - uhid
+      - updated_at
+      - valid_from
+    OpdMedicalCertificateCreateRequest:
+      type: object
+      properties:
+        certificate_type:
+          allOf:
+          - $ref: '#/components/schemas/CertificateTypeEnum'
+          default: sick_leave
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+          nullable: true
+        rest_days:
+          type: integer
+          maximum: 365
+          minimum: 1
+          nullable: true
+        fitness_status:
+          type: string
+          default: ''
+          maxLength: 160
+        clinical_remarks:
+          type: string
+          minLength: 1
+          maxLength: 4000
+      required:
+      - clinical_remarks
+      - valid_from
+    OpdMedicalCertificateStatusEnum:
+      enum:
+      - issued
+      - cancelled
+      type: string
+      description: |-
+        * `issued` - Issued
+        * `cancelled` - Cancelled
+    OpdReferral:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        referral_number:
+          type: string
+          maxLength: 32
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_number:
+          type: string
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        referring_doctor_id:
+          type: string
+          format: uuid
+          readOnly: true
+        referring_doctor_name:
+          type: string
+          readOnly: true
+        referring_department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        referring_department_name:
+          type: string
+          readOnly: true
+        referral_type:
+          $ref: '#/components/schemas/ReferralTypeEnum'
+        target_department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        target_department_name:
+          type: string
+          nullable: true
+          readOnly: true
+        target_doctor_id:
+          type: string
+          format: uuid
+          readOnly: true
+        target_doctor_name:
+          type: string
+          nullable: true
+          readOnly: true
+        external_specialist_name:
+          type: string
+          maxLength: 160
+        external_facility_name:
+          type: string
+          maxLength: 200
+        urgency:
+          $ref: '#/components/schemas/UrgencyEnum'
+        reason:
+          type: string
+          maxLength: 500
+        clinical_summary:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpdReferralStatusEnum'
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        acknowledgement_note:
+          type: string
+          maxLength: 300
+        cancel_reason:
+          type: string
+          maxLength: 300
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - encounter_id
+      - encounter_number
+      - id
+      - patient_id
+      - patient_name
+      - reason
+      - referral_number
+      - referring_department_id
+      - referring_department_name
+      - referring_doctor_id
+      - referring_doctor_name
+      - target_department_id
+      - target_department_name
+      - target_doctor_id
+      - target_doctor_name
+      - uhid
+      - updated_at
+    OpdReferralAcknowledgeRequest:
+      type: object
+      properties:
+        status:
+          allOf:
+          - $ref: '#/components/schemas/OpdReferralAcknowledgeStatusEnum'
+          default: accepted
+        note:
+          type: string
+          default: ''
+          maxLength: 300
+    OpdReferralAcknowledgeStatusEnum:
+      enum:
+      - accepted
+      - completed
+      type: string
+      description: |-
+        * `accepted` - accepted
+        * `completed` - completed
+    OpdReferralCreateRequest:
+      type: object
+      properties:
+        referral_type:
+          allOf:
+          - $ref: '#/components/schemas/ReferralTypeEnum'
+          default: internal_department
+        target_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        target_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        external_specialist_name:
+          type: string
+          default: ''
+          maxLength: 160
+        external_facility_name:
+          type: string
+          default: ''
+          maxLength: 200
+        urgency:
+          allOf:
+          - $ref: '#/components/schemas/UrgencyEnum'
+          default: routine
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        clinical_summary:
+          type: string
+          default: ''
+          maxLength: 4000
+      required:
+      - reason
+    OpdReferralStatusEnum:
+      enum:
+      - active
+      - accepted
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `active` - Active
+        * `accepted` - Accepted
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    OpdReferralTargets:
+      type: object
+      properties:
+        departments:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        doctors:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - departments
+      - doctors
     PatchedDepartmentPatchRequest:
       type: object
       properties:
@@ -18372,6 +19944,22 @@ components:
       description: |-
         * `en` - English
         * `te` - Telugu
+    PreferredWardTypeEnum:
+      enum:
+      - general
+      - semi_private
+      - private
+      - icu
+      - isolation
+      - maternity
+      type: string
+      description: |-
+        * `general` - General Ward
+        * `semi_private` - Semi-Private
+        * `private` - Private Room
+        * `icu` - ICU / High Dependency
+        * `isolation` - Isolation
+        * `maternity` - Maternity
     PreparationRequest:
       type: object
       properties:
@@ -19136,6 +20724,16 @@ components:
         * `outreach_camp` - Rural / Health Camp
         * `government_scheme` - Government Scheme / Programme
         * `other` - Other
+    ReferralTypeEnum:
+      enum:
+      - internal_department
+      - internal_doctor
+      - external
+      type: string
+      description: |-
+        * `internal_department` - Internal Department
+        * `internal_doctor` - Internal Specialist
+        * `external` - External Facility / Specialist
     Refund:
       type: object
       properties:
@@ -19729,6 +21327,16 @@ components:
       - service_id
       - tariff_id
       - unit_price
+    UrgencyEnum:
+      enum:
+      - routine
+      - urgent
+      - emergency
+      type: string
+      description: |-
+        * `routine` - Routine
+        * `urgent` - Urgent
+        * `emergency` - Emergency
     VerificationSourceEnum:
       enum:
       - none

@@ -46,6 +46,8 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "que.called",
         "nur.completed",
         "opd.completed",
+        "opd.referral",
+        "opd.admission_recommended",
         "emr.allergy_changed",
         "rx.finalized",
         "bil.charge_ready",

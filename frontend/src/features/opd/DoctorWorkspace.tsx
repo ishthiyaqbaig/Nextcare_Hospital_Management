@@ -29,12 +29,16 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmrClinicalPanel } from "@/features/emr/EmrClinicalPanel";
+import { DoctorLabCriticalResultsPanel } from "@/features/diagnostics/DoctorLabCriticalResultsPanel";
+import { DoctorLabOrderPanel } from "@/features/diagnostics/DoctorLabOrderPanel";
+import { DoctorLabReportsPanel } from "@/features/diagnostics/DoctorLabReportsPanel";
 import { DoctorRadiologyOrderPanel } from "@/features/radiology/DoctorRadiologyOrderPanel";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import { ConsultationPrescriptionSection } from "@/features/prescriptions/ConsultationPrescriptionSection";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
 import { DoctorQueuePanel } from "@/features/queue/DoctorQueuePanel";
 import { PortalArt } from "@/features/iam/PortalArt";
+import { OpdConsultationOrdersAndDocsPanel } from "./OpdConsultationOrdersAndDocsPanel";
 import {
   extractNursingApiError,
   listNursingAssessmentsApi,
@@ -1094,7 +1098,7 @@ export function DoctorWorkspace({
             })()}
           </Card>
 
-          <BloodRequests key={selectedEncounter.id} encounterId={selectedEncounter.id}
+          <BloodRequests key={`blood-${selectedEncounter.id}`} encounterId={selectedEncounter.id}
             language={language} canSubmit={selectedEncounter.status === "in_progress"} />
           <EmrClinicalPanel
             encounter={selectedEncounter}
@@ -1103,7 +1107,35 @@ export function DoctorWorkspace({
             language={language}
           />
 
+          <DoctorLabCriticalResultsPanel
+            key={`lab-crit-${selectedEncounter.id}-${historyRefreshKey}`}
+            encounterId={selectedEncounter.id}
+            language={language}
+          />
+          <DoctorLabOrderPanel
+            key={`lab-ord-${selectedEncounter.id}`}
+            patientId={selectedEncounter.patient_id}
+            encounterId={selectedEncounter.id}
+            orderingDepartmentId={selectedEncounter.department_id}
+            language={language}
+            disabled={selectedEncounter.status !== "in_progress"}
+          />
+          <DoctorLabReportsPanel
+            key={`lab-rep-${selectedEncounter.id}-${historyRefreshKey}`}
+            encounterId={selectedEncounter.id}
+            language={language}
+          />
           <DoctorRadiologyOrderPanel patientId={selectedEncounter.patient_id} encounterId={selectedEncounter.id} disabled={selectedEncounter.status === "completed"} />
+          <OpdConsultationOrdersAndDocsPanel
+            key={`opd-orders-${selectedEncounter.id}`}
+            encounter={selectedEncounter}
+            language={language}
+            onConsultationUpdated={() => {
+              void loadWorklist();
+              void loadDetail(selectedEncounter.id);
+              setHistoryRefreshKey((k) => k + 1);
+            }}
+          />
 
           <EncounterHistoryPanel
             patientId={selectedEncounter.patient_id}
@@ -1111,7 +1143,7 @@ export function DoctorWorkspace({
             refreshTrigger={historyRefreshKey}
             language={language}
           />
-          <ConsultationPrescriptionSection key={selectedEncounter.id} encounter={selectedEncounter} language={language} />
+          <ConsultationPrescriptionSection key={`rx-${selectedEncounter.id}`} encounter={selectedEncounter} language={language} />
         </div>
       ) : null}
 
