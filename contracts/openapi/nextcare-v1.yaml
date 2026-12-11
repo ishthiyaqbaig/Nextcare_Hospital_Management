@@ -5071,6 +5071,33 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/pharmacy/queue/:
+    get:
+      operationId: pharmacy_queue_list
+      summary: List finalized prescriptions for pharmacy review
+      description: R-06 pharmacy workspace and FR-RX prescription view permission required. The queue is hospital-scoped and excludes drafts, cancellations, and prescriptions past their validity date.
+      tags: [Pharmacy]
+      security:
+      - cookieAuth: []
+      parameters:
+      - {name: search, in: query, schema: {type: string}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      - {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+      responses:
+        '200':
+          description: Paginated NextCare success envelope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Prescription'
+                  meta: {type: object}
+                  links: {type: object}
+        '403': {description: Pharmacy access denied}
   /api/v1/prescriptions/:
     get:
       operationId: api_v1_prescriptions_list
