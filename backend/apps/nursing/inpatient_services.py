@@ -1592,7 +1592,11 @@ def create_senior_approval_request(
     preview = Admission.objects.only("department_id").filter(id=adm_id).first() if adm_id else None
     ctx = resolve_inpatient_nursing_context(
         request,
-        required_permissions=[("FR-NUR", "assessment", PermissionAction.CREATE)],
+        required_permissions=[
+            ("FR-NUR", "assessment", PermissionAction.CREATE),
+            ("FR-NUR", "care_plan", PermissionAction.CREATE),
+            ("FR-NUR", "mar", PermissionAction.CREATE),
+        ],
         target_department_id=preview.department_id if preview else None,
         audit_resource_type="SeniorNursingApproval",
     )

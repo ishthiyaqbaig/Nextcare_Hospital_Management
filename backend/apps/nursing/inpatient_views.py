@@ -514,7 +514,11 @@ class SeniorApprovalCollectionView(APIView):
     permission_classes = [NursingPortalPermission]
     permission_map = {
         "GET": [("FR-NUR", "assessment", PermissionAction.VIEW)],
-        "POST": [("FR-NUR", "assessment", PermissionAction.CREATE)],
+        "POST": [
+            ("FR-NUR", "assessment", PermissionAction.CREATE),
+            ("FR-NUR", "care_plan", PermissionAction.CREATE),
+            ("FR-NUR", "mar", PermissionAction.CREATE),
+        ],
     }
     allowed_workspaces_map = {
         "GET": INPATIENT_NURSING_READ_WORKSPACES,
