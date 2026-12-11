@@ -3019,6 +3019,74 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/emr/encounters/{encounter_id}/discharge-summary-pdf/:
+    get:
+      operationId: api_v1_emr_encounters_discharge_summary_pdf_retrieve
+      description: Download/preview official ReportLab Discharge & Clinical Summary
+        PDF (R-03 / scoped R-04).
+      summary: Download encounter Discharge & Clinical Summary PDF (FR-EMR)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      tags:
+      - EMR
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/emr/encounters/{encounter_id}/notes/:
     get:
       operationId: api_v1_emr_encounters_notes_list
@@ -3219,6 +3287,79 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/emr/notes/{note_id}/finalize/:
+    post:
+      operationId: api_v1_emr_notes_finalize_create
+      description: Explicitly finalize a draft ClinicalNote (`POST /api/v1/emr/notes/{id}/finalize/`).
+      summary: Finalize a draft clinical note cleanly preserving version history
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: note_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - EMR
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClinicalNoteFinalizeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClinicalNoteFinalizeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClinicalNoteFinalizeRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicalNote'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/emr/patients/{patient_id}/allergies/:
     get:
       operationId: api_v1_emr_patients_allergies_list
@@ -3349,6 +3490,74 @@ paths:
           description: ''
         '409':
           content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emr/patients/{patient_id}/clinical-record-pdf/:
+    get:
+      operationId: api_v1_emr_patients_clinical_record_pdf_retrieve
+      description: Download/preview longitudinal Patient Clinical Record PDF (R-03
+        / scoped R-04).
+      summary: Download longitudinal Patient Clinical Record PDF (FR-EMR)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      - in: path
+        name: patient_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - EMR
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
             application/json:
               schema:
                 type: object
@@ -8340,6 +8549,105 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/patient/certificates/{certificate_id}/pdf/:
+    get:
+      operationId: api_v1_patient_certificates_pdf_retrieve
+      description: Download/preview own OPD Medical Certificate PDF (FR-POR).
+      summary: Download own medical certificate PDF
+      parameters:
+      - in: path
+        name: certificate_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/clinical-records/:
+    get:
+      operationId: api_v1_patient_clinical_records_retrieve
+      description: Patient-safe view of own completed encounters, finalized notes,
+        diagnoses, allergies & follow-up plans.
+      summary: Get own finalized medical records, discharge summaries, and follow-up
+        history (FR-POR / FR-EMR)
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalClinicalRecords'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/patient/doctors/:
     get:
       operationId: api_v1_patient_doctors_list
@@ -8385,6 +8693,74 @@ paths:
           description: ''
         '403':
           content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/encounters/{encounter_id}/discharge-summary-pdf/:
+    get:
+      operationId: api_v1_patient_encounters_discharge_summary_pdf_retrieve
+      description: Download/preview own completed Encounter Discharge & Clinical Summary
+        PDF (FR-POR).
+      summary: Download own completed encounter Discharge & Clinical Summary PDF
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
             application/json:
               schema:
                 type: object
@@ -13653,6 +14029,13 @@ components:
           additionalProperties: {}
       required:
       - content
+    ClinicalNoteFinalizeRequest:
+      type: object
+      properties:
+        expected_version:
+          type: integer
+          minimum: 1
+          nullable: true
     ClinicalNoteVersion:
       type: object
       properties:
@@ -14378,17 +14761,44 @@ components:
           $ref: '#/components/schemas/EmrIntegrationFeed'
         laboratory_integration:
           $ref: '#/components/schemas/EmrIntegrationFeed'
+        opd_documents_integration:
+          $ref: '#/components/schemas/EmrIntegrationFeed'
+        follow_up_history:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        referrals:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        admission_recommendations:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        medical_certificates:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
+      - admission_recommendations
       - allergies
       - encounters
+      - follow_up_history
       - has_active_allergies
       - identity_status
       - laboratory_integration
+      - medical_certificates
       - nursing_integration
+      - opd_documents_integration
       - patient_id
       - patient_name
       - prescription_integration
       - radiology_integration
+      - referrals
       - uhid
     EmrTimelineEncounter:
       type: object
@@ -18974,6 +19384,52 @@ components:
       required:
       - doctor_id
       - start_at
+    PatientPortalClinicalRecords:
+      type: object
+      description: Patient-safe projection of completed visit summaries, diagnoses,
+        allergies, and follow-up documents.
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        uhid:
+          type: string
+        has_active_allergies:
+          type: boolean
+        allergies:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        completed_encounters:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        follow_up_history:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        referrals:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        certificates:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - allergies
+      - certificates
+      - completed_encounters
+      - follow_up_history
+      - has_active_allergies
+      - patient_id
+      - referrals
+      - uhid
     PatientPortalInvoice:
       type: object
       properties:

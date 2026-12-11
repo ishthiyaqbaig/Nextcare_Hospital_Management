@@ -348,6 +348,16 @@ class ClinicalNoteAmendSerializer(serializers.Serializer):
         return attrs
 
 
+class ClinicalNoteFinalizeSerializer(serializers.Serializer):
+    expected_version = serializers.IntegerField(
+        min_value=1, required=False, allow_null=True, default=None
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        _reject_forbidden_keys(self.initial_data)
+        return attrs
+
+
 class EmrIntegrationFeedSerializer(serializers.Serializer):
     integration_status = serializers.CharField()
     dependency = serializers.CharField(allow_null=True)
@@ -401,3 +411,8 @@ class EmrPatientTimelineSerializer(serializers.Serializer):
     prescription_integration = EmrIntegrationFeedSerializer()
     radiology_integration = EmrIntegrationFeedSerializer()
     laboratory_integration = EmrIntegrationFeedSerializer()
+    opd_documents_integration = EmrIntegrationFeedSerializer()
+    follow_up_history = serializers.ListField(child=serializers.DictField())
+    referrals = serializers.ListField(child=serializers.DictField())
+    admission_recommendations = serializers.ListField(child=serializers.DictField())
+    medical_certificates = serializers.ListField(child=serializers.DictField())

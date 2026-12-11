@@ -4,6 +4,9 @@ from .portal_views import (
     PatientPortalAppointmentCancelView,
     PatientPortalAppointmentListView,
     PatientPortalAvailabilityView,
+    PatientPortalCertificatePdfView,
+    PatientPortalClinicalRecordsView,
+    PatientPortalDischargeSummaryPdfView,
     PatientPortalDoctorListView,
     PatientPortalInvoiceListView,
     PatientPortalInvoicePdfView,
@@ -25,6 +28,21 @@ from .radiology_portal_views import (
 urlpatterns = [
     path("me/", PatientPortalMeView.as_view(), name="patient-portal-me"),
     path("overview/", PatientPortalOverviewView.as_view(), name="patient-portal-overview"),
+    path(
+        "clinical-records/",
+        PatientPortalClinicalRecordsView.as_view(),
+        name="patient-portal-clinical-records",
+    ),
+    path(
+        "encounters/<str:encounter_id>/discharge-summary-pdf/",
+        PatientPortalDischargeSummaryPdfView.as_view(),
+        name="patient-portal-discharge-summary-pdf",
+    ),
+    path(
+        "certificates/<str:certificate_id>/pdf/",
+        PatientPortalCertificatePdfView.as_view(),
+        name="patient-portal-certificate-pdf",
+    ),
     path("doctors/", PatientPortalDoctorListView.as_view(), name="patient-portal-doctors"),
     path(
         "availability/",
