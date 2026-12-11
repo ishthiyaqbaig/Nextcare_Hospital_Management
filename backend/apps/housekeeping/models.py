@@ -259,7 +259,7 @@ class CleaningTask(DecoupledAuditableModel):
         choices=BedCleaningStatus.choices,
         default=BedCleaningStatus.NOT_APPLICABLE,
     )
-    checklist_snapshot = models.JSONField(default=list)
+    checklist_snapshot = models.JSONField(default=list, blank=True)
     completion_remarks = models.TextField(blank=True, default="")
     verification_remarks = models.TextField(blank=True, default="")
     rejection_reason = models.TextField(blank=True, default="")

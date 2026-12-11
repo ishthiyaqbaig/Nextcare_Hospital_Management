@@ -75,10 +75,10 @@ def _has_ast_perm(request, resource: str, action: str) -> bool:
     grant = getattr(request, "active_grant", None)
     return has_scoped_permission(
         user=request.user,
+        grant=grant,
         module_code="FR-AST",
-        resource=resource,
+        resource_code=resource,
         action=action,
-        workspace_slug=getattr(grant, "workspace_slug", None),
         department_id=getattr(grant, "department_id", None),
     )
 
@@ -88,7 +88,7 @@ class AssetOverviewView(APIView):
     allowed_workspaces = ["facilities", "administration", "finance"]
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetDashboard"
-    permission_map = {"GET": ("FR-AST", "asset", PermissionAction.VIEW)}
+    permission_map = {"GET": [("FR-AST", "asset", PermissionAction.VIEW)]}
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Assets (FR-AST)"])
     def get(self, request):
@@ -101,8 +101,8 @@ class AssetCategoryListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetCategory"
     permission_map = {
-        "GET": ("FR-AST", "master_data", PermissionAction.VIEW),
-        "POST": ("FR-AST", "master_data", PermissionAction.CONFIGURE),
+        "GET": [("FR-AST", "master_data", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "master_data", PermissionAction.CONFIGURE)],
     }
 
     @extend_schema(responses={200: AssetCategorySerializer(many=True)}, tags=["Assets (FR-AST)"])
@@ -141,8 +141,8 @@ class AssetListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "Asset"
     permission_map = {
-        "GET": ("FR-AST", "asset", PermissionAction.VIEW),
-        "POST": ("FR-AST", "asset", PermissionAction.CREATE),
+        "GET": [("FR-AST", "asset", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "asset", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -200,7 +200,7 @@ class AssetDetailView(APIView):
     allowed_workspaces = ["facilities", "administration", "finance"]
     audit_module_code = "FR-AST"
     audit_resource_type = "Asset"
-    permission_map = {"GET": ("FR-AST", "asset", PermissionAction.VIEW)}
+    permission_map = {"GET": [("FR-AST", "asset", PermissionAction.VIEW)]}
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Assets (FR-AST)"])
     def get(self, request, asset_id):
@@ -222,7 +222,7 @@ class AssetAllocateView(APIView):
     allowed_workspaces = ["facilities", "administration"]
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetAllocation"
-    permission_map = {"POST": ("FR-AST", "asset", PermissionAction.UPDATE)}
+    permission_map = {"POST": [("FR-AST", "asset", PermissionAction.UPDATE)]}
 
     @extend_schema(
         request=AssetAllocateSerializer,
@@ -251,7 +251,7 @@ class AssetStatusTransitionView(APIView):
     allowed_workspaces = ["facilities", "administration"]
     audit_module_code = "FR-AST"
     audit_resource_type = "Asset"
-    permission_map = {"POST": ("FR-AST", "asset", PermissionAction.UPDATE)}
+    permission_map = {"POST": [("FR-AST", "asset", PermissionAction.UPDATE)]}
 
     @extend_schema(
         request=AssetStatusTransitionSerializer,
@@ -276,7 +276,7 @@ class AssetRegisterCsvExportView(APIView):
     allowed_workspaces = ["facilities", "administration", "finance"]
     audit_module_code = "FR-AST"
     audit_resource_type = "Asset"
-    permission_map = {"GET": ("FR-AST", "report", PermissionAction.VIEW)}
+    permission_map = {"GET": [("FR-AST", "report", PermissionAction.VIEW)]}
 
     @extend_schema(responses={200: OpenApiTypes.STR}, tags=["Assets (FR-AST)"])
     def get(self, request):
@@ -291,8 +291,8 @@ class AssetTransferListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetTransfer"
     permission_map = {
-        "GET": ("FR-AST", "transfer", PermissionAction.VIEW),
-        "POST": ("FR-AST", "transfer", PermissionAction.CREATE),
+        "GET": [("FR-AST", "transfer", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "transfer", PermissionAction.CREATE)],
     }
 
     @extend_schema(responses={200: AssetTransferSerializer(many=True)}, tags=["Assets (FR-AST)"])
@@ -311,7 +311,7 @@ class AssetTransferListCreateView(APIView):
         ser = AssetTransferSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         asset = ser.validated_data["asset"]
-        tx_num = allocate_sequence_number("AST_XFER", default_prefix="ASTX", default_padding=6)
+        tx_num, _, _ = allocate_sequence_number("AST_XFER", default_prefix="ASTX", default_padding=6)
         transfer = AssetTransfer.objects.create(
             transfer_number=tx_num,
             asset=asset,
@@ -336,7 +336,7 @@ class AssetTransferActionView(APIView):
     allowed_workspaces = ["facilities", "administration"]
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetTransfer"
-    permission_map = {"POST": ("FR-AST", "transfer", PermissionAction.UPDATE)}
+    permission_map = {"POST": [("FR-AST", "transfer", PermissionAction.UPDATE)]}
 
     @extend_schema(
         operation_id="ast_transfer_action",
@@ -367,8 +367,8 @@ class MaintenancePlanListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "MaintenancePlan"
     permission_map = {
-        "GET": ("FR-AST", "maintenance", PermissionAction.VIEW),
-        "POST": ("FR-AST", "maintenance", PermissionAction.CREATE),
+        "GET": [("FR-AST", "maintenance", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "maintenance", PermissionAction.CREATE)],
     }
 
     @extend_schema(responses={200: MaintenancePlanSerializer(many=True)}, tags=["Assets (FR-AST)"])
@@ -403,7 +403,7 @@ class GenerateDuePreventiveWorkOrdersView(APIView):
     allowed_workspaces = ["facilities", "administration"]
     audit_module_code = "FR-AST"
     audit_resource_type = "MaintenanceWorkOrder"
-    permission_map = {"POST": ("FR-AST", "maintenance", PermissionAction.CREATE)}
+    permission_map = {"POST": [("FR-AST", "maintenance", PermissionAction.CREATE)]}
 
     @extend_schema(
         request=None,
@@ -427,8 +427,8 @@ class BreakdownListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "BreakdownRecord"
     permission_map = {
-        "GET": ("FR-AST", "maintenance", PermissionAction.VIEW),
-        "POST": ("FR-AST", "maintenance", PermissionAction.CREATE),
+        "GET": [("FR-AST", "maintenance", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "maintenance", PermissionAction.CREATE)],
     }
 
     @extend_schema(responses={200: BreakdownRecordSerializer(many=True)}, tags=["Assets (FR-AST)"])
@@ -460,8 +460,8 @@ class WorkOrderListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "MaintenanceWorkOrder"
     permission_map = {
-        "GET": ("FR-AST", "maintenance", PermissionAction.VIEW),
-        "POST": ("FR-AST", "maintenance", PermissionAction.CREATE),
+        "GET": [("FR-AST", "maintenance", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "maintenance", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -484,7 +484,7 @@ class WorkOrderListCreateView(APIView):
         ser.is_valid(raise_exception=True)
         wo_num = ser.validated_data.get("work_order_number") or allocate_sequence_number(
             "AST_WO", default_prefix="WO", default_padding=6
-        )
+        )[0]
         wo = MaintenanceWorkOrder.objects.create(
             **{**ser.validated_data, "work_order_number": wo_num},
             created_by_id=request.user.id,
@@ -502,7 +502,7 @@ class WorkOrderCloseView(APIView):
     allowed_workspaces = ["facilities", "administration"]
     audit_module_code = "FR-AST"
     audit_resource_type = "MaintenanceWorkOrder"
-    permission_map = {"POST": ("FR-AST", "maintenance", PermissionAction.UPDATE)}
+    permission_map = {"POST": [("FR-AST", "maintenance", PermissionAction.UPDATE)]}
 
     @extend_schema(
         request=WorkOrderCloseSerializer,
@@ -528,8 +528,8 @@ class CalibrationListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "CalibrationRecord"
     permission_map = {
-        "GET": ("FR-AST", "calibration", PermissionAction.VIEW),
-        "POST": ("FR-AST", "calibration", PermissionAction.CREATE),
+        "GET": [("FR-AST", "calibration", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "calibration", PermissionAction.CREATE)],
     }
 
     @extend_schema(responses={200: CalibrationRecordSerializer(many=True)}, tags=["Assets (FR-AST)"])
@@ -563,8 +563,8 @@ class WarrantyAmcContractListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "WarrantyAmcContract"
     permission_map = {
-        "GET": ("FR-AST", "contract", PermissionAction.VIEW),
-        "POST": ("FR-AST", "contract", PermissionAction.CREATE),
+        "GET": [("FR-AST", "contract", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "contract", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -603,8 +603,8 @@ class AssetVerificationListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetVerification"
     permission_map = {
-        "GET": ("FR-AST", "verification", PermissionAction.VIEW),
-        "POST": ("FR-AST", "verification", PermissionAction.CREATE),
+        "GET": [("FR-AST", "verification", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "verification", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -641,7 +641,7 @@ class AssetVerificationResultCreateView(APIView):
     allowed_workspaces = ["facilities", "administration"]
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetVerificationResult"
-    permission_map = {"POST": ("FR-AST", "verification", PermissionAction.CREATE)}
+    permission_map = {"POST": [("FR-AST", "verification", PermissionAction.CREATE)]}
 
     @extend_schema(
         request=AssetVerificationResultSerializer,
@@ -665,8 +665,8 @@ class AssetDisposalListCreateView(APIView):
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetDisposalRecord"
     permission_map = {
-        "GET": ("FR-AST", "disposal", PermissionAction.VIEW),
-        "POST": ("FR-AST", "disposal", PermissionAction.CREATE),
+        "GET": [("FR-AST", "disposal", PermissionAction.VIEW)],
+        "POST": [("FR-AST", "disposal", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -686,7 +686,7 @@ class AssetDisposalListCreateView(APIView):
         ser = AssetDisposalRecordSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         asset = ser.validated_data["asset"]
-        disp_num = allocate_sequence_number("AST_DISP", default_prefix="ASTD", default_padding=6)
+        disp_num, _, _ = allocate_sequence_number("AST_DISP", default_prefix="ASTD", default_padding=6)
         disp = AssetDisposalRecord.objects.create(
             **ser.validated_data,
             disposal_number=disp_num,
@@ -707,7 +707,7 @@ class AssetDisposalApproveView(APIView):
     allowed_workspaces = ["facilities", "administration", "finance"]
     audit_module_code = "FR-AST"
     audit_resource_type = "AssetDisposalRecord"
-    permission_map = {"POST": ("FR-AST", "disposal", PermissionAction.APPROVE)}
+    permission_map = {"POST": [("FR-AST", "disposal", PermissionAction.APPROVE)]}
 
     @extend_schema(
         operation_id="ast_disposal_approve",

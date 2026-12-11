@@ -76,10 +76,10 @@ def _has_prl_perm(request, resource: str, action: str) -> bool:
     grant = getattr(request, "active_grant", None)
     return has_scoped_permission(
         user=request.user,
+        grant=grant,
         module_code="FR-PRL",
-        resource=resource,
+        resource_code=resource,
         action=action,
-        workspace_slug=getattr(grant, "workspace_slug", None),
         department_id=getattr(grant, "department_id", None),
     )
 
@@ -90,7 +90,7 @@ class PayrollOverviewView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollDashboard"
     permission_map = {
-        "GET": ("FR-PRL", "payroll_run", PermissionAction.VIEW),
+        "GET": [("FR-PRL", "payroll_run", PermissionAction.VIEW)],
     }
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Payroll (FR-PRL)"])
@@ -104,8 +104,8 @@ class SalaryComponentListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "SalaryComponent"
     permission_map = {
-        "GET": ("FR-PRL", "master_data", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "master_data", PermissionAction.CONFIGURE),
+        "GET": [("FR-PRL", "master_data", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "master_data", PermissionAction.CONFIGURE)],
     }
 
     @extend_schema(
@@ -164,8 +164,8 @@ class SalaryStructureListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "SalaryStructure"
     permission_map = {
-        "GET": ("FR-PRL", "master_data", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "master_data", PermissionAction.CONFIGURE),
+        "GET": [("FR-PRL", "master_data", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "master_data", PermissionAction.CONFIGURE)],
     }
 
     @extend_schema(
@@ -209,7 +209,7 @@ class SalaryStructureComponentUpsertView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "SalaryStructureComponent"
     permission_map = {
-        "POST": ("FR-PRL", "master_data", PermissionAction.CONFIGURE),
+        "POST": [("FR-PRL", "master_data", PermissionAction.CONFIGURE)],
     }
 
     @extend_schema(
@@ -247,8 +247,8 @@ class StatutoryConfigurationListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "StatutoryConfiguration"
     permission_map = {
-        "GET": ("FR-PRL", "master_data", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "master_data", PermissionAction.CONFIGURE),
+        "GET": [("FR-PRL", "master_data", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "master_data", PermissionAction.CONFIGURE)],
     }
 
     @extend_schema(
@@ -302,8 +302,8 @@ class EmployeePayrollProfileListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "EmployeePayrollProfile"
     permission_map = {
-        "GET": ("FR-PRL", "profile", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "profile", PermissionAction.CREATE),
+        "GET": [("FR-PRL", "profile", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "profile", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -365,8 +365,8 @@ class EmployeeCompensationListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "EmployeeCompensation"
     permission_map = {
-        "GET": ("FR-PRL", "compensation", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "compensation", PermissionAction.UPDATE),
+        "GET": [("FR-PRL", "compensation", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "compensation", PermissionAction.UPDATE)],
     }
 
     @extend_schema(
@@ -409,8 +409,8 @@ class EmployeeDeductionAdvanceListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "EmployeeDeductionAdvance"
     permission_map = {
-        "GET": ("FR-PRL", "compensation", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "compensation", PermissionAction.UPDATE),
+        "GET": [("FR-PRL", "compensation", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "compensation", PermissionAction.UPDATE)],
     }
 
     @extend_schema(
@@ -451,8 +451,8 @@ class PayrollPeriodListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollPeriod"
     permission_map = {
-        "GET": ("FR-PRL", "payroll_run", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "payroll_run", PermissionAction.CREATE),
+        "GET": [("FR-PRL", "payroll_run", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "payroll_run", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -491,8 +491,8 @@ class PayrollRunListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollRun"
     permission_map = {
-        "GET": ("FR-PRL", "payroll_run", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "payroll_run", PermissionAction.CREATE),
+        "GET": [("FR-PRL", "payroll_run", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "payroll_run", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -521,7 +521,7 @@ class PayrollRunListCreateView(APIView):
                 message="A non-rejected regular payroll run already exists for this period.",
                 status_code=409,
             )
-        run_number = allocate_sequence_number("PRL_RUN", default_prefix="PRL", default_padding=6)
+        run_number, _, _ = allocate_sequence_number("PRL_RUN", default_prefix="PRL", default_padding=6)
         run = PayrollRun.objects.create(
             run_number=run_number,
             period=period,
@@ -544,7 +544,7 @@ class PayrollRunActionView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollRun"
     permission_map = {
-        "POST": ("FR-PRL", "payroll_run", PermissionAction.UPDATE),
+        "POST": [("FR-PRL", "payroll_run", PermissionAction.UPDATE)],
     }
 
     @extend_schema(
@@ -591,7 +591,7 @@ class PayrollRunRegisterExportView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollRun"
     permission_map = {
-        "GET": ("FR-PRL", "report", PermissionAction.VIEW),
+        "GET": [("FR-PRL", "report", PermissionAction.VIEW)],
     }
 
     @extend_schema(responses={200: OpenApiTypes.STR}, tags=["Payroll (FR-PRL)"])
@@ -609,7 +609,7 @@ class PayrollEmployeeRecordListView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollEmployeeRecord"
     permission_map = {
-        "GET": ("FR-PRL", "payslip", PermissionAction.VIEW),
+        "GET": [("FR-PRL", "payslip", PermissionAction.VIEW)],
     }
 
     @extend_schema(
@@ -648,7 +648,7 @@ class PayrollPayslipPdfView(APIView):
     audit_resource_type = "PayrollEmployeeRecord"
     renderer_classes = [PdfBinaryRenderer]
     permission_map = {
-        "GET": ("FR-PRL", "payslip", PermissionAction.VIEW),
+        "GET": [("FR-PRL", "payslip", PermissionAction.VIEW)],
     }
 
     @extend_schema(responses={(200, "application/pdf"): OpenApiTypes.BINARY}, tags=["Payroll (FR-PRL)"])
@@ -689,8 +689,8 @@ class PayrollPaymentListCreateView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollPayment"
     permission_map = {
-        "GET": ("FR-PRL", "payment", PermissionAction.VIEW),
-        "POST": ("FR-PRL", "payment", PermissionAction.CREATE),
+        "GET": [("FR-PRL", "payment", PermissionAction.VIEW)],
+        "POST": [("FR-PRL", "payment", PermissionAction.CREATE)],
     }
 
     @extend_schema(
@@ -729,7 +729,7 @@ class PayrollAccountingBatchListView(APIView):
     audit_module_code = "FR-PRL"
     audit_resource_type = "PayrollAccountingBatch"
     permission_map = {
-        "GET": ("FR-PRL", "report", PermissionAction.VIEW),
+        "GET": [("FR-PRL", "report", PermissionAction.VIEW)],
     }
 
     @extend_schema(
