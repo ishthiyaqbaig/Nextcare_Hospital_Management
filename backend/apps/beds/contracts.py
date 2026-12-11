@@ -69,9 +69,19 @@ def consume_housekeeping_cleaning_completed_event(
         bed = Bed.objects.select_for_update(of=("self",)).filter(id=bed_uuid).first()
         if bed is None:
             inbox.status = InboxStatus.REJECTED
-            inbox.last_error = f"Bed {bed_uuid} not found."
+            inbox.reason_code = "bed_not_found"
+            inbox.failure_reason = f"Bed {bed_uuid} not found."
             inbox.attempt_count += 1
-            inbox.save(update_fields=["status", "last_error", "attempt_count", "updated_at"])
+            inbox.last_attempt_at = now
+            inbox.save(
+                update_fields=[
+                    "status",
+                    "reason_code",
+                    "failure_reason",
+                    "attempt_count",
+                    "last_attempt_at",
+                ]
+            )
             return {"outcome": "rejected", "reason": "bed_not_found"}
 
         if bed.status not in (
@@ -79,9 +89,21 @@ def consume_housekeeping_cleaning_completed_event(
             BedStatus.CLEANING_IN_PROGRESS,
         ):
             inbox.status = InboxStatus.REJECTED
-            inbox.last_error = f"Bed {bed.bed_code} is in '{bed.status}', expected cleaning state."
+            inbox.reason_code = "invalid_bed_state"
+            inbox.failure_reason = (
+                f"Bed {bed.bed_code} is in '{bed.status}', expected cleaning state."
+            )
             inbox.attempt_count += 1
-            inbox.save(update_fields=["status", "last_error", "attempt_count", "updated_at"])
+            inbox.last_attempt_at = now
+            inbox.save(
+                update_fields=[
+                    "status",
+                    "reason_code",
+                    "failure_reason",
+                    "attempt_count",
+                    "last_attempt_at",
+                ]
+            )
             return {"outcome": "rejected", "reason": "invalid_bed_state", "status": bed.status}
 
         prev_status = bed.status
@@ -117,8 +139,17 @@ def consume_housekeeping_cleaning_completed_event(
         inbox.status = InboxStatus.PROCESSED
         inbox.processed_at = now
         inbox.attempt_count += 1
-        inbox.last_error = ""
+        inbox.last_attempt_at = now
+        inbox.reason_code = ""
+        inbox.failure_reason = ""
         inbox.save(
-            update_fields=["status", "processed_at", "attempt_count", "last_error", "updated_at"]
+            update_fields=[
+                "status",
+                "processed_at",
+                "attempt_count",
+                "last_attempt_at",
+                "reason_code",
+                "failure_reason",
+            ]
         )
         return {"outcome": "processed", "bed_id": str(bed.id), "status": bed.status}

@@ -244,7 +244,7 @@ def _emit_bed_outbox_cleaning_requested(
 ) -> None:
     event_id = uuid.uuid4()
     idem_key = f"bed-clean-req-{bed.id}-v{bed.version}-{event_id.hex[:8]}"
-    IntegrationOutbox.objects.create(
+    outbox = IntegrationOutbox.objects.create(
         event_type="bed.cleaning_requested.v1",
         aggregate_type="Bed",
         aggregate_id=str(bed.id),
@@ -270,7 +270,7 @@ def _emit_bed_outbox_cleaning_requested(
         available_at=occurred_at,
         correlation_id=correlation_id,
     )
-    transaction.on_commit(schedule_outbox_dispatch)
+    transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
 
 
 def _emit_bed_outbox_allocation_changed(
@@ -283,7 +283,7 @@ def _emit_bed_outbox_allocation_changed(
     correlation_id: uuid.UUID,
     occurred_at,
 ) -> None:
-    IntegrationOutbox.objects.create(
+    outbox = IntegrationOutbox.objects.create(
         event_type="bed.allocation_changed.v1",
         aggregate_type="BedAllocation",
         aggregate_id=str(allocation.id),
@@ -314,7 +314,7 @@ def _emit_bed_outbox_allocation_changed(
         available_at=occurred_at,
         correlation_id=correlation_id,
     )
-    transaction.on_commit(schedule_outbox_dispatch)
+    transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
 
 
 def _try_notify_bed_event(

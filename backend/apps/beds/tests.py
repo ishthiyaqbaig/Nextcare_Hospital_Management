@@ -405,6 +405,7 @@ def test_bed_models_non_deletable_and_db_constraints():
         allocation_status=BedAllocationStatus.ACTIVE,
         allocated_by=env["nurse_user"],
         allocated_at=timezone.now(),
+        created_by=env["nurse_user"],
     )
     with pytest.raises(PermissionError):
         alloc.delete()
@@ -419,6 +420,7 @@ def test_bed_models_non_deletable_and_db_constraints():
             allocation_status=BedAllocationStatus.ACTIVE,
             allocated_by=env["nurse_user"],
             allocated_at=timezone.now(),
+            created_by=env["nurse_user"],
         )
 
     # Duplicate active allocation for same patient on different bed blocked by DB constraint
@@ -431,6 +433,7 @@ def test_bed_models_non_deletable_and_db_constraints():
             allocation_status=BedAllocationStatus.RESERVED,
             allocated_by=env["nurse_user"],
             reserved_at=timezone.now(),
+            created_by=env["nurse_user"],
         )
 
 
