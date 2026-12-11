@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.beds.apps.BedsConfig",
     "apps.ipd.apps.IpdConfig",
     "apps.emergency.apps.EmergencyConfig",
+    "apps.icu.apps.IcuConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -227,6 +228,31 @@ SPECTACULAR_SETTINGS = {
         "ErBillingExceptionTypeEnum": "apps.emergency.models.ErBillingExceptionType",
         "ErBillingExceptionStatusEnum": "apps.emergency.models.ErBillingExceptionStatus",
         "ErDispositionTypeEnum": "apps.emergency.models.ErDispositionType",
+        "IcuAdmissionSourceEnum": "apps.icu.models.IcuAdmissionSource",
+        "IcuAcuityLevelEnum": "apps.icu.models.IcuAcuityLevel",
+        "IcuStayStatusEnum": "apps.icu.models.IcuStayStatus",
+        "OxygenDeliveryModeEnum": "apps.icu.models.OxygenDeliveryMode",
+        "IcuDeviceTypeEnum": "apps.icu.models.IcuDeviceType",
+        "IcuDeviceEntryModeEnum": "apps.icu.models.IcuDeviceEntryMode",
+        "IcuNoteTypeEnum": "apps.icu.models.IcuNoteType",
+        "IcuEscalationTriggerSourceEnum": "apps.icu.models.IcuEscalationTriggerSource",
+        "IcuEscalationSeverityEnum": "apps.icu.models.IcuEscalationSeverity",
+        "IcuEscalationStatusEnum": "apps.icu.models.IcuEscalationStatus",
+        "IcuStayTransitionStatusEnum": (
+            ("admitted", "admitted"),
+            ("stabilized", "stabilized"),
+            ("step_down_planned", "step_down_planned"),
+        ),
+        "IcuDischargeOutcomeEnum": (
+            ("discharged", "discharged"),
+            ("referred_out", "referred_out"),
+            ("lama", "lama"),
+            ("expired", "expired"),
+        ),
+        "IcuTransferModeEnum": (
+            ("icu_bed_transfer", "icu_bed_transfer"),
+            ("step_down_ward", "step_down_ward"),
+        ),
         "ApproveRejectDecisionEnum": (("approve", "approve"), ("reject", "reject")),
     },
 }
