@@ -478,11 +478,11 @@ def _setup_icu_env():
             patient_type=PatientType.REGULAR,
             first_name=first,
             last_name=last,
-            gender="male",
+            sex_at_registration="male",
             date_of_birth=date(1972, 6, 15),
-            mobile_number="9848055111",
+            mobile_primary="9848055111",
             registration_source="counter",
-            created_by=admin_user,
+            created_by_id=admin_user.id,
         )
 
     def _client_for(user, grant) -> APIClient:
