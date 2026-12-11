@@ -507,8 +507,8 @@ def _setup_icu_env():
         "icu_doc_profile": icu_doc_profile,
         "icu_nurse_user": icu_nurse_user,
         "icu_nurse_grant": icu_nurse_grant,
-        "opd_doc_user": fx["doc1_user"],
-        "opd_doc_profile": fx["doc1"],
+        "opd_doc_user": fx["doc_user_1"],
+        "opd_doc_profile": fx["doc_profile_1"],
         "opd_doc_icu_grant": opd_doc_icu_grant,
         "rec_user": fx["rec_user"],
         "rec_icu_grant": rec_icu_grant,
@@ -1245,13 +1245,20 @@ def test_icu_rbac_department_isolation_idempotency_filters_and_realtime_resilien
 
 
 @pytest.mark.django_db(transaction=True)
-def test_icu_concurrent_admission_prevention_and_seed_demo_idempotency():
+def test_icu_concurrent_admission_prevention_and_seed_demo_idempotency(settings):
     env = _setup_icu_env()
     pat = env["mk_patient"]("C01", "Karthik", "Nair")
     adm = _create_ipd_admission(env, pat, env["gen_bed_1"])
 
-    def _admit_attempt(idx: int) -> int:
-        client = env["client_for"](env["icu_doc_user"], env["icu_doc_grant"])
+    clients = [
+        env["client_for"](env["icu_doc_user"], env["icu_doc_grant"])
+        for _ in range(4)
+    ]
+    connections.close_all()
+
+    def _admit_attempt(idx_and_client: tuple[int, APIClient]) -> int:
+        idx, client = idx_and_client
+        connections.close_all()
         try:
             res = client.post(
                 "/api/v1/icu/stays/",
@@ -1269,13 +1276,15 @@ def test_icu_concurrent_admission_prevention_and_seed_demo_idempotency():
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        statuses = list(pool.map(_admit_attempt, range(4)))
+        statuses = list(pool.map(_admit_attempt, enumerate(clients)))
+    connections.close_all()
 
     assert statuses.count(201) == 1
     assert all(code in (201, 409) for code in statuses)
     assert IcuStay.objects.filter(admission=adm).count() == 1
 
     # seed_demo idempotency & FR-ICU provisioning
+    settings.DEBUG = True
     call_command("seed_demo")
     first_perm_count = Permission.objects.filter(module_code="FR-ICU").count()
     first_ward_count = Ward.objects.count()
