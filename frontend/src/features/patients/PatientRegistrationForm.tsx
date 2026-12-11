@@ -14,6 +14,8 @@ import type {
   PatientRegistrationResult,
   PatientSex,
   PreferredLanguage,
+  ReferralSourceType,
+  RegistrationSourceInput,
 } from "./types";
 
 interface FormValues {
@@ -28,6 +30,9 @@ interface FormValues {
   mobileSecondary: string;
   email: string;
   preferredLanguage: PreferredLanguage;
+  registrationSource: RegistrationSourceInput;
+  isAssistedRegistration: boolean;
+  sharedPhoneBelongsTo: string;
   addressLine: string;
   addressLine2: string;
   village: string;
@@ -35,6 +40,10 @@ interface FormValues {
   district: string;
   state: string;
   pinCode: string;
+  referralSourceType: ReferralSourceType | "";
+  referringPartyName: string;
+  referringContact: string;
+  referralNotes: string;
   includeGuardian: boolean;
   guardianName: string;
   guardianRelationship: string;
@@ -45,7 +54,7 @@ interface FormValues {
   emergencyRelationship: string;
   emergencyPhone: string;
   includeConsent: boolean;
-  consentStatus: "granted" | "denied" | "withdrawn";
+  consentStatus: "granted" | "denied";
   consentWitness: string;
 }
 
@@ -61,6 +70,9 @@ const INITIAL_VALUES: FormValues = {
   mobileSecondary: "",
   email: "",
   preferredLanguage: "en",
+  registrationSource: "counter",
+  isAssistedRegistration: false,
+  sharedPhoneBelongsTo: "",
   addressLine: "",
   addressLine2: "",
   village: "",
@@ -68,6 +80,10 @@ const INITIAL_VALUES: FormValues = {
   district: "",
   state: "Andhra Pradesh",
   pinCode: "",
+  referralSourceType: "",
+  referringPartyName: "",
+  referringContact: "",
+  referralNotes: "",
   includeGuardian: false,
   guardianName: "",
   guardianRelationship: "",
@@ -137,7 +153,13 @@ function buildPayload(v: FormValues): PatientRegistrationPayload {
     district: trimOrNull(v.district),
     state: trimOrNull(v.state),
     pin_code: trimOrNull(v.pinCode),
-    registration_source: "counter",
+    registration_source: v.registrationSource,
+    is_assisted_registration: v.isAssistedRegistration,
+    shared_phone_belongs_to: trimOrNull(v.sharedPhoneBelongsTo),
+    referral_source_type: (v.referralSourceType || null) as ReferralSourceType | null,
+    referring_party_name: trimOrNull(v.referringPartyName),
+    referring_contact: trimOrNull(v.referringContact),
+    referral_notes: trimOrNull(v.referralNotes),
     guardian: v.includeGuardian
       ? {
           full_name: v.guardianName.trim(),
@@ -568,6 +590,149 @@ export function PatientRegistrationForm({
                 className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
               />
             </FormField>
+
+            <FormField
+              id="pat-mandal"
+              label={language === "te" ? "మండలం / తాలూకా (Mandal / Taluk)" : "Mandal / Taluk"}
+            >
+              <input
+                id="pat-mandal"
+                type="text"
+                maxLength={120}
+                value={values.mandal}
+                onChange={(e) => updateField("mandal", e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+
+            <FormField
+              id="pat-state"
+              label={language === "te" ? "రాష్ట్రం (State)" : "State"}
+            >
+              <input
+                id="pat-state"
+                type="text"
+                maxLength={100}
+                value={values.state}
+                onChange={(e) => updateField("state", e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+
+            <FormField
+              id="pat-reg-source"
+              label={language === "te" ? "నమోదు విధానం (Registration channel)" : "Registration channel"}
+            >
+              <select
+                id="pat-reg-source"
+                value={values.registrationSource}
+                onChange={(e) =>
+                  updateField("registrationSource", e.target.value as RegistrationSourceInput)
+                }
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              >
+                <option value="counter">Hospital Counter</option>
+                <option value="rural">Rural Outreach / Assisted</option>
+              </select>
+            </FormField>
+
+            <FormField
+              id="pat-shared-phone-owner"
+              label={
+                language === "te"
+                  ? "కుటుంబ ఫోన్ యజమాని (ఐచ్ఛికం)"
+                  : "Shared family phone belongs to (optional)"
+              }
+            >
+              <input
+                id="pat-shared-phone-owner"
+                type="text"
+                maxLength={80}
+                value={values.sharedPhoneBelongsTo}
+                onChange={(e) => updateField("sharedPhoneBelongsTo", e.target.value)}
+                placeholder="e.g. Spouse / Father / ASHA worker"
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+
+            <div className="flex items-end pb-2 md:col-span-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={values.isAssistedRegistration}
+                  onChange={(e) => updateField("isAssistedRegistration", e.target.checked)}
+                />
+                <span>
+                  {language === "te"
+                    ? "సహాయక నమోదు (స్మార్ట్‌ఫోన్ / ఇమెయిల్ లేదు)"
+                    : "Assisted registration (patient has no mobile/smartphone/email)"}
+                </span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-3 border-t border-line pt-4">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+            {language === "te"
+              ? "రిఫరల్ వివరాలు (Referral information — optional)"
+              : "Referral information (optional)"}
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <FormField id="pat-ref-type" label="Referral source">
+              <select
+                id="pat-ref-type"
+                value={values.referralSourceType}
+                onChange={(e) =>
+                  updateField("referralSourceType", e.target.value as ReferralSourceType | "")
+                }
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              >
+                <option value="">Not specified</option>
+                <option value="self">Self / Walk-in</option>
+                <option value="doctor">Referring Doctor</option>
+                <option value="clinic_hospital">Referring Clinic / Hospital</option>
+                <option value="outreach_camp">Rural / Health Camp</option>
+                <option value="government_scheme">Government Scheme / Programme</option>
+                <option value="other">Other</option>
+              </select>
+            </FormField>
+            <FormField id="pat-ref-party" label="Referring doctor / clinic / camp">
+              <input
+                id="pat-ref-party"
+                type="text"
+                maxLength={160}
+                value={values.referringPartyName}
+                onChange={(e) => updateField("referringPartyName", e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+            <FormField
+              id="pat-ref-contact"
+              label="Referring contact (optional)"
+              error={fieldErrors.referring_contact}
+            >
+              <input
+                id="pat-ref-contact"
+                type="tel"
+                maxLength={20}
+                value={values.referringContact}
+                onChange={(e) => updateField("referringContact", e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+            <div className="md:col-span-3">
+              <FormField id="pat-ref-notes" label="Referral notes (optional)">
+                <input
+                  id="pat-ref-notes"
+                  type="text"
+                  maxLength={300}
+                  value={values.referralNotes}
+                  onChange={(e) => updateField("referralNotes", e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                />
+              </FormField>
+            </div>
           </div>
         </section>
 
@@ -696,16 +861,12 @@ export function PatientRegistrationForm({
                   id="pat-consent-status"
                   value={values.consentStatus}
                   onChange={(e) =>
-                    updateField(
-                      "consentStatus",
-                      e.target.value as "granted" | "denied" | "withdrawn",
-                    )
+                    updateField("consentStatus", e.target.value as "granted" | "denied")
                   }
                   className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
                 >
                   <option value="granted">Granted</option>
                   <option value="denied">Denied</option>
-                  <option value="withdrawn">Withdrawn</option>
                 </select>
               </FormField>
               <FormField id="pat-consent-witness" label="Witness name (optional)">

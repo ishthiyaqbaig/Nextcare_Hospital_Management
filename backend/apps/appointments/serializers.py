@@ -76,6 +76,113 @@ class PublicDoctorDirectorySerializer(serializers.ModelSerializer):
         fields = ["id", "display_name", "department_name", "specialization_name"]
 
 
+class EligibleStaffUserSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    full_name = serializers.CharField(read_only=True)
+
+
+class DoctorProfileCreateSerializer(serializers.Serializer):
+    user_id = serializers.UUIDField()
+    registration_number = serializers.CharField(max_length=80, trim_whitespace=True)
+    department_id = serializers.UUIDField()
+    specialization_id = serializers.UUIDField(required=False, allow_null=True)
+    consultation_duration_minutes = serializers.IntegerField(
+        min_value=5, max_value=240, required=False, default=15
+    )
+    consultation_room_label = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, default=""
+    )
+    default_service_code = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
+    is_available_for_booking = serializers.BooleanField(required=False, default=True)
+
+    def validate_registration_number(self, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("registration_number cannot be blank.")
+        return cleaned
+
+    def validate_consultation_room_label(self, value: str) -> str:
+        return (value or "").strip()
+
+    def validate_default_service_code(self, value: str) -> str:
+        return (value or "").strip()
+
+
+class DoctorProfileUpdateSerializer(serializers.Serializer):
+    registration_number = serializers.CharField(
+        max_length=80, required=False, trim_whitespace=True
+    )
+    department_id = serializers.UUIDField(required=False)
+    specialization_id = serializers.UUIDField(required=False, allow_null=True)
+    consultation_duration_minutes = serializers.IntegerField(
+        min_value=5, max_value=240, required=False
+    )
+    consultation_room_label = serializers.CharField(
+        max_length=40, required=False, allow_blank=True
+    )
+    default_service_code = serializers.CharField(
+        max_length=60, required=False, allow_blank=True
+    )
+    is_available_for_booking = serializers.BooleanField(required=False)
+
+    def validate_registration_number(self, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("registration_number cannot be blank.")
+        return cleaned
+
+    def validate_consultation_room_label(self, value: str) -> str:
+        return (value or "").strip()
+
+    def validate_default_service_code(self, value: str) -> str:
+        return (value or "").strip()
+
+
+class DoctorScheduleCreateSerializer(serializers.Serializer):
+    weekday = serializers.IntegerField(min_value=1, max_value=7)
+    start_time = serializers.TimeField(format="%H:%M", input_formats=["%H:%M", "%H:%M:%S"])
+    end_time = serializers.TimeField(format="%H:%M", input_formats=["%H:%M", "%H:%M:%S"])
+    slot_duration_minutes = serializers.IntegerField(
+        min_value=5, max_value=240, required=False, default=15
+    )
+    effective_from = serializers.DateField()
+    effective_to = serializers.DateField(required=False, allow_null=True)
+    is_active = serializers.BooleanField(required=False, default=True)
+
+    def validate(self, attrs):
+        if attrs["end_time"] <= attrs["start_time"]:
+            raise serializers.ValidationError(
+                {"end_time": ["end_time must be strictly after start_time."]}
+            )
+        if (
+            attrs.get("effective_to") is not None
+            and attrs["effective_to"] < attrs["effective_from"]
+        ):
+            raise serializers.ValidationError(
+                {"effective_to": ["effective_to must be on or after effective_from."]}
+            )
+        return attrs
+
+
+class DoctorScheduleUpdateSerializer(serializers.Serializer):
+    weekday = serializers.IntegerField(min_value=1, max_value=7, required=False)
+    start_time = serializers.TimeField(
+        format="%H:%M", input_formats=["%H:%M", "%H:%M:%S"], required=False
+    )
+    end_time = serializers.TimeField(
+        format="%H:%M", input_formats=["%H:%M", "%H:%M:%S"], required=False
+    )
+    slot_duration_minutes = serializers.IntegerField(
+        min_value=5, max_value=240, required=False
+    )
+    effective_from = serializers.DateField(required=False)
+    effective_to = serializers.DateField(required=False, allow_null=True)
+    is_active = serializers.BooleanField(required=False)
+
+
 class AppointmentBookingRequestSerializer(serializers.Serializer):
     patient_id = serializers.UUIDField()
     doctor_id = serializers.UUIDField()
@@ -139,6 +246,40 @@ class AppointmentCancelRequestSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500, allow_blank=False, trim_whitespace=True)
 
 
+class AppointmentApproveRequestSerializer(serializers.Serializer):
+    remarks = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default=""
+    )
+
+    def validate_remarks(self, value: str) -> str:
+        return (value or "").strip()
+
+
+class AppointmentRejectRequestSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, allow_blank=False, trim_whitespace=True)
+
+
+class AppointmentNoShowRequestSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
+
+    def validate_reason(self, value: str) -> str:
+        return (value or "").strip()
+
+
+class AppointmentReminderRequestSerializer(serializers.Serializer):
+    channel = serializers.ChoiceField(
+        choices=[("in_app", "In-App")], required=False, default="in_app"
+    )
+    note = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, default=""
+    )
+
+    def validate_note(self, value: str) -> str:
+        return (value or "").strip()
+
+
 class AppointmentDetailSerializer(serializers.ModelSerializer):
     patient_id = serializers.UUIDField(read_only=True)
     uhid = serializers.CharField(source="patient.uhid", read_only=True)
@@ -182,6 +323,11 @@ class AppointmentDetailSerializer(serializers.ModelSerializer):
             "status",
             "remarks",
             "booked_by_id",
+            "approved_by_id",
+            "approved_at",
+            "rejected_by_id",
+            "rejected_at",
+            "reject_reason",
             "cancelled_by_id",
             "cancelled_at",
             "cancel_reason",

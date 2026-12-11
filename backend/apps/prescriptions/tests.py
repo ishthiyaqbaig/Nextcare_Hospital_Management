@@ -803,14 +803,17 @@ def test_concurrent_rx_finalization_and_seed_idempotency():
 
     def attempt_finalize(idx: int):
         close_old_connections()
-        c = APIClient()
-        _attach_session(c, fx["doc_user_1"], fx["doc1_grant"])
-        return c.post(
-            f"/api/v1/prescriptions/{rx_id}/finalize/",
-            data={},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"rx-conc-fin-{idx}",
-        )
+        try:
+            c = APIClient()
+            _attach_session(c, fx["doc_user_1"], fx["doc1_grant"])
+            return c.post(
+                f"/api/v1/prescriptions/{rx_id}/finalize/",
+                data={},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"rx-conc-fin-{idx}",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(attempt_finalize, [1, 2]))

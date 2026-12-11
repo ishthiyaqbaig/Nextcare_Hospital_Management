@@ -488,11 +488,13 @@ def test_optional_int01_registration_fee_outbox_matches_contract_schema():
     fx = _seed_iam_patient_fixtures()
     now = timezone.now()
     # Explicit disabled flag emits zero INT-01 billing outbox events (POL-02 default)
-    cfg = SystemConfiguration.objects.create(
+    cfg, _ = SystemConfiguration.objects.update_or_create(
         config_key="billing.registration_fee_enabled",
-        config_value={"enabled": False, "service_code": "REG-OPD-CARD"},
-        effective_from=now - timedelta(hours=1),
-        is_active=True,
+        defaults={
+            "config_value": {"enabled": False, "service_code": "REG-OPD-CARD"},
+            "effective_from": now - timedelta(hours=1),
+            "is_active": True,
+        },
     )
     rf = RequestFactory()
     req = rf.post("/api/v1/patients/")

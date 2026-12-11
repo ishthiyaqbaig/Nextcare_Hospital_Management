@@ -49,6 +49,7 @@ class NonDeletableAppointmentModel(models.Model):
 class AppointmentStatus(models.TextChoices):
     REQUESTED = "requested", "Requested"
     CONFIRMED = "confirmed", "Confirmed"
+    REJECTED = "rejected", "Rejected"
     CHECKED_IN = "checked_in", "Checked In"
     WAITING = "waiting", "Waiting"
     IN_CONSULTATION = "in_consultation", "In Consultation"
@@ -294,6 +295,23 @@ class Appointment(NonDeletableAppointmentModel):
         blank=True,
         related_name="booked_appointments",
     )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="approved_appointments",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    rejected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="rejected_appointments",
+    )
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    reject_reason = models.TextField(blank=True, default="")
     cancelled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

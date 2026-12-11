@@ -37,7 +37,10 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "iam.grant_changed",
         "sys.processing_failure",
         "pat.registered",
+        "apt.requested",
         "apt.confirmed",
+        "apt.rejected",
+        "apt.rescheduled",
         "apt.cancelled",
         "que.checked_in",
         "que.called",
@@ -56,6 +59,12 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "lab.order_created",
         "lab.report_released",
         "lab.result_critical",
+        "amb.request_created",
+        "amb.dispatched",
+        "amb.trip_completed",
+        "amb.trip_cancelled",
+        "amb.maintenance_due",
+        "amb.document_expiry",
     }
 )
 

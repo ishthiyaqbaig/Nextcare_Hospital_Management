@@ -1,7 +1,10 @@
 from django.urls import path
 
 from .portal_views import (
+    PatientPortalAppointmentCancelView,
     PatientPortalAppointmentListView,
+    PatientPortalAvailabilityView,
+    PatientPortalDoctorListView,
     PatientPortalInvoiceListView,
     PatientPortalInvoicePdfView,
     PatientPortalLabReportListView,
@@ -14,14 +17,29 @@ from .portal_views import (
     PatientPortalPrescriptionPdfView,
     PatientPortalQueueListView,
 )
+from .radiology_portal_views import (
+    PatientPortalRadiologyReportListView,
+    PatientPortalRadiologyReportPdfView,
+)
 
 urlpatterns = [
     path("me/", PatientPortalMeView.as_view(), name="patient-portal-me"),
     path("overview/", PatientPortalOverviewView.as_view(), name="patient-portal-overview"),
+    path("doctors/", PatientPortalDoctorListView.as_view(), name="patient-portal-doctors"),
+    path(
+        "availability/",
+        PatientPortalAvailabilityView.as_view(),
+        name="patient-portal-availability",
+    ),
     path(
         "appointments/",
         PatientPortalAppointmentListView.as_view(),
         name="patient-portal-appointments",
+    ),
+    path(
+        "appointments/<str:appointment_id>/cancel/",
+        PatientPortalAppointmentCancelView.as_view(),
+        name="patient-portal-appointment-cancel",
     ),
     path(
         "queue-status/",
@@ -60,4 +78,6 @@ urlpatterns = [
         PatientPortalPaymentPdfView.as_view(),
         name="patient-portal-payment-pdf",
     ),
+    path("radiology-reports/", PatientPortalRadiologyReportListView.as_view(), name="patient-portal-radiology-reports"),
+    path("radiology-reports/<str:report_id>/pdf/", PatientPortalRadiologyReportPdfView.as_view(), name="patient-portal-radiology-report-pdf"),
 ]

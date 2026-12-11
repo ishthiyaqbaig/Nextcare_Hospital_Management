@@ -7,8 +7,15 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { AmbulanceWorkspace } from "@/features/ambulance/AmbulanceWorkspace";
+import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
+import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { CssdWorkspace } from "@/features/cssd/CssdWorkspace";
+import { DietaryWorkspace } from "@/features/dietary/DietaryWorkspace";
+import { HousekeepingWorkspace } from "@/features/housekeeping/HousekeepingWorkspace";
+import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
@@ -20,6 +27,8 @@ import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
 import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
+import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
+import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import {
   getCoreText,
@@ -39,7 +48,9 @@ const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "pharmacy",
   "billing",
   "finance",
+  "hrms",
   "patient",
+  "radiology",
 ]);
 
 export function WorkspaceView({
@@ -53,6 +64,9 @@ export function WorkspaceView({
   let portal = findPortalBySlug(slug);
   if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
     portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  }
+  if (portal?.slug === "facilities" && !portal.tabs.includes("Ambulance")) {
+    portal = { ...portal, tabs: [...portal.tabs, "Ambulance"] };
   }
   const [activeTab, setActiveTab] = useState("Overview");
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
@@ -163,6 +177,30 @@ export function WorkspaceView({
           roleCode={authorizedGrant.role_code}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "hrms" && safeActiveTab === "Attendance" ? (
+        <AttendanceWorkspace
+          roleCode={authorizedGrant.role_code}
+          language={language}
+        />
+      ) : portal.slug === "hrms" ? (
+        <HrWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "facilities" && safeActiveTab === "Assets" ? (
+        <AssetWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
+        <HousekeepingWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "Dietary" ? (
+        <DietaryWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "CSSD" ? (
+        <CssdWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "Ambulance" ? (
+        <AmbulanceWorkspace portal={portal} />
+      ) : portal.slug === "radiology" ? (
+        <RadiologyWorkspace activeTab={safeActiveTab} />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}
@@ -234,6 +272,8 @@ export function WorkspaceView({
           language={language}
           roleCode={authorizedGrant.role_code}
         />
+      ) : portal.slug === "pharmacy" && safeActiveTab === "Stock" ? (
+        <PharmacyQueue language={language} onOpenPrescriptions={() => setActiveTab("Prescriptions")} />
       ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
         <PrescriptionPanel
           language={language}

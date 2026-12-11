@@ -16,6 +16,13 @@ from apps.appointments.models import (
     Appointment,
     QueueToken,
 )
+from apps.appointments.serializers import DoctorProfileSerializer
+from apps.appointments.services import (
+    cancel_patient_own_appointment,
+    get_doctor_availability,
+    list_patient_portal_doctors,
+    submit_patient_appointment_request,
+)
 from apps.audit.models import AuditOutcome
 from apps.billing.models import Invoice, InvoiceStatus
 from apps.billing.pdf import render_invoice_pdf
@@ -36,6 +43,8 @@ from apps.prescriptions.services import consistent_prescriptions
 
 from .models import IdentityStatus, Patient
 from .portal_serializers import (
+    PatientPortalAppointmentCancelSerializer,
+    PatientPortalAppointmentRequestSerializer,
     PatientPortalAppointmentSerializer,
     PatientPortalInvoiceSerializer,
     PatientPortalLabReportSerializer,
@@ -192,8 +201,47 @@ class PatientPortalOverviewView(BasePatientPortalView):
         return api_success(payload)
 
 
+class PatientPortalDoctorListView(BasePatientPortalView):
+    """List bookable doctors and schedules for authenticated patient requests (`FR-POR`)."""
+
+    @extend_schema(
+        summary="List bookable doctors for patient appointment request (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="department_id", required=False, type=str),
+            OpenApiParameter(name="search", required=False, type=str),
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: DoctorProfileSerializer(many=True), 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        _resolve_authenticated_patient(request)
+        queryset = list_patient_portal_doctors(request)
+        return paginate_queryset(queryset, request, DoctorProfileSerializer)
+
+
+class PatientPortalAvailabilityView(BasePatientPortalView):
+    """Inspect IST slot availability for patient appointment booking requests (`FR-POR`)."""
+
+    @extend_schema(
+        summary="Get doctor IST availability for patient appointment request (FR-POR)",
+        parameters=[
+            OpenApiParameter(name="doctor_id", required=True, type=str),
+            OpenApiParameter(name="date", required=True, type=str),
+            OpenApiParameter(name="department_id", required=False, type=str),
+        ],
+        responses={200: dict, 400: dict, 401: dict, 403: dict, 404: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        _resolve_authenticated_patient(request)
+        payload = get_doctor_availability(request)
+        return api_success(payload, request=request)
+
+
 class PatientPortalAppointmentListView(BasePatientPortalView):
-    """List authenticated patient's own appointments."""
+    """List own appointments or submit a pending appointment request (`FR-POR`)."""
 
     @extend_schema(
         summary="List own appointments (FR-POR)",
@@ -212,6 +260,71 @@ class PatientPortalAppointmentListView(BasePatientPortalView):
             .order_by("-appointment_date", "-start_at")
         )
         return paginate_queryset(queryset, request, PatientPortalAppointmentSerializer)
+
+    @extend_schema(
+        summary="Submit pending patient appointment booking request (FR-POR)",
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=True,
+                type=str,
+            )
+        ],
+        request=PatientPortalAppointmentRequestSerializer,
+        responses={
+            200: PatientPortalAppointmentSerializer,
+            201: PatientPortalAppointmentSerializer,
+            400: dict,
+            401: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+        },
+        tags=["Patient Portal"],
+    )
+    def post(self, request):
+        patient = _resolve_authenticated_patient(request)
+        serializer = PatientPortalAppointmentRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = submit_patient_appointment_request(
+            request,
+            patient=patient,
+            validated_data=serializer.validated_data,
+            raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        )
+        return api_success(result.payload, request=request, status=result.status_code)
+
+
+class PatientPortalAppointmentCancelView(BasePatientPortalView):
+    """Cancel authenticated patient's own pending or confirmed appointment (`FR-POR`)."""
+
+    @extend_schema(
+        summary="Cancel own pending or confirmed appointment (FR-POR)",
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=True,
+                type=str,
+            )
+        ],
+        request=PatientPortalAppointmentCancelSerializer,
+        responses={200: PatientPortalAppointmentSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Patient Portal"],
+    )
+    def post(self, request, appointment_id: str):
+        patient = _resolve_authenticated_patient(request)
+        serializer = PatientPortalAppointmentCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = cancel_patient_own_appointment(
+            request,
+            patient=patient,
+            appointment_id_raw=appointment_id,
+            validated_data=serializer.validated_data,
+            raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        )
+        return api_success(result.payload, request=request, status=result.status_code)
 
 
 class PatientPortalQueueListView(BasePatientPortalView):

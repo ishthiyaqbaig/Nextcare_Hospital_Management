@@ -2,7 +2,18 @@ import { apiRequest, type ApiSuccessEnvelope } from "@/lib/api/client";
 
 import type {
   AdvisoryDuplicateCandidate,
+  ConsentInput,
+  EmergencyContactInput,
+  EmergencyContactPatchPayload,
+  GuardianInput,
+  GuardianPatchPayload,
+  IdentifierInput,
+  IdentifierPatchPayload,
+  PatientConsentItem,
   PatientDetail,
+  PatientEmergencyContactItem,
+  PatientGuardianItem,
+  PatientIdentifierItem,
   PatientPatchPayload,
   PatientRegistrationPayload,
   PatientRegistrationResult,
@@ -67,6 +78,172 @@ export async function getDuplicateCandidatesApi(params: {
   const qs = query.toString();
   return apiRequest<AdvisoryDuplicateCandidate[]>(
     qs ? `/patients/duplicate-candidates/?${qs}` : "/patients/duplicate-candidates/",
+  );
+}
+
+export async function listPatientGuardiansApi(
+  patientId: string,
+  includeInactive = false,
+): Promise<ApiSuccessEnvelope<PatientGuardianItem[]>> {
+  const qs = includeInactive ? "?include_inactive=true" : "";
+  return apiRequest<PatientGuardianItem[]>(
+    `/patients/${encodeURIComponent(patientId)}/guardians/${qs}`,
+  );
+}
+
+export async function createPatientGuardianApi(
+  patientId: string,
+  payload: GuardianInput,
+  idempotencyKey?: string,
+): Promise<ApiSuccessEnvelope<PatientGuardianItem>> {
+  return apiRequest<PatientGuardianItem>(
+    `/patients/${encodeURIComponent(patientId)}/guardians/`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey ?? createIdempotencyKey(),
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function patchPatientGuardianApi(
+  patientId: string,
+  guardianId: string,
+  payload: GuardianPatchPayload,
+): Promise<ApiSuccessEnvelope<PatientGuardianItem>> {
+  return apiRequest<PatientGuardianItem>(
+    `/patients/${encodeURIComponent(patientId)}/guardians/${encodeURIComponent(guardianId)}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function listPatientEmergencyContactsApi(
+  patientId: string,
+  includeInactive = false,
+): Promise<ApiSuccessEnvelope<PatientEmergencyContactItem[]>> {
+  const qs = includeInactive ? "?include_inactive=true" : "";
+  return apiRequest<PatientEmergencyContactItem[]>(
+    `/patients/${encodeURIComponent(patientId)}/emergency-contacts/${qs}`,
+  );
+}
+
+export async function createPatientEmergencyContactApi(
+  patientId: string,
+  payload: EmergencyContactInput,
+  idempotencyKey?: string,
+): Promise<ApiSuccessEnvelope<PatientEmergencyContactItem>> {
+  return apiRequest<PatientEmergencyContactItem>(
+    `/patients/${encodeURIComponent(patientId)}/emergency-contacts/`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey ?? createIdempotencyKey(),
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function patchPatientEmergencyContactApi(
+  patientId: string,
+  contactId: string,
+  payload: EmergencyContactPatchPayload,
+): Promise<ApiSuccessEnvelope<PatientEmergencyContactItem>> {
+  return apiRequest<PatientEmergencyContactItem>(
+    `/patients/${encodeURIComponent(patientId)}/emergency-contacts/${encodeURIComponent(contactId)}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function listPatientIdentifiersApi(
+  patientId: string,
+  includeInactive = false,
+): Promise<ApiSuccessEnvelope<PatientIdentifierItem[]>> {
+  const qs = includeInactive ? "?include_inactive=true" : "";
+  return apiRequest<PatientIdentifierItem[]>(
+    `/patients/${encodeURIComponent(patientId)}/identifiers/${qs}`,
+  );
+}
+
+export async function createPatientIdentifierApi(
+  patientId: string,
+  payload: IdentifierInput,
+  idempotencyKey?: string,
+): Promise<ApiSuccessEnvelope<PatientIdentifierItem>> {
+  return apiRequest<PatientIdentifierItem>(
+    `/patients/${encodeURIComponent(patientId)}/identifiers/`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey ?? createIdempotencyKey(),
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function patchPatientIdentifierApi(
+  patientId: string,
+  identifierId: string,
+  payload: IdentifierPatchPayload,
+): Promise<ApiSuccessEnvelope<PatientIdentifierItem>> {
+  return apiRequest<PatientIdentifierItem>(
+    `/patients/${encodeURIComponent(patientId)}/identifiers/${encodeURIComponent(identifierId)}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function listPatientConsentsApi(
+  patientId: string,
+): Promise<ApiSuccessEnvelope<PatientConsentItem[]>> {
+  return apiRequest<PatientConsentItem[]>(
+    `/patients/${encodeURIComponent(patientId)}/consents/`,
+  );
+}
+
+export async function capturePatientConsentApi(
+  patientId: string,
+  payload: ConsentInput,
+  idempotencyKey?: string,
+): Promise<ApiSuccessEnvelope<PatientConsentItem>> {
+  return apiRequest<PatientConsentItem>(
+    `/patients/${encodeURIComponent(patientId)}/consents/`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey ?? createIdempotencyKey(),
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function withdrawPatientConsentApi(
+  patientId: string,
+  consentId: string,
+  withdrawalReason: string,
+  idempotencyKey?: string,
+): Promise<ApiSuccessEnvelope<PatientConsentItem>> {
+  return apiRequest<PatientConsentItem>(
+    `/patients/${encodeURIComponent(patientId)}/consents/${encodeURIComponent(consentId)}/withdraw/`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey ?? createIdempotencyKey(),
+      },
+      body: JSON.stringify({ withdrawal_reason: withdrawalReason }),
+    },
   );
 }
 

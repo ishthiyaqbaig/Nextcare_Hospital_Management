@@ -5,10 +5,14 @@ from typing import Any
 from django.apps import apps as django_apps
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from rest_framework.exceptions import AuthenticationFailed, ValidationError
+from rest_framework.exceptions import (
+    AuthenticationFailed,
+    PermissionDenied,
+    ValidationError,
+)
 
 from apps.administration.models import HospitalProfile
 from apps.audit.models import AuditOutcome
@@ -28,11 +32,14 @@ from .dependencies import (
     record_patient_audit,
 )
 from .models import (
+    ConsentStatus,
+    IdentifierVerificationSource,
     IdentityStatus,
     Patient,
     PatientConsent,
     PatientEmergencyContact,
     PatientGuardian,
+    PatientIdentifier,
     PatientType,
 )
 from .serializers import PatientDetailSerializer
@@ -155,8 +162,16 @@ def _patient_detail_queryset():
                 "priority_order", "created_at"
             ),
         ),
-        "consents",
-        "identifiers",
+        Prefetch(
+            "consents",
+            queryset=PatientConsent.objects.order_by("-captured_at"),
+        ),
+        Prefetch(
+            "identifiers",
+            queryset=PatientIdentifier.objects.filter(is_active=True).order_by(
+                "-is_verified", "created_at"
+            ),
+        ),
     )
 
 
@@ -167,7 +182,17 @@ def _resolve_active_hospital() -> HospitalProfile:
     return hospital
 
 
-def _build_pre_replay_auth_check(request, *, actor_user_id):
+def _build_pre_replay_auth_check(
+    request,
+    *,
+    actor_user_id,
+    required_permissions: list[tuple[str, str, str]] | None = None,
+    allowed_workspaces: tuple[str, ...] = ("reception",),
+    allowed_role_codes: tuple[str, ...] = ("R-05",),
+    audit_resource_type: str = "Patient",
+):
+    perms = required_permissions or [("FR-PAT", "patient", PermissionAction.CREATE)]
+
     def _verify():
         if actor_user_id is None:
             raise AuthenticationFailed("Authentication credentials were invalid or missing.")
@@ -196,11 +221,11 @@ def _build_pre_replay_auth_check(request, *, actor_user_id):
             request.auth = fresh_session
             check_portal_permission(
                 request,
-                required_permissions=[("FR-PAT", "patient", PermissionAction.CREATE)],
-                allowed_workspaces=("reception",),
-                allowed_role_codes=("R-05",),
+                required_permissions=perms,
+                allowed_workspaces=allowed_workspaces,
+                allowed_role_codes=allowed_role_codes,
                 audit_module_code="FR-PAT",
-                audit_resource_type="Patient",
+                audit_resource_type=audit_resource_type,
             )
 
     return _verify
@@ -284,36 +309,70 @@ def register_patient(
                 identity_status=IdentityStatus.UNVERIFIED,
                 registered_at=now,
                 registration_source=validated_data.get("registration_source", "counter"),
+                is_assisted_registration=bool(
+                    validated_data.get("is_assisted_registration", False)
+                ),
+                shared_phone_belongs_to=validated_data.get("shared_phone_belongs_to"),
+                referral_source_type=validated_data.get("referral_source_type"),
+                referring_party_name=validated_data.get("referring_party_name"),
+                referring_contact=validated_data.get("referring_contact"),
+                referral_notes=validated_data.get("referral_notes"),
                 created_by_id=actor_user_id,
                 updated_by_id=actor_user_id,
             )
             patient.full_clean()
             patient.save()
 
+            guardian_items = list(validated_data.get("guardians") or [])
             guardian_data = validated_data.get("guardian")
             if guardian_data is not None:
+                guardian_items.insert(0, guardian_data)
+            primary_assigned = False
+            for idx, g_item in enumerate(guardian_items):
+                wants_primary = bool(g_item.get("is_primary", idx == 0)) and not primary_assigned
+                if wants_primary:
+                    primary_assigned = True
                 PatientGuardian.objects.create(
                     patient=patient,
-                    guardian_name=guardian_data["full_name"],
-                    relationship=guardian_data.get("relationship"),
-                    mobile=guardian_data.get("phone"),
-                    email=guardian_data.get("email"),
-                    address=guardian_data.get("address"),
-                    is_primary=guardian_data.get("is_primary", True),
-                    is_legal_guardian=guardian_data.get("is_legal_guardian", False),
+                    guardian_name=g_item["full_name"],
+                    relationship=g_item.get("relationship"),
+                    mobile=g_item.get("phone"),
+                    email=g_item.get("email"),
+                    address=g_item.get("address"),
+                    is_primary=wants_primary,
+                    is_legal_guardian=g_item.get("is_legal_guardian", False),
                 )
 
+            ec_items = list(validated_data.get("emergency_contacts") or [])
             ec_data = validated_data.get("emergency_contact")
             if ec_data is not None:
+                ec_items.insert(0, ec_data)
+            for idx, ec_item in enumerate(ec_items, start=1):
                 PatientEmergencyContact.objects.create(
                     patient=patient,
-                    contact_name=ec_data["contact_name"],
-                    relationship=ec_data.get("relationship"),
-                    phone=ec_data.get("phone"),
-                    priority_order=ec_data.get("priority_order", 1),
+                    contact_name=ec_item["contact_name"],
+                    relationship=ec_item.get("relationship"),
+                    phone=ec_item.get("phone"),
+                    priority_order=ec_item.get("priority_order") or idx,
                 )
 
             for consent_item in validated_data.get("consents") or []:
+                if consent_item.get("document_id") is not None:
+                    raise ValidationError(
+                        {
+                            "document_id": (
+                                "Consent document attachments are disabled until authorized DocumentFile integration is available."
+                            )
+                        }
+                    )
+                if consent_item["consent_status"] == ConsentStatus.WITHDRAWN:
+                    raise ValidationError(
+                        {
+                            "consent_status": (
+                                "Initial consent cannot be registered in withdrawn status."
+                            )
+                        }
+                    )
                 PatientConsent.objects.create(
                     patient=patient,
                     consent_type=consent_item["consent_type"],
@@ -321,6 +380,27 @@ def register_patient(
                     captured_at=now,
                     captured_by_id=actor_user_id,
                     witness_name=consent_item.get("witness_name"),
+                    valid_until=consent_item.get("valid_until"),
+                    document_id=None,
+                )
+
+            for ident_item in validated_data.get("identifiers") or []:
+                is_verified = bool(ident_item.get("is_verified", False))
+                PatientIdentifier.objects.create(
+                    patient=patient,
+                    identifier_type=ident_item["identifier_type"],
+                    identifier_value=ident_item["identifier_value"],
+                    issuing_authority=ident_item.get("issuing_authority"),
+                    is_verified=is_verified,
+                    verification_source=(
+                        IdentifierVerificationSource.MANUAL_STAFF_SIGHTING
+                        if is_verified
+                        else IdentifierVerificationSource.NONE
+                    ),
+                    verified_by_id=actor_user_id if is_verified else None,
+                    verified_at=now if is_verified else None,
+                    valid_from=ident_item.get("valid_from"),
+                    valid_to=ident_item.get("valid_to"),
                 )
 
             duplicates = find_advisory_duplicates(
@@ -349,9 +429,15 @@ def register_patient(
                 after_snapshot={
                     "uhid": patient.uhid,
                     "identity_status": patient.identity_status,
-                    "has_guardian": guardian_data is not None,
-                    "has_emergency_contact": ec_data is not None,
+                    "registration_source": patient.registration_source,
+                    "is_assisted_registration": patient.is_assisted_registration,
+                    "referral_source_type": patient.referral_source_type,
+                    "has_guardian": len(guardian_items) > 0,
+                    "guardian_count": len(guardian_items),
+                    "has_emergency_contact": len(ec_items) > 0,
+                    "emergency_contact_count": len(ec_items),
                     "explicit_consent_count": len(validated_data.get("consents") or []),
+                    "identifier_count": len(validated_data.get("identifiers") or []),
                 },
             )
 
@@ -426,6 +512,12 @@ PATCH_PATIENT_ATTR_MAP = {
     "district": "district",
     "state": "state",
     "pin_code": "pin_code",
+    "is_assisted_registration": "is_assisted_registration",
+    "shared_phone_belongs_to": "shared_phone_belongs_to",
+    "referral_source_type": "referral_source_type",
+    "referring_party_name": "referring_party_name",
+    "referring_contact": "referring_contact",
+    "referral_notes": "referral_notes",
 }
 
 
@@ -453,9 +545,100 @@ def get_patient_detail_or_404(patient_id_raw: str) -> Patient:
     return patient
 
 
+def _doctor_department_context(request) -> tuple[str, uuid.UUID | None]:
+    auth_session = getattr(request, "auth", None)
+    active_grant = getattr(auth_session, "active_grant", None) if auth_session else None
+    if active_grant is None:
+        return "", None
+    return active_grant.user_role.role.code, active_grant.user_role.department_id
+
+
+def _patient_clinical_dept_annotations():
+    """Return Exists annotations tracking whether a patient has clinical visits by department."""
+    appt_model = (
+        django_apps.get_model("appointments", "Appointment")
+        if django_apps.is_installed("apps.appointments")
+        else None
+    )
+    enc_model = (
+        django_apps.get_model("opd", "Encounter")
+        if django_apps.is_installed("apps.opd")
+        else None
+    )
+    return appt_model, enc_model
+
+
+def enforce_doctor_department_patient_scope(request, patient: Patient) -> None:
+    """Restrict R-03 Doctors from viewing patients isolated to other clinical departments."""
+    role_code, doc_dept_id = _doctor_department_context(request)
+    if role_code != "R-03":
+        return
+
+    if doc_dept_id is None:
+        raise PermissionDenied("Doctor department scope is missing.")
+
+    appt_model, enc_model = _patient_clinical_dept_annotations()
+    has_any_episode = False
+    has_in_dept_episode = False
+
+    if appt_model is not None:
+        appt_qs = appt_model.objects.filter(patient_id=patient.id)
+        if appt_qs.exists():
+            has_any_episode = True
+            if appt_qs.filter(department_id=doc_dept_id).exists():
+                has_in_dept_episode = True
+
+    if enc_model is not None:
+        enc_qs = enc_model.objects.filter(patient_id=patient.id)
+        if enc_qs.exists():
+            has_any_episode = True
+            if enc_qs.filter(department_id=doc_dept_id).exists():
+                has_in_dept_episode = True
+
+    if has_any_episode and not has_in_dept_episode:
+        record_patient_audit(
+            request,
+            actor_user=getattr(request, "user", None),
+            actor_role_code=role_code,
+            action="auth.permission_denied",
+            resource_type="Patient",
+            resource_id=patient.id,
+            patient_id=patient.id,
+            outcome=AuditOutcome.DENIED,
+            reason="patient_outside_doctor_department_scope",
+        )
+        raise PermissionDenied("Patient belongs to another clinical department.")
+
+
 def list_patients_queryset(request):
     hospital = _resolve_active_hospital()
     qs = Patient.objects.filter(hospital=hospital)
+
+    role_code, doc_dept_id = _doctor_department_context(request)
+    if role_code == "R-03" and doc_dept_id is not None:
+        appt_model, enc_model = _patient_clinical_dept_annotations()
+        in_dept_q = Q()
+        any_episode_q = Q()
+        if appt_model is not None:
+            qs = qs.annotate(
+                _has_any_appt=Exists(appt_model.objects.filter(patient_id=OuterRef("pk"))),
+                _has_dept_appt=Exists(
+                    appt_model.objects.filter(patient_id=OuterRef("pk"), department_id=doc_dept_id)
+                ),
+            )
+            any_episode_q |= Q(_has_any_appt=True)
+            in_dept_q |= Q(_has_dept_appt=True)
+        if enc_model is not None:
+            qs = qs.annotate(
+                _has_any_enc=Exists(enc_model.objects.filter(patient_id=OuterRef("pk"))),
+                _has_dept_enc=Exists(
+                    enc_model.objects.filter(patient_id=OuterRef("pk"), department_id=doc_dept_id)
+                ),
+            )
+            any_episode_q |= Q(_has_any_enc=True)
+            in_dept_q |= Q(_has_dept_enc=True)
+        if appt_model is not None or enc_model is not None:
+            qs = qs.filter(~any_episode_q | in_dept_q)
 
     search = (request.query_params.get("search") or "").strip()
     if search:
@@ -512,6 +695,12 @@ def _snapshot_patient_state(patient: Patient) -> dict[str, Any]:
         "district": patient.district,
         "state": patient.state,
         "pin_code": patient.pin_code,
+        "is_assisted_registration": patient.is_assisted_registration,
+        "shared_phone_belongs_to": patient.shared_phone_belongs_to,
+        "referral_source_type": patient.referral_source_type,
+        "referring_party_name": patient.referring_party_name,
+        "referring_contact": patient.referring_contact,
+        "referral_notes": patient.referral_notes,
         "guardian": (
             {
                 "full_name": active_guardian.guardian_name,
