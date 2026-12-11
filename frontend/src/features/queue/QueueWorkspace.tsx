@@ -195,8 +195,9 @@ export function QueueWorkspace({
   }, [loadMasters]);
 
   useEffect(() => {
+    if (loadingInit) return;
     void loadQueueAndBoard();
-  }, [loadQueueAndBoard]);
+  }, [loadQueueAndBoard, loadingInit]);
 
   // Scoped WebSocket invalidation listener -> authoritative REST resync
   useEffect(() => {

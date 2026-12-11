@@ -26,9 +26,10 @@ const TEXT = {
     finalizedRx: "Finalized Prescriptions",
     formularyCount: "Active Formulary Medicines",
     deferredTitle: "Stock & Dispensing Scope",
-    deferredBadge: "Deferred (Phase 2+)",
+    deferredBadge: "Inventory unavailable",
     deferredDesc:
-      "Authorized Pharmacy (R-06) read-only access covers finalized prescriptions and active formulary lookup. Stock batches (FR-INV) and dispensing (FR-PHM) remain deferred.",
+      "Review eligible prescriptions in the pharmacy queue. Stock availability, dispensing and returns require the shared FR-INV inventory service.",
+    openQueue: "Open pharmacy queue",
     openRxBtn: "Open Finalized Prescriptions",
     recentRx: "Recent Finalized Prescriptions",
     rxNum: "Rx Number",
@@ -43,9 +44,10 @@ const TEXT = {
     finalizedRx: "ఖరారైన ప్రిస్క్రిప్షన్లు",
     formularyCount: "క్రియాశీల మందుల జాబితా",
     deferredTitle: "నిల్వ & డిస్పెన్సింగ్ స్థితి",
-    deferredBadge: "వాయిదా (Phase 2+)",
+    deferredBadge: "నిల్వ వివరాలు అందుబాటులో లేవు",
     deferredDesc:
-      "ఫార్మసీ (R-06) ద్వారా ఖరారైన ప్రిస్క్రిప్షన్లు మరియు మందుల జాబితా మాత్రమే చదవడానికి అందుబాటులో ఉన్నాయి. నిల్వ (FR-INV) మరియు పంపిణీ (FR-PHM) తదుపరి దశలకు వాయిదా వేయబడ్డాయి.",
+      "అర్హమైన ప్రిస్క్రిప్షన్లను ఫార్మసీ క్యూలో చూడండి. నిల్వ, పంపిణీ మరియు రిటర్న్‌లకు FR-INV అవసరం.",
+    openQueue: "ఫార్మసీ క్యూ తెరవండి",
     openRxBtn: "ప్రిస్క్రిప్షన్లు తెరవండి",
     recentRx: "ఇటీవలి ఖరారైన ప్రిస్క్రిప్షన్లు",
     rxNum: "Rx సంఖ్య",
@@ -152,6 +154,9 @@ export function PharmacyOverviewPanel({
               <StatusBadge label={t.deferredBadge} tone="warn" />
             </div>
             <p className="text-sm text-muted">{t.deferredDesc}</p>
+            <Button type="button" variant="secondary" onClick={() => onNavigateTab("Stock")}>
+              {t.openQueue}
+            </Button>
           </Card>
 
           <Card className="space-y-3">

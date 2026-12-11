@@ -3365,6 +3365,55 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/emr/patients/{patient_id}/radiology-reports/{report_id}/versions/{version}/pdf/:
+    get:
+      operationId: api_v1_emr_patients_radiology_reports_versions_pdf_retrieve
+      description: Longitudinal scoped patient clinical timeline (`GET /api/v1/emr/patients/{id}/timeline/`).
+      summary: Download a released radiology report version for an authorized encounter
+      parameters:
+      - in: path
+        name: patient_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: report_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: version
+        schema:
+          type: integer
+        required: true
+      tags:
+      - EMR
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/emr/patients/{patient_id}/timeline/:
     get:
       operationId: api_v1_emr_patients_timeline_retrieve
@@ -7850,6 +7899,78 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/patient/radiology-reports/:
+    get:
+      operationId: api_v1_patient_radiology_reports_list
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientRadiologyReport'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/radiology-reports/{report_id}/pdf/:
+    get:
+      operationId: api_v1_patient_radiology_reports_pdf_retrieve
+      parameters:
+      - in: path
+        name: report_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/patients/:
     get:
       operationId: api_v1_patients_list
@@ -9683,6 +9804,35 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/pharmacy/queue/:
+    get:
+      operationId: api_v1_pharmacy_queue_list
+      summary: List finalized prescriptions for pharmacy review
+      parameters:
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Pharmacy
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Prescription'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/prescriptions/:
     get:
       operationId: api_v1_prescriptions_list
@@ -10948,6 +11098,430 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+          description: ''
+  /api/v1/radiology/modalities/:
+    get:
+      operationId: api_v1_radiology_modalities_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImagingModality'
+          description: ''
+    post:
+      operationId: api_v1_radiology_modalities_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImagingModalityRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ImagingModalityRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImagingModalityRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingModality'
+          description: ''
+  /api/v1/radiology/orders/:
+    get:
+      operationId: radiology_order_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImagingOrder'
+          description: ''
+    post:
+      operationId: api_v1_radiology_orders_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImagingOrderCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ImagingOrderCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImagingOrderCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingOrder'
+          description: ''
+  /api/v1/radiology/orders/{order_id}/:
+    get:
+      operationId: radiology_order_detail
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingOrder'
+          description: ''
+  /api/v1/radiology/orders/{order_id}/cancel/:
+    post:
+      operationId: api_v1_radiology_orders_cancel_create
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingOrder'
+          description: ''
+  /api/v1/radiology/orders/{order_id}/complete/:
+    post:
+      operationId: api_v1_radiology_orders_complete_create
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingOrder'
+          description: ''
+  /api/v1/radiology/orders/{order_id}/history/:
+    get:
+      operationId: api_v1_radiology_orders_history_list
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImagingOrderEvent'
+          description: ''
+  /api/v1/radiology/orders/{order_id}/prepare/:
+    post:
+      operationId: api_v1_radiology_orders_prepare_create
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreparationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PreparationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PreparationRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingOrder'
+          description: ''
+  /api/v1/radiology/orders/{order_id}/schedule/:
+    post:
+      operationId: api_v1_radiology_orders_schedule_create
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScheduleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingOrder'
+          description: ''
+  /api/v1/radiology/procedures/:
+    get:
+      operationId: api_v1_radiology_procedures_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImagingProcedure'
+          description: ''
+    post:
+      operationId: api_v1_radiology_procedures_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImagingProcedureRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ImagingProcedureRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImagingProcedureRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingProcedure'
+          description: ''
+  /api/v1/radiology/reports/:
+    get:
+      operationId: api_v1_radiology_reports_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImagingReport'
+          description: ''
+    post:
+      operationId: api_v1_radiology_reports_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportDraftRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportDraftRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportDraftRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingReport'
+          description: ''
+  /api/v1/radiology/reports/{report_id}/amend/:
+    post:
+      operationId: api_v1_radiology_reports_amend_create
+      parameters:
+      - in: path
+        name: report_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportAmendRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportAmendRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportAmendRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingReport'
+          description: ''
+  /api/v1/radiology/reports/{report_id}/approve/:
+    post:
+      operationId: api_v1_radiology_reports_approve_create
+      parameters:
+      - in: path
+        name: report_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingReport'
+          description: ''
+  /api/v1/radiology/reports/{report_id}/pdf/:
+    get:
+      operationId: api_v1_radiology_reports_pdf_retrieve
+      parameters:
+      - in: path
+        name: report_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/radiology/reports/{report_id}/release/:
+    post:
+      operationId: api_v1_radiology_reports_release_create
+      parameters:
+      - in: path
+        name: report_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagingReport'
           description: ''
 components:
   schemas:
@@ -12633,6 +13207,8 @@ components:
           $ref: '#/components/schemas/EmrIntegrationFeed'
         prescription_integration:
           $ref: '#/components/schemas/EmrIntegrationFeed'
+        radiology_integration:
+          $ref: '#/components/schemas/EmrIntegrationFeed'
         laboratory_integration:
           $ref: '#/components/schemas/EmrIntegrationFeed'
       required:
@@ -12645,6 +13221,7 @@ components:
       - patient_id
       - patient_name
       - prescription_integration
+      - radiology_integration
       - uhid
     EmrTimelineEncounter:
       type: object
@@ -12977,6 +13554,418 @@ components:
         * `verified` - Verified
 
         * `merged` - Merged'
+    ImagingModality:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 32
+        name:
+          type: string
+          maxLength: 100
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+    ImagingModalityRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    ImagingOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        order_number:
+          type: string
+          maxLength: 40
+        patient:
+          type: string
+          format: uuid
+        patient_name:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+        procedure:
+          type: string
+          format: uuid
+        procedure_name:
+          type: string
+          readOnly: true
+        radiology_department:
+          type: string
+          format: uuid
+        priority:
+          $ref: '#/components/schemas/ImagingPriorityEnum'
+        status:
+          $ref: '#/components/schemas/ImagingOrderStatusEnum'
+        clinical_indication:
+          type: string
+        instructions:
+          type: string
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+        preparation_status:
+          type: string
+          maxLength: 16
+        preparation_notes:
+          type: string
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancellation_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        preparation_instructions:
+          type: string
+          readOnly: true
+      required:
+      - clinical_indication
+      - created_at
+      - encounter
+      - id
+      - order_number
+      - patient
+      - patient_name
+      - preparation_instructions
+      - procedure
+      - procedure_name
+      - radiology_department
+    ImagingOrderCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        encounter_id:
+          type: string
+          format: uuid
+        procedure_id:
+          type: string
+          format: uuid
+        radiology_department_id:
+          type: string
+          format: uuid
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/ImagingPriorityEnum'
+          default: routine
+        clinical_indication:
+          type: string
+          minLength: 1
+        instructions:
+          type: string
+          default: ''
+        idempotency_key:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required:
+      - clinical_indication
+      - encounter_id
+      - idempotency_key
+      - patient_id
+      - procedure_id
+    ImagingOrderEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        from_status:
+          type: string
+          maxLength: 20
+        to_status:
+          $ref: '#/components/schemas/ImagingOrderStatusEnum'
+        reason:
+          type: string
+        actor_name:
+          type: string
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+      required:
+      - actor_name
+      - id
+      - to_status
+    ImagingOrderStatusEnum:
+      enum:
+      - ordered
+      - scheduled
+      - prepared
+      - in_progress
+      - completed
+      - reported
+      - approved
+      - released
+      - cancelled
+      type: string
+      description: '* `ordered` - Ordered
+
+        * `scheduled` - Scheduled
+
+        * `prepared` - Prepared
+
+        * `in_progress` - In progress
+
+        * `completed` - Completed
+
+        * `reported` - Reported
+
+        * `approved` - Approved
+
+        * `released` - Released
+
+        * `cancelled` - Cancelled'
+    ImagingPriorityEnum:
+      enum:
+      - routine
+      - urgent
+      - stat
+      type: string
+      description: '* `routine` - Routine
+
+        * `urgent` - Urgent
+
+        * `stat` - STAT'
+    ImagingProcedure:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        modality:
+          type: string
+          format: uuid
+        modality_name:
+          type: string
+          readOnly: true
+        service:
+          type: string
+          format: uuid
+        code:
+          type: string
+          maxLength: 60
+        name:
+          type: string
+          maxLength: 180
+        description:
+          type: string
+        preparation_instructions:
+          type: string
+        duration_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - modality
+      - modality_name
+      - name
+      - service
+    ImagingProcedureRequest:
+      type: object
+      properties:
+        modality:
+          type: string
+          format: uuid
+        service:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        description:
+          type: string
+        preparation_instructions:
+          type: string
+        duration_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - code
+      - modality
+      - name
+      - service
+    ImagingReport:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        report_number:
+          type: string
+          maxLength: 40
+        order:
+          type: string
+          format: uuid
+        order_number:
+          type: string
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/ImagingReportStatusEnum'
+        current_version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        approved_by:
+          type: string
+          format: uuid
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        released_by:
+          type: string
+          format: uuid
+          nullable: true
+        released_at:
+          type: string
+          format: date-time
+          nullable: true
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImagingReportVersion'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - order
+      - order_number
+      - patient_uhid
+      - report_number
+      - versions
+    ImagingReportStatusEnum:
+      enum:
+      - draft
+      - approved
+      - released
+      - superseded
+      type: string
+      description: '* `draft` - Draft
+
+        * `approved` - Approved
+
+        * `released` - Released
+
+        * `superseded` - Superseded'
+    ImagingReportVersion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/ImagingReportStatusEnum'
+        technique:
+          type: string
+        findings:
+          type: string
+        impression:
+          type: string
+        recommendations:
+          type: string
+        amendment_reason:
+          type: string
+        authored_by:
+          type: string
+          format: uuid
+        approved_by:
+          type: string
+          format: uuid
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        released_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - authored_by
+      - created_at
+      - findings
+      - id
+      - impression
+      - version
     InboxReplayRequestRequest:
       type: object
       properties:
@@ -13404,7 +14393,7 @@ components:
           readOnly: true
         priority:
           allOf:
-          - $ref: '#/components/schemas/LabOrderPriorityEnum'
+          - $ref: '#/components/schemas/ImagingPriorityEnum'
           readOnly: true
         status:
           allOf:
@@ -16838,6 +17827,33 @@ components:
       - sequence_number
       - started_at_ist
       - token_number
+    PatientRadiologyReport:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        report_number:
+          type: string
+        order_number:
+          type: string
+        procedure:
+          type: string
+        modality:
+          type: string
+        released_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+      required:
+      - id
+      - modality
+      - order_number
+      - procedure
+      - released_at
+      - report_number
+      - version
     PatientRegistrationRequestRegistrationSourceEnum:
       enum:
       - counter
@@ -17293,6 +18309,27 @@ components:
       description: '* `en` - English
 
         * `te` - Telugu'
+    PreparationRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/PreparationStatusEnum'
+        notes:
+          type: string
+          default: ''
+      required:
+      - status
+    PreparationStatusEnum:
+      enum:
+      - pending
+      - complete
+      - not_required
+      type: string
+      description: '* `pending` - pending
+
+        * `complete` - complete
+
+        * `not_required` - not_required'
     Prescription:
       type: object
       properties:
@@ -17965,6 +19002,12 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    ReasonRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          default: ''
     ReferralSourceTypeEnum:
       enum:
       - self
@@ -18272,6 +19315,46 @@ components:
         * `processed` - Processed
 
         * `rejected` - Rejected'
+    ReportAmendRequest:
+      type: object
+      properties:
+        technique:
+          type: string
+          default: ''
+        findings:
+          type: string
+          minLength: 1
+        impression:
+          type: string
+          minLength: 1
+        recommendations:
+          type: string
+          default: ''
+        amendment_reason:
+          type: string
+          minLength: 1
+      required:
+      - amendment_reason
+      - findings
+      - impression
+    ReportDraftRequest:
+      type: object
+      properties:
+        technique:
+          type: string
+          default: ''
+        findings:
+          type: string
+          minLength: 1
+        impression:
+          type: string
+          minLength: 1
+        recommendations:
+          type: string
+          default: ''
+      required:
+      - findings
+      - impression
     ResultTypeEnum:
       enum:
       - numeric
@@ -18308,6 +19391,17 @@ components:
       - id
       - is_active
       - name
+    ScheduleRequest:
+      type: object
+      properties:
+        scheduled_for:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          default: ''
+      required:
+      - scheduled_for
     ServiceCatalog:
       type: object
       properties:

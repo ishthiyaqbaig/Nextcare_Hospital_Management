@@ -236,7 +236,7 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("mounts read-only PrescriptionPanel under Pharmacy Prescriptions while keeping Stock planned", async () => {
+  it("mounts the read-only prescription history and pharmacy review queue", async () => {
     window.history.pushState({}, "", "/portal/pharmacy");
 
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
@@ -278,6 +278,13 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
             },
           ],
           meta: { request_id: "3" },
+          links: null,
+        });
+      }
+      if (url.includes("/pharmacy/queue/")) {
+        return mockJsonResponse({
+          data: [],
+          meta: { request_id: "3b", pagination: null },
           links: null,
         });
       }
@@ -392,9 +399,8 @@ describe("NextCare V4 Portal Gateway & Login Foundation", () => {
 
     const stockTab = screen.getByRole("button", { name: "Stock" });
     fireEvent.click(stockTab);
-    expect(
-      await screen.findByText(/Module layout preview for/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Pharmacy review queue")).toBeInTheDocument();
+    expect(await screen.findByText("No eligible prescriptions")).toBeInTheDocument();
   });
 
   it("persists bidirectional EN <-> TE language preference across remounts", async () => {
