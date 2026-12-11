@@ -115,6 +115,11 @@ class Command(BaseCommand):
             ("ER_STAT_ORDER", "ERST"),
             ("ER_BILLING_EXCEPTION", "ERBX"),
             ("ER_RECONCILIATION", "ERREC"),
+            ("ICU_STAY", "ICU"),
+            ("ICU_FLOWSHEET", "ICUF"),
+            ("ICU_DEVICE_READING", "ICUD"),
+            ("ICU_NOTE", "ICUN"),
+            ("ICU_ESCALATION", "ICUE"),
             ("REFUND", "RFD"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
@@ -129,6 +134,7 @@ class Command(BaseCommand):
             ("REC", "Reception & Front Office", False, False),
             ("OPD-GEN", "General Medicine", True, True),
             ("EMER", "Emergency & Casualty", True, False),
+            ("ICU", "Intensive Care Unit", True, False),
             ("LAB", "Central Laboratory", True, False),
             ("RAD", "Radiology", True, False),
             ("PHM", "Hospital Pharmacy", False, False),
@@ -313,6 +319,21 @@ class Command(BaseCommand):
             ("FR-ER", "reconciliation", PermissionAction.CREATE),
             ("FR-ER", "reconciliation", PermissionAction.APPROVE),
             ("FR-ER", "disposition", PermissionAction.CREATE),
+            ("FR-ICU", "occupancy", PermissionAction.VIEW),
+            ("FR-ICU", "stay", PermissionAction.VIEW),
+            ("FR-ICU", "stay", PermissionAction.CREATE),
+            ("FR-ICU", "stay", PermissionAction.UPDATE),
+            ("FR-ICU", "stay", PermissionAction.TRANSFER),
+            ("FR-ICU", "stay", PermissionAction.RELEASE),
+            ("FR-ICU", "flowsheet", PermissionAction.VIEW),
+            ("FR-ICU", "flowsheet", PermissionAction.CREATE),
+            ("FR-ICU", "device_reading", PermissionAction.VIEW),
+            ("FR-ICU", "device_reading", PermissionAction.CREATE),
+            ("FR-ICU", "note", PermissionAction.VIEW),
+            ("FR-ICU", "note", PermissionAction.CREATE),
+            ("FR-ICU", "escalation", PermissionAction.VIEW),
+            ("FR-ICU", "escalation", PermissionAction.CREATE),
+            ("FR-ICU", "escalation", PermissionAction.APPROVE),
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
@@ -626,6 +647,60 @@ class Command(BaseCommand):
             ("R-15", ("FR-ER", "stat_order", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-ER", "billing_exception", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-ER", "reconciliation", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "occupancy", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "stay", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "stay", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "stay", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "stay", PermissionAction.TRANSFER), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "stay", PermissionAction.RELEASE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "flowsheet", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "flowsheet", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "device_reading", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "device_reading", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "note", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "note", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "escalation", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "escalation", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-ICU", "escalation", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-ICU", "occupancy", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-ICU", "stay", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-ICU", "flowsheet", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-ICU", "device_reading", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-ICU", "note", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-ICU", "escalation", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-03", ("FR-ICU", "occupancy", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "stay", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "stay", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "stay", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "stay", PermissionAction.TRANSFER), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "stay", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "flowsheet", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "flowsheet", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "device_reading", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "device_reading", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "note", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "note", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "escalation", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "escalation", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-ICU", "escalation", PermissionAction.APPROVE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "occupancy", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "stay", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "flowsheet", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "flowsheet", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "device_reading", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "device_reading", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "note", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "note", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "escalation", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-ICU", "escalation", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-ICU", "occupancy", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-ICU", "stay", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-ICU", "occupancy", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-ICU", "stay", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-ICU", "flowsheet", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-ICU", "device_reading", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-ICU", "note", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-ICU", "escalation", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(
@@ -779,7 +854,7 @@ class Command(BaseCommand):
             is_active=True,
         )
         staff_accounts = [
-            (admin_user, "R-01", None, ["administration", "ipd", "emergency"]),
+            (admin_user, "R-01", None, ["administration", "ipd", "emergency", "icu"]),
             (
                 _ensure_user(
                     username="demo.reception",
@@ -797,7 +872,7 @@ class Command(BaseCommand):
                 demo_doctor_user,
                 "R-03",
                 departments["OPD-GEN"],
-                ["doctor", "emergency", "ipd"],
+                ["doctor", "emergency", "ipd", "icu"],
             ),
             (
                 _ensure_user(
@@ -810,7 +885,7 @@ class Command(BaseCommand):
                 ),
                 "R-04",
                 departments["OPD-GEN"],
-                ["nursing", "ipd", "emergency"],
+                ["nursing", "ipd", "emergency", "icu"],
             ),
             (
                 _ensure_user(
@@ -1061,6 +1136,20 @@ class Command(BaseCommand):
                 "updated_by": admin_user,
             },
         )
+        ward_icu, _ = Ward.objects.get_or_create(
+            hospital=hospital,
+            code="WARD-ICU",
+            defaults={
+                "department": departments["ICU"],
+                "name": "Medical & Surgical ICU",
+                "ward_type": WardType.ICU,
+                "floor_label": "Floor 1",
+                "gender_policy": WardGenderPolicy.ANY,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
         room_gen_a, _ = Room.objects.get_or_create(
             ward=ward_gen,
             room_number="201-A",
@@ -1103,11 +1192,27 @@ class Command(BaseCommand):
                 "updated_by": admin_user,
             },
         )
+        room_icu_bay, _ = Room.objects.get_or_create(
+            ward=ward_icu,
+            room_number="ICU-BAY-1",
+            defaults={
+                "hospital": hospital,
+                "room_type": RoomType.ICU_BAY,
+                "floor_label": "Floor 1",
+                "bed_capacity": 4,
+                "is_isolation_room": False,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
         for ward_obj, room_obj, bed_code, bed_label, bed_type, is_iso in [
             (ward_gen, room_gen_a, "BED-GEN-01", "Gen Bay Bed 1", BedType.STANDARD, False),
             (ward_gen, room_gen_a, "BED-GEN-02", "Gen Bay Bed 2", BedType.STANDARD, False),
             (ward_gen, room_gen_iso, "BED-ISO-01", "Isolation Bed 1", BedType.ELECTRIC, True),
             (ward_emer, room_er_obs, "BED-ER-01", "ER Observation 1", BedType.ER_TROLLEY, False),
+            (ward_icu, room_icu_bay, "BED-ICU-01", "ICU Ventilator Bed 1", BedType.ICU_VENTILATOR, False),
+            (ward_icu, room_icu_bay, "BED-ICU-02", "ICU Ventilator Bed 2", BedType.ICU_VENTILATOR, False),
         ]:
             Bed.objects.get_or_create(
                 hospital=hospital,

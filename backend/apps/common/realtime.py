@@ -101,6 +101,12 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "EmergencyTriage": "emergency_triage",
     "emergency_stat_order": "emergency_stat_order",
     "EmergencyStatOrder": "emergency_stat_order",
+    "icu_stay": "icu_stay",
+    "IcuStay": "icu_stay",
+    "icu_flowsheet": "icu_flowsheet",
+    "IcuFlowsheetEntry": "icu_flowsheet",
+    "icu_escalation": "icu_escalation",
+    "IcuEscalationEvent": "icu_escalation",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -147,6 +153,9 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "er.visit.updated": frozenset({"emergency_visit"}),
     "er.triage.recorded": frozenset({"emergency_triage"}),
     "er.stat_order.updated": frozenset({"emergency_stat_order"}),
+    "icu.stay.updated": frozenset({"icu_stay"}),
+    "icu.flowsheet.recorded": frozenset({"icu_flowsheet"}),
+    "icu.escalation.updated": frozenset({"icu_escalation"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -241,6 +250,20 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     ),
     "emergency_triage": frozenset({"red", "orange", "yellow", "green", "black"}),
     "emergency_stat_order": frozenset({"ordered", "in_progress", "completed", "cancelled"}),
+    "icu_stay": frozenset(
+        {
+            "admitted",
+            "stabilized",
+            "step_down_planned",
+            "transferred_to_ward",
+            "discharged",
+            "referred_out",
+            "lama",
+            "expired",
+        }
+    ),
+    "icu_flowsheet": frozenset({"recorded", "alert_raised"}),
+    "icu_escalation": frozenset({"open", "acknowledged", "resolved"}),
 }
 
 

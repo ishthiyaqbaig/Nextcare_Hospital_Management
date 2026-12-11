@@ -5810,6 +5810,1134 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/icu/escalations/{escalation_id}/acknowledge/:
+    post:
+      operationId: api_v1_icu_escalations_acknowledge_create
+      description: Acknowledge an open ICU clinical escalation.
+      summary: Acknowledge an open ICU escalation (R-03 / R-01)
+      parameters:
+      - in: path
+        name: escalation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationAcknowledgeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationAcknowledgeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationAcknowledgeRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuEscalationEvent'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/escalations/{escalation_id}/resolve/:
+    post:
+      operationId: api_v1_icu_escalations_resolve_create
+      description: Resolve an ICU clinical escalation.
+      summary: Resolve an open/acknowledged ICU escalation (R-03 / R-01)
+      parameters:
+      - in: path
+        name: escalation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationResolveRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationResolveRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationResolveRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuEscalationEvent'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/occupancy/:
+    get:
+      operationId: api_v1_icu_occupancy_retrieve
+      description: Live ICU bed & ventilator occupancy view synchronized with FR-BED
+        and FR-IPD.
+      summary: Get live ICU ward/room/bed occupancy synchronized with FR-BED and FR-IPD
+      parameters:
+      - in: query
+        name: ward_id
+        schema:
+          type: string
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/:
+    get:
+      operationId: api_v1_icu_stays_list
+      description: List ICU worklist with filters or admit patient to ICU linked with
+        canonical IPD.
+      summary: List ICU stays / worklist with acuity, ventilator, escalation & search
+        filters
+      parameters:
+      - in: query
+        name: acuity_level
+        schema:
+          type: string
+      - in: query
+        name: bed_id
+        schema:
+          type: string
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: has_open_escalation
+        schema:
+          type: boolean
+      - in: query
+        name: isolation_required
+        schema:
+          type: boolean
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: ventilator_dependent
+        schema:
+          type: boolean
+      - in: query
+        name: ward_id
+        schema:
+          type: string
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IcuStay'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_icu_stays_create
+      description: List ICU worklist with filters or admit patient to ICU linked with
+        canonical IPD.
+      summary: Admit patient to ICU (linked to existing or new canonical IPD Admission)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuAdmitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuAdmitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuAdmitRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuStayDetail'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuStayDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/:
+    get:
+      operationId: api_v1_icu_stays_retrieve
+      description: Retrieve or update status/acuity of an ICU stay.
+      summary: Get full ICU stay detail
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuStayDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_icu_stays_partial_update
+      description: Retrieve or update status/acuity of an ICU stay.
+      summary: Update ICU stay acuity, stabilization, or step-down plan
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedIcuStayStatusUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedIcuStayStatusUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedIcuStayStatusUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuStayDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/device-readings/:
+    get:
+      operationId: api_v1_icu_stays_device_readings_list
+      description: List or record approved bedside ICU device / ventilator monitoring
+        readings.
+      summary: List ICU bedside device / ventilator readings
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IcuDeviceMonitoringRecord'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_icu_stays_device_readings_create
+      description: List or record approved bedside ICU device / ventilator monitoring
+        readings.
+      summary: Record ICU ventilator/device reading (manual verified or approved vendor
+        spec only)
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuDeviceReadingCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuDeviceReadingCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuDeviceReadingCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuDeviceMonitoringRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/discharge/:
+    post:
+      operationId: api_v1_icu_stays_discharge_create
+      description: Discharge patient directly from ICU, syncing IPD DischargeSummary,
+        EMR note, and Bed cleaning.
+      summary: Discharge patient from ICU (finalizes IPD Admission, DischargeSummary
+        & releases bed for cleaning)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuDischargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuDischargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuDischargeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuStayDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/escalations/:
+    get:
+      operationId: api_v1_icu_stays_escalations_list
+      description: List or raise clinical ICU escalations.
+      summary: List clinical escalations for an ICU stay
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IcuEscalationEvent'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_icu_stays_escalations_create
+      description: List or raise clinical ICU escalations.
+      summary: Raise an urgent or critical ICU clinical escalation
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuEscalationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuEscalationEvent'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/flowsheets/:
+    get:
+      operationId: api_v1_icu_stays_flowsheets_list
+      description: List or record time-stamped ICU monitoring flowsheets & observations.
+      summary: List ICU flowsheet entries for a stay
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IcuFlowsheetEntry'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_icu_stays_flowsheets_create
+      description: List or record time-stamped ICU monitoring flowsheets & observations.
+      summary: Record ICU flowsheet entry (syncs NursingAssessment and evaluates configured
+        escalation thresholds)
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuFlowsheetCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuFlowsheetCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuFlowsheetCreateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuFlowsheetEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/notes/:
+    get:
+      operationId: api_v1_icu_stays_notes_list
+      description: List or document ICU clinical & critical nursing notes synchronized
+        with IPD and EMR.
+      summary: List ICU clinical notes for a stay
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IcuClinicalNote'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_icu_stays_notes_create
+      description: List or document ICU clinical & critical nursing notes synchronized
+        with IPD and EMR.
+      summary: Create ICU clinical note synchronized with IPD progress notes and EMR
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuNoteCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuNoteCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuNoteCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuClinicalNote'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/nursing-summary/:
+    get:
+      operationId: api_v1_icu_stays_nursing_summary_retrieve
+      description: Read-only unified ICU + FR-NUR snapshot (vitals, fluid balance,
+        care tasks, MAR, handovers).
+      summary: Get unified ICU and inpatient nursing snapshot (FR-NUR integration)
+      parameters:
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/stays/{stay_id}/transfer/:
+    post:
+      operationId: api_v1_icu_stays_transfer_create
+      description: Within-ICU bed transfer or step-down transfer to IPD general ward.
+      summary: Transfer ICU patient (within-ICU bed move or step-down to IPD ward)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: stay_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - ICU
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IcuTransferRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IcuTransferRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IcuTransferRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IcuStayDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/icu/worklist-summary/:
+    get:
+      operationId: api_v1_icu_worklist_summary_retrieve
+      description: Compact ICU worklist KPI counts scoped to authorized caller permissions.
+      summary: Get ICU worklist summary counts
+      tags:
+      - ICU
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/ipd/admissions/:
     get:
       operationId: api_v1_ipd_admissions_list
@@ -22174,6 +23302,1261 @@ components:
       - full_name
       - id
       - phone
+    IcuAcuityLevelEnum:
+      enum:
+      - level_1_hdu
+      - level_2_step_down
+      - level_3_critical
+      type: string
+      description: |-
+        * `level_1_hdu` - Level 1 — High Dependency Unit (HDU)
+        * `level_2_step_down` - Level 2 — Step-Down / Intermediate
+        * `level_3_critical` - Level 3 — Full Intensive Care
+    IcuAdmissionSourceEnum:
+      enum:
+      - ipd_transfer
+      - emergency_resuscitation
+      - opd_direct
+      - post_operative
+      - external_referral
+      type: string
+      description: |-
+        * `ipd_transfer` - IPD Ward Transfer
+        * `emergency_resuscitation` - Emergency / Casualty Resuscitation
+        * `opd_direct` - OPD Urgent Critical Admission
+        * `post_operative` - Post-Operative Critical Monitoring
+        * `external_referral` - External Critical Care Referral
+    IcuAdmitRequest:
+      type: object
+      properties:
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        er_visit_id:
+          type: string
+          format: uuid
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        bed_id:
+          type: string
+          format: uuid
+          nullable: true
+        attending_intensivist_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_type:
+          allOf:
+          - $ref: '#/components/schemas/IcuAdmissionSourceEnum'
+          default: ipd_transfer
+        acuity_level:
+          allOf:
+          - $ref: '#/components/schemas/IcuAcuityLevelEnum'
+          default: level_3_critical
+        isolation_required:
+          type: boolean
+          default: false
+        ventilator_dependent:
+          type: boolean
+          default: false
+        bed_exception_approved:
+          type: boolean
+          default: false
+        bed_exception_reason:
+          type: string
+          default: ''
+          maxLength: 300
+        primary_diagnosis:
+          type: string
+          maxLength: 300
+        icu_indication:
+          type: string
+          minLength: 1
+        apache_sofa_summary:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - icu_indication
+    IcuClinicalNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        note_number:
+          type: string
+          maxLength: 40
+        icu_stay:
+          type: string
+          format: uuid
+        admission:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        encounter:
+          type: string
+          format: uuid
+        note_type:
+          $ref: '#/components/schemas/IcuNoteTypeEnum'
+        recorded_at:
+          type: string
+          format: date-time
+        clinical_summary:
+          type: string
+        assessment:
+          type: string
+        care_plan_notes:
+          type: string
+        handoff_instructions:
+          type: string
+        ipd_progress_note:
+          type: string
+          format: uuid
+          nullable: true
+        emr_clinical_note:
+          type: string
+          format: uuid
+          nullable: true
+        author:
+          type: string
+          format: uuid
+        author_username:
+          type: string
+          readOnly: true
+        author_role_code:
+          type: string
+          maxLength: 30
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - assessment
+      - author
+      - author_username
+      - clinical_summary
+      - created_at
+      - encounter
+      - icu_stay
+      - id
+      - note_number
+      - patient
+    IcuDeviceEntryModeEnum:
+      enum:
+      - manual_approved_fields
+      - automated_vendor_feed
+      type: string
+      description: |-
+        * `manual_approved_fields` - Manual Clinician Verification of Approved Bedside Fields
+        * `automated_vendor_feed` - Automated Vendor Device Integration (Approved Spec Required)
+    IcuDeviceMonitoringRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        reading_number:
+          type: string
+          maxLength: 40
+        icu_stay:
+          type: string
+          format: uuid
+        flowsheet_entry:
+          type: string
+          format: uuid
+          nullable: true
+        device_type:
+          $ref: '#/components/schemas/IcuDeviceTypeEnum'
+        device_identifier:
+          type: string
+          maxLength: 80
+        device_vendor:
+          type: string
+          maxLength: 80
+        entry_mode:
+          $ref: '#/components/schemas/IcuDeviceEntryModeEnum'
+        vendor_spec_config_key:
+          type: string
+          maxLength: 120
+        recorded_at:
+          type: string
+          format: date-time
+        ventilator_mode:
+          type: string
+          maxLength: 60
+        fio2_percent:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        peep_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        tidal_volume_ml:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        respiratory_rate_set:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        minute_ventilation_l_min:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        peak_airway_pressure_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        parameters: {}
+        alarm_state:
+          type: string
+          maxLength: 80
+        notes:
+          type: string
+        recorded_by:
+          type: string
+          format: uuid
+        recorded_by_username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - device_identifier
+      - icu_stay
+      - id
+      - reading_number
+      - recorded_by
+      - recorded_by_username
+    IcuDeviceReadingCreateRequest:
+      type: object
+      properties:
+        flowsheet_entry_id:
+          type: string
+          format: uuid
+          nullable: true
+        device_type:
+          allOf:
+          - $ref: '#/components/schemas/IcuDeviceTypeEnum'
+          default: ventilator
+        device_identifier:
+          type: string
+          minLength: 1
+          maxLength: 80
+        device_vendor:
+          type: string
+          default: ''
+          maxLength: 80
+        entry_mode:
+          allOf:
+          - $ref: '#/components/schemas/IcuDeviceEntryModeEnum'
+          default: manual_approved_fields
+        recorded_at:
+          type: string
+          format: date-time
+        ventilator_mode:
+          type: string
+          default: ''
+          maxLength: 60
+        fio2_percent:
+          type: integer
+          maximum: 100
+          minimum: 21
+          nullable: true
+        peep_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        tidal_volume_ml:
+          type: integer
+          maximum: 2000
+          minimum: 50
+          nullable: true
+        respiratory_rate_set:
+          type: integer
+          maximum: 80
+          minimum: 4
+          nullable: true
+        minute_ventilation_l_min:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        peak_airway_pressure_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        parameters:
+          type: object
+          additionalProperties: {}
+        alarm_state:
+          type: string
+          default: ''
+          maxLength: 80
+        notes:
+          type: string
+          default: ''
+      required:
+      - device_identifier
+    IcuDeviceTypeEnum:
+      enum:
+      - ventilator
+      - multipara_monitor
+      - infusion_pump
+      - crrt_machine
+      - hfnc
+      type: string
+      description: |-
+        * `ventilator` - Mechanical Ventilator
+        * `multipara_monitor` - Multiparameter Bedside Monitor
+        * `infusion_pump` - Syringe / Volumetric Infusion Pump
+        * `crrt_machine` - CRRT / Renal Support Machine
+        * `hfnc` - High-Flow Oxygen Delivery System
+    IcuDischargeRequest:
+      type: object
+      properties:
+        outcome_status:
+          allOf:
+          - $ref: '#/components/schemas/OutcomeStatusEnum'
+          default: discharged
+        discharge_type:
+          allOf:
+          - $ref: '#/components/schemas/DischargeTypeEnum'
+          default: routine
+        final_diagnosis:
+          type: string
+          minLength: 1
+          maxLength: 300
+        hospital_course:
+          type: string
+          minLength: 1
+        procedures_performed:
+          type: string
+          default: ''
+        discharge_medications_note:
+          type: string
+          default: ''
+        follow_up_instructions:
+          type: string
+          default: ''
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        condition_at_discharge:
+          type: string
+          default: Stabilized / Discharged
+          maxLength: 120
+        outcome_notes:
+          type: string
+          default: ''
+      required:
+      - final_diagnosis
+      - hospital_course
+    IcuEscalationAcknowledgeRequest:
+      type: object
+      properties:
+        acknowledgement_note:
+          type: string
+          default: ''
+          maxLength: 300
+    IcuEscalationCreateRequest:
+      type: object
+      properties:
+        flowsheet_entry_id:
+          type: string
+          format: uuid
+          nullable: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/IcuEscalationSeverityEnum'
+          default: urgent
+        reason:
+          type: string
+          minLength: 1
+      required:
+      - reason
+    IcuEscalationEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        escalation_number:
+          type: string
+          maxLength: 40
+        icu_stay:
+          type: string
+          format: uuid
+        admission:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        flowsheet_entry:
+          type: string
+          format: uuid
+          nullable: true
+        trigger_source:
+          $ref: '#/components/schemas/IcuEscalationTriggerSourceEnum'
+        severity:
+          $ref: '#/components/schemas/IcuEscalationSeverityEnum'
+        status:
+          $ref: '#/components/schemas/IcuEscalationStatusEnum'
+        reason:
+          type: string
+        triggered_rules: {}
+        policy_config_key:
+          type: string
+          maxLength: 120
+        raised_by:
+          type: string
+          format: uuid
+        raised_by_username:
+          type: string
+          readOnly: true
+        raised_at:
+          type: string
+          format: date-time
+        acknowledged_by:
+          type: string
+          format: uuid
+          nullable: true
+        acknowledged_by_username:
+          type: string
+          readOnly: true
+          nullable: true
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        acknowledgement_note:
+          type: string
+          maxLength: 300
+        resolved_by:
+          type: string
+          format: uuid
+          nullable: true
+        resolved_by_username:
+          type: string
+          readOnly: true
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        resolution_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - acknowledged_by_username
+      - admission
+      - created_at
+      - escalation_number
+      - icu_stay
+      - id
+      - patient
+      - raised_by
+      - raised_by_username
+      - reason
+      - resolved_by_username
+    IcuEscalationResolveRequest:
+      type: object
+      properties:
+        resolution_note:
+          type: string
+          minLength: 1
+      required:
+      - resolution_note
+    IcuEscalationSeverityEnum:
+      enum:
+      - routine
+      - urgent
+      - critical
+      type: string
+      description: |-
+        * `routine` - Routine Intensivist Review
+        * `urgent` - Urgent Escalation
+        * `critical` - Critical / Rapid Response
+    IcuEscalationStatusEnum:
+      enum:
+      - open
+      - acknowledged
+      - resolved
+      type: string
+      description: |-
+        * `open` - Open
+        * `acknowledged` - Acknowledged
+        * `resolved` - Resolved
+    IcuEscalationTriggerSourceEnum:
+      enum:
+      - manual_clinician
+      - configured_threshold
+      - nursing_alert
+      type: string
+      description: |-
+        * `manual_clinician` - Manual Clinician / Nurse Escalation
+        * `configured_threshold` - Configured Policy Threshold Breach
+        * `nursing_alert` - Nursing Escalation Flag
+    IcuFlowsheetCreateRequest:
+      type: object
+      properties:
+        recorded_at:
+          type: string
+          format: date-time
+        shift_label:
+          type: string
+          default: ''
+          maxLength: 40
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        heart_rate_bpm:
+          type: integer
+          maximum: 300
+          minimum: 20
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 80
+          minimum: 4
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 300
+          minimum: 30
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 250
+          minimum: 10
+          nullable: true
+        mean_arterial_pressure:
+          type: integer
+          maximum: 250
+          minimum: 20
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        cvp_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        gcs_eye:
+          type: integer
+          maximum: 4
+          minimum: 1
+          nullable: true
+        gcs_verbal:
+          type: integer
+          maximum: 5
+          minimum: 1
+          nullable: true
+        gcs_motor:
+          type: integer
+          maximum: 6
+          minimum: 1
+          nullable: true
+        gcs_total:
+          type: integer
+          maximum: 15
+          minimum: 3
+          nullable: true
+        rass_score:
+          type: integer
+          maximum: 4
+          minimum: -5
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        pupil_reactivity:
+          type: string
+          default: ''
+          maxLength: 80
+        oxygen_delivery_mode:
+          allOf:
+          - $ref: '#/components/schemas/OxygenDeliveryModeEnum'
+          default: room_air
+        fio2_percent:
+          type: integer
+          maximum: 100
+          minimum: 21
+          nullable: true
+        peep_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        tidal_volume_ml:
+          type: integer
+          maximum: 2000
+          minimum: 50
+          nullable: true
+        ventilator_mode:
+          type: string
+          default: ''
+          maxLength: 60
+        hourly_urine_output_ml:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,2})?$
+          nullable: true
+        blood_glucose_mg_dl:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        lactate_mmol_l:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        vasopressor_support_summary:
+          type: string
+          default: ''
+          maxLength: 250
+        nursing_observations:
+          type: string
+          default: ''
+        clinical_alert_raised:
+          type: boolean
+          default: false
+        sync_to_nursing:
+          type: boolean
+          default: true
+    IcuFlowsheetEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        entry_number:
+          type: string
+          maxLength: 40
+        icu_stay:
+          type: string
+          format: uuid
+        admission:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        encounter:
+          type: string
+          format: uuid
+        bed:
+          type: string
+          format: uuid
+          nullable: true
+        bed_code:
+          type: string
+          readOnly: true
+          nullable: true
+        nursing_assessment:
+          type: string
+          format: uuid
+          nullable: true
+        recorded_at:
+          type: string
+          format: date-time
+        shift_label:
+          type: string
+          maxLength: 40
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        heart_rate_bpm:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        mean_arterial_pressure:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        cvp_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        gcs_eye:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        gcs_verbal:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        gcs_motor:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        gcs_total:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        rass_score:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+        pupil_reactivity:
+          type: string
+          maxLength: 80
+        oxygen_delivery_mode:
+          $ref: '#/components/schemas/OxygenDeliveryModeEnum'
+        fio2_percent:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        peep_cmh2o:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        tidal_volume_ml:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        ventilator_mode:
+          type: string
+          maxLength: 60
+        hourly_urine_output_ml:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,2})?$
+          nullable: true
+        blood_glucose_mg_dl:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        lactate_mmol_l:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        vasopressor_support_summary:
+          type: string
+          maxLength: 250
+        nursing_observations:
+          type: string
+        clinical_alert_raised:
+          type: boolean
+        recorded_by:
+          type: string
+          format: uuid
+        recorded_by_username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - bed_code
+      - created_at
+      - encounter
+      - entry_number
+      - icu_stay
+      - id
+      - patient
+      - recorded_by
+      - recorded_by_username
+    IcuNoteCreateRequest:
+      type: object
+      properties:
+        note_type:
+          allOf:
+          - $ref: '#/components/schemas/IcuNoteTypeEnum'
+          default: icu_rounds
+        recorded_at:
+          type: string
+          format: date-time
+        clinical_summary:
+          type: string
+          minLength: 1
+        assessment:
+          type: string
+          minLength: 1
+        care_plan_notes:
+          type: string
+          default: ''
+        handoff_instructions:
+          type: string
+          default: ''
+      required:
+      - assessment
+      - clinical_summary
+    IcuNoteTypeEnum:
+      enum:
+      - icu_rounds
+      - intensivist_consult
+      - procedure_note
+      - nursing_critical_note
+      - family_counseling
+      - transfer_handoff
+      type: string
+      description: |-
+        * `icu_rounds` - Intensivist / ICU Ward Round Note
+        * `intensivist_consult` - Critical Care Consultation Note
+        * `procedure_note` - ICU Bedside Procedure Note
+        * `nursing_critical_note` - ICU Critical Nursing Note
+        * `family_counseling` - Family Counseling & Prognosis Note
+        * `transfer_handoff` - ICU Transfer / Step-Down Handoff
+    IcuStay:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        stay_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        admission:
+          type: string
+          format: uuid
+        admission_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        current_bed:
+          type: string
+          format: uuid
+          nullable: true
+        current_bed_code:
+          type: string
+          readOnly: true
+          nullable: true
+        ward_name:
+          type: string
+          readOnly: true
+          nullable: true
+        active_bed_allocation:
+          type: string
+          format: uuid
+          nullable: true
+        attending_intensivist:
+          type: string
+          format: uuid
+        intensivist_name:
+          type: string
+          readOnly: true
+        admitting_doctor:
+          type: string
+          format: uuid
+          nullable: true
+        source_type:
+          $ref: '#/components/schemas/IcuAdmissionSourceEnum'
+        acuity_level:
+          $ref: '#/components/schemas/IcuAcuityLevelEnum'
+        status:
+          $ref: '#/components/schemas/IcuStayStatusEnum'
+        isolation_required:
+          type: boolean
+        ventilator_dependent:
+          type: boolean
+        bed_exception_approved:
+          type: boolean
+        bed_exception_reason:
+          type: string
+          maxLength: 300
+        primary_diagnosis:
+          type: string
+          maxLength: 300
+        icu_indication:
+          type: string
+        apache_sofa_summary:
+          type: string
+          maxLength: 200
+        admitted_at:
+          type: string
+          format: date-time
+        stabilized_at:
+          type: string
+          format: date-time
+          nullable: true
+        step_down_planned_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharged_at:
+          type: string
+          format: date-time
+          nullable: true
+        outcome_notes:
+          type: string
+        step_down_bed:
+          type: string
+          format: uuid
+          nullable: true
+        open_escalation_count:
+          type: integer
+          readOnly: true
+        latest_flowsheet:
+          allOf:
+          - $ref: '#/components/schemas/IcuFlowsheetEntry'
+          nullable: true
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - admission_number
+      - attending_intensivist
+      - created_at
+      - current_bed_code
+      - department
+      - department_code
+      - department_name
+      - encounter
+      - hospital
+      - icu_indication
+      - id
+      - intensivist_name
+      - latest_flowsheet
+      - open_escalation_count
+      - patient
+      - patient_name
+      - patient_uhid
+      - primary_diagnosis
+      - stay_number
+      - updated_at
+      - ward_name
+    IcuStayDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        stay_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        admission:
+          type: string
+          format: uuid
+        admission_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        current_bed:
+          type: string
+          format: uuid
+          nullable: true
+        current_bed_code:
+          type: string
+          readOnly: true
+          nullable: true
+        ward_name:
+          type: string
+          readOnly: true
+          nullable: true
+        active_bed_allocation:
+          type: string
+          format: uuid
+          nullable: true
+        attending_intensivist:
+          type: string
+          format: uuid
+        intensivist_name:
+          type: string
+          readOnly: true
+        admitting_doctor:
+          type: string
+          format: uuid
+          nullable: true
+        source_type:
+          $ref: '#/components/schemas/IcuAdmissionSourceEnum'
+        acuity_level:
+          $ref: '#/components/schemas/IcuAcuityLevelEnum'
+        status:
+          $ref: '#/components/schemas/IcuStayStatusEnum'
+        isolation_required:
+          type: boolean
+        ventilator_dependent:
+          type: boolean
+        bed_exception_approved:
+          type: boolean
+        bed_exception_reason:
+          type: string
+          maxLength: 300
+        primary_diagnosis:
+          type: string
+          maxLength: 300
+        icu_indication:
+          type: string
+        apache_sofa_summary:
+          type: string
+          maxLength: 200
+        admitted_at:
+          type: string
+          format: date-time
+        stabilized_at:
+          type: string
+          format: date-time
+          nullable: true
+        step_down_planned_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharged_at:
+          type: string
+          format: date-time
+          nullable: true
+        outcome_notes:
+          type: string
+        step_down_bed:
+          type: string
+          format: uuid
+          nullable: true
+        open_escalation_count:
+          type: integer
+          readOnly: true
+        latest_flowsheet:
+          allOf:
+          - $ref: '#/components/schemas/IcuFlowsheetEntry'
+          nullable: true
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        escalations:
+          type: array
+          items:
+            $ref: '#/components/schemas/IcuEscalationEvent'
+          readOnly: true
+        clinical_notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/IcuClinicalNote'
+          readOnly: true
+        device_readings:
+          type: array
+          items:
+            $ref: '#/components/schemas/IcuDeviceMonitoringRecord'
+          readOnly: true
+      required:
+      - admission
+      - admission_number
+      - attending_intensivist
+      - clinical_notes
+      - created_at
+      - current_bed_code
+      - department
+      - department_code
+      - department_name
+      - device_readings
+      - encounter
+      - escalations
+      - hospital
+      - icu_indication
+      - id
+      - intensivist_name
+      - latest_flowsheet
+      - open_escalation_count
+      - patient
+      - patient_name
+      - patient_uhid
+      - primary_diagnosis
+      - stay_number
+      - updated_at
+      - ward_name
+    IcuStayStatusEnum:
+      enum:
+      - admitted
+      - stabilized
+      - step_down_planned
+      - transferred_to_ward
+      - discharged
+      - referred_out
+      - lama
+      - expired
+      type: string
+      description: |-
+        * `admitted` - Admitted in ICU
+        * `stabilized` - Stabilized
+        * `step_down_planned` - Step-Down Transfer Planned
+        * `transferred_to_ward` - Transferred to Step-Down / IPD Ward
+        * `discharged` - Discharged from Hospital
+        * `referred_out` - Referred to Higher Center
+        * `lama` - Left Against Medical Advice (LAMA)
+        * `expired` - Expired
+    IcuStayStatusUpdateStatusEnum:
+      enum:
+      - admitted
+      - stabilized
+      - step_down_planned
+      type: string
+      description: |-
+        * `admitted` - Admitted in ICU
+        * `stabilized` - Stabilized
+        * `step_down_planned` - Step-Down Transfer Planned
+    IcuTransferRequest:
+      type: object
+      properties:
+        transfer_mode:
+          $ref: '#/components/schemas/TransferModeEnum'
+        to_bed_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+        isolation_precaution:
+          type: boolean
+          nullable: true
+        handoff_summary:
+          type: string
+          default: ''
+      required:
+      - reason
+      - to_bed_id
+      - transfer_mode
     IdentifierInputRequest:
       type: object
       properties:
@@ -26662,6 +29045,36 @@ components:
         * `dietary` - Dietary / Nutrition
         * `physiotherapy` - Physiotherapy
         * `other` - Other Clinical Order
+    OutcomeStatusEnum:
+      enum:
+      - discharged
+      - referred_out
+      - lama
+      - expired
+      type: string
+      description: |-
+        * `discharged` - Discharged
+        * `referred_out` - Referred Out
+        * `lama` - LAMA
+        * `expired` - Expired
+    OxygenDeliveryModeEnum:
+      enum:
+      - room_air
+      - nasal_cannula
+      - face_mask
+      - hfnc
+      - niv_cpap
+      - niv_bipap
+      - invasive_ventilator
+      type: string
+      description: |-
+        * `room_air` - Room Air
+        * `nasal_cannula` - Nasal Cannula
+        * `face_mask` - Simple / Non-Rebreather Mask
+        * `hfnc` - High-Flow Nasal Cannula (HFNC)
+        * `niv_cpap` - Non-Invasive Ventilation (CPAP)
+        * `niv_bipap` - Non-Invasive Ventilation (BiPAP)
+        * `invasive_ventilator` - Invasive Mechanical Ventilation
     PatchedBedPatchRequest:
       type: object
       properties:
@@ -26810,6 +29223,23 @@ components:
           type: boolean
         is_active:
           type: boolean
+    PatchedIcuStayStatusUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/IcuStayStatusUpdateStatusEnum'
+        acuity_level:
+          $ref: '#/components/schemas/IcuAcuityLevelEnum'
+        ventilator_dependent:
+          type: boolean
+        isolation_required:
+          type: boolean
+        apache_sofa_summary:
+          type: string
+          maxLength: 200
+        notes:
+          type: string
+          default: ''
     PatchedIdentifierPatchRequest:
       type: object
       properties:
@@ -30485,6 +32915,14 @@ components:
           type: string
           default: ''
           maxLength: 240
+    TransferModeEnum:
+      enum:
+      - icu_bed_transfer
+      - step_down_ward
+      type: string
+      description: |-
+        * `icu_bed_transfer` - Within-ICU Bed Transfer
+        * `step_down_ward` - Step-Down Transfer to General / IPD Ward
     UrgencyEnum:
       enum:
       - routine
