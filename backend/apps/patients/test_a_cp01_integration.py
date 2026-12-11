@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import pytest
-from django.db import close_old_connections
+from django.db import close_old_connections, connections
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -39,14 +39,17 @@ def test_a_cp01_live_uhid_and_idempotency_concurrent_pg_registration():
 
     def submit_same_key(_idx: int):
         close_old_connections()
-        c = APIClient()
-        _attach_session(c, fx["rec_user"], fx["rec_grant"])
-        return c.post(
-            "/api/v1/patients/",
-            data={"first_name": "Concurrent", "approximate_age": 31},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY="live-concurrent-key-1",
-        )
+        try:
+            c = APIClient()
+            _attach_session(c, fx["rec_user"], fx["rec_grant"])
+            return c.post(
+                "/api/v1/patients/",
+                data={"first_name": "Concurrent", "approximate_age": 31},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY="live-concurrent-key-1",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(submit_same_key, [1, 2]))
@@ -74,14 +77,17 @@ def test_a_cp01_concurrent_distinct_keys_unique_uhids_and_rollback_safety():
 
     def submit_distinct(idx: int):
         close_old_connections()
-        c = APIClient()
-        _attach_session(c, fx["rec_user"], fx["rec_grant"])
-        return c.post(
-            "/api/v1/patients/",
-            data={"first_name": f"ParallelPatient{idx}", "approximate_age": 20 + idx},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"live-distinct-key-{idx}",
-        )
+        try:
+            c = APIClient()
+            _attach_session(c, fx["rec_user"], fx["rec_grant"])
+            return c.post(
+                "/api/v1/patients/",
+                data={"first_name": f"ParallelPatient{idx}", "approximate_age": 20 + idx},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"live-distinct-key-{idx}",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         responses = list(pool.map(submit_distinct, [1, 2, 3, 4]))

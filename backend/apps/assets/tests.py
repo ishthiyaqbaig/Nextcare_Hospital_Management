@@ -109,25 +109,25 @@ def _create_ast_context():
                 role=mgr_role, permission=ast_perms[(res, act)], scope_type=ScopeType.HOSPITAL
             )
 
-    mgr = User.objects.create(
+    mgr = User.objects.create_user(
         username="ast_mgr",
         email="ast_mgr@lksh.test",
+        password="StrongPass123!",
         identity_type=IdentityType.STAFF,
         account_state=AccountState.ACTIVE,
         is_staff=True,
+        is_active=True,
     )
-    mgr.set_password("StrongPass123!")
-    mgr.save()
 
-    approver = User.objects.create(
+    approver = User.objects.create_user(
         username="ast_approver",
         email="ast_app@lksh.test",
+        password="StrongPass123!",
         identity_type=IdentityType.STAFF,
         account_state=AccountState.ACTIVE,
         is_staff=True,
+        is_active=True,
     )
-    approver.set_password("StrongPass123!")
-    approver.save()
 
     now = timezone.now()
     mgr_ur = UserRole.objects.create(
@@ -165,7 +165,7 @@ def _login_client(username: str) -> APIClient:
     client = APIClient()
     resp = client.post(
         "/api/v1/auth/login/",
-        {"username": username, "password": "StrongPass123!"},
+        {"username": username, "password": "StrongPass123!", "workspace_slug": "facilities"},
         format="json",
     )
     assert resp.status_code == 200, resp.data

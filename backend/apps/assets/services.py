@@ -58,10 +58,10 @@ def full_clean_drf(instance) -> None:
 def register_asset(*, validated_data: dict[str, Any], actor_user=None, request=None) -> Asset:
     asset_code = validated_data.get("asset_code") or allocate_sequence_number(
         "AST_CODE", default_prefix="AST", default_padding=6
-    )
+    )[0]
     tag_no = validated_data.get("asset_tag_number") or allocate_sequence_number(
         "AST_TAG", default_prefix="TAG", default_padding=6
-    )
+    )[0]
     acq_cost = _q2(Decimal(validated_data.get("acquisition_cost") or "0.00"))
     acc_dep = _q2(Decimal(validated_data.get("accumulated_depreciation") or "0.00"))
     nbv = _q2(max(Decimal("0.00"), acq_cost - acc_dep))
@@ -310,7 +310,7 @@ def generate_due_preventive_work_orders(
     for plan in due_plans:
         if plan.asset.operational_status in {AssetStatus.RETIRED, AssetStatus.DISPOSED}:
             continue
-        wo_num = allocate_sequence_number("AST_WO", default_prefix="WO", default_padding=6)
+        wo_num, _, _ = allocate_sequence_number("AST_WO", default_prefix="WO", default_padding=6)
         wo = MaintenanceWorkOrder.objects.create(
             work_order_number=wo_num,
             asset=plan.asset,
@@ -354,7 +354,7 @@ def report_breakdown(
     request=None,
 ) -> BreakdownRecord:
     locked = Asset.objects.select_for_update(of=("self",)).get(pk=asset.pk)
-    bd_num = allocate_sequence_number("AST_BD", default_prefix="BD", default_padding=6)
+    bd_num, _, _ = allocate_sequence_number("AST_BD", default_prefix="BD", default_padding=6)
     bd = BreakdownRecord.objects.create(
         breakdown_number=bd_num,
         asset=locked,
@@ -451,7 +451,7 @@ def record_calibration(
 ) -> CalibrationRecord:
     cal_num = validated_data.get("calibration_number") or allocate_sequence_number(
         "AST_CAL", default_prefix="CAL", default_padding=6
-    )
+    )[0]
     cal = CalibrationRecord(
         **{
             **validated_data,
@@ -509,7 +509,7 @@ def approve_asset_disposal(
             status_code=403,
         )
 
-    fin_ref = allocate_sequence_number("AST_DISP_FIN", default_prefix="ASTFIN", default_padding=6)
+    fin_ref, _, _ = allocate_sequence_number("AST_DISP_FIN", default_prefix="ASTFIN", default_padding=6)
     locked.status = DisposalStatus.COMPLETED
     locked.approved_by_id = actor_id
     locked.approved_at = timezone.now()

@@ -165,11 +165,11 @@ def collect_employee_attendance_and_leave_snapshot(
         ShiftAssignment.objects.select_related("shift")
         .filter(
             employee=employee,
-            assignment_date__gte=period.start_date,
-            assignment_date__lte=period.end_date,
+            effective_from__lte=period.end_date,
             status=ShiftAssignmentStatus.ACTIVE,
             shift__is_overnight=True,
         )
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=period.start_date))
         .count()
     )
 
@@ -518,7 +518,7 @@ def calculate_payroll_run(
         payslip_number = (
             existing.payslip_number
             if existing
-            else allocate_sequence_number("PAYSLIP", default_prefix="PS", default_padding=6)
+            else allocate_sequence_number("PAYSLIP", default_prefix="PS", default_padding=6)[0]
         )
 
         PayrollEmployeeRecord.objects.update_or_create(
@@ -695,7 +695,7 @@ def approve_payroll_run(*, payroll_run: PayrollRun, actor_user, request=None) ->
                 adv.save(update_fields=["recovered_amount", "status", "updated_at"])
 
     # Create Finance accounting integration batch (FR-FIN boundary)
-    batch_ref = allocate_sequence_number("PRL_GL", default_prefix="PRLGL", default_padding=6)
+    batch_ref, _, _ = allocate_sequence_number("PRL_GL", default_prefix="PRLGL", default_padding=6)
     journal_lines = [
         {
             "account_code": "5100-SALARIES-GROSS",
@@ -817,7 +817,7 @@ def record_payroll_payment(
             status_code=409,
         )
 
-    pay_ref = allocate_sequence_number("PRL_PAY", default_prefix="PRLPAY", default_padding=6)
+    pay_ref, _, _ = allocate_sequence_number("PRL_PAY", default_prefix="PRLPAY", default_padding=6)
     payment = PayrollPayment.objects.create(
         payment_reference=pay_ref,
         payroll_record=rec,
