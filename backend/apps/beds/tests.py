@@ -32,7 +32,6 @@ from apps.beds.models import (
     WardGenderPolicy,
     WardType,
 )
-from apps.common.models import RealtimeEvent
 from apps.iam.models import (
     AccountState,
     IdentityType,
@@ -49,12 +48,13 @@ from apps.iam.models import (
 from apps.integration.models import InboxStatus, IntegrationInbox, IntegrationOutbox
 from apps.notifications.models import Notification
 from apps.opd.models import (
-    AdmissionUrgency,
+    AdmissionType,
     Encounter,
     EncounterStatus,
     OpdAdmissionRecommendation,
+    PreferredWardType,
 )
-from apps.patients.models import Gender, IdentityStatus, Patient, PatientType
+from apps.patients.models import IdentityStatus, Patient, PatientType, SexAtRegistration
 
 
 def _grant_bed_permissions():
@@ -302,12 +302,11 @@ def _setup_bed_env():
         uhid=f"NC-2026-99{uuid.uuid4().hex[:4].upper()}",
         first_name="Sita",
         last_name="Devi",
-        gender=Gender.FEMALE,
-        mobile_number="9848011223",
-        patient_type=PatientType.STANDARD,
+        sex_at_registration=SexAtRegistration.FEMALE,
+        mobile_primary="9848011223",
+        patient_type=PatientType.REGULAR,
         identity_status=IdentityStatus.VERIFIED,
-        is_active=True,
-        registered_by=admin_user,
+        created_by_id=admin_user.id,
     )
 
     admin_client = APIClient()
@@ -789,12 +788,11 @@ def test_concurrent_bed_allocation_prevents_double_allocation():
                 uhid=f"NC-2026-CC{idx}{uuid.uuid4().hex[:3].upper()}",
                 first_name=f"Concurrent{idx}",
                 last_name="Patient",
-                gender=Gender.MALE,
-                mobile_number=f"984802230{idx}",
-                patient_type=PatientType.STANDARD,
+                sex_at_registration=SexAtRegistration.MALE,
+                mobile_primary=f"984802230{idx}",
+                patient_type=PatientType.REGULAR,
                 identity_status=IdentityStatus.VERIFIED,
-                is_active=True,
-                registered_by=env["admin_user"],
+                created_by_id=env["admin_user"].id,
             )
         )
 
@@ -844,19 +842,30 @@ def test_concurrent_bed_allocation_prevents_double_allocation():
 
 
 @pytest.mark.django_db
-def test_idempotency_replay_mismatch_department_scope_and_zero_phi_realtime():
+def test_idempotency_replay_mismatch_department_scope_and_zero_phi_realtime(
+    monkeypatch, django_capture_on_commit_callbacks
+):
     env = _setup_bed_env()
     nurse_client = env["nurse_client"]
     bed_1 = env["bed_1"]
     idem_key = f"idem-bed-{uuid.uuid4().hex}"
 
     payload_1 = {"patient_id": str(env["patient"].id), "notes": "First submission"}
-    first = nurse_client.post(
-        f"/api/v1/beds/{bed_1.id}/allocate/",
-        data=payload_1,
-        format="json",
-        HTTP_IDEMPOTENCY_KEY=idem_key,
+    from unittest.mock import AsyncMock, Mock
+
+    layer = Mock()
+    layer.group_send = AsyncMock()
+    monkeypatch.setattr(
+        "apps.common.realtime.get_channel_layer", lambda: layer
     )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        first = nurse_client.post(
+            f"/api/v1/beds/{bed_1.id}/allocate/",
+            data=payload_1,
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=idem_key,
+        )
     assert first.status_code == 201
     alloc_id = first.json()["data"]["id"]
 
@@ -895,13 +904,21 @@ def test_idempotency_replay_mismatch_department_scope_and_zero_phi_realtime():
         module_code="FR-BED", action="auth.permission_denied"
     ).exists()
 
-    # Zero-PHI realtime check: patient name/UHID must never appear in RealtimeEvent payload
-    rt_events = RealtimeEvent.objects.filter(resource_type__in=["bed", "bed_allocation"])
-    assert rt_events.exists()
-    for ev in rt_events:
-        serialized = str(ev.payload)
+    # Verify actual outgoing Channels messages contain no PHI.
+    rt_events = [
+        call.args[1]["payload"]
+        for call in layer.group_send.await_args_list
+        if call.args[1].get("payload", {}).get("resource_type")
+        in {"bed", "bed_allocation"}
+    ]
+    assert rt_events, "No bed realtime events were dispatched"
+    for payload in rt_events:
+        serialized = str(payload)
         assert env["patient"].first_name not in serialized
         assert env["patient"].uhid not in serialized
+        assert "patient_id" not in payload
+        assert "patient_name" not in payload
+        assert "uhid" not in payload
 
 
 @pytest.mark.django_db
@@ -967,10 +984,12 @@ def test_housekeeping_integration_inbox_and_opd_admission_handoff():
         encounter=enc,
         patient=env["patient"],
         recommended_by_doctor=env["doc1_profile"],
-        department=env["opd_dept"],
-        target_ward_type="General Ward",
-        urgency=AdmissionUrgency.URGENT,
-        clinical_reason="Persistent fever requiring IV antibiotics",
+        originating_department=env["opd_dept"],
+        recommended_department=env["opd_dept"],
+        preferred_ward_type=PreferredWardType.GENERAL,
+        admission_type=AdmissionType.URGENT,
+        provisional_diagnosis="Persistent fever",
+        clinical_indication="Persistent fever requiring IV antibiotics",
         created_by=env["doc_user_1"],
     )
     handoff_res = env["nurse_client"].get("/api/v1/beds/admission-handoffs/")

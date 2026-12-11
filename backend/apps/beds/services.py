@@ -224,11 +224,7 @@ def _safe_emit_bed_realtime(
                 "correlation_id": str(correlation_id),
             }
         )
-        emit_workspace_event(
-            workspace_slug=workspace_slug,
-            department_id=str(department_id) if department_id else None,
-            envelope=envelope,
-        )
+        emit_workspace_event(f"workspace_{workspace_slug}", envelope)
     except (RedisError, Exception):
         logger.warning(
             "Bed realtime dispatch skipped after non-fatal error",
