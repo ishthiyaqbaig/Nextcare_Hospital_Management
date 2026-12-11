@@ -29,6 +29,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmrClinicalPanel } from "@/features/emr/EmrClinicalPanel";
+import { DoctorRadiologyOrderPanel } from "@/features/radiology/DoctorRadiologyOrderPanel";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import { ConsultationPrescriptionSection } from "@/features/prescriptions/ConsultationPrescriptionSection";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
@@ -1087,6 +1088,8 @@ export function DoctorWorkspace({
             onClinicalUpdated={() => setHistoryRefreshKey((k) => k + 1)}
             language={language}
           />
+
+          <DoctorRadiologyOrderPanel patientId={selectedEncounter.patient_id} encounterId={selectedEncounter.id} disabled={selectedEncounter.status === "completed"} />
 
           <EncounterHistoryPanel
             patientId={selectedEncounter.patient_id}

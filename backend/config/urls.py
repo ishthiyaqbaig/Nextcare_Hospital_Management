@@ -39,4 +39,11 @@ urlpatterns = [
     path("api/v1/prescriptions/", include("apps.prescriptions.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/lab/", include("apps.laboratory.urls")),
+    path("api/v1/hr/", include("apps.hr.urls")),
+    path("api/v1/attendance/", include("apps.attendance.urls")),
+    path("api/v1/housekeeping/", include("apps.housekeeping.urls")),
+    path("api/v1/cssd/", include("apps.cssd.urls")),
+    path("api/v1/payroll/", include("apps.payroll.urls")),
+    path("api/v1/assets/", include("apps.assets.urls")),
+    path("api/v1/radiology/", include("apps.radiology.urls")),
 ]
