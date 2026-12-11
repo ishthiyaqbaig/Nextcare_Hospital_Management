@@ -705,11 +705,14 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
     assert patch_data["status"] == MaternityEpisodeStatus.IN_LABOUR
     assert patch_data["version"] == 2
 
-    ep_list = ob_client.get("/api/v1/maternity/episodes/", {"search": "Kavitha"})
+    ep_list = ob_client.get(
+        "/api/v1/maternity/episodes/",
+        {"search": "Kavitha", "page": 1, "page_size": 10},
+    )
     assert ep_list.status_code == 200, _err_ctx(ep_list)
-    ep_list_data = _data(ep_list)
-    assert ep_list_data["pagination"]["total_items"] >= 1
-    assert any(str(row["id"]) == ep_id for row in ep_list_data["items"])
+    ep_list_items = _data(ep_list)
+    assert ep_list.data["meta"]["pagination"]["count"] >= 1
+    assert any(str(row["id"]) == ep_id for row in ep_list_items)
 
     # Record delivery completion -> syncs IPD AdmissionProgressNote + EMR ClinicalNote
     del_time = timezone.now()

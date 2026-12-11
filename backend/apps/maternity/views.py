@@ -108,14 +108,7 @@ class MaternityEpisodeCollectionView(APIView):
             risk_category=request.query_params.get("risk_category") or None,
             search=request.query_params.get("search") or None,
         )
-        items, pagination = paginate_queryset(qs, request, default_page_size=25, max_page_size=100)
-        return api_success(
-            {
-                "items": MaternityEpisodeSerializer(items, many=True).data,
-                "pagination": pagination,
-            },
-            request=request,
-        )
+        return paginate_queryset(qs, request, MaternityEpisodeSerializer)
 
     @extend_schema(
         summary="Admit maternal patient / create maternity episode",
