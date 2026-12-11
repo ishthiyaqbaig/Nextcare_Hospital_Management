@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -53,6 +54,8 @@ from .models import (
     PortalDelegationVerificationStatus,
     RescheduleRequestStatus,
 )
+
+logger = logging.getLogger("nextcare.patients.portal")
 
 DEFAULT_RESULT_INACTIVITY_DAYS = 15
 
@@ -1086,7 +1089,12 @@ def decide_appointment_reschedule_request(
             id=req_uuid
         )
         resched_req = PatientAppointmentRescheduleRequest.objects.select_related(
-            "appointment", "patient", "requested_doctor", "requested_department"
+            "appointment",
+            "patient",
+            "patient__portal_user",
+            "requested_doctor",
+            "requested_department",
+            "requested_by",
         ).get(id=req_uuid)
         if resched_req.status != RescheduleRequestStatus.PENDING:
             raise NextCareApiError(
@@ -1142,11 +1150,7 @@ def decide_appointment_reschedule_request(
             if u is not None
         ]
         if recipients:
-            ev_type = (
-                "APPOINTMENT_RESCHEDULE_APPROVED"
-                if decision == "approve"
-                else "APPOINTMENT_RESCHEDULE_REJECTED"
-            )
+            ev_type = "apt.rescheduled" if decision == "approve" else "apt.rejected"
             title = (
                 f"Reschedule Approved ({resched_req.request_number})"
                 if decision == "approve"
@@ -1174,8 +1178,12 @@ def decide_appointment_reschedule_request(
                         correlation_id=getattr(request, "request_id", None),
                         created_by=request.user,
                     )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Reschedule decision notification skipped after non-fatal error: %s",
+                    exc,
+                    exc_info=True,
+                )
         return 200, {"request_id": str(resched_req.id)}
 
     _, body, replayed = execute_idempotent_operation(

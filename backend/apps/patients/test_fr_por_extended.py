@@ -18,6 +18,7 @@ from apps.appointments.models import Appointment, AppointmentStatus, BookingSour
 from apps.appointments.tests import _attach_session, seed_appointment_fixtures
 from apps.audit.models import AuditEvent, AuditOutcome
 from apps.billing.models import Invoice, InvoiceStatus, InvoiceType
+from apps.iam.management.commands.seed_demo import V4_PORTALS
 from apps.iam.models import (
     AccountState,
     IdentityType,
@@ -159,9 +160,17 @@ def _setup_por_env():
     _grant_perm(r11, "FR-PAY", "refund", PermissionAction.APPROVE, ScopeType.HOSPITAL)
 
     ws_pat = Workspace.objects.get(slug="patient")
+    fin_portal = next(p for p in V4_PORTALS if p["slug"] == "finance")
     ws_fin, _ = Workspace.objects.get_or_create(
         slug="finance",
-        defaults={"portal_index": 15, "name": "Finance", "audience": "staff", "requires_grant": True},
+        defaults={
+            "portal_index": fin_portal["index"],
+            "name": fin_portal["name"],
+            "audience": fin_portal["audience"],
+            "accent_hex": fin_portal["accent"],
+            "requires_grant": fin_portal["requires_grant"],
+            "is_enabled": True,
+        },
     )
     fin_dept, _ = Department.objects.get_or_create(
         code="FIN",
@@ -837,22 +846,55 @@ def test_por_appointment_reschedule_approval_idempotency_and_notifications():
     )
     assert pat_decide.status_code == 403, _err_ctx(pat_decide)
 
-    # Receptionist (R-05) approves -> atomic reschedule + notification emitted
+    # Receptionist (R-05) approves -> atomic reschedule + notification emitted (deduplicated on replay)
+    approve_key = f"rec-app-{uuid.uuid4()}"
     rec_approve = rec_client.post(
         f"/api/v1/appointments/reschedule-requests/{req_id}/decide/",
         {"decision": "approve", "remarks": "Slot moved for patient"},
         format="json",
-        HTTP_IDEMPOTENCY_KEY=f"rec-app-{uuid.uuid4()}",
+        HTTP_IDEMPOTENCY_KEY=approve_key,
     )
     assert rec_approve.status_code == 200, _err_ctx(rec_approve)
     assert _data(rec_approve)["status"] == RescheduleRequestStatus.APPROVED
 
     appt_obj.refresh_from_db()
     assert appt_obj.start_at == tue_start
-    assert Notification.objects.filter(
-        recipient_user=env["pat_user"],
-        event_type="APPOINTMENT_RESCHEDULE_APPROVED",
-    ).exists()
+    assert (
+        Notification.objects.filter(
+            recipient_user=env["pat_user"],
+            module_code="FR-POR",
+            event_type="apt.rescheduled",
+            resource_id=req_id,
+        ).count()
+        == 1
+    )
+    assert (
+        Notification.objects.filter(
+            module_code="FR-POR",
+            event_type="apt.rescheduled",
+            resource_id=req_id,
+        )
+        .exclude(recipient_user=env["pat_user"])
+        .count()
+        == 0
+    )
+
+    approve_replay = rec_client.post(
+        f"/api/v1/appointments/reschedule-requests/{req_id}/decide/",
+        {"decision": "approve", "remarks": "Slot moved for patient"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=approve_key,
+    )
+    assert approve_replay.status_code == 200, _err_ctx(approve_replay)
+    assert (
+        Notification.objects.filter(
+            recipient_user=env["pat_user"],
+            module_code="FR-POR",
+            event_type="apt.rescheduled",
+            resource_id=req_id,
+        ).count()
+        == 1
+    )
 
     # Patient list shows request and test reject flow leaves second appointment untouched
     list_res = pat_client.get("/api/v1/patient/reschedule-requests/")
@@ -898,10 +940,15 @@ def test_por_appointment_reschedule_approval_idempotency_and_notifications():
 
     appt_2_obj = Appointment.objects.get(id=appt_2_id)
     assert appt_2_obj.start_at == mon_w2
-    assert Notification.objects.filter(
-        recipient_user=env["pat_user"],
-        event_type="APPOINTMENT_RESCHEDULE_REJECTED",
-    ).exists()
+    assert (
+        Notification.objects.filter(
+            recipient_user=env["pat_user"],
+            module_code="FR-POR",
+            event_type="apt.rejected",
+            resource_id=req_2_id,
+        ).count()
+        == 1
+    )
 
 
 @pytest.mark.django_db
@@ -1197,10 +1244,14 @@ def test_por_concurrency_reschedule_over_refund_and_seed_demo_idempotency(settin
     assert all(code in (201, 409, 422) for code in f_statuses), f"Unexpected error: {f_statuses}"
     assert Refund.objects.filter(payment=payment).count() == 1
 
-    # 3. seed_demo idempotency verifies FR-POR & FR-MAT permissions and sequences without duplicates
+    # 3. seed_demo idempotency verifies FR-POR & FR-MAT permissions, workspaces, and sequences without duplicates
     settings.DEBUG = True
     call_command("seed_demo")
+    ws_count_1 = Workspace.objects.count()
     call_command("seed_demo")
+    assert Workspace.objects.count() == ws_count_1 == len(V4_PORTALS)
+    assert Workspace.objects.get(slug="finance").portal_index == 16
+    assert Workspace.objects.get(slug="insurance").portal_index == 15
     assert Permission.objects.filter(
         module_code="FR-POR", resource_code="delegation", action=PermissionAction.APPROVE
     ).count() == 1
