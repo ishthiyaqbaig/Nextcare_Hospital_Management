@@ -7,7 +7,7 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -745,9 +745,21 @@ def admit_to_icu(
 
             er_visit = None
             if adm_id is not None:
+                # Lock Admission cleanly without joins, ORDER BY, or LIMIT so PostgreSQL
+                # EvalPlanQual never drops the row under concurrent bed/department updates.
+                try:
+                    Admission.objects.select_for_update().order_by().only("id").get(
+                        id=adm_id, hospital=ctx.hospital
+                    )
+                except Admission.DoesNotExist as exc:
+                    raise NextCareApiError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Inpatient admission was not found.",
+                        status_code=404,
+                    ) from exc
+
                 admission = (
-                    Admission.objects.select_for_update(of=("self",))
-                    .select_related(
+                    Admission.objects.select_related(
                         "patient",
                         "encounter",
                         "department",
@@ -757,15 +769,8 @@ def admit_to_icu(
                         "active_bed_allocation",
                         "attending_doctor",
                     )
-                    .filter(id=adm_id, hospital=ctx.hospital)
-                    .first()
+                    .get(id=adm_id, hospital=ctx.hospital)
                 )
-                if admission is None:
-                    raise NextCareApiError(
-                        code="RESOURCE_NOT_FOUND",
-                        message="Inpatient admission was not found.",
-                        status_code=404,
-                    )
                 if admission.status not in ACTIVE_ADMISSION_STATUSES:
                     raise NextCareApiError(
                         code="ADMISSION_NOT_ACTIVE",
@@ -782,7 +787,7 @@ def admit_to_icu(
                         message="Cannot admit a merged patient identity to ICU.",
                         status_code=409,
                     )
-                if IcuStay.objects.select_for_update(of=("self",)).filter(
+                if IcuStay.objects.select_for_update(of=("self",)).order_by().filter(
                     Q(admission=admission) | Q(patient=patient),
                     status__in=list(ACTIVE_ICU_STAY_STATUSES),
                 ).exists():
@@ -860,18 +865,22 @@ def admit_to_icu(
                 )
             else:
                 if er_visit_id is not None:
-                    er_visit = (
-                        EmergencyVisit.objects.select_for_update(of=("self",))
-                        .select_related("patient", "encounter", "department", "attending_doctor", "admitted_admission")
-                        .filter(id=er_visit_id, hospital=ctx.hospital)
-                        .first()
-                    )
-                    if er_visit is None:
+                    try:
+                        EmergencyVisit.objects.select_for_update().order_by().only("id").get(
+                            id=er_visit_id, hospital=ctx.hospital
+                        )
+                    except EmergencyVisit.DoesNotExist as exc:
                         raise NextCareApiError(
                             code="RESOURCE_NOT_FOUND",
                             message="Emergency visit was not found.",
                             status_code=404,
+                        ) from exc
+                    er_visit = (
+                        EmergencyVisit.objects.select_related(
+                            "patient", "encounter", "department", "attending_doctor", "admitted_admission"
                         )
+                        .get(id=er_visit_id, hospital=ctx.hospital)
+                    )
                     if er_visit.admitted_admission_id is not None:
                         raise NextCareApiError(
                             code="ER_ALREADY_ADMITTED",
@@ -893,13 +902,17 @@ def admit_to_icu(
                     if validated_data.get("source_type") == IcuAdmissionSource.IPD_TRANSFER:
                         source_type = IcuAdmissionSource.EMERGENCY_RESUSCITATION
                 else:
-                    patient = Patient.objects.filter(id=patient_id, hospital=ctx.hospital).first()
-                    if patient is None:
+                    try:
+                        Patient.objects.select_for_update().order_by().only("id").get(
+                            id=patient_id, hospital=ctx.hospital
+                        )
+                    except Patient.DoesNotExist as exc:
                         raise NextCareApiError(
                             code="RESOURCE_NOT_FOUND",
                             message="Patient was not found in this hospital.",
                             status_code=404,
-                        )
+                        ) from exc
+                    patient = Patient.objects.get(id=patient_id, hospital=ctx.hospital)
                     encounter_anchor = None
                     fallback_doc = None
                     adm_src = AdmissionSource.DIRECT_INPATIENT
@@ -1007,31 +1020,49 @@ def admit_to_icu(
             stay_num, _, _ = allocate_sequence_number(
                 "ICU_STAY", default_prefix="ICU", default_padding=6
             )
-            stay = IcuStay.objects.create(
-                stay_number=stay_num,
-                hospital=ctx.hospital,
-                admission=admission,
-                patient=admission.patient,
-                encounter=admission.encounter,
-                department=target_dept,
-                current_bed=icu_bed,
-                active_bed_allocation=active_alloc,
-                attending_intensivist=intensivist,
-                admitting_doctor=admission.admitting_doctor,
-                source_type=source_type,
-                acuity_level=validated_data["acuity_level"],
-                status=IcuStayStatus.ADMITTED,
-                isolation_required=iso_req or admission.isolation_required,
-                ventilator_dependent=vent_dep,
-                bed_exception_approved=(icu_bed is None and bed_exception_approved),
-                bed_exception_reason=bed_exception_reason if (icu_bed is None and bed_exception_approved) else "",
-                primary_diagnosis=primary_dx[:300],
-                icu_indication=icu_indication,
-                apache_sofa_summary=(validated_data.get("apache_sofa_summary") or "").strip(),
-                admitted_at=now,
-                created_by=ctx.user,
-                updated_by=ctx.user,
-            )
+            try:
+                with transaction.atomic():
+                    stay = IcuStay.objects.create(
+                        stay_number=stay_num,
+                        hospital=ctx.hospital,
+                        admission=admission,
+                        patient=admission.patient,
+                        encounter=admission.encounter,
+                        department=target_dept,
+                        current_bed=icu_bed,
+                        active_bed_allocation=active_alloc,
+                        attending_intensivist=intensivist,
+                        admitting_doctor=admission.admitting_doctor,
+                        source_type=source_type,
+                        acuity_level=validated_data["acuity_level"],
+                        status=IcuStayStatus.ADMITTED,
+                        isolation_required=iso_req or admission.isolation_required,
+                        ventilator_dependent=vent_dep,
+                        bed_exception_approved=(icu_bed is None and bed_exception_approved),
+                        bed_exception_reason=bed_exception_reason if (icu_bed is None and bed_exception_approved) else "",
+                        primary_diagnosis=primary_dx[:300],
+                        icu_indication=icu_indication,
+                        apache_sofa_summary=(validated_data.get("apache_sofa_summary") or "").strip(),
+                        admitted_at=now,
+                        created_by=ctx.user,
+                        updated_by=ctx.user,
+                    )
+            except IntegrityError as exc:
+                constraint_name = getattr(
+                    getattr(exc.__cause__, "diag", None),
+                    "constraint_name",
+                    None,
+                )
+                if constraint_name not in {
+                    "uq_icu_active_stay_per_admission",
+                    "uq_icu_active_stay_per_patient",
+                }:
+                    raise
+                raise NextCareApiError(
+                    code="DUPLICATE_ACTIVE_ICU_STAY",
+                    message=f"Patient {admission.patient.uhid} already has an active ICU stay.",
+                    status_code=409,
+                ) from exc
 
             _emit_icu_outbox(
                 event_type="icu.stay_changed.v1",

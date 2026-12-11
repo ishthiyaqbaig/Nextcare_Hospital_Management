@@ -1079,7 +1079,7 @@ def test_icu_bed_transfer_step_down_and_direct_discharge():
         HTTP_IDEMPOTENCY_KEY=f"icu-trf1-{uuid.uuid4()}",
     )
     assert trf_res.status_code == 200
-    assert trf_res.data["data"]["current_bed"] == str(env["icu_bed_2"].id)
+    assert str(trf_res.data["data"]["current_bed"]) == str(env["icu_bed_2"].id)
     env["icu_bed_1"].refresh_from_db()
     assert env["icu_bed_1"].status == BedStatus.CLEANING_REQUIRED
 
@@ -1107,7 +1107,7 @@ def test_icu_bed_transfer_step_down_and_direct_discharge():
     assert step_res.status_code == 200
     assert step_res.data["data"]["status"] == IcuStayStatus.TRANSFERRED_TO_WARD
     assert step_res.data["data"]["current_bed"] is None
-    assert step_res.data["data"]["step_down_bed"] == str(env["gen_bed_2"].id)
+    assert str(step_res.data["data"]["step_down_bed"]) == str(env["gen_bed_2"].id)
     adm_a.refresh_from_db()
     env["icu_bed_2"].refresh_from_db()
     env["gen_bed_2"].refresh_from_db()
@@ -1236,7 +1236,7 @@ def test_icu_rbac_department_isolation_idempotency_filters_and_realtime_resilien
         "/api/v1/icu/stays/", payload, format="json", HTTP_IDEMPOTENCY_KEY=idem_key
     )
     assert replay_res.status_code == 200
-    assert replay_res.data["data"]["id"] == stay_id
+    assert str(replay_res.data["data"]["id"]) == str(stay_id)
 
     mismatch_res = doc_client.post(
         "/api/v1/icu/stays/",
