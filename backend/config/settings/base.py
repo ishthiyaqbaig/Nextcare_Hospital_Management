@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.appointments",
     "apps.opd",
     "apps.beds.apps.BedsConfig",
+    "apps.ipd.apps.IpdConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -206,6 +207,9 @@ SPECTACULAR_SETTINGS = {
         "MedicineDosageFormEnum": "apps.prescriptions.models.MedicineDosageForm",
         "PrescriptionDurationUnitEnum": "apps.prescriptions.models.PrescriptionDurationUnit",
         "NotificationPriorityEnum": "apps.notifications.models.NotificationPriority",
+        "IpdProgressNoteTypeEnum": "apps.ipd.models.IpdProgressNoteType",
+        "InpatientOrderPriorityEnum": "apps.ipd.models.InpatientOrderPriority",
+        "InpatientOrderStatusEnum": "apps.ipd.models.InpatientOrderStatus",
     },
 }
 

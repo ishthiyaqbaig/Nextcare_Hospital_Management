@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextcare.local/contracts/events/ipd.discharge_completed.v1.schema.json",
+  "title": "ipd.discharge_completed.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "source_module",
+    "admission_id",
+    "admission_number",
+    "summary_id",
+    "summary_number",
+    "patient_id",
+    "encounter_id",
+    "department_id",
+    "discharge_type",
+    "released_bed_id",
+    "discharged_at",
+    "approved_by_user_id",
+    "correlation_id"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "source_module": { "type": "string", "const": "FR-IPD" },
+    "admission_id": { "type": "string", "format": "uuid" },
+    "admission_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "summary_id": { "type": "string", "format": "uuid" },
+    "summary_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "patient_id": { "type": "string", "format": "uuid" },
+    "encounter_id": { "type": "string", "format": "uuid" },
+    "department_id": { "type": "string", "format": "uuid" },
+    "discharge_type": { "type": "string" },
+    "released_bed_id": { "type": ["string", "null"], "format": "uuid" },
+    "discharged_at": { "type": "string", "format": "date-time" },
+    "approved_by_user_id": { "type": "string", "format": "uuid" },
+    "correlation_id": { "type": "string", "format": "uuid" }
+  }
+}

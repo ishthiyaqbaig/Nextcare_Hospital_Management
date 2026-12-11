@@ -64,7 +64,10 @@ WORKSPACE_REALTIME_PERMISSIONS: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "finance": (("FR-ADM", "tariff_resolve", PermissionAction.VIEW),),
     "hrms": (("FR-HR", "staff", PermissionAction.VIEW),),
-    "ipd": (("FR-BED", "bed", PermissionAction.VIEW),),
+    "ipd": (
+        ("FR-BED", "bed", PermissionAction.VIEW),
+        ("FR-IPD", "admission", PermissionAction.VIEW),
+    ),
     "patient": (("FR-POR", "own_records", PermissionAction.VIEW),),
 }
 
