@@ -115,6 +115,13 @@ class Command(BaseCommand):
             ("ER_STAT_ORDER", "ERST"),
             ("ER_BILLING_EXCEPTION", "ERBX"),
             ("ER_RECONCILIATION", "ERREC"),
+            ("OT_SURGERY", "OT"),
+            ("OT_PREOP", "OTPRE"),
+            ("OT_STERILE_CHECK", "OTCSS"),
+            ("OT_ANAESTHESIA", "OTAN"),
+            ("OT_OPERATIVE_NOTE", "OTOP"),
+            ("OT_CONSUMABLE", "OTCON"),
+            ("OT_RECOVERY", "OTREC"),
             ("REFUND", "RFD"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
@@ -129,6 +136,7 @@ class Command(BaseCommand):
             ("REC", "Reception & Front Office", False, False),
             ("OPD-GEN", "General Medicine", True, True),
             ("EMER", "Emergency & Casualty", True, False),
+            ("OT", "Operation Theatre & Anaesthesia", True, False),
             ("LAB", "Central Laboratory", True, False),
             ("RAD", "Radiology", True, False),
             ("PHM", "Hospital Pharmacy", False, False),
@@ -313,6 +321,28 @@ class Command(BaseCommand):
             ("FR-ER", "reconciliation", PermissionAction.CREATE),
             ("FR-ER", "reconciliation", PermissionAction.APPROVE),
             ("FR-ER", "disposition", PermissionAction.CREATE),
+            ("FR-OT", "room", PermissionAction.VIEW),
+            ("FR-OT", "room", PermissionAction.CONFIGURE),
+            ("FR-OT", "room", PermissionAction.UPDATE),
+            ("FR-OT", "surgery", PermissionAction.VIEW),
+            ("FR-OT", "surgery", PermissionAction.CREATE),
+            ("FR-OT", "surgery", PermissionAction.UPDATE),
+            ("FR-OT", "surgery", PermissionAction.CANCEL),
+            ("FR-OT", "consent", PermissionAction.APPROVE),
+            ("FR-OT", "preop", PermissionAction.VIEW),
+            ("FR-OT", "preop", PermissionAction.CREATE),
+            ("FR-OT", "sterile_batch", PermissionAction.APPROVE),
+            ("FR-OT", "checklist", PermissionAction.VIEW),
+            ("FR-OT", "checklist", PermissionAction.UPDATE),
+            ("FR-OT", "anaesthesia", PermissionAction.VIEW),
+            ("FR-OT", "anaesthesia", PermissionAction.CREATE),
+            ("FR-OT", "operative_note", PermissionAction.VIEW),
+            ("FR-OT", "operative_note", PermissionAction.CREATE),
+            ("FR-OT", "consumable", PermissionAction.CREATE),
+            ("FR-OT", "charge", PermissionAction.CREATE),
+            ("FR-OT", "recovery", PermissionAction.VIEW),
+            ("FR-OT", "recovery", PermissionAction.UPDATE),
+            ("FR-OT", "recovery", PermissionAction.RELEASE),
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
@@ -626,6 +656,79 @@ class Command(BaseCommand):
             ("R-15", ("FR-ER", "stat_order", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-ER", "billing_exception", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-ER", "reconciliation", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "room", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "room", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "room", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "surgery", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "surgery", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "surgery", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "surgery", PermissionAction.CANCEL), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "consent", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "preop", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "preop", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "sterile_batch", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "checklist", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "checklist", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "anaesthesia", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "anaesthesia", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "operative_note", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "operative_note", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "consumable", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "charge", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "recovery", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "recovery", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-OT", "recovery", PermissionAction.RELEASE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-OT", "room", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-OT", "surgery", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-OT", "preop", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-OT", "checklist", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-OT", "anaesthesia", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-OT", "operative_note", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-OT", "recovery", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-03", ("FR-OT", "room", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "surgery", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "surgery", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "surgery", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "surgery", PermissionAction.CANCEL), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "consent", PermissionAction.APPROVE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "preop", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "preop", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "sterile_batch", PermissionAction.APPROVE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "checklist", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "checklist", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "anaesthesia", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "anaesthesia", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "operative_note", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "operative_note", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "consumable", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "charge", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "recovery", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "recovery", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-OT", "recovery", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "room", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "room", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "surgery", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "consent", PermissionAction.APPROVE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "preop", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "preop", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "sterile_batch", PermissionAction.APPROVE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "checklist", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "checklist", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "anaesthesia", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "operative_note", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "consumable", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "recovery", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-OT", "recovery", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-OT", "room", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-OT", "surgery", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-OT", "charge", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-15", ("FR-OT", "room", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-OT", "surgery", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-OT", "preop", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-OT", "checklist", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-OT", "anaesthesia", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-OT", "operative_note", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-OT", "recovery", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(
@@ -779,7 +882,7 @@ class Command(BaseCommand):
             is_active=True,
         )
         staff_accounts = [
-            (admin_user, "R-01", None, ["administration", "ipd", "emergency"]),
+            (admin_user, "R-01", None, ["administration", "ipd", "emergency", "operation-theatre"]),
             (
                 _ensure_user(
                     username="demo.reception",
@@ -797,7 +900,7 @@ class Command(BaseCommand):
                 demo_doctor_user,
                 "R-03",
                 departments["OPD-GEN"],
-                ["doctor", "emergency", "ipd"],
+                ["doctor", "emergency", "ipd", "operation-theatre"],
             ),
             (
                 _ensure_user(
@@ -810,7 +913,7 @@ class Command(BaseCommand):
                 ),
                 "R-04",
                 departments["OPD-GEN"],
-                ["nursing", "ipd", "emergency"],
+                ["nursing", "ipd", "emergency", "operation-theatre"],
             ),
             (
                 _ensure_user(
@@ -1021,6 +1124,24 @@ class Command(BaseCommand):
                 },
             )
 
+        from apps.operation_theatre.models import OtRoom, OtRoomStatus, OtRoomType
+
+        OtRoom.objects.get_or_create(
+            hospital=hospital,
+            room_code="OT-1",
+            defaults={
+                "department": departments["OT"],
+                "name": "Major Modular OT 1",
+                "room_type": OtRoomType.MODULAR_LAMINAR,
+                "floor_label": "Floor 1",
+                "sterile_zone_certified": True,
+                "status": OtRoomStatus.AVAILABLE,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
+
         # 12. Synthetic Demo Wards, Rooms & Beds (FR-BED)
         from apps.beds.models import (
             Bed,
@@ -1124,6 +1245,24 @@ class Command(BaseCommand):
                     "updated_by": admin_user,
                 },
             )
+
+        from apps.operation_theatre.models import OtRoom, OtRoomStatus, OtRoomType
+
+        OtRoom.objects.get_or_create(
+            hospital=hospital,
+            room_code="OT-1",
+            defaults={
+                "department": departments["OT"],
+                "name": "Major Modular OT 1",
+                "room_type": OtRoomType.MODULAR_LAMINAR,
+                "floor_label": "Floor 1",
+                "sterile_zone_certified": True,
+                "status": OtRoomStatus.AVAILABLE,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
 
         self.stdout.write(
             self.style.SUCCESS(

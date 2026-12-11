@@ -12609,6 +12609,1709 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/ot/availability/:
+    get:
+      operationId: api_v1_ot_availability_retrieve
+      description: Check OT room & primary surgeon/anaesthetist schedule conflicts
+        before booking.
+      summary: Check OT room and surgeon availability over [start_at, end_at)
+      parameters:
+      - in: query
+        name: doctor_id
+        schema:
+          type: string
+      - in: query
+        name: end_at
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: ot_room_id
+        schema:
+          type: string
+      - in: query
+        name: start_at
+        schema:
+          type: string
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/rooms/:
+    get:
+      operationId: api_v1_ot_rooms_list
+      description: List or configure Operating Theatre rooms.
+      summary: List Operating Theatre rooms with cleaning/status filters
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - in: query
+        name: room_type
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OtRoom'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ot_rooms_create
+      description: List or configure Operating Theatre rooms.
+      summary: Create Operating Theatre room (R-01)
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtRoomCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtRoomCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtRoomCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtRoom'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/rooms/{room_id}/:
+    patch:
+      operationId: api_v1_ot_rooms_partial_update
+      description: Update OT room metadata or operational status.
+      summary: Update OT room configuration or status
+      parameters:
+      - in: path
+        name: room_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOtRoomUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOtRoomUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOtRoomUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtRoom'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/rooms/{room_id}/mark-cleaned/:
+    post:
+      operationId: api_v1_ot_rooms_mark_cleaned_create
+      description: Mark an OT room cleaned and certified ready for next surgical procedure.
+      summary: Mark OT room cleaned and available (R-01 / R-04)
+      parameters:
+      - in: path
+        name: room_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtRoom'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/:
+    get:
+      operationId: api_v1_ot_surgeries_list
+      description: List OT surgery worklist or schedule a new surgery with conflict
+        protection.
+      summary: List OT surgeries / worklist with filters
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+      - in: query
+        name: date_to
+        schema:
+          type: string
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: ot_room_id
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: surgeon_id
+        schema:
+          type: string
+      - in: query
+        name: urgency
+        schema:
+          type: string
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OtSurgery'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ot_surgeries_create
+      description: List OT surgery worklist or schedule a new surgery with conflict
+        protection.
+      summary: Schedule OT surgery with DB room & surgeon conflict prevention
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtSurgeryCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtSurgeryCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtSurgeryCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/:
+    get:
+      operationId: api_v1_ot_surgeries_retrieve
+      description: Retrieve complete OT surgical case details.
+      summary: Get full OT surgery detail
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/anaesthesia/:
+    get:
+      operationId: api_v1_ot_surgeries_anaesthesia_retrieve
+      description: Retrieve or record intraoperative anaesthesia record (R-03 / R-01).
+      summary: Get OT anaesthesia record
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtAnaesthesiaRecord'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ot_surgeries_anaesthesia_create
+      description: Retrieve or record intraoperative anaesthesia record (R-03 / R-01).
+      summary: Record intraoperative anaesthesia (R-03 / R-01)
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtAnaesthesiaCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtAnaesthesiaCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtAnaesthesiaCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtAnaesthesiaRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/cancel/:
+    post:
+      operationId: api_v1_ot_surgeries_cancel_create
+      description: Cancel a scheduled/pre-op surgery and free the theatre/surgeon
+        exclusion slot.
+      summary: Cancel OT surgery
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtCancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtCancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtCancelRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/charges/:
+    post:
+      operationId: api_v1_ot_surgeries_charges_create
+      description: Idempotently post approved OT service/procedure billing charge.
+      summary: Idempotently post OT billing charge via approved ServiceCatalog & Tariff
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtChargePostRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtChargePostRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtChargePostRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtBillingTrace'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtBillingTrace'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/checklist/:
+    get:
+      operationId: api_v1_ot_surgeries_checklist_retrieve
+      description: Retrieve or update WHO Surgical Safety Checklist (Sign-In, Time-Out,
+        Sign-Out).
+      summary: Get WHO Surgical Safety Checklist
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSafetyChecklist'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ot_surgeries_checklist_create
+      description: Retrieve or update WHO Surgical Safety Checklist (Sign-In, Time-Out,
+        Sign-Out).
+      summary: Record WHO Surgical Safety Checklist phase (Sign-In, Time-Out, Sign-Out)
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtSafetyChecklistUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtSafetyChecklistUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtSafetyChecklistUpdateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSafetyChecklist'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/complete/:
+    post:
+      operationId: api_v1_ot_surgeries_complete_create
+      description: Complete OT procedure after WHO Sign-Out, mark OT room cleaning_required,
+        and move to PACU.
+      summary: Complete surgery into PACU recovery (requires WHO Sign-Out)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtCompleteProcedureRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtCompleteProcedureRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtCompleteProcedureRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/consumables/:
+    post:
+      operationId: api_v1_ot_surgeries_consumables_create
+      description: Record inventory-verified surgical consumable usage.
+      summary: Record inventory-contract verified surgical consumable usage
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtConsumableConsumeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtConsumableConsumeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtConsumableConsumeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtConsumableUsage'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/operative-note/:
+    get:
+      operationId: api_v1_ot_surgeries_operative_note_retrieve
+      description: Retrieve or author finalized operative note synced to EMR and IPD.
+      summary: Get operative note
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtOperativeNote'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ot_surgeries_operative_note_create
+      description: Retrieve or author finalized operative note synced to EMR and IPD.
+      summary: Author operative note synced to EMR ClinicalNote and IPD progress notes
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtOperativeNoteCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtOperativeNoteCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtOperativeNoteCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtOperativeNote'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/preop-assessment/:
+    get:
+      operationId: api_v1_ot_surgeries_preop_assessment_retrieve
+      description: Retrieve or record pre-operative fitness & allergy assessment.
+      summary: Get pre-operative assessment
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtPreopAssessment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ot_surgeries_preop_assessment_create
+      description: Retrieve or record pre-operative fitness & allergy assessment.
+      summary: Record pre-operative assessment with EMR allergy snapshot
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtPreopAssessmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtPreopAssessmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtPreopAssessmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtPreopAssessment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/recovery/:
+    get:
+      operationId: api_v1_ot_surgeries_recovery_retrieve
+      description: Retrieve or update Post-Anaesthesia Care Unit (PACU) recovery monitoring.
+      summary: Get PACU postoperative recovery record
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtPostopRecovery'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ot_surgeries_recovery_create
+      description: Retrieve or update Post-Anaesthesia Care Unit (PACU) recovery monitoring.
+      summary: Record/update PACU recovery monitoring (Aldrete, pain score, bleeding)
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtRecoveryCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtRecoveryCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtRecoveryCreateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtPostopRecovery'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/recovery/discharge-to-ward/:
+    post:
+      operationId: api_v1_ot_surgeries_recovery_discharge_to_ward_create
+      description: Discharge patient from PACU recovery to IPD ward / day-care (ICU
+        handoff deferred).
+      summary: Discharge patient from PACU recovery
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtRecoveryDischargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtRecoveryDischargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtRecoveryDischargeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/reschedule/:
+    post:
+      operationId: api_v1_ot_surgeries_reschedule_create
+      description: Reschedule OT surgery room/time with PostgreSQL conflict validation.
+      summary: Reschedule OT surgery
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtRescheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtRescheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtRescheduleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/start/:
+    post:
+      operationId: api_v1_ot_surgeries_start_create
+      description: Start surgery and transition OT room to IN_USE after passing all
+        mandatory safety gates.
+      summary: Start OT surgery (enforces consent, fitness, CSSD sterile batch & WHO
+        Sign-In/Time-Out)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/verify-consent/:
+    post:
+      operationId: api_v1_ot_surgeries_verify_consent_create
+      description: Verify valid, non-withdrawn PatientConsent for surgical procedure.
+      summary: Verify surgical PatientConsent
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtConsentVerifyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtConsentVerifyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtConsentVerifyRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSurgeryDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ot/surgeries/{surgery_id}/verify-sterile-batch/:
+    post:
+      operationId: api_v1_ot_surgeries_verify_sterile_batch_create
+      description: Validate CSSD sterile instrument batch (fails closed without approved
+        contract).
+      summary: Verify CSSD sterile batch for OT surgery (fail-closed)
+      parameters:
+      - in: path
+        name: surgery_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Operation Theatre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtSterileBatchVerifyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtSterileBatchVerifyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtSterileBatchVerifyRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtSterileBatchValidation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/patient/appointments/:
     get:
       operationId: api_v1_patient_appointments_list
@@ -18093,6 +19796,22 @@ components:
         * `transferred_out` - Transferred Out
         * `released` - Released
         * `cancelled` - Cancelled
+    AnaesthesiaTypeEnum:
+      enum:
+      - general
+      - spinal
+      - epidural
+      - regional_block
+      - local
+      - sedation_monitored
+      type: string
+      description: |-
+        * `general` - General Anaesthesia
+        * `spinal` - Spinal Anaesthesia
+        * `epidural` - Epidural Anaesthesia
+        * `regional_block` - Regional Nerve Block
+        * `local` - Local Anaesthesia
+        * `sedation_monitored` - Monitored Anaesthesia Care (MAC)
     AppointmentApproveRequestRequest:
       type: object
       properties:
@@ -18427,6 +20146,22 @@ components:
       description: |-
         * `approve` - approve
         * `reject` - reject
+    AsaClassificationEnum:
+      enum:
+      - asa_i
+      - asa_ii
+      - asa_iii
+      - asa_iv
+      - asa_v
+      - asa_vi
+      type: string
+      description: |-
+        * `asa_i` - ASA I — Healthy Patient
+        * `asa_ii` - ASA II — Mild Systemic Disease
+        * `asa_iii` - ASA III — Severe Systemic Disease
+        * `asa_iv` - ASA IV — Constant Threat to Life
+        * `asa_v` - ASA V — Moribund Patient
+        * `asa_vi` - ASA VI — Brain-Dead Organ Donor
     AuditEventRead:
       type: object
       description: PHI-safe, redacted read serializer for Administration Audit Trail
@@ -18846,6 +20581,24 @@ components:
           maxLength: 300
       required:
       - reason
+    BedRoomTypeEnum:
+      enum:
+      - general_bay
+      - semi_private
+      - private_suite
+      - icu_bay
+      - isolation_negative
+      - isolation_standard
+      - observation_er
+      type: string
+      description: |-
+        * `general_bay` - General Ward Bay
+        * `semi_private` - Semi-Private Room
+        * `private_suite` - Private Room / Suite
+        * `icu_bay` - ICU Bay
+        * `isolation_negative` - Negative Pressure Isolation Room
+        * `isolation_standard` - Standard Isolation Room
+        * `observation_er` - Emergency Observation Bay
     BedStatusEnum:
       enum:
       - available
@@ -26505,7 +28258,7 @@ components:
           type: string
           maxLength: 200
         urgency:
-          $ref: '#/components/schemas/UrgencyEnum'
+          $ref: '#/components/schemas/OpdReferralUrgencyEnum'
         reason:
           type: string
           maxLength: 500
@@ -26598,7 +28351,7 @@ components:
           maxLength: 200
         urgency:
           allOf:
-          - $ref: '#/components/schemas/UrgencyEnum'
+          - $ref: '#/components/schemas/OpdReferralUrgencyEnum'
           default: routine
         reason:
           type: string
@@ -26638,6 +28391,16 @@ components:
       required:
       - departments
       - doctors
+    OpdReferralUrgencyEnum:
+      enum:
+      - routine
+      - urgent
+      - emergency
+      type: string
+      description: |-
+        * `routine` - Routine
+        * `urgent` - Urgent
+        * `emergency` - Emergency
     OrderCategoryEnum:
       enum:
       - laboratory
@@ -26662,6 +28425,1451 @@ components:
         * `dietary` - Dietary / Nutrition
         * `physiotherapy` - Physiotherapy
         * `other` - Other Clinical Order
+    OtAnaesthesiaCreateRequest:
+      type: object
+      properties:
+        anaesthetist_id:
+          type: string
+          format: uuid
+          nullable: true
+        anaesthesia_type:
+          $ref: '#/components/schemas/AnaesthesiaTypeEnum'
+        induction_at:
+          type: string
+          format: date-time
+          nullable: true
+        emergence_at:
+          type: string
+          format: date-time
+          nullable: true
+        airway_device:
+          type: string
+          default: ''
+          maxLength: 120
+        monitoring_summary:
+          type: string
+          default: ''
+        medications_administered:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        iv_fluids_ml:
+          type: integer
+          minimum: 0
+          nullable: true
+        estimated_blood_loss_ml:
+          type: integer
+          minimum: 0
+          nullable: true
+        complications:
+          type: string
+          default: ''
+      required:
+      - anaesthesia_type
+    OtAnaesthesiaRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        record_number:
+          type: string
+          maxLength: 40
+        surgery:
+          type: string
+          format: uuid
+        anaesthetist:
+          type: string
+          format: uuid
+        anaesthetist_username:
+          type: string
+          readOnly: true
+        anaesthesia_type:
+          $ref: '#/components/schemas/AnaesthesiaTypeEnum'
+        induction_at:
+          type: string
+          format: date-time
+          nullable: true
+        emergence_at:
+          type: string
+          format: date-time
+          nullable: true
+        airway_device:
+          type: string
+          maxLength: 120
+        monitoring_summary:
+          type: string
+        medications_administered: {}
+        iv_fluids_ml:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        estimated_blood_loss_ml:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        complications:
+          type: string
+        recorded_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - anaesthetist
+      - anaesthetist_username
+      - created_at
+      - id
+      - record_number
+      - recorded_by
+      - surgery
+    OtBillingTrace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        surgery:
+          type: string
+          format: uuid
+        charge_key:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9._:-]*$
+          maxLength: 80
+        service:
+          type: string
+          format: uuid
+        service_code:
+          type: string
+          readOnly: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+        description:
+          type: string
+          maxLength: 240
+        outbox_event_id:
+          type: string
+          format: uuid
+        ordered_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - charge_key
+      - created_at
+      - description
+      - id
+      - ordered_by
+      - outbox_event_id
+      - service
+      - service_code
+      - surgery
+    OtCancelRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - reason
+    OtChargePostRequest:
+      type: object
+      properties:
+        service_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        charge_key:
+          type: string
+          minLength: 1
+          maxLength: 80
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+          default: '1.000'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+      required:
+      - charge_key
+      - description
+      - service_code
+    OtCompleteProcedureRequest:
+      type: object
+      properties:
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        notes:
+          type: string
+          default: ''
+    OtConsentVerifyRequest:
+      type: object
+      properties:
+        consent_id:
+          type: string
+          format: uuid
+          nullable: true
+        consent_type:
+          type: string
+          minLength: 1
+          default: surgical_procedure
+          maxLength: 50
+    OtConsumableConsumeRequest:
+      type: object
+      properties:
+        item_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        lot_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        description:
+          type: string
+          default: ''
+          maxLength: 240
+      required:
+      - item_code
+      - lot_number
+      - quantity
+    OtConsumableUsage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        usage_number:
+          type: string
+          maxLength: 40
+        surgery:
+          type: string
+          format: uuid
+        item_code:
+          type: string
+          maxLength: 60
+        item_name:
+          type: string
+          maxLength: 160
+        lot_number:
+          type: string
+          maxLength: 80
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+        unit_of_measure:
+          type: string
+          maxLength: 30
+        contract_source:
+          type: string
+          maxLength: 80
+        contract_reference:
+          type: string
+          maxLength: 120
+        service:
+          type: string
+          format: uuid
+          nullable: true
+        billing_outbox_event_id:
+          type: string
+          format: uuid
+          nullable: true
+        recorded_by:
+          type: string
+          format: uuid
+        recorded_at:
+          type: string
+          format: date-time
+      required:
+      - contract_source
+      - id
+      - item_code
+      - item_name
+      - lot_number
+      - quantity
+      - recorded_by
+      - surgery
+      - usage_number
+    OtLateralityEnum:
+      enum:
+      - not_applicable
+      - left
+      - right
+      - bilateral
+      type: string
+      description: |-
+        * `not_applicable` - Not Applicable / Midline
+        * `left` - Left
+        * `right` - Right
+        * `bilateral` - Bilateral
+    OtOperativeNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        note_number:
+          type: string
+          maxLength: 40
+        surgery:
+          type: string
+          format: uuid
+        surgeon:
+          type: string
+          format: uuid
+        preop_diagnosis:
+          type: string
+          maxLength: 300
+        postop_diagnosis:
+          type: string
+          maxLength: 300
+        procedure_performed:
+          type: string
+        operative_findings:
+          type: string
+        implants_used:
+          type: string
+        specimens_collected:
+          type: string
+        blood_loss_ml:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        complications:
+          type: string
+        postop_orders:
+          type: string
+        emr_clinical_note:
+          type: string
+          format: uuid
+          nullable: true
+        ipd_progress_note:
+          type: string
+          format: uuid
+          nullable: true
+        is_finalized:
+          type: boolean
+        authored_by:
+          type: string
+          format: uuid
+        authored_by_username:
+          type: string
+          readOnly: true
+        recorded_at:
+          type: string
+          format: date-time
+      required:
+      - authored_by
+      - authored_by_username
+      - id
+      - note_number
+      - operative_findings
+      - postop_diagnosis
+      - preop_diagnosis
+      - procedure_performed
+      - surgeon
+      - surgery
+    OtOperativeNoteCreateRequest:
+      type: object
+      properties:
+        surgeon_id:
+          type: string
+          format: uuid
+          nullable: true
+        preop_diagnosis:
+          type: string
+          maxLength: 300
+        postop_diagnosis:
+          type: string
+          minLength: 1
+          maxLength: 300
+        procedure_performed:
+          type: string
+          minLength: 1
+        operative_findings:
+          type: string
+          minLength: 1
+        implants_used:
+          type: string
+          default: ''
+        specimens_collected:
+          type: string
+          default: ''
+        blood_loss_ml:
+          type: integer
+          minimum: 0
+          nullable: true
+        complications:
+          type: string
+          default: ''
+        postop_orders:
+          type: string
+          default: ''
+      required:
+      - operative_findings
+      - postop_diagnosis
+      - procedure_performed
+    OtPostopRecovery:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        recovery_number:
+          type: string
+          maxLength: 40
+        surgery:
+          type: string
+          format: uuid
+        admitted_to_pacu_at:
+          type: string
+          format: date-time
+        aldrete_score:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+        vital_signs_snapshot: {}
+        bleeding_checked:
+          type: boolean
+        nausea_vomiting_controlled:
+          type: boolean
+        recovery_notes:
+          type: string
+        disposition:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/PostopDispositionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        discharged_from_pacu_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharged_by:
+          type: string
+          format: uuid
+          nullable: true
+        recorded_by:
+          type: string
+          format: uuid
+      required:
+      - id
+      - recorded_by
+      - recovery_number
+      - surgery
+    OtPreopAssessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        assessment_number:
+          type: string
+          maxLength: 40
+        surgery:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        asa_class:
+          $ref: '#/components/schemas/AsaClassificationEnum'
+        is_emergency_asa:
+          type: boolean
+        npo_status_confirmed:
+          type: boolean
+        npo_hours:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        airway_assessment:
+          type: string
+          maxLength: 200
+        allergy_review_confirmed:
+          type: boolean
+        active_allergy_snapshot: {}
+        baseline_vitals: {}
+        fitness_status:
+          $ref: '#/components/schemas/PreopFitnessStatusEnum'
+        clinical_notes:
+          type: string
+        assessed_by:
+          type: string
+          format: uuid
+        assessed_by_username:
+          type: string
+          readOnly: true
+        assessed_at:
+          type: string
+          format: date-time
+      required:
+      - assessed_by
+      - assessed_by_username
+      - assessment_number
+      - id
+      - patient
+      - surgery
+    OtPreopAssessmentCreateRequest:
+      type: object
+      properties:
+        asa_class:
+          $ref: '#/components/schemas/AsaClassificationEnum'
+        is_emergency_asa:
+          type: boolean
+          default: false
+        npo_status_confirmed:
+          type: boolean
+        npo_hours:
+          type: integer
+          maximum: 72
+          minimum: 0
+          nullable: true
+        airway_assessment:
+          type: string
+          default: ''
+          maxLength: 200
+        allergy_review_confirmed:
+          type: boolean
+        baseline_vitals:
+          type: object
+          additionalProperties: {}
+        fitness_status:
+          $ref: '#/components/schemas/PreopFitnessStatusEnum'
+        clinical_notes:
+          type: string
+          default: ''
+      required:
+      - allergy_review_confirmed
+      - asa_class
+      - fitness_status
+      - npo_status_confirmed
+    OtRecoveryCreateRequest:
+      type: object
+      properties:
+        aldrete_score:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        vital_signs_snapshot:
+          type: object
+          additionalProperties: {}
+        bleeding_checked:
+          type: boolean
+          default: false
+        nausea_vomiting_controlled:
+          type: boolean
+          default: false
+        recovery_notes:
+          type: string
+          default: ''
+    OtRecoveryDischargeRequest:
+      type: object
+      properties:
+        disposition:
+          $ref: '#/components/schemas/PostopDispositionEnum'
+        aldrete_score:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        recovery_notes:
+          type: string
+          default: ''
+      required:
+      - disposition
+    OtRescheduleRequest:
+      type: object
+      properties:
+        ot_room_id:
+          type: string
+          format: uuid
+          nullable: true
+        scheduled_start_at:
+          type: string
+          format: date-time
+        scheduled_end_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - scheduled_end_at
+      - scheduled_start_at
+    OtRoom:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        room_code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        room_type:
+          $ref: '#/components/schemas/OtRoomTypeEnum'
+        floor_label:
+          type: string
+          maxLength: 40
+        sterile_zone_certified:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/OtRoomStatusEnum'
+        status_reason:
+          type: string
+          maxLength: 300
+        last_cleaned_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_cleaned_by:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department
+      - department_code
+      - department_name
+      - hospital
+      - id
+      - name
+      - room_code
+      - updated_at
+    OtRoomCreateRequest:
+      type: object
+      properties:
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        room_code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        room_type:
+          allOf:
+          - $ref: '#/components/schemas/OtRoomTypeEnum'
+          default: major_ot
+        floor_label:
+          type: string
+          default: ''
+          maxLength: 40
+        sterile_zone_certified:
+          type: boolean
+          default: true
+      required:
+      - name
+      - room_code
+    OtRoomStatusEnum:
+      enum:
+      - available
+      - in_use
+      - cleaning_required
+      - out_of_service
+      type: string
+      description: |-
+        * `available` - Available (Sterile & Ready)
+        * `in_use` - In Use
+        * `cleaning_required` - Turnover Cleaning Required
+        * `out_of_service` - Out of Service / Maintenance
+    OtRoomTypeEnum:
+      enum:
+      - major_ot
+      - minor_ot
+      - modular_laminar
+      - emergency_ot
+      - day_care_ot
+      - endoscopy_suite
+      type: string
+      description: |-
+        * `major_ot` - Major Operation Theatre
+        * `minor_ot` - Minor Procedure Theatre
+        * `modular_laminar` - Modular / Laminar Air Flow OT
+        * `emergency_ot` - Emergency / Trauma OT
+        * `day_care_ot` - Day-Care Surgery Theatre
+        * `endoscopy_suite` - Endoscopy / Cath Suite
+    OtRoomUpdateStatusEnum:
+      enum:
+      - available
+      - cleaning_required
+      - out_of_service
+      type: string
+      description: |-
+        * `available` - Available
+        * `cleaning_required` - Cleaning Required
+        * `out_of_service` - Out of Service
+    OtSafetyChecklist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        surgery:
+          type: string
+          format: uuid
+        sign_in_completed:
+          type: boolean
+        sign_in_identity_site_confirmed:
+          type: boolean
+        sign_in_consent_confirmed:
+          type: boolean
+        sign_in_allergy_airway_checked:
+          type: boolean
+        sign_in_anaesthesia_safety_checked:
+          type: boolean
+        sign_in_by:
+          type: string
+          format: uuid
+          nullable: true
+        sign_in_at:
+          type: string
+          format: date-time
+          nullable: true
+        time_out_completed:
+          type: boolean
+        time_out_team_introduced:
+          type: boolean
+        time_out_procedure_site_confirmed:
+          type: boolean
+        time_out_antibiotic_prophylaxis_confirmed:
+          type: boolean
+        time_out_critical_events_reviewed:
+          type: boolean
+        time_out_sterile_batch_verified:
+          type: string
+          format: uuid
+          nullable: true
+        time_out_by:
+          type: string
+          format: uuid
+          nullable: true
+        time_out_at:
+          type: string
+          format: date-time
+          nullable: true
+        sign_out_completed:
+          type: boolean
+        sign_out_procedure_recorded:
+          type: boolean
+        sign_out_counts_reconciled:
+          type: boolean
+        sign_out_specimens_labelled:
+          type: boolean
+        sign_out_equipment_issues_notes:
+          type: string
+          maxLength: 300
+        sign_out_by:
+          type: string
+          format: uuid
+          nullable: true
+        sign_out_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+      required:
+      - id
+      - surgery
+    OtSafetyChecklistUpdateRequest:
+      type: object
+      properties:
+        phase:
+          $ref: '#/components/schemas/PhaseEnum'
+        identity_site_confirmed:
+          type: boolean
+          default: false
+        consent_confirmed:
+          type: boolean
+          default: false
+        allergy_airway_checked:
+          type: boolean
+          default: false
+        anaesthesia_safety_checked:
+          type: boolean
+          default: false
+        team_introduced:
+          type: boolean
+          default: false
+        procedure_site_confirmed:
+          type: boolean
+          default: false
+        antibiotic_prophylaxis_confirmed:
+          type: boolean
+          default: false
+        critical_events_reviewed:
+          type: boolean
+          default: false
+        sterile_validation_id:
+          type: string
+          format: uuid
+          nullable: true
+        procedure_recorded:
+          type: boolean
+          default: false
+        counts_reconciled:
+          type: boolean
+          default: false
+        specimens_labelled:
+          type: boolean
+          default: false
+        equipment_issues_notes:
+          type: string
+          default: ''
+          maxLength: 300
+        notes:
+          type: string
+          default: ''
+      required:
+      - phase
+    OtSterileBatchValidation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        validation_number:
+          type: string
+          maxLength: 40
+        surgery:
+          type: string
+          format: uuid
+        batch_number:
+          type: string
+          maxLength: 80
+        instrument_pack_code:
+          type: string
+          maxLength: 80
+        validation_status:
+          $ref: '#/components/schemas/SterileBatchValidationStatusEnum'
+        contract_source:
+          type: string
+          maxLength: 80
+        sterilized_at:
+          type: string
+          format: date-time
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        validation_details: {}
+        validated_by:
+          type: string
+          format: uuid
+        validated_by_username:
+          type: string
+          readOnly: true
+        validated_at:
+          type: string
+          format: date-time
+      required:
+      - batch_number
+      - contract_source
+      - id
+      - instrument_pack_code
+      - surgery
+      - validated_by
+      - validated_by_username
+      - validation_number
+      - validation_status
+    OtSterileBatchVerifyRequest:
+      type: object
+      properties:
+        batch_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        instrument_pack_code:
+          type: string
+          minLength: 1
+          maxLength: 80
+      required:
+      - batch_number
+      - instrument_pack_code
+    OtSurgery:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        surgery_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        admission:
+          type: string
+          format: uuid
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+        inpatient_order:
+          type: string
+          format: uuid
+          nullable: true
+        department:
+          type: string
+          format: uuid
+        department_code:
+          type: string
+          readOnly: true
+        ot_room:
+          type: string
+          format: uuid
+        ot_room_code:
+          type: string
+          readOnly: true
+        ot_room_name:
+          type: string
+          readOnly: true
+        primary_surgeon:
+          type: string
+          format: uuid
+        primary_surgeon_name:
+          type: string
+          readOnly: true
+        anaesthetist:
+          type: string
+          format: uuid
+          nullable: true
+        service:
+          type: string
+          format: uuid
+          nullable: true
+        procedure_name:
+          type: string
+          maxLength: 240
+        procedure_code:
+          type: string
+          maxLength: 60
+        urgency:
+          $ref: '#/components/schemas/OtUrgencyEnum'
+        laterality:
+          $ref: '#/components/schemas/OtLateralityEnum'
+        preop_diagnosis:
+          type: string
+          maxLength: 300
+        scheduled_start_at:
+          type: string
+          format: date-time
+        scheduled_end_at:
+          type: string
+          format: date-time
+        actual_start_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_end_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/OtSurgeryStatusEnum'
+        consent_verified:
+          type: boolean
+        preop_assessment_completed:
+          type: boolean
+        who_checklist_completed:
+          type: boolean
+        cssd_sterile_verified:
+          type: boolean
+        cancellation_reason:
+          type: string
+          maxLength: 300
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department
+      - department_code
+      - encounter
+      - hospital
+      - id
+      - ot_room
+      - ot_room_code
+      - ot_room_name
+      - patient
+      - patient_name
+      - patient_uhid
+      - preop_diagnosis
+      - primary_surgeon
+      - primary_surgeon_name
+      - procedure_name
+      - scheduled_end_at
+      - scheduled_start_at
+      - surgery_number
+      - updated_at
+    OtSurgeryCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        inpatient_order_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        ot_room_id:
+          type: string
+          format: uuid
+        primary_surgeon_id:
+          type: string
+          format: uuid
+        anaesthetist_id:
+          type: string
+          format: uuid
+          nullable: true
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        procedure_name:
+          type: string
+          minLength: 1
+          maxLength: 240
+        procedure_code:
+          type: string
+          default: ''
+          maxLength: 60
+        urgency:
+          allOf:
+          - $ref: '#/components/schemas/OtUrgencyEnum'
+          default: elective
+        laterality:
+          allOf:
+          - $ref: '#/components/schemas/OtLateralityEnum'
+          default: not_applicable
+        preop_diagnosis:
+          type: string
+          minLength: 1
+          maxLength: 300
+        scheduled_start_at:
+          type: string
+          format: date-time
+        scheduled_end_at:
+          type: string
+          format: date-time
+        team_members:
+          type: array
+          items:
+            $ref: '#/components/schemas/OtTeamMemberInputRequest'
+        notes:
+          type: string
+          default: ''
+      required:
+      - ot_room_id
+      - preop_diagnosis
+      - primary_surgeon_id
+      - procedure_name
+      - scheduled_end_at
+      - scheduled_start_at
+    OtSurgeryDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        surgery_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        admission:
+          type: string
+          format: uuid
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+        inpatient_order:
+          type: string
+          format: uuid
+          nullable: true
+        department:
+          type: string
+          format: uuid
+        department_code:
+          type: string
+          readOnly: true
+        ot_room:
+          type: string
+          format: uuid
+        ot_room_code:
+          type: string
+          readOnly: true
+        ot_room_name:
+          type: string
+          readOnly: true
+        primary_surgeon:
+          type: string
+          format: uuid
+        primary_surgeon_name:
+          type: string
+          readOnly: true
+        anaesthetist:
+          type: string
+          format: uuid
+          nullable: true
+        service:
+          type: string
+          format: uuid
+          nullable: true
+        procedure_name:
+          type: string
+          maxLength: 240
+        procedure_code:
+          type: string
+          maxLength: 60
+        urgency:
+          $ref: '#/components/schemas/OtUrgencyEnum'
+        laterality:
+          $ref: '#/components/schemas/OtLateralityEnum'
+        preop_diagnosis:
+          type: string
+          maxLength: 300
+        scheduled_start_at:
+          type: string
+          format: date-time
+        scheduled_end_at:
+          type: string
+          format: date-time
+        actual_start_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_end_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/OtSurgeryStatusEnum'
+        consent_verified:
+          type: boolean
+        preop_assessment_completed:
+          type: boolean
+        who_checklist_completed:
+          type: boolean
+        cssd_sterile_verified:
+          type: boolean
+        cancellation_reason:
+          type: string
+          maxLength: 300
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        verified_consent:
+          type: string
+          format: uuid
+          nullable: true
+        consent_verified_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+        team_members:
+          type: array
+          items:
+            $ref: '#/components/schemas/OtTeamMember'
+          readOnly: true
+        preop_assessment:
+          allOf:
+          - $ref: '#/components/schemas/OtPreopAssessment'
+          readOnly: true
+        safety_checklist:
+          allOf:
+          - $ref: '#/components/schemas/OtSafetyChecklist'
+          readOnly: true
+        sterile_validations:
+          type: array
+          items:
+            $ref: '#/components/schemas/OtSterileBatchValidation'
+          readOnly: true
+        anaesthesia_record:
+          allOf:
+          - $ref: '#/components/schemas/OtAnaesthesiaRecord'
+          readOnly: true
+        operative_note:
+          allOf:
+          - $ref: '#/components/schemas/OtOperativeNote'
+          readOnly: true
+        consumable_usages:
+          type: array
+          items:
+            $ref: '#/components/schemas/OtConsumableUsage'
+          readOnly: true
+        postop_recovery:
+          allOf:
+          - $ref: '#/components/schemas/OtPostopRecovery'
+          readOnly: true
+        billing_traces:
+          type: array
+          items:
+            $ref: '#/components/schemas/OtBillingTrace'
+          readOnly: true
+      required:
+      - anaesthesia_record
+      - billing_traces
+      - consumable_usages
+      - created_at
+      - department
+      - department_code
+      - encounter
+      - hospital
+      - id
+      - operative_note
+      - ot_room
+      - ot_room_code
+      - ot_room_name
+      - patient
+      - patient_name
+      - patient_uhid
+      - postop_recovery
+      - preop_assessment
+      - preop_diagnosis
+      - primary_surgeon
+      - primary_surgeon_name
+      - procedure_name
+      - safety_checklist
+      - scheduled_end_at
+      - scheduled_start_at
+      - sterile_validations
+      - surgery_number
+      - team_members
+      - updated_at
+    OtSurgeryStatusEnum:
+      enum:
+      - scheduled
+      - preop_ready
+      - in_theatre
+      - recovery
+      - completed
+      - postponed
+      - cancelled
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `preop_ready` - Pre-Op Verified & Ready
+        * `in_theatre` - In Theatre (Procedure Active)
+        * `recovery` - Post-Op Recovery (PACU)
+        * `completed` - Completed & Discharged from PACU
+        * `postponed` - Postponed
+        * `cancelled` - Cancelled
+    OtTeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        role_in_ot:
+          $ref: '#/components/schemas/OtTeamRoleEnum'
+        doctor_profile:
+          type: string
+          format: uuid
+          nullable: true
+        user:
+          type: string
+          format: uuid
+        username:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+        notes:
+          type: string
+          maxLength: 250
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - user
+      - username
+    OtTeamMemberInputRequest:
+      type: object
+      properties:
+        role_in_ot:
+          $ref: '#/components/schemas/OtTeamRoleEnum'
+        doctor_profile_id:
+          type: string
+          format: uuid
+          nullable: true
+        user_id:
+          type: string
+          format: uuid
+          nullable: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 250
+      required:
+      - role_in_ot
+    OtTeamRoleEnum:
+      enum:
+      - primary_surgeon
+      - assistant_surgeon
+      - anaesthetist
+      - scrub_nurse
+      - circulating_nurse
+      - ot_technician
+      type: string
+      description: |-
+        * `primary_surgeon` - Primary Surgeon
+        * `assistant_surgeon` - Assistant Surgeon
+        * `anaesthetist` - Anaesthetist
+        * `scrub_nurse` - Scrub Nurse
+        * `circulating_nurse` - Circulating Nurse
+        * `ot_technician` - OT Technician
+    OtUrgencyEnum:
+      enum:
+      - elective
+      - urgent
+      - emergency
+      type: string
+      description: |-
+        * `elective` - Elective
+        * `urgent` - Urgent
+        * `emergency` - Emergency
     PatchedBedPatchRequest:
       type: object
       properties:
@@ -27065,6 +30273,27 @@ components:
         follow_up:
           type: string
           maxLength: 4000
+    PatchedOtRoomUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        room_type:
+          $ref: '#/components/schemas/OtRoomTypeEnum'
+        floor_label:
+          type: string
+          maxLength: 40
+        sterile_zone_certified:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/OtRoomUpdateStatusEnum'
+        status_reason:
+          type: string
+          maxLength: 300
+        is_active:
+          type: boolean
     PatchedPatientPatchRequestRequest:
       type: object
       description: Permitted demographics and contacts update allow-list (`PATCH /api/v1/patients/{id}/`).
@@ -27202,7 +30431,7 @@ components:
       type: object
       properties:
         room_type:
-          $ref: '#/components/schemas/RoomTypeEnum'
+          $ref: '#/components/schemas/BedRoomTypeEnum'
         floor_label:
           type: string
           maxLength: 40
@@ -28613,6 +31842,16 @@ components:
       - id
       - module_code
       - resource_code
+    PhaseEnum:
+      enum:
+      - sign_in
+      - time_out
+      - sign_out
+      type: string
+      description: |-
+        * `sign_in` - Sign-In
+        * `time_out` - Time-Out
+        * `sign_out` - Sign-Out
     PortalSummary:
       type: object
       properties:
@@ -28636,6 +31875,16 @@ components:
       - name
       - requires_grant
       - slug
+    PostopDispositionEnum:
+      enum:
+      - ward_return
+      - day_care_discharge
+      - high_acuity_deferred_icu
+      type: string
+      description: |-
+        * `ward_return` - Returned to IPD Ward
+        * `day_care_discharge` - Day-Care Discharged
+        * `high_acuity_deferred_icu` - Close Monitoring Escalation (ICU Module Integration Deferred)
     PreferredLanguageEnum:
       enum:
       - en
@@ -28660,6 +31909,16 @@ components:
         * `icu` - ICU / High Dependency
         * `isolation` - Isolation
         * `maternity` - Maternity
+    PreopFitnessStatusEnum:
+      enum:
+      - fit
+      - fit_with_precautions
+      - unfit_deferred
+      type: string
+      description: |-
+        * `fit` - Fit for Surgery / Anaesthesia
+        * `fit_with_precautions` - Fit with Documented Precautions
+        * `unfit_deferred` - Unfit / Surgery Deferred
     PreparationRequest:
       type: object
       properties:
@@ -29850,7 +33109,7 @@ components:
           type: string
           maxLength: 40
         room_type:
-          $ref: '#/components/schemas/RoomTypeEnum'
+          $ref: '#/components/schemas/BedRoomTypeEnum'
         floor_label:
           type: string
           maxLength: 40
@@ -29891,7 +33150,7 @@ components:
           maxLength: 40
         room_type:
           allOf:
-          - $ref: '#/components/schemas/RoomTypeEnum'
+          - $ref: '#/components/schemas/BedRoomTypeEnum'
           default: general_bay
         floor_label:
           type: string
@@ -29911,24 +33170,6 @@ components:
       required:
       - room_number
       - ward_id
-    RoomTypeEnum:
-      enum:
-      - general_bay
-      - semi_private
-      - private_suite
-      - icu_bay
-      - isolation_negative
-      - isolation_standard
-      - observation_er
-      type: string
-      description: |-
-        * `general_bay` - General Ward Bay
-        * `semi_private` - Semi-Private Room
-        * `private_suite` - Private Room / Suite
-        * `icu_bay` - ICU Bay
-        * `isolation_negative` - Negative Pressure Isolation Room
-        * `isolation_standard` - Standard Isolation Room
-        * `observation_er` - Emergency Observation Bay
     ScheduleRequest:
       type: object
       properties:
@@ -30345,6 +33586,18 @@ components:
       required:
       - code
       - name
+    SterileBatchValidationStatusEnum:
+      enum:
+      - verified
+      - failed
+      - recalled
+      - expired
+      type: string
+      description: |-
+        * `verified` - Verified Sterile & Released
+        * `failed` - Failed Sterility / Biological Indicator
+        * `recalled` - Recalled Batch
+        * `expired` - Expired Sterility Shelf-Life
     Tariff:
       type: object
       properties:
@@ -30485,16 +33738,6 @@ components:
           type: string
           default: ''
           maxLength: 240
-    UrgencyEnum:
-      enum:
-      - routine
-      - urgent
-      - emergency
-      type: string
-      description: |-
-        * `routine` - Routine
-        * `urgent` - Urgent
-        * `emergency` - Emergency
     VerificationSourceEnum:
       enum:
       - none

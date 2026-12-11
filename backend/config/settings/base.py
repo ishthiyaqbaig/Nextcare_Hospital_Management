@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.beds.apps.BedsConfig",
     "apps.ipd.apps.IpdConfig",
     "apps.emergency.apps.EmergencyConfig",
+    "apps.operation_theatre.apps.OperationTheatreConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -227,6 +228,29 @@ SPECTACULAR_SETTINGS = {
         "ErBillingExceptionTypeEnum": "apps.emergency.models.ErBillingExceptionType",
         "ErBillingExceptionStatusEnum": "apps.emergency.models.ErBillingExceptionStatus",
         "ErDispositionTypeEnum": "apps.emergency.models.ErDispositionType",
+        "BedRoomTypeEnum": "apps.beds.models.RoomType",
+        "OpdReferralUrgencyEnum": "apps.opd.models.ReferralUrgency",
+        "OtRoomTypeEnum": "apps.operation_theatre.models.OtRoomType",
+        "OtRoomStatusEnum": "apps.operation_theatre.models.OtRoomStatus",
+        "OtRoomUpdateStatusEnum": (
+            ("available", "available"),
+            ("cleaning_required", "cleaning_required"),
+            ("out_of_service", "out_of_service"),
+        ),
+        "OtChecklistPhaseEnum": (
+            ("sign_in", "sign_in"),
+            ("time_out", "time_out"),
+            ("sign_out", "sign_out"),
+        ),
+        "OtUrgencyEnum": "apps.operation_theatre.models.OtUrgency",
+        "OtLateralityEnum": "apps.operation_theatre.models.OtLaterality",
+        "OtSurgeryStatusEnum": "apps.operation_theatre.models.OtSurgeryStatus",
+        "OtTeamRoleEnum": "apps.operation_theatre.models.OtTeamRole",
+        "AsaClassificationEnum": "apps.operation_theatre.models.AsaClassification",
+        "PreopFitnessStatusEnum": "apps.operation_theatre.models.PreopFitnessStatus",
+        "SterileBatchValidationStatusEnum": "apps.operation_theatre.models.SterileBatchValidationStatus",
+        "AnaesthesiaTypeEnum": "apps.operation_theatre.models.AnaesthesiaType",
+        "PostopDispositionEnum": "apps.operation_theatre.models.PostopDisposition",
         "ApproveRejectDecisionEnum": (("approve", "approve"), ("reject", "reject")),
     },
 }
