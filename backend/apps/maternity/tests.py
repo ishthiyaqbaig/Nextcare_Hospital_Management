@@ -515,7 +515,15 @@ def _err_ctx(res) -> str:
             f"status={res.status_code} code={err.get('code')} "
             f"msg={err.get('message')} fields={err.get('field_errors')}"
         )
+    if isinstance(data, dict):
+        return f"status={res.status_code} keys={list(data.keys())}"
     return f"status={res.status_code}"
+
+
+def _data(res) -> dict:
+    assert isinstance(res.data, dict) and "data" in res.data, _err_ctx(res)
+    assert "meta" in res.data, _err_ctx(res)
+    return res.data["data"]
 
 
 @pytest.mark.django_db
@@ -563,7 +571,7 @@ def test_maternity_models_constraints_serializers_and_realtime_contract():
         HTTP_IDEMPOTENCY_KEY=f"mat-ep-{uuid.uuid4()}",
     )
     assert admit_res.status_code == 201, _err_ctx(admit_res)
-    ep = MaternityEpisode.objects.get(id=admit_res.data["id"])
+    ep = MaternityEpisode.objects.get(id=_data(admit_res)["id"])
 
     with pytest.raises(PermissionError):
         ep.delete()
@@ -663,7 +671,7 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         HTTP_IDEMPOTENCY_KEY=f"mat-adm-{uuid.uuid4()}",
     )
     assert admit_res.status_code == 201, _err_ctx(admit_res)
-    ep_id = str(admit_res.data["id"])
+    ep_id = str(_data(admit_res)["id"])
     ep = MaternityEpisode.objects.select_related("admission", "current_bed").get(id=ep_id)
     assert ep.admission.admission_category == AdmissionCategory.MATERNITY
     assert ep.current_bed.status == BedStatus.OCCUPIED
@@ -693,8 +701,15 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         format="json",
     )
     assert patch_res.status_code == 200, _err_ctx(patch_res)
-    assert patch_res.data["status"] == MaternityEpisodeStatus.IN_LABOUR
-    assert patch_res.data["version"] == 2
+    patch_data = _data(patch_res)
+    assert patch_data["status"] == MaternityEpisodeStatus.IN_LABOUR
+    assert patch_data["version"] == 2
+
+    ep_list = ob_client.get("/api/v1/maternity/episodes/", {"search": "Kavitha"})
+    assert ep_list.status_code == 200, _err_ctx(ep_list)
+    ep_list_data = _data(ep_list)
+    assert ep_list_data["pagination"]["total_items"] >= 1
+    assert any(str(row["id"]) == ep_id for row in ep_list_data["items"])
 
     # Record delivery completion -> syncs IPD AdmissionProgressNote + EMR ClinicalNote
     del_time = timezone.now()
@@ -713,7 +728,7 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         format="json",
     )
     assert labour_res.status_code == 201, _err_ctx(labour_res)
-    labour = LabourDeliveryRecord.objects.get(id=labour_res.data["id"])
+    labour = LabourDeliveryRecord.objects.get(id=_data(labour_res)["id"])
     assert labour.ipd_progress_note_id is not None
     assert labour.emr_clinical_note_id is not None
     assert AdmissionProgressNote.objects.filter(id=labour.ipd_progress_note_id).exists()
@@ -741,7 +756,7 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         HTTP_IDEMPOTENCY_KEY=f"mat-nb-{uuid.uuid4()}",
     )
     assert nb_res.status_code == 201, _err_ctx(nb_res)
-    nb_id = str(nb_res.data["id"])
+    nb_id = str(_data(nb_res)["id"])
 
     # Maternal & newborn postnatal checks by midwife (R-04)
     pn_mat = mw_client.post(
@@ -761,9 +776,10 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         format="json",
     )
     assert pn_mat.status_code == 201, _err_ctx(pn_mat)
-    assert NursingAssessment.objects.filter(id=pn_mat.data["nursing_assessment"]).exists()
+    pn_mat_data = _data(pn_mat)
+    assert NursingAssessment.objects.filter(id=pn_mat_data["nursing_assessment"]).exists()
     assert Notification.objects.filter(
-        module_code="FR-MAT", resource_id=pn_mat.data["id"]
+        module_code="FR-MAT", resource_id=pn_mat_data["id"]
     ).exists()
 
     pn_nb = mw_client.post(
@@ -782,9 +798,14 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         format="json",
     )
     assert pn_nb.status_code == 201, _err_ctx(pn_nb)
+    pn_nb_data = _data(pn_nb)
     assert NursingAssessment.objects.filter(
-        id=pn_nb.data["nursing_assessment"], admission__isnull=True
+        id=pn_nb_data["nursing_assessment"], admission__isnull=True
     ).exists()
+
+    pn_list = mw_client.get(f"/api/v1/maternity/episodes/{ep_id}/postnatal-checks/")
+    assert pn_list.status_code == 200, _err_ctx(pn_list)
+    assert len(_data(pn_list)["items"]) == 2
 
     # Post maternal delivery charge & verify idempotency + duplicate protection
     chg_key = f"mat-chg-{uuid.uuid4()}"
@@ -808,7 +829,7 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         HTTP_IDEMPOTENCY_KEY=chg_key,
     )
     assert c_replay.status_code == 200, _err_ctx(c_replay)
-    assert str(c_replay.data["id"]) == str(c1.data["id"])
+    assert str(_data(c_replay)["id"]) == str(_data(c1)["id"])
     c_dup = ob_client.post(
         f"/api/v1/maternity/episodes/{ep_id}/charges/",
         chg_body,
@@ -834,7 +855,7 @@ def test_maternal_admission_labour_emr_ipd_postnatal_and_discharge_flow():
         HTTP_IDEMPOTENCY_KEY=f"mat-disch-{uuid.uuid4()}",
     )
     assert disch.status_code == 200, _err_ctx(disch)
-    assert disch.data["status"] == MaternityEpisodeStatus.DISCHARGED
+    assert _data(disch)["status"] == MaternityEpisodeStatus.DISCHARGED
     ep.refresh_from_db()
     assert ep.admission.status == AdmissionStatus.DISCHARGED
     assert DischargeSummary.objects.filter(admission=ep.admission).exists()
@@ -872,7 +893,7 @@ def test_atomic_newborn_uhid_multiple_births_lineage_and_rollback():
         HTTP_IDEMPOTENCY_KEY=f"twins-ep-{uuid.uuid4()}",
     )
     assert ep_res.status_code == 201, _err_ctx(ep_res)
-    ep_id = str(ep_res.data["id"])
+    ep_id = str(_data(ep_res)["id"])
 
     twin1 = ob_client.post(
         f"/api/v1/maternity/episodes/{ep_id}/newborns/",
@@ -903,11 +924,17 @@ def test_atomic_newborn_uhid_multiple_births_lineage_and_rollback():
         HTTP_IDEMPOTENCY_KEY=f"twin2-{uuid.uuid4()}",
     )
     assert twin2.status_code == 201, _err_ctx(twin2)
-    assert twin1.data["newborn_uhid"] != twin2.data["newborn_uhid"]
-    assert twin1.data["newborn_uhid"].startswith("NC-")
-    assert str(twin1.data["mother_patient"]) == str(mother.id)
+    twin1_data = _data(twin1)
+    twin2_data = _data(twin2)
+    assert twin1_data["newborn_uhid"] != twin2_data["newborn_uhid"]
+    assert twin1_data["newborn_uhid"].startswith("NC-")
+    assert str(twin1_data["mother_patient"]) == str(mother.id)
 
-    nb1_patient = Patient.objects.get(id=twin1.data["newborn_patient"])
+    nb_list = ob_client.get(f"/api/v1/maternity/episodes/{ep_id}/newborns/")
+    assert nb_list.status_code == 200, _err_ctx(nb_list)
+    assert len(_data(nb_list)["items"]) == 2
+
+    nb1_patient = Patient.objects.get(id=twin1_data["newborn_patient"])
     guardian = PatientGuardian.objects.filter(
         patient=nb1_patient, relationship="mother", is_primary=True, is_legal_guardian=True
     ).first()
@@ -945,7 +972,7 @@ def test_atomic_newborn_uhid_multiple_births_lineage_and_rollback():
         HTTP_IDEMPOTENCY_KEY=f"rb-ep-{uuid.uuid4()}",
     )
     assert ep2_res.status_code == 201, _err_ctx(ep2_res)
-    ep2_id = str(ep2_res.data["id"])
+    ep2_id = str(_data(ep2_res)["id"])
     patient_count_before = Patient.objects.count()
     nb_count_before = NewbornRecord.objects.count()
 
@@ -988,7 +1015,7 @@ def test_separate_maternal_and_newborn_rbac_department_isolation_and_audit():
         HTTP_IDEMPOTENCY_KEY=f"rbac-ep-{uuid.uuid4()}",
     )
     assert ep_res.status_code == 201, _err_ctx(ep_res)
-    ep_id = str(ep_res.data["id"])
+    ep_id = str(_data(ep_res)["id"])
 
     nb_res = ob_client.post(
         f"/api/v1/maternity/episodes/{ep_id}/newborns/",
@@ -1002,13 +1029,13 @@ def test_separate_maternal_and_newborn_rbac_department_isolation_and_audit():
         HTTP_IDEMPOTENCY_KEY=f"rbac-nb-{uuid.uuid4()}",
     )
     assert nb_res.status_code == 201, _err_ctx(nb_res)
-    nb_id = str(nb_res.data["id"])
+    nb_id = str(_data(nb_res)["id"])
 
     # Maternal-only role CAN read episode & record maternal postnatal check,
     # CANNOT see newborns in episode detail OR hit newborn endpoints!
     ep_view = mat_only_client.get(f"/api/v1/maternity/episodes/{ep_id}/")
     assert ep_view.status_code == 200, _err_ctx(ep_view)
-    assert ep_view.data["newborns"] == []
+    assert _data(ep_view)["newborns"] == []
 
     pn_maternal = mat_only_client.post(
         f"/api/v1/maternity/episodes/{ep_id}/postnatal-checks/",
@@ -1091,7 +1118,7 @@ def test_blood_bank_intake_and_fail_closed_fulfillment_plus_idempotency_and_real
         HTTP_IDEMPOTENCY_KEY=ep_key,
     )
     assert ep_res.status_code == 201, _err_ctx(ep_res)
-    ep_id = str(ep_res.data["id"])
+    ep_id = str(_data(ep_res)["id"])
 
     # Idempotency replay & payload mismatch
     replay_ep = ob_client.post(
@@ -1101,7 +1128,7 @@ def test_blood_bank_intake_and_fail_closed_fulfillment_plus_idempotency_and_real
         HTTP_IDEMPOTENCY_KEY=ep_key,
     )
     assert replay_ep.status_code == 200, _err_ctx(replay_ep)
-    assert str(replay_ep.data["id"]) == ep_id
+    assert str(_data(replay_ep)["id"]) == ep_id
 
     mismatch_ep = ob_client.post(
         "/api/v1/maternity/episodes/",
@@ -1129,9 +1156,14 @@ def test_blood_bank_intake_and_fail_closed_fulfillment_plus_idempotency_and_real
         HTTP_IDEMPOTENCY_KEY=br_key,
     )
     assert br_res.status_code == 201, _err_ctx(br_res)
+    br_data = _data(br_res)
     assert BloodRequest.objects.filter(submission_id=sub_id).exists()
-    assert MaternityBloodBankLink.objects.filter(id=br_res.data["id"]).exists()
+    assert MaternityBloodBankLink.objects.filter(id=br_data["id"]).exists()
     assert AuditEvent.objects.filter(module_code="FR-BBK", action="bbk.request.created").exists()
+
+    br_list = ob_client.get(f"/api/v1/maternity/episodes/{ep_id}/blood-requests/")
+    assert br_list.status_code == 200, _err_ctx(br_list)
+    assert any(str(row["id"]) == str(br_data["id"]) for row in _data(br_list)["items"])
 
     # Duplicate submission_id with new idempotency key fails closed 409
     dup_br = ob_client.post(
@@ -1147,7 +1179,7 @@ def test_blood_bank_intake_and_fail_closed_fulfillment_plus_idempotency_and_real
     issue_res = ob_client.post(
         f"/api/v1/maternity/episodes/{ep_id}/blood-issue/",
         {
-            "blood_request_id": str(br_res.data["blood_request"]),
+            "blood_request_id": str(br_data["blood_request"]),
             "blood_group": BloodGroup.O_POS,
             "units_requested": 1,
         },
@@ -1158,7 +1190,9 @@ def test_blood_bank_intake_and_fail_closed_fulfillment_plus_idempotency_and_real
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_newborn_birth_order_and_maternal_admission_plus_seed_demo_idempotency():
+def test_concurrent_newborn_birth_order_and_maternal_admission_plus_seed_demo_idempotency(
+    settings,
+):
     env = _setup_mat_env()
     mother = env["mk_patient"]("M_CONC", "Kalyani", "Sastry")
 
@@ -1214,9 +1248,11 @@ def test_concurrent_newborn_birth_order_and_maternal_admission_plus_seed_demo_id
     assert nb_statuses.count(409) == 3, nb_results
     assert NewbornRecord.objects.filter(episode=ep, birth_order=1).count() == 1
 
+    settings.DEBUG = True
     call_command("seed_demo")
     perm_count_1 = Permission.objects.filter(module_code="FR-MAT").count()
     ward_count_1 = Ward.objects.filter(code="WARD-MAT").count()
+    settings.DEBUG = True
     call_command("seed_demo")
     assert Permission.objects.filter(module_code="FR-MAT").count() == perm_count_1 == 15
     assert Ward.objects.filter(code="WARD-MAT").count() == ward_count_1 == 1
