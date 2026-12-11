@@ -182,6 +182,7 @@ def _grant_er_permissions():
 
 def _seed_er_sequences():
     for doc_type, prefix in (
+        ("UHID", "NC"),
         ("ENCOUNTER", "ENC"),
         ("OPD_REFERRAL", "REF"),
         ("BED_ALLOCATION", "BED"),
@@ -304,11 +305,10 @@ def _setup_er_env():
         user=er_doc_user,
         defaults={
             "department": er_dept,
-            "display_name": "Dr. ER Casualty",
-            "qualification": "MD Emergency Medicine",
-            "registration_number": "ER-DOC-001",
-            "consultation_fee": Decimal("500.00"),
-            "is_available": True,
+            "registration_number": f"ER-DOC-{uuid.uuid4().hex[:6].upper()}",
+            "consultation_duration_minutes": 15,
+            "consultation_room_label": "ER Trauma Bay 1",
+            "is_available_for_booking": True,
         },
     )
 
@@ -502,6 +502,8 @@ def _setup_er_env():
     _attach_session(bil_client, fx["bil_user"], bil_er_grant)
     opd_doc_client = APIClient()
     _attach_session(opd_doc_client, fx["doc_user_1"], opd_doc_er_grant)
+    pat_client = APIClient()
+    _attach_session(pat_client, fx["pat_user"], fx["pat_grant"])
 
     return {
         **fx,
@@ -520,6 +522,7 @@ def _setup_er_env():
         "admin_client": admin_client,
         "bil_client": bil_client,
         "opd_doc_client": opd_doc_client,
+        "pat_client": pat_client,
         "clean_er_bed": clean_er_bed,
         "unclean_er_bed": unclean_er_bed,
         "clean_ipd_bed": clean_ipd_bed,
@@ -1166,11 +1169,21 @@ def test_er_rbac_department_isolation_referral_discharge_and_search():
 @pytest.mark.django_db(transaction=True)
 def test_er_concurrent_registration_and_seed_demo_idempotency(settings):
     env = _setup_er_env()
+    rec_er_grant = WorkspaceGrant.objects.get(
+        user_role=env["rec_grant"].user_role,
+        workspace=env["er_ws"],
+        revoked_at__isnull=True,
+    )
+    clients = []
+    for _ in range(4):
+        c = APIClient()
+        _attach_session(c, env["rec_user"], rec_er_grant)
+        clients.append(c)
+    connections.close_all()
 
-    def _attempt(_idx: int):
+    def _attempt(client: APIClient):
+        connections.close_all()
         try:
-            client = APIClient()
-            _attach_session(client, env["rec_user"], WorkspaceGrant.objects.get(user_role=env["rec_grant"].user_role, workspace=env["er_ws"], revoked_at__isnull=True))
             return client.post(
                 "/api/v1/emergency/visits/",
                 data={
@@ -1185,7 +1198,8 @@ def test_er_concurrent_registration_and_seed_demo_idempotency(settings):
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        statuses = list(pool.map(_attempt, range(4)))
+        statuses = list(pool.map(_attempt, clients))
+    connections.close_all()
 
     assert statuses.count(201) == 1
     assert all(s in (201, 409) for s in statuses)
