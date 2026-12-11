@@ -4,6 +4,11 @@ from rest_framework.views import APIView
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
+from apps.patients.portal_serializers import (
+    PatientPortalRescheduleDecideSerializer,
+    PatientPortalRescheduleRequestSerializer,
+)
+from apps.patients.portal_services import decide_appointment_reschedule_request
 
 from .permissions import AppointmentPortalPermission
 from .serializers import (
@@ -598,3 +603,44 @@ class AppointmentHistoryView(APIView):
     def get(self, request, appointment_id: str):
         payload = get_appointment_history(request, appointment_id)
         return api_success(payload, request=request)
+
+
+class AppointmentRescheduleRequestDecideView(APIView):
+    """Approve or reject a patient-initiated reschedule request as Receptionist (`FR-APT` / `FR-POR`)."""
+
+    permission_classes = [AppointmentPortalPermission]
+    required_permissions = [("FR-APT", "appointment", PermissionAction.APPROVE)]
+    allowed_workspaces = ("reception", "administration")
+    allowed_role_codes = ("R-05", "R-01")
+
+    @extend_schema(
+        summary="Approve or reject a pending patient appointment reschedule request",
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=True,
+                type=str,
+            )
+        ],
+        request=PatientPortalRescheduleDecideSerializer,
+        responses={
+            200: PatientPortalRescheduleRequestSerializer,
+            400: dict,
+            401: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+        },
+        tags=["Appointments"],
+    )
+    def post(self, request, request_id: str):
+        ser = PatientPortalRescheduleDecideSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        resched_req, _ = decide_appointment_reschedule_request(
+            request, request_id, validated_data=ser.validated_data
+        )
+        return api_success(
+            PatientPortalRescheduleRequestSerializer(resched_req).data,
+            request=request,
+        )

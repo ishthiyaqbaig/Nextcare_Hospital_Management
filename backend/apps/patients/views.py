@@ -11,6 +11,12 @@ from apps.iam.models import PermissionAction
 from apps.iam.permissions import PortalPermission
 
 from .dependencies import validate_idempotency_key_header
+from .portal_serializers import (
+    PatientPortalDelegationSerializer,
+    PatientPortalDelegationVerifySerializer,
+    PatientPortalResultStatusSerializer,
+)
+from .portal_services import staff_reactivate_portal_access, verify_portal_delegation
 from .serializers import (
     ConsentInputSerializer,
     ConsentOutputSerializer,
@@ -532,3 +538,51 @@ class PatientConsentWithdrawView(_PatientSubresourceBaseView):
             idempotency_key=idempotency_key,
         )
         return api_success(result.payload, request=request, status=result.status_code)
+
+
+class PatientDelegationStaffVerifyView(APIView):
+    """Authorized staff verification of guardian relationship & consent for portal delegation (FR-POR)."""
+
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-POR", "delegation", PermissionAction.APPROVE)]
+    allowed_workspaces = ("reception", "administration")
+    allowed_role_codes = ("R-01", "R-05")
+    audit_module_code = "FR-POR"
+    audit_resource_type = "PatientPortalDelegation"
+
+    @extend_schema(
+        summary="Verify or reject a patient portal delegation request as authorized staff (FR-POR)",
+        parameters=[_IDEMPOTENCY_HEADER_PARAM],
+        request=PatientPortalDelegationVerifySerializer,
+        responses={200: PatientPortalDelegationSerializer, 400: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Patients"],
+    )
+    def post(self, request, delegation_id: str):
+        ser = PatientPortalDelegationVerifySerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        delegation, _ = verify_portal_delegation(
+            request, delegation_id, validated_data=ser.validated_data
+        )
+        return api_success(PatientPortalDelegationSerializer(delegation).data, request=request)
+
+
+class PatientPortalStaffReactivateView(APIView):
+    """Authorized staff reactivation of expired 15-day patient portal result access (FR-POR)."""
+
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-POR", "portal_access", PermissionAction.APPROVE)]
+    allowed_workspaces = ("reception", "administration")
+    allowed_role_codes = ("R-01", "R-05")
+    audit_module_code = "FR-POR"
+    audit_resource_type = "PatientPortalActivity"
+
+    @extend_schema(
+        summary="Reactivate patient portal released-result access window after 15-day inactivity (FR-POR)",
+        request=None,
+        responses={200: PatientPortalResultStatusSerializer, 403: dict, 404: dict},
+        tags=["Patients"],
+    )
+    def post(self, request, patient_id: str):
+        return api_success(
+            staff_reactivate_portal_access(request, patient_id), request=request
+        )

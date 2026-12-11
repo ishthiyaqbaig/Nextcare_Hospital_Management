@@ -13,7 +13,10 @@ from apps.iam.permissions import PortalPermission
 from apps.radiology.models import ImagingReport, ImagingReportStatus
 from apps.radiology.pdf import render_imaging_report_pdf
 
-from .portal_views import _resolve_authenticated_patient
+from .portal_services import (
+    enforce_portal_result_access_window,
+    resolve_portal_patient_context,
+)
 
 
 class PatientRadiologyReportSerializer(serializers.Serializer):
@@ -32,11 +35,25 @@ class PatientRadiologyBaseView(APIView):
     allowed_workspaces = ("patient",)
     allowed_role_codes = ("R-14",)
 
-    def reports(self, request):
-        patient = _resolve_authenticated_patient(request)
-        return patient, ImagingReport.objects.filter(
-            order__patient=patient, status=ImagingReportStatus.RELEASED, released_at__isnull=False
-        ).select_related("order__procedure__modality", "approved_by").prefetch_related("versions")
+    def reports(self, request, *, mark_viewed: bool = False):
+        patient, _ = resolve_portal_patient_context(
+            request, required_scope="clinical", touch_activity=False
+        )
+        min_released_at = enforce_portal_result_access_window(
+            request, patient=patient, mark_viewed=mark_viewed
+        )
+        qs = (
+            ImagingReport.objects.filter(
+                order__patient=patient,
+                status=ImagingReportStatus.RELEASED,
+                released_at__isnull=False,
+            )
+            .select_related("order__procedure__modality", "approved_by")
+            .prefetch_related("versions")
+        )
+        if min_released_at is not None and not mark_viewed:
+            qs = qs.filter(released_at__gte=min_released_at)
+        return patient, qs
 
 
 class PatientPortalRadiologyReportListView(PatientRadiologyBaseView):
@@ -45,7 +62,7 @@ class PatientPortalRadiologyReportListView(PatientRadiologyBaseView):
         tags=["Patient Portal"],
     )
     def get(self, request):
-        _, reports = self.reports(request)
+        _, reports = self.reports(request, mark_viewed=True)
         rows = [{
             "id": str(report.id), "report_number": report.report_number,
             "order_number": report.order.order_number, "procedure": report.order.procedure.name,
@@ -66,8 +83,11 @@ class PatientPortalRadiologyReportPdfView(PatientRadiologyBaseView):
         tags=["Patient Portal"],
     )
     def get(self, request, report_id):
-        _, reports = self.reports(request)
+        patient, reports = self.reports(request, mark_viewed=False)
         report = get_object_or_404(reports.select_related("hospital", "order__patient", "order__procedure"), id=report_id)
+        enforce_portal_result_access_window(
+            request, patient=patient, report_released_at=report.released_at, mark_viewed=True
+        )
         version = report.versions.filter(status=ImagingReportStatus.RELEASED).order_by("-version").first()
         if version is None:
             raise NextCareApiError(code="REPORT_NOT_RELEASED", message="Report is not available.", status_code=404)
