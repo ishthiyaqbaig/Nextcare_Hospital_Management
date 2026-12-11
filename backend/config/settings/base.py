@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     # NextCare persistent notifications (V3 shared backend)
     "apps.notifications",
     "apps.laboratory.apps.LaboratoryConfig",
+    "apps.radiology.apps.RadiologyConfig",
     "apps.blood_bank",
 ]
 
@@ -114,6 +115,7 @@ USE_TZ = True
 NEXTCARE_HOSPITAL_CODE = os.environ.get("NEXTCARE_HOSPITAL_CODE", "LKSH")
 NEXTCARE_CURRENCY = os.environ.get("NEXTCARE_CURRENCY", "INR")
 NEXTCARE_DESIGN_BASELINE = "V4"
+RADIOLOGY_PACS_ADAPTER = os.environ.get("RADIOLOGY_PACS_ADAPTER", "null").strip().lower()
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
@@ -173,6 +175,9 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "BillingChargeStatusEnum": "apps.billing.models.BillingChargeStatus",
         "BillingInvoiceStatusEnum": "apps.billing.models.InvoiceStatus",
+        "ImagingPriorityEnum": "apps.radiology.models.ImagingPriority",
+        "ImagingOrderStatusEnum": "apps.radiology.models.ImagingOrderStatus",
+        "ImagingReportStatusEnum": "apps.radiology.models.ImagingReportStatus",
         "PaymentMethodEnum": "apps.payments.models.PaymentMethod",
         "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
         "RefundStatusEnum": "apps.payments.models.RefundStatus",
