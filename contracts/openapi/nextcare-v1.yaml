@@ -9129,6 +9129,1126 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/nursing/care-plans/:
+    get:
+      operationId: api_v1_nursing_care_plans_list
+      description: Ward & ICU nursing care plans (`GET,POST /api/v1/nursing/care-plans/`).
+      summary: List nursing care plans and assigned interventions
+      parameters:
+      - in: query
+        name: admission_id
+        schema:
+          type: string
+      tags:
+      - Nursing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NursingCarePlan'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_nursing_care_plans_create
+      description: Ward & ICU nursing care plans (`GET,POST /api/v1/nursing/care-plans/`).
+      summary: Create nursing care plan with tasks
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NursingCarePlanCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NursingCarePlanCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NursingCarePlanCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NursingCarePlan'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/care-plans/{care_plan_id}/status/:
+    patch:
+      operationId: api_v1_nursing_care_plans_status_partial_update
+      description: Update nursing care plan lifecycle status.
+      summary: Update nursing care plan status
+      parameters:
+      - in: path
+        name: care_plan_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNursingCarePlanStatusRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNursingCarePlanStatusRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNursingCarePlanStatusRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NursingCarePlan'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/care-plans/{care_plan_id}/tasks/:
+    post:
+      operationId: api_v1_nursing_care_plans_tasks_create
+      description: Add an intervention task to an existing nursing care plan.
+      summary: Add intervention task to nursing care plan
+      parameters:
+      - in: path
+        name: care_plan_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NursingCareTaskCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NursingCareTaskCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NursingCareTaskCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NursingCareTask'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/care-tasks/{task_id}/:
+    patch:
+      operationId: api_v1_nursing_care_tasks_partial_update
+      description: Update intervention task execution status.
+      summary: Complete or skip nursing care task
+      parameters:
+      - in: path
+        name: task_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNursingCareTaskUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNursingCareTaskUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNursingCareTaskUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NursingCareTask'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/handovers/:
+    get:
+      operationId: api_v1_nursing_handovers_list
+      description: List or submit ward/ICU shift handovers.
+      summary: List shift handovers
+      parameters:
+      - in: query
+        name: admission_id
+        schema:
+          type: string
+      tags:
+      - Nursing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShiftHandover'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_nursing_handovers_create
+      description: List or submit ward/ICU shift handovers.
+      summary: Submit shift handover with live pending-task & clinical alert snapshot
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftHandoverCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShiftHandoverCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShiftHandoverCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftHandover'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftHandover'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/handovers/{handover_id}/acknowledge/:
+    post:
+      operationId: api_v1_nursing_handovers_acknowledge_create
+      description: Acknowledge incoming shift handover (outgoing nurse blocked from
+        self-acknowledging).
+      summary: Acknowledge shift handover by incoming nurse
+      parameters:
+      - in: path
+        name: handover_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftHandoverAcknowledgeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShiftHandoverAcknowledgeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShiftHandoverAcknowledgeRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftHandover'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/inpatient/assessments/:
+    get:
+      operationId: api_v1_nursing_inpatient_assessments_list
+      description: Inpatient ward & ICU nursing assessments (`GET,POST /api/v1/nursing/inpatient/assessments/`).
+      summary: List inpatient ward/ICU nursing assessments (FR-NUR)
+      parameters:
+      - in: query
+        name: admission_id
+        schema:
+          type: string
+      tags:
+      - Nursing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InpatientNursingAssessment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_nursing_inpatient_assessments_create
+      description: Inpatient ward & ICU nursing assessments (`GET,POST /api/v1/nursing/inpatient/assessments/`).
+      summary: Record inpatient ward/ICU nursing vitals & observations (FR-NUR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InpatientNursingAssessmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InpatientNursingAssessmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InpatientNursingAssessmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InpatientNursingAssessment'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InpatientNursingAssessment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/intake-output/:
+    get:
+      operationId: api_v1_nursing_intake_output_retrieve
+      description: Fluid intake/output records & balance summary (`GET,POST /api/v1/nursing/intake-output/`).
+      summary: Get inpatient fluid intake/output records and net balance
+      parameters:
+      - in: query
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_nursing_intake_output_create
+      description: Fluid intake/output records & balance summary (`GET,POST /api/v1/nursing/intake-output/`).
+      summary: Record inpatient fluid intake or output measurement
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntakeOutputCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IntakeOutputCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IntakeOutputCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeOutputRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/mar/:
+    get:
+      operationId: api_v1_nursing_mar_list
+      description: List or schedule inpatient MAR doses linked to finalized prescriptions.
+      summary: List inpatient MAR entries
+      parameters:
+      - in: query
+        name: admission_id
+        schema:
+          type: string
+      tags:
+      - Nursing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MedicationAdministrationRecord'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_nursing_mar_create
+      description: List or schedule inpatient MAR doses linked to finalized prescriptions.
+      summary: Schedule MAR dose from finalized FR-RX prescription
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarScheduleCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MarScheduleCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MarScheduleCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationAdministrationRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationAdministrationRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/mar/{mar_id}/administer/:
+    post:
+      operationId: api_v1_nursing_mar_administer_create
+      description: Atomically administer a scheduled MAR dose with allergy & concurrency
+        protection.
+      summary: Administer MAR dose (blocks duplicate doses & unchecked allergy conflicts)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: mar_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarAdministerRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MarAdministerRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MarAdministerRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationAdministrationRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/mar/{mar_id}/exception/:
+    post:
+      operationId: api_v1_nursing_mar_exception_create
+      description: Record missed, refused, or held MAR dose with optional senior escalation.
+      summary: Record missed, refused, or held MAR exception and escalate
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: mar_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarExceptionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MarExceptionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MarExceptionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationAdministrationRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/senior-approvals/:
+    get:
+      operationId: api_v1_nursing_senior_approvals_list
+      description: List or create senior nurse review / escalation requests.
+      summary: List senior nursing review & escalation requests
+      parameters:
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Nursing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SeniorNursingApproval'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_nursing_senior_approvals_create
+      description: List or create senior nurse review / escalation requests.
+      summary: Request senior nurse review / clinical escalation
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeniorApprovalCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SeniorApprovalCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SeniorApprovalCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeniorNursingApproval'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nursing/senior-approvals/{approval_id}/decide/:
+    post:
+      operationId: api_v1_nursing_senior_approvals_decide_create
+      description: Approve or reject senior nursing review requests (four-eyes separation
+        enforced).
+      summary: Approve or reject senior nursing review / escalation (no self-approval)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: approval_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Nursing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeniorApprovalDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SeniorApprovalDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SeniorApprovalDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeniorNursingApproval'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/nursing/worklist/:
     get:
       operationId: api_v1_nursing_worklist_list
@@ -17172,6 +18292,78 @@ components:
       description: |-
         * `routine` - Routine
         * `urgent` - Urgent
+    CareContext9a1Enum:
+      enum:
+      - ward
+      - icu
+      type: string
+      description: |-
+        * `ward` - ward
+        * `icu` - icu
+    CarePlanStatusEnum:
+      enum:
+      - active
+      - under_review
+      - completed
+      - discontinued
+      type: string
+      description: |-
+        * `active` - Active
+        * `under_review` - Under Senior Review
+        * `completed` - Completed
+        * `discontinued` - Discontinued
+    CareSetting9a1Enum:
+      enum:
+      - ward
+      - icu
+      type: string
+      description: |-
+        * `ward` - ward
+        * `icu` - icu
+    CareSettingEnum:
+      enum:
+      - outpatient
+      - ward
+      - icu
+      type: string
+      description: |-
+        * `outpatient` - Outpatient
+        * `ward` - Inpatient Ward
+        * `icu` - Intensive Care Unit (ICU)
+    CareTaskStatusEnum:
+      enum:
+      - pending
+      - in_progress
+      - completed
+      - skipped
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `in_progress` - In Progress
+        * `completed` - Completed
+        * `skipped` - Skipped
+    CategoryEnum:
+      enum:
+      - oral
+      - iv_fluid
+      - blood_product
+      - enteral_feed
+      - urine
+      - drain
+      - emesis
+      - stool
+      - other
+      type: string
+      description: |-
+        * `oral` - Oral Fluid
+        * `iv_fluid` - IV Fluid / Infusion
+        * `blood_product` - Blood / Blood Product
+        * `enteral_feed` - Enteral / NG Feed
+        * `urine` - Urine Output
+        * `drain` - Surgical / Chest Drain
+        * `emesis` - Emesis / Suction
+        * `stool` - Liquid Stool
+        * `other` - Other
     CertificateTypeEnum:
       enum:
       - sick_leave
@@ -18453,6 +19645,24 @@ components:
         * `draft` - Draft
         * `in_progress` - In Progress
         * `completed` - Completed
+    EntryTypeEnum:
+      enum:
+      - intake
+      - output
+      type: string
+      description: |-
+        * `intake` - Fluid Intake
+        * `output` - Fluid Output
+    EscalationLevelEnum:
+      enum:
+      - routine
+      - urgent
+      - critical
+      type: string
+      description: |-
+        * `routine` - Routine
+        * `urgent` - Urgent
+        * `critical` - Critical / Immediate
     GenderPolicyEnum:
       enum:
       - any
@@ -19057,6 +20267,199 @@ components:
           type: string
           default: ''
           maxLength: 2000
+    InpatientNursingAssessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        assessment_number:
+          type: string
+          maxLength: 30
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission_number:
+          type: string
+          nullable: true
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        care_context:
+          $ref: '#/components/schemas/CareSettingEnum'
+        assessment_type:
+          $ref: '#/components/schemas/NursingAssessmentTypeEnum'
+        status:
+          $ref: '#/components/schemas/NursingAssessmentStatusEnum'
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        pulse_bpm:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        height_cm:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+        observations:
+          type: string
+        escalation_flag:
+          type: boolean
+        escalation_note:
+          type: string
+        recorded_by_name:
+          type: string
+          readOnly: true
+        recorded_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - admission_id
+      - admission_number
+      - assessment_number
+      - department_id
+      - encounter_id
+      - id
+      - patient_id
+      - patient_uhid
+      - recorded_by_name
+    InpatientNursingAssessmentCreateAssessmentTypeEnum:
+      enum:
+      - inpatient_admission
+      - ward_shift_vitals
+      - icu_monitoring
+      type: string
+      description: |-
+        * `inpatient_admission` - inpatient_admission
+        * `ward_shift_vitals` - ward_shift_vitals
+        * `icu_monitoring` - icu_monitoring
+    InpatientNursingAssessmentCreateRequest:
+      type: object
+      properties:
+        admission_id:
+          type: string
+          format: uuid
+        care_context:
+          allOf:
+          - $ref: '#/components/schemas/CareContext9a1Enum'
+          default: ward
+        assessment_type:
+          allOf:
+          - $ref: '#/components/schemas/InpatientNursingAssessmentCreateAssessmentTypeEnum'
+          default: ward_shift_vitals
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        pulse_bpm:
+          type: integer
+          maximum: 300
+          minimum: 20
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 80
+          minimum: 4
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 300
+          minimum: 30
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 250
+          minimum: 10
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        height_cm:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        observations:
+          type: string
+          default: ''
+          maxLength: 4000
+        escalation_flag:
+          type: boolean
+          default: false
+        escalation_note:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - admission_id
     InpatientOrder:
       type: object
       properties:
@@ -19223,6 +20626,94 @@ components:
         * `approved` - Pre-Auth Approved
         * `rejected` - Pre-Auth Rejected
         * `settled` - Settled
+    IntakeOutputCreateRequest:
+      type: object
+      properties:
+        admission_id:
+          type: string
+          format: uuid
+        care_setting:
+          allOf:
+          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          default: ward
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        route_or_site:
+          type: string
+          default: ''
+          maxLength: 80
+        volume_ml:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,2})?$
+        recorded_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - admission_id
+      - category
+      - entry_type
+      - volume_ml
+    IntakeOutputRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        record_number:
+          type: string
+          maxLength: 40
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        care_setting:
+          $ref: '#/components/schemas/CareSettingEnum'
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        route_or_site:
+          type: string
+          maxLength: 80
+        volume_ml:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,2})?$
+        recorded_at:
+          type: string
+          format: date-time
+        notes:
+          type: string
+        recorded_by_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - category
+      - created_at
+      - entry_type
+      - id
+      - patient_id
+      - record_number
+      - recorded_by_name
+      - volume_ml
     InvoiceCancelRequest:
       type: object
       properties:
@@ -20816,6 +22307,213 @@ components:
       - password
       - username
       - workspace_slug
+    MarAdministerRequest:
+      type: object
+      properties:
+        administered_dose:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+        dose_unit:
+          type: string
+          default: ''
+          maxLength: 40
+        route:
+          type: string
+          default: ''
+          maxLength: 40
+        batch_number:
+          type: string
+          default: ''
+          maxLength: 60
+        witnessed_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        allergy_checked:
+          type: boolean
+          default: true
+    MarAdministrationStatusEnum:
+      enum:
+      - scheduled
+      - administered
+      - missed
+      - refused
+      - held
+      - exception_pending
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `administered` - Administered
+        * `missed` - Missed
+        * `refused` - Refused by Patient
+        * `held` - Held Clinically
+        * `exception_pending` - Pending Senior Approval
+    MarExceptionAdministrationStatusEnum:
+      enum:
+      - missed
+      - refused
+      - held
+      type: string
+      description: |-
+        * `missed` - missed
+        * `refused` - refused
+        * `held` - held
+    MarExceptionRequest:
+      type: object
+      properties:
+        administration_status:
+          $ref: '#/components/schemas/MarExceptionAdministrationStatusEnum'
+        exception_reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        escalation_required:
+          type: boolean
+          default: false
+        escalation_note:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - administration_status
+      - exception_reason
+    MarScheduleCreateRequest:
+      type: object
+      properties:
+        admission_id:
+          type: string
+          format: uuid
+        prescription_id:
+          type: string
+          format: uuid
+        prescription_item_id:
+          type: string
+          format: uuid
+        dose_slot_key:
+          type: string
+          minLength: 1
+          maxLength: 60
+        scheduled_for:
+          type: string
+          format: date-time
+        care_setting:
+          allOf:
+          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          default: ward
+      required:
+      - admission_id
+      - dose_slot_key
+      - prescription_id
+      - prescription_item_id
+      - scheduled_for
+    MedicationAdministrationRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        mar_number:
+          type: string
+          maxLength: 40
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        prescription_id:
+          type: string
+          format: uuid
+          readOnly: true
+        prescription_number:
+          type: string
+          readOnly: true
+        prescription_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        medicine_name:
+          type: string
+          readOnly: true
+        care_setting:
+          $ref: '#/components/schemas/CareSettingEnum'
+        dose_slot_key:
+          type: string
+          maxLength: 60
+        scheduled_for:
+          type: string
+          format: date-time
+        administration_status:
+          $ref: '#/components/schemas/MarAdministrationStatusEnum'
+        administered_dose:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+          nullable: true
+        dose_unit:
+          type: string
+          maxLength: 40
+        route:
+          type: string
+          maxLength: 40
+        batch_number:
+          type: string
+          maxLength: 60
+        allergy_checked:
+          type: boolean
+        exception_reason:
+          type: string
+        escalation_required:
+          type: boolean
+        escalation_note:
+          type: string
+        administered_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        administered_at:
+          type: string
+          format: date-time
+          nullable: true
+        recorded_by_name:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - administered_by_name
+      - admission_id
+      - created_at
+      - department_id
+      - dose_slot_key
+      - encounter_id
+      - id
+      - mar_number
+      - medicine_name
+      - patient_id
+      - prescription_id
+      - prescription_item_id
+      - prescription_number
+      - recorded_by_name
+      - scheduled_for
     Medicine:
       type: object
       properties:
@@ -21039,6 +22737,10 @@ components:
       - lab.report_released
       - lab.result_critical
       - nur.completed
+      - nur.mar_exception
+      - nur.senior_approval_decided
+      - nur.senior_approval_requested
+      - nur.shift_handover
       - opd.admission_recommended
       - opd.completed
       - opd.referral
@@ -21075,6 +22777,10 @@ components:
         * `lab.report_released` - lab.report_released
         * `lab.result_critical` - lab.result_critical
         * `nur.completed` - nur.completed
+        * `nur.mar_exception` - nur.mar_exception
+        * `nur.senior_approval_decided` - nur.senior_approval_decided
+        * `nur.senior_approval_requested` - nur.senior_approval_requested
+        * `nur.shift_handover` - nur.shift_handover
         * `opd.admission_recommended` - opd.admission_recommended
         * `opd.completed` - opd.completed
         * `opd.referral` - opd.referral
@@ -21423,8 +23129,235 @@ components:
     NursingAssessmentTypeEnum:
       enum:
       - outpatient_vitals
+      - inpatient_admission
+      - ward_shift_vitals
+      - icu_monitoring
       type: string
-      description: '* `outpatient_vitals` - Outpatient Vitals & Assessment'
+      description: |-
+        * `outpatient_vitals` - Outpatient Vitals & Assessment
+        * `inpatient_admission` - Inpatient Admission Nursing Assessment
+        * `ward_shift_vitals` - Ward Shift Vitals & Observation
+        * `icu_monitoring` - ICU Intensive Nursing Observation
+    NursingCarePlan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        plan_number:
+          type: string
+          maxLength: 40
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        care_setting:
+          $ref: '#/components/schemas/CareSettingEnum'
+        problem_statement:
+          type: string
+          maxLength: 300
+        nursing_diagnosis:
+          type: string
+          maxLength: 300
+        goal_description:
+          type: string
+        interventions:
+          type: string
+        status:
+          $ref: '#/components/schemas/CarePlanStatusEnum'
+        created_by_name:
+          type: string
+          readOnly: true
+        approved_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/NursingCareTask'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - approved_by_name
+      - created_at
+      - created_by_name
+      - department_id
+      - encounter_id
+      - goal_description
+      - id
+      - interventions
+      - nursing_diagnosis
+      - patient_id
+      - plan_number
+      - problem_statement
+      - tasks
+      - updated_at
+    NursingCarePlanCreateRequest:
+      type: object
+      properties:
+        admission_id:
+          type: string
+          format: uuid
+        care_setting:
+          allOf:
+          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          default: ward
+        problem_statement:
+          type: string
+          minLength: 1
+          maxLength: 300
+        nursing_diagnosis:
+          type: string
+          minLength: 1
+          maxLength: 300
+        goal_description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        interventions:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        require_senior_review:
+          type: boolean
+          default: false
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/NursingCareTaskCreateRequest'
+      required:
+      - admission_id
+      - goal_description
+      - interventions
+      - nursing_diagnosis
+      - problem_statement
+    NursingCarePlanStatusStatusEnum:
+      enum:
+      - under_review
+      - completed
+      - discontinued
+      type: string
+      description: |-
+        * `under_review` - under_review
+        * `completed` - completed
+        * `discontinued` - discontinued
+    NursingCareTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        care_plan_id:
+          type: string
+          format: uuid
+          readOnly: true
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        instructions:
+          type: string
+        frequency_label:
+          type: string
+          maxLength: 80
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+        assigned_to_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        status:
+          $ref: '#/components/schemas/CareTaskStatusEnum'
+        completed_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        outcome_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - assigned_to_id
+      - care_plan_id
+      - completed_by_name
+      - created_at
+      - id
+      - title
+    NursingCareTaskCreateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        instructions:
+          type: string
+          default: ''
+          maxLength: 2000
+        frequency_label:
+          type: string
+          default: ''
+          maxLength: 80
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+        assigned_to_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - title
+    NursingCareTaskUpdateStatusEnum:
+      enum:
+      - in_progress
+      - completed
+      - skipped
+      type: string
+      description: |-
+        * `in_progress` - in_progress
+        * `completed` - completed
+        * `skipped` - skipped
     NursingWorklistItem:
       type: object
       properties:
@@ -22664,6 +24597,20 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    PatchedNursingCarePlanStatusRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/NursingCarePlanStatusStatusEnum'
+    PatchedNursingCareTaskUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/NursingCareTaskUpdateStatusEnum'
+        outcome_note:
+          type: string
+          default: ''
+          maxLength: 2000
     PatchedOpdEncounterUpdateRequest:
       type: object
       description: Writable clinical consultation operational notes fields for PATCH.
@@ -25367,6 +27314,24 @@ components:
       required:
       - findings
       - impression
+    RequestTypeEnum:
+      enum:
+      - mar_exception
+      - allergy_override
+      - high_alert_administration
+      - missed_dose_escalation
+      - care_plan_review
+      - shift_handover_signoff
+      - clinical_escalation
+      type: string
+      description: |-
+        * `mar_exception` - MAR Administration Exception
+        * `allergy_override` - Allergy Conflict Clinical Override
+        * `high_alert_administration` - High-Alert Medication Verification
+        * `missed_dose_escalation` - Missed / Refused Dose Escalation
+        * `care_plan_review` - Care Plan Senior Review
+        * `shift_handover_signoff` - Shift Handover Sign-Off
+        * `clinical_escalation` - Ward / ICU Clinical Escalation
     ResultTypeEnum:
       enum:
       - numeric
@@ -25531,6 +27496,141 @@ components:
           default: ''
       required:
       - scheduled_for
+    SeniorApprovalCreateRequest:
+      type: object
+      properties:
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+        request_type:
+          $ref: '#/components/schemas/RequestTypeEnum'
+        target_resource_type:
+          type: string
+          minLength: 1
+          maxLength: 60
+        target_resource_id:
+          type: string
+          format: uuid
+        clinical_justification:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        escalation_level:
+          allOf:
+          - $ref: '#/components/schemas/EscalationLevelEnum'
+          default: urgent
+      required:
+      - clinical_justification
+      - patient_id
+      - request_type
+      - target_resource_id
+      - target_resource_type
+    SeniorApprovalDecisionDecisionEnum:
+      enum:
+      - approve
+      - reject
+      type: string
+      description: |-
+        * `approve` - approve
+        * `reject` - reject
+    SeniorApprovalDecisionRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/SeniorApprovalDecisionDecisionEnum'
+        review_decision_note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - decision
+      - review_decision_note
+    SeniorApprovalStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending Senior Nurse Review
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    SeniorNursingApproval:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        approval_number:
+          type: string
+          maxLength: 40
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_type:
+          $ref: '#/components/schemas/RequestTypeEnum'
+        target_resource_type:
+          type: string
+          maxLength: 60
+        target_resource_id:
+          type: string
+          format: uuid
+        clinical_justification:
+          type: string
+        escalation_level:
+          $ref: '#/components/schemas/EscalationLevelEnum'
+        status:
+          $ref: '#/components/schemas/SeniorApprovalStatusEnum'
+        requested_by_name:
+          type: string
+          readOnly: true
+        requested_at:
+          type: string
+          format: date-time
+        reviewed_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        review_decision_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - approval_number
+      - clinical_justification
+      - created_at
+      - department_id
+      - id
+      - patient_id
+      - request_type
+      - requested_by_name
+      - reviewed_by_name
+      - target_resource_id
+      - target_resource_type
     ServiceCatalog:
       type: object
       properties:
@@ -25610,6 +27710,157 @@ components:
         * `female` - Female
         * `other` - Other
         * `unspecified` - Unspecified
+    ShiftCodeEnum:
+      enum:
+      - morning
+      - evening
+      - night
+      type: string
+      description: |-
+        * `morning` - Morning Shift
+        * `evening` - Evening Shift
+        * `night` - Night Shift
+    ShiftHandover:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        handover_number:
+          type: string
+          maxLength: 40
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        ward_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        care_setting:
+          $ref: '#/components/schemas/CareSettingEnum'
+        shift_code:
+          $ref: '#/components/schemas/ShiftCodeEnum'
+        shift_date:
+          type: string
+          format: date
+        hr_shift_reference:
+          type: string
+          maxLength: 80
+        outgoing_nurse_name:
+          type: string
+          readOnly: true
+        incoming_nurse_name:
+          type: string
+          nullable: true
+          readOnly: true
+        pending_tasks_snapshot: {}
+        clinical_alerts: {}
+        summary_notes:
+          type: string
+        status:
+          $ref: '#/components/schemas/ShiftHandoverStatusEnum'
+        submitted_at:
+          type: string
+          format: date-time
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        senior_reviewed_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        senior_reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        senior_review_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - created_at
+      - department_id
+      - handover_number
+      - id
+      - incoming_nurse_name
+      - outgoing_nurse_name
+      - senior_reviewed_by_name
+      - shift_code
+      - shift_date
+      - summary_notes
+      - ward_id
+    ShiftHandoverAcknowledgeRequest:
+      type: object
+      properties:
+        acknowledgement_note:
+          type: string
+          default: ''
+          maxLength: 1000
+    ShiftHandoverCreateRequest:
+      type: object
+      properties:
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        ward_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        care_setting:
+          allOf:
+          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          default: ward
+        shift_code:
+          $ref: '#/components/schemas/ShiftCodeEnum'
+        shift_date:
+          type: string
+          format: date
+        hr_shift_reference:
+          type: string
+          default: ''
+          maxLength: 80
+        summary_notes:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        require_senior_signoff:
+          type: boolean
+          default: false
+      required:
+      - shift_code
+      - shift_date
+      - summary_notes
+    ShiftHandoverStatusEnum:
+      enum:
+      - draft
+      - submitted
+      - acknowledged
+      - senior_approved
+      - rejected
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `submitted` - Submitted
+        * `acknowledged` - Acknowledged by Incoming Nurse
+        * `senior_approved` - Approved by Senior Nurse
+        * `rejected` - Returned for Clarification
     SourceContextEnum:
       enum:
       - ipd_admission

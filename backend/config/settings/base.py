@@ -210,6 +210,12 @@ SPECTACULAR_SETTINGS = {
         "IpdProgressNoteTypeEnum": "apps.ipd.models.IpdProgressNoteType",
         "InpatientOrderPriorityEnum": "apps.ipd.models.InpatientOrderPriority",
         "InpatientOrderStatusEnum": "apps.ipd.models.InpatientOrderStatus",
+        "CareSettingEnum": "apps.nursing.models.CareSetting",
+        "CarePlanStatusEnum": "apps.nursing.models.CarePlanStatus",
+        "CareTaskStatusEnum": "apps.nursing.models.CareTaskStatus",
+        "MarAdministrationStatusEnum": "apps.nursing.models.MarAdministrationStatus",
+        "ShiftHandoverStatusEnum": "apps.nursing.models.ShiftHandoverStatus",
+        "SeniorApprovalStatusEnum": "apps.nursing.models.SeniorApprovalStatus",
     },
 }
 

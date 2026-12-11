@@ -67,6 +67,10 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "ipd.admitted",
         "ipd.discharge_initiated",
         "ipd.discharged",
+        "nur.mar_exception",
+        "nur.senior_approval_requested",
+        "nur.senior_approval_decided",
+        "nur.shift_handover",
     }
 )
 
