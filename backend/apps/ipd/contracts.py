@@ -1,0 +1,220 @@
+"""Typed integration contracts for Nursing, ICU, OT, Maternity, Insurance, Lab, Radiology & Pharmacy."""
+
+import uuid
+from decimal import Decimal
+from typing import Any
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.administration.models import ServiceCatalog
+from apps.common.exceptions import NextCareApiError
+from apps.integration.models import InboxStatus, IntegrationInbox
+
+from .models import (
+    ACTIVE_ADMISSION_STATUSES,
+    Admission,
+    AdmissionStatus,
+    InsurancePreauthStatus,
+    IpdChargeType,
+)
+
+
+def get_active_admission_for_patient(
+    *, hospital_id: uuid.UUID, patient_id: uuid.UUID
+) -> Admission | None:
+    """Read active inpatient admission anchor for ICU, OT, Maternity, ER, Billing & Insurance."""
+    return (
+        Admission.objects.select_related(
+            "patient",
+            "encounter",
+            "department",
+            "attending_doctor",
+            "attending_doctor__user",
+            "current_bed",
+            "current_bed__ward",
+            "current_bed__room",
+        )
+        .filter(
+            hospital_id=hospital_id,
+            patient_id=patient_id,
+            status__in=list(ACTIVE_ADMISSION_STATUSES),
+        )
+        .first()
+    )
+
+
+def validate_admission_for_specialty_handoff(
+    *, admission_id: uuid.UUID, hospital_id: uuid.UUID
+) -> Admission:
+    """Validate active admission for Phase 4 ICU/OT/Maternity/Nursing specialty workflows."""
+    adm = (
+        Admission.objects.select_related("patient", "encounter", "department", "current_bed")
+        .filter(id=admission_id, hospital_id=hospital_id)
+        .first()
+    )
+    if adm is None:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND", message="Inpatient admission was not found.", status_code=404
+        )
+    if adm.status not in ACTIVE_ADMISSION_STATUSES:
+        raise NextCareApiError(
+            code="ADMISSION_NOT_ACTIVE",
+            message=f"Admission {adm.admission_number} is '{adm.status}' and cannot accept new clinical handoffs.",
+            status_code=409,
+        )
+    return adm
+
+
+def post_external_inpatient_charge(
+    *,
+    admission_id: uuid.UUID,
+    service_code: str,
+    charge_key: str,
+    quantity: Decimal,
+    description: str,
+    actor_user,
+    charge_type: str = IpdChargeType.PROCEDURE,
+    charge_date=None,
+    correlation_id: uuid.UUID | None = None,
+):
+    """Idempotently emit an approved inpatient charge event from Nursing/ICU/OT/Maternity."""
+    from .services import record_inpatient_charge_internal
+
+    adm = Admission.objects.select_related("patient", "hospital").filter(id=admission_id).first()
+    if adm is None:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND", message="Inpatient admission was not found.", status_code=404
+        )
+    if adm.status not in ACTIVE_ADMISSION_STATUSES:
+        raise NextCareApiError(
+            code="ADMISSION_NOT_ACTIVE",
+            message=f"Admission {adm.admission_number} is '{adm.status}' and cannot post charges.",
+            status_code=409,
+        )
+    svc = ServiceCatalog.objects.filter(service_code=service_code, is_active=True).first()
+    if svc is None:
+        raise NextCareApiError(
+            code="SERVICE_NOT_CONFIGURED",
+            message=f"ServiceCatalog '{service_code}' is missing or inactive.",
+            status_code=422,
+        )
+    return record_inpatient_charge_internal(
+        admission=adm,
+        charge_type=charge_type,
+        charge_date=charge_date or timezone.localdate(),
+        charge_key=charge_key,
+        service=svc,
+        bed=adm.current_bed,
+        quantity=quantity,
+        discount_amount=Decimal("0.00"),
+        description=description,
+        actor_user=actor_user,
+        correlation_id=correlation_id or uuid.uuid4(),
+    )
+
+
+def consume_insurance_preauth_updated_event(*, payload: dict[str, Any]) -> dict[str, Any]:
+    """Idempotent IntegrationInbox contract for Phase 5 FR-INS (`ins.preauth_updated.v1`)."""
+    event_id_raw = str(payload.get("event_id") or "").strip()
+    admission_id_raw = str(payload.get("admission_id") or "").strip()
+    preauth_status = str(payload.get("preauth_status") or "").strip().lower()
+    if not event_id_raw or not admission_id_raw:
+        raise ValueError("Payload requires non-empty event_id and admission_id.")
+    event_uuid = uuid.UUID(event_id_raw)
+    adm_uuid = uuid.UUID(admission_id_raw)
+    if preauth_status not in InsurancePreauthStatus.values:
+        raise ValueError(f"Unsupported preauth_status '{preauth_status}'.")
+
+    now = timezone.now()
+    with transaction.atomic():
+        inbox, created = IntegrationInbox.objects.get_or_create(
+            event_id=event_uuid,
+            consumer_name="ipd.insurance_preauth_updated",
+            defaults={
+                "event_type": "ins.preauth_updated.v1",
+                "payload": payload,
+                "status": InboxStatus.RECEIVED,
+                "last_attempt_at": now,
+            },
+        )
+        if not created and inbox.status == InboxStatus.PROCESSED:
+            adm = Admission.objects.get(id=adm_uuid)
+            return {
+                "outcome": "already_processed",
+                "admission_id": str(adm.id),
+                "insurance_preauth_status": adm.insurance_preauth_status,
+            }
+
+        adm = Admission.objects.select_for_update(of=("self",)).filter(id=adm_uuid).first()
+        if adm is None:
+            inbox.status = InboxStatus.REJECTED
+            inbox.reason_code = "admission_not_found"
+            inbox.failure_reason = f"Admission {adm_uuid} not found."
+            inbox.attempt_count += 1
+            inbox.last_attempt_at = now
+            inbox.save(
+                update_fields=[
+                    "status",
+                    "reason_code",
+                    "failure_reason",
+                    "attempt_count",
+                    "last_attempt_at",
+                ]
+            )
+            return {"outcome": "rejected", "reason": "admission_not_found"}
+
+        if adm.status == AdmissionStatus.CANCELLED:
+            inbox.status = InboxStatus.REJECTED
+            inbox.reason_code = "admission_cancelled"
+            inbox.failure_reason = "Cancelled admission cannot update insurance preauth."
+            inbox.attempt_count += 1
+            inbox.last_attempt_at = now
+            inbox.save(
+                update_fields=[
+                    "status",
+                    "reason_code",
+                    "failure_reason",
+                    "attempt_count",
+                    "last_attempt_at",
+                ]
+            )
+            return {"outcome": "rejected", "reason": "admission_cancelled"}
+
+        adm.insurance_preauth_status = preauth_status
+        if payload.get("preauth_reference"):
+            adm.insurance_preauth_reference = str(payload["preauth_reference"])[:80]
+        if payload.get("payer_category"):
+            adm.insurance_payer_category = str(payload["payer_category"])[:40]
+        adm.version += 1
+        adm.save(
+            update_fields=[
+                "insurance_preauth_status",
+                "insurance_preauth_reference",
+                "insurance_payer_category",
+                "version",
+                "updated_at",
+            ]
+        )
+
+        inbox.status = InboxStatus.PROCESSED
+        inbox.processed_at = now
+        inbox.attempt_count += 1
+        inbox.last_attempt_at = now
+        inbox.reason_code = ""
+        inbox.failure_reason = ""
+        inbox.save(
+            update_fields=[
+                "status",
+                "processed_at",
+                "attempt_count",
+                "last_attempt_at",
+                "reason_code",
+                "failure_reason",
+            ]
+        )
+        return {
+            "outcome": "processed",
+            "admission_id": str(adm.id),
+            "insurance_preauth_status": adm.insurance_preauth_status,
+        }

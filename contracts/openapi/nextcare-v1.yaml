@@ -4795,6 +4795,1116 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/ipd/admissions/:
+    get:
+      operationId: api_v1_ipd_admissions_list
+      description: List inpatient admissions or admit a patient (`GET,POST /api/v1/ipd/admissions/`).
+      summary: List inpatient admissions (FR-IPD)
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - IPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Admission'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ipd_admissions_create
+      description: List inpatient admissions or admit a patient (`GET,POST /api/v1/ipd/admissions/`).
+      summary: Admit patient from OPD recommendation, ER referral, or direct IPD (FR-IPD)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdmissionCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdmissionCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdmissionCreateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Admission'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Admission'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/:
+    get:
+      operationId: api_v1_ipd_admissions_retrieve
+      description: Retrieve full inpatient admission record (`GET /api/v1/ipd/admissions/<id>/`).
+      summary: Get inpatient admission details (FR-IPD)
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Admission'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/charges/:
+    get:
+      operationId: api_v1_ipd_admissions_charges_list
+      description: List or post approved inpatient service charges.
+      summary: List inpatient billing charge records
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdmissionChargeRecord'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ipd_admissions_charges_create
+      description: List or post approved inpatient service charges.
+      summary: Post an idempotent approved inpatient billing charge
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdmissionChargeCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdmissionChargeCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdmissionChargeCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionChargeRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionChargeRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/daily-bed-charge/:
+    post:
+      operationId: api_v1_ipd_admissions_daily_bed_charge_create
+      description: Post idempotent daily bed charge for an active admission.
+      summary: Post idempotent daily bed charge (FR-IPD -> FR-BIL)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyBedChargeCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DailyBedChargeCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DailyBedChargeCreateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionChargeRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionChargeRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/discharge/:
+    post:
+      operationId: api_v1_ipd_admissions_discharge_create
+      description: Finalize authorized discharge, summary, EMR note, and bed cleaning
+        release.
+      summary: Complete inpatient discharge, finalize summary, and release bed for
+        cleaning
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteDischargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompleteDischargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompleteDischargeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Admission'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/discharge-summary/pdf/:
+    get:
+      operationId: api_v1_ipd_admissions_discharge_summary_pdf_retrieve
+      description: Download A4 Inpatient Discharge Summary PDF.
+      summary: Download Inpatient Discharge Summary PDF (FR-IPD)
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      tags:
+      - IPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/initiate-discharge/:
+    post:
+      operationId: api_v1_ipd_admissions_initiate_discharge_create
+      description: Initiate discharge readiness workflow (`POST .../initiate-discharge/`).
+      summary: Initiate inpatient discharge workflow
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiateDischargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InitiateDischargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InitiateDischargeRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Admission'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/orders/:
+    get:
+      operationId: api_v1_ipd_admissions_orders_list
+      description: List or place inpatient clinical & specialty orders.
+      summary: List inpatient clinical orders
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InpatientOrder'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ipd_admissions_orders_create
+      description: List or place inpatient clinical & specialty orders.
+      summary: Place inpatient order (Lab/Radiology/Pharmacy/Nursing/ICU/OT/Maternity)
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InpatientOrderCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InpatientOrderCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InpatientOrderCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InpatientOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/progress-notes/:
+    get:
+      operationId: api_v1_ipd_admissions_progress_notes_list
+      description: List or record inpatient ward round / nursing progress notes.
+      summary: List inpatient progress notes
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdmissionProgressNote'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_ipd_admissions_progress_notes_create
+      description: List or record inpatient ward round / nursing progress notes.
+      summary: Record inpatient clinical/nursing progress note (optionally mirrored
+        to EMR)
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdmissionProgressNoteCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdmissionProgressNoteCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdmissionProgressNoteCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionProgressNote'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/team/:
+    post:
+      operationId: api_v1_ipd_admissions_team_create
+      description: Assign treating clinical team member to an active admission.
+      summary: Assign treating doctor or ward nurse to an inpatient admission
+      parameters:
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdmissionTeamAddRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdmissionTeamAddRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdmissionTeamAddRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionTeamMember'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/admissions/{admission_id}/transfer-bed/:
+    post:
+      operationId: api_v1_ipd_admissions_transfer_bed_create
+      description: Atomically transfer an inpatient between beds using FR-BED (`POST
+        .../transfer-bed/`).
+      summary: Atomically transfer inpatient to another clean bed
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: admission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdmissionBedTransferRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdmissionBedTransferRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdmissionBedTransferRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Admission'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/orders/{order_id}/:
+    patch:
+      operationId: api_v1_ipd_orders_partial_update
+      description: Update inpatient order execution status.
+      summary: Update inpatient order status
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedInpatientOrderStatusPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedInpatientOrderStatusPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedInpatientOrderStatusPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InpatientOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ipd/recommendations/{recommendation_id}/acknowledge/:
+    post:
+      operationId: api_v1_ipd_recommendations_acknowledge_create
+      description: Acknowledge a pending OPD admission recommendation before bed/admission
+        completion.
+      summary: Acknowledge pending OPD admission recommendation (FR-OPD -> FR-IPD)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: recommendation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - IPD
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/lab/billing-services/:
     get:
       operationId: lab_billing_service_list
@@ -14199,6 +15309,629 @@ components:
         * `clear_isolation` - Clear Isolation Hold
         * `set_maintenance` - Place Under Maintenance
         * `clear_maintenance` - Clear Maintenance
+    Admission:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        admission_number:
+          type: string
+          maxLength: 40
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_number:
+          type: string
+          readOnly: true
+        admission_recommendation_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        er_referral_reference:
+          type: string
+          maxLength: 80
+        admission_source:
+          $ref: '#/components/schemas/AdmissionSourceEnum'
+        admission_category:
+          $ref: '#/components/schemas/AdmissionCategoryEnum'
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        admitting_doctor_id:
+          type: string
+          format: uuid
+          readOnly: true
+        admitting_doctor_name:
+          type: string
+          readOnly: true
+        attending_doctor_id:
+          type: string
+          format: uuid
+          readOnly: true
+        attending_doctor_name:
+          type: string
+          readOnly: true
+        current_bed_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        current_bed_code:
+          type: string
+          nullable: true
+          readOnly: true
+        current_ward_name:
+          type: string
+          nullable: true
+          readOnly: true
+        current_room_number:
+          type: string
+          nullable: true
+          readOnly: true
+        active_bed_allocation_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        bed_exception_approved:
+          type: boolean
+        bed_exception_reason:
+          type: string
+          maxLength: 300
+        insurance_payer_category:
+          type: string
+          maxLength: 40
+        insurance_preauth_reference:
+          type: string
+          maxLength: 80
+        insurance_preauth_status:
+          $ref: '#/components/schemas/InsurancePreauthStatusEnum'
+        provisional_diagnosis:
+          type: string
+          maxLength: 300
+        chief_complaint:
+          type: string
+        clinical_summary:
+          type: string
+        isolation_required:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AdmissionStatusEnum'
+        admitted_at:
+          type: string
+          format: date-time
+        expected_discharge_date:
+          type: string
+          format: date
+          nullable: true
+        discharge_initiated_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharged_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharge_type:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DischargeTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        discharge_notes:
+          type: string
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        team_members:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdmissionTeamMember'
+          readOnly: true
+        discharge_summary:
+          allOf:
+          - $ref: '#/components/schemas/DischargeSummary'
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - active_bed_allocation_id
+      - admission_number
+      - admission_recommendation_id
+      - admitting_doctor_id
+      - admitting_doctor_name
+      - attending_doctor_id
+      - attending_doctor_name
+      - created_at
+      - current_bed_code
+      - current_bed_id
+      - current_room_number
+      - current_ward_name
+      - department_code
+      - department_id
+      - department_name
+      - discharge_summary
+      - encounter_id
+      - encounter_number
+      - hospital_id
+      - id
+      - patient_id
+      - patient_name
+      - patient_uhid
+      - provisional_diagnosis
+      - team_members
+      - updated_at
+    AdmissionBedTransferRequest:
+      type: object
+      properties:
+        to_bed_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+        isolation_precaution:
+          type: boolean
+          nullable: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - reason
+      - to_bed_id
+    AdmissionCategoryEnum:
+      enum:
+      - medical
+      - surgical
+      - icu
+      - maternity
+      - pediatric
+      - observation
+      - isolation
+      type: string
+      description: |-
+        * `medical` - Medical
+        * `surgical` - Surgical
+        * `icu` - Critical Care / ICU
+        * `maternity` - Maternity
+        * `pediatric` - Pediatric
+        * `observation` - Short Stay / Observation
+        * `isolation` - Isolation Care
+    AdmissionChargeCreateRequest:
+      type: object
+      properties:
+        charge_type:
+          allOf:
+          - $ref: '#/components/schemas/ChargeTypeEnum'
+          default: procedure
+        charge_date:
+          type: string
+          format: date
+          nullable: true
+        charge_key:
+          type: string
+          minLength: 1
+          pattern: ^[a-z0-9][a-z0-9._:-]*$
+          maxLength: 80
+        service_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          default: '1.000'
+        discount_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+        inpatient_order_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - charge_key
+      - description
+      - service_code
+    AdmissionChargeRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        charge_type:
+          $ref: '#/components/schemas/ChargeTypeEnum'
+        charge_date:
+          type: string
+          format: date
+        charge_key:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9._:-]*$
+          maxLength: 80
+        service_id:
+          type: string
+          format: uuid
+          readOnly: true
+        service_code:
+          type: string
+          maxLength: 60
+        bed_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        bed_code:
+          type: string
+          nullable: true
+          readOnly: true
+        inpatient_order_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        discount_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        description:
+          type: string
+          maxLength: 240
+        outbox_event_id:
+          type: string
+          format: uuid
+        ordered_by_name:
+          type: string
+          readOnly: true
+        is_reversed:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - bed_code
+      - bed_id
+      - charge_date
+      - charge_key
+      - created_at
+      - description
+      - id
+      - inpatient_order_id
+      - ordered_by_name
+      - outbox_event_id
+      - patient_id
+      - service_code
+      - service_id
+    AdmissionCreateRequest:
+      type: object
+      properties:
+        admission_source:
+          allOf:
+          - $ref: '#/components/schemas/AdmissionSourceEnum'
+          default: opd_recommendation
+        admission_category:
+          allOf:
+          - $ref: '#/components/schemas/AdmissionCategoryEnum'
+          default: medical
+        admission_recommendation_id:
+          type: string
+          format: uuid
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        er_referral_reference:
+          type: string
+          default: ''
+          maxLength: 80
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        admitting_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        attending_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        bed_id:
+          type: string
+          format: uuid
+          nullable: true
+        bed_exception_approved:
+          type: boolean
+          default: false
+        bed_exception_reason:
+          type: string
+          default: ''
+          maxLength: 300
+        insurance_payer_category:
+          type: string
+          minLength: 1
+          default: SELF_PAY
+          maxLength: 40
+        insurance_preauth_reference:
+          type: string
+          default: ''
+          maxLength: 80
+        provisional_diagnosis:
+          type: string
+          default: ''
+          maxLength: 300
+        chief_complaint:
+          type: string
+          default: ''
+          maxLength: 2000
+        clinical_summary:
+          type: string
+          default: ''
+          maxLength: 4000
+        isolation_required:
+          type: boolean
+          default: false
+        expected_discharge_date:
+          type: string
+          format: date
+          nullable: true
+        post_admission_fee:
+          type: boolean
+          default: false
+        admission_fee_service_code:
+          type: string
+          default: ''
+          maxLength: 60
+    AdmissionProgressNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        note_number:
+          type: string
+          maxLength: 40
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        note_type:
+          $ref: '#/components/schemas/IpdProgressNoteTypeEnum'
+        recorded_at:
+          type: string
+          format: date-time
+        subjective:
+          type: string
+        objective:
+          type: string
+        assessment:
+          type: string
+        plan:
+          type: string
+        vitals_snapshot: {}
+        author_id:
+          type: string
+          format: uuid
+          readOnly: true
+        author_name:
+          type: string
+          readOnly: true
+        author_role_code:
+          type: string
+          maxLength: 30
+        emr_clinical_note_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        is_finalized:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - assessment
+      - author_id
+      - author_name
+      - created_at
+      - emr_clinical_note_id
+      - encounter_id
+      - id
+      - note_number
+      - patient_id
+    AdmissionProgressNoteCreateRequest:
+      type: object
+      properties:
+        note_type:
+          allOf:
+          - $ref: '#/components/schemas/IpdProgressNoteTypeEnum'
+          default: round_note
+        subjective:
+          type: string
+          default: ''
+          maxLength: 4000
+        objective:
+          type: string
+          default: ''
+          maxLength: 4000
+        assessment:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        plan:
+          type: string
+          default: ''
+          maxLength: 4000
+        vitals_snapshot:
+          type: object
+          additionalProperties: {}
+        sync_to_emr:
+          type: boolean
+          default: true
+      required:
+      - assessment
+    AdmissionSourceEnum:
+      enum:
+      - opd_recommendation
+      - emergency_referral
+      - direct_inpatient
+      type: string
+      description: |-
+        * `opd_recommendation` - OPD Admission Recommendation
+        * `emergency_referral` - Emergency / Casualty Referral
+        * `direct_inpatient` - Direct Planned Admission
+    AdmissionStatusEnum:
+      enum:
+      - admitted
+      - transfer_pending
+      - discharge_initiated
+      - discharged
+      - cancelled
+      type: string
+      description: |-
+        * `admitted` - Admitted
+        * `transfer_pending` - Transfer Pending
+        * `discharge_initiated` - Discharge Initiated
+        * `discharged` - Discharged
+        * `cancelled` - Cancelled
+    AdmissionTeamAddRequest:
+      type: object
+      properties:
+        role_in_team:
+          $ref: '#/components/schemas/RoleInTeamEnum'
+        user_id:
+          type: string
+          format: uuid
+          nullable: true
+        doctor_profile_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_primary:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - role_in_team
+    AdmissionTeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        role_in_team:
+          $ref: '#/components/schemas/RoleInTeamEnum'
+        doctor_profile_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        doctor_name:
+          type: string
+          nullable: true
+          readOnly: true
+        user_id:
+          type: string
+          format: uuid
+          readOnly: true
+        user_name:
+          type: string
+          readOnly: true
+        is_primary:
+          type: boolean
+        is_active:
+          type: boolean
+        assigned_at:
+          type: string
+          format: date-time
+        removed_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          maxLength: 300
+      required:
+      - doctor_name
+      - doctor_profile_id
+      - id
+      - user_id
+      - user_name
     AdmissionTypeEnum:
       enum:
       - elective
@@ -15456,6 +17189,26 @@ components:
       - in_app
       type: string
       description: '* `in_app` - In-App'
+    ChargeTypeEnum:
+      enum:
+      - bed_daily
+      - nursing_care
+      - doctor_visit
+      - procedure
+      - inpatient_order
+      - consumable
+      - admission_fee
+      - other
+      type: string
+      description: |-
+        * `bed_daily` - Daily Bed & Room Charge
+        * `nursing_care` - Inpatient Nursing Care
+        * `doctor_visit` - Inpatient Doctor / Round Fee
+        * `procedure` - Bedside / Clinical Procedure
+        * `inpatient_order` - Inpatient Order Service
+        * `consumable` - Inpatient Consumable
+        * `admission_fee` - IPD Admission Administration Fee
+        * `other` - Other Approved IPD Charge
     ClinicalDiagnosis:
       type: object
       properties:
@@ -15799,6 +17552,48 @@ components:
       - card
       - cash
       - upi
+    CompleteDischargeRequest:
+      type: object
+      properties:
+        discharge_type:
+          allOf:
+          - $ref: '#/components/schemas/DischargeTypeEnum'
+          default: routine
+        final_diagnosis:
+          type: string
+          minLength: 1
+          maxLength: 500
+        hospital_course:
+          type: string
+          minLength: 1
+          maxLength: 8000
+        procedures_performed:
+          type: string
+          default: ''
+          maxLength: 4000
+        discharge_medications_note:
+          type: string
+          default: ''
+          maxLength: 4000
+        follow_up_instructions:
+          type: string
+          default: ''
+          maxLength: 4000
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        condition_at_discharge:
+          type: string
+          default: Stable
+          maxLength: 200
+        discharge_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - final_diagnosis
+      - hospital_course
     ConsentInputConsentStatusEnum:
       enum:
       - granted
@@ -15892,6 +17687,31 @@ components:
           maxLength: 500
       required:
       - withdrawal_reason
+    DailyBedChargeCreateRequest:
+      type: object
+      properties:
+        charge_date:
+          type: string
+          format: date
+          nullable: true
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          default: '1.000'
+        discount_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        description:
+          type: string
+          default: ''
+          maxLength: 240
     Department:
       type: object
       properties:
@@ -15950,6 +17770,92 @@ components:
       required:
       - code
       - name
+    DischargeSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        summary_number:
+          type: string
+          maxLength: 40
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        discharge_type:
+          $ref: '#/components/schemas/DischargeTypeEnum'
+        final_diagnosis:
+          type: string
+          maxLength: 500
+        hospital_course:
+          type: string
+        procedures_performed:
+          type: string
+        discharge_medications_note:
+          type: string
+        follow_up_instructions:
+          type: string
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        condition_at_discharge:
+          type: string
+          maxLength: 200
+        emr_clinical_note_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        is_finalized:
+          type: boolean
+        approved_by_name:
+          type: string
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - approved_by_name
+      - created_at
+      - emr_clinical_note_id
+      - encounter_id
+      - final_diagnosis
+      - hospital_course
+      - id
+      - patient_id
+      - summary_number
+    DischargeTypeEnum:
+      enum:
+      - routine
+      - lama
+      - referred
+      - absconded
+      - expired
+      - transfer_out
+      type: string
+      description: |-
+        * `routine` - Routine Medical Discharge
+        * `lama` - Left Against Medical Advice (LAMA)
+        * `referred` - Referred to Higher Center
+        * `absconded` - Absconded
+        * `expired` - Expired
+        * `transfer_out` - Transferred Out
     DoctorProfile:
       type: object
       properties:
@@ -17144,6 +19050,179 @@ components:
       - new_event_id
       - replayed_from_inbox_id
       - replayed_inbox_id
+    InitiateDischargeRequest:
+      type: object
+      properties:
+        discharge_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+    InpatientOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        order_number:
+          type: string
+          maxLength: 40
+        admission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        order_category:
+          $ref: '#/components/schemas/OrderCategoryEnum'
+        priority:
+          $ref: '#/components/schemas/InpatientOrderPriorityEnum'
+        status:
+          $ref: '#/components/schemas/InpatientOrderStatusEnum'
+        service_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        service_code:
+          type: string
+          nullable: true
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        instructions:
+          type: string
+        target_specialty_code:
+          type: string
+          maxLength: 40
+        linked_resource_type:
+          type: string
+          maxLength: 60
+        linked_resource_id:
+          type: string
+          format: uuid
+          nullable: true
+        ordered_by_name:
+          type: string
+          readOnly: true
+        ordered_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancel_reason:
+          type: string
+          maxLength: 300
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_id
+      - created_at
+      - department_id
+      - encounter_id
+      - id
+      - order_number
+      - ordered_by_name
+      - patient_id
+      - service_code
+      - service_id
+      - title
+    InpatientOrderCreateRequest:
+      type: object
+      properties:
+        order_category:
+          $ref: '#/components/schemas/OrderCategoryEnum'
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/InpatientOrderPriorityEnum'
+          default: routine
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        instructions:
+          type: string
+          default: ''
+          maxLength: 4000
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        target_specialty_code:
+          type: string
+          default: ''
+          maxLength: 40
+        post_charge:
+          type: boolean
+          default: false
+      required:
+      - order_category
+      - title
+    InpatientOrderPriorityEnum:
+      enum:
+      - routine
+      - urgent
+      - stat
+      type: string
+      description: |-
+        * `routine` - Routine
+        * `urgent` - Urgent
+        * `stat` - STAT / Immediate
+    InpatientOrderStatusEnum:
+      enum:
+      - ordered
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `ordered` - Ordered
+        * `in_progress` - In Progress
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    InpatientOrderStatusPatchStatusEnum:
+      enum:
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `in_progress` - in_progress
+        * `completed` - completed
+        * `cancelled` - cancelled
+    InsurancePreauthStatusEnum:
+      enum:
+      - not_applicable
+      - pending
+      - approved
+      - rejected
+      - settled
+      type: string
+      description: |-
+        * `not_applicable` - Not Applicable / Self-Pay
+        * `pending` - Pre-Auth Pending
+        * `approved` - Pre-Auth Approved
+        * `rejected` - Pre-Auth Rejected
+        * `settled` - Settled
     InvoiceCancelRequest:
       type: object
       properties:
@@ -17410,6 +19489,22 @@ components:
       description: |-
         * `OPD` - OPD
         * `OTHER` - Other
+    IpdProgressNoteTypeEnum:
+      enum:
+      - round_note
+      - nursing_note
+      - icu_note
+      - consultant_review
+      - clinical_progress
+      - procedure_note
+      type: string
+      description: |-
+        * `round_note` - Doctor Ward Round
+        * `nursing_note` - Inpatient Nursing Note
+        * `icu_note` - ICU Clinical Progress
+        * `consultant_review` - Specialist Consultation Review
+        * `clinical_progress` - Clinical Progress Note
+        * `procedure_note` - Inpatient Procedure Note
     LabBillingService:
       type: object
       properties:
@@ -18937,6 +21032,9 @@ components:
       - bil.invoice_finalized
       - emr.allergy_changed
       - iam.grant_changed
+      - ipd.admitted
+      - ipd.discharge_initiated
+      - ipd.discharged
       - lab.order_created
       - lab.report_released
       - lab.result_critical
@@ -18970,6 +21068,9 @@ components:
         * `bil.invoice_finalized` - bil.invoice_finalized
         * `emr.allergy_changed` - emr.allergy_changed
         * `iam.grant_changed` - iam.grant_changed
+        * `ipd.admitted` - ipd.admitted
+        * `ipd.discharge_initiated` - ipd.discharge_initiated
+        * `ipd.discharged` - ipd.discharged
         * `lab.order_created` - lab.order_created
         * `lab.report_released` - lab.report_released
         * `lab.result_critical` - lab.result_critical
@@ -20160,6 +22261,30 @@ components:
       required:
       - departments
       - doctors
+    OrderCategoryEnum:
+      enum:
+      - laboratory
+      - radiology
+      - medication
+      - nursing_task
+      - icu_consult
+      - ot_procedure
+      - maternity_care
+      - dietary
+      - physiotherapy
+      - other
+      type: string
+      description: |-
+        * `laboratory` - Laboratory Investigation
+        * `radiology` - Radiology / Imaging
+        * `medication` - Inpatient Medication / Pharmacy
+        * `nursing_task` - Nursing Care Task
+        * `icu_consult` - ICU Transfer / Consult
+        * `ot_procedure` - Operation Theatre Procedure
+        * `maternity_care` - Maternity / Obstetric Care
+        * `dietary` - Dietary / Nutrition
+        * `physiotherapy` - Physiotherapy
+        * `other` - Other Clinical Order
     PatchedBedPatchRequest:
       type: object
       properties:
@@ -20327,6 +22452,15 @@ components:
           nullable: true
         is_active:
           type: boolean
+    PatchedInpatientOrderStatusPatchRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/InpatientOrderStatusPatchStatusEnum'
+        cancel_reason:
+          type: string
+          default: ''
+          maxLength: 300
     PatchedLabResultUpdateRequest:
       type: object
       properties:
@@ -23268,6 +25402,20 @@ components:
       - id
       - is_active
       - name
+    RoleInTeamEnum:
+      enum:
+      - primary_doctor
+      - consulting_doctor
+      - duty_doctor
+      - primary_nurse
+      - specialty_consultant
+      type: string
+      description: |-
+        * `primary_doctor` - Primary Attending Doctor
+        * `consulting_doctor` - Consulting Specialist
+        * `duty_doctor` - Duty Medical Officer
+        * `primary_nurse` - Primary Ward Nurse
+        * `specialty_consultant` - Specialty Team Liaison
     Room:
       type: object
       properties:

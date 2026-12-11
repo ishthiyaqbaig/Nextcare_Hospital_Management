@@ -64,6 +64,9 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "bed.cleaning_requested",
         "bed.allocated",
         "bed.released",
+        "ipd.admitted",
+        "ipd.discharge_initiated",
+        "ipd.discharged",
     }
 )
 
