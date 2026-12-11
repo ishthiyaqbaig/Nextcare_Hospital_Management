@@ -256,32 +256,15 @@ describe("HrWorkspace (FR-HR)", () => {
     });
   });
 
-  it("renders boundary notices for FR-ATT and FR-PRL tabs without implementing them", async () => {
-    const { rerender } = render(
+  it("renders the FR-ATT boundary notice", async () => {
+    render(
       <HrWorkspace
         portal={hrmsPortal}
         activeTab="Attendance"
         onNavigateTab={vi.fn()}
       />,
     );
-    expect(await screen.findByText(/upcoming FR-ATT module/)).toBeInTheDocument();
-  it("renders the FR-PRL boundary notice", async () => {
-    const { rerender } = render(
-      <HrWorkspace
-        portal={hrmsPortal}
-        activeTab="Overview"
-        onNavigateTab={vi.fn()}
-      />,
-    );
 
-    rerender(
-      <HrWorkspace
-        portal={hrmsPortal}
-        activeTab="Payroll"
-        onNavigateTab={vi.fn()}
-      />,
-    );
-    expect(await screen.findByText(/upcoming FR-PRL module/)).toBeInTheDocument();
-    expect(await screen.findByText(/Hospital Payroll, Statutory & Payslips/)).toBeInTheDocument();
+    expect(await screen.findByText(/upcoming FR-ATT module/)).toBeInTheDocument();
   });
 });

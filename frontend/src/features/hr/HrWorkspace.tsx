@@ -224,16 +224,6 @@ export function HrWorkspace({
   }
 
   if (activeTab === "Payroll") {
-    return (
-      <Card className="space-y-2">
-        <h2 className="text-lg font-semibold text-ink">Payroll Management (FR-PRL)</h2>
-        <p className="text-sm text-muted">
-          Salary structures, statutory deductions, and payroll runs belong to the upcoming
-          FR-PRL module.
-        </p>
-      </Card>
-    );
-  if (activeTab === "Payroll") {
     return <PayrollWorkspace portal={portal} />;
   }
 
