@@ -1,20 +1,63 @@
-import { FormEvent, useState } from "react";
-import { PublicCare, usePreferences } from "./PublicCare";
-function csrf() { return document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1]; }
-export async function request(path: string, init: RequestInit = {}) {
-  const headers = new Headers(init.headers); headers.set("Accept", "application/json");
-  if (init.body) headers.set("Content-Type", "application/json");
-  const token = csrf(); if (token && init.method && init.method !== "GET") headers.set("X-CSRFToken", decodeURIComponent(token));
-  const response = await fetch(`/api/v1${path}`, { ...init, headers, credentials: "include" });
-  const body = await response.json(); if (!response.ok) throw new Error(body?.error?.message || "Unable to complete the request."); return body.data;
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+
+import { Topbar } from "@/components/shared/Topbar";
+import { AuthProvider } from "@/features/iam/AuthContext";
+import { useAuth } from "@/features/iam/authContextHelpers";
+import { PortalGateway } from "@/features/iam/PortalGateway";
+import { PortalLogin } from "@/features/iam/PortalLogin";
+import { WorkspaceView } from "@/features/iam/WorkspaceView";
+import { apiRequest } from "@/lib/api/client";
+import { I18nProvider, useI18n } from "@/lib/i18n/translations";
+import { ThemeProvider, useTheme } from "@/lib/theme/ThemeProvider";
+
+import { PhoneBooking } from "./PhoneBooking";
+import { PublicCare } from "./PublicCare";
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await apiRequest<T>(path, init)).data;
 }
-function Login({ back, success }: { back: () => void; success: (data: { user: { full_name: string }; active_workspace: { name: string; slug: string } }) => void }) { const {lang,controls}=usePreferences(); const staff=location.pathname==="/staff-login"; const tr=(en:string,te:string,hi:string,ur:string)=>[en,te,hi,ur][lang]; const [error, setError] = useState(""); const [busy, setBusy] = useState(false); async function submit(e: FormEvent<HTMLFormElement>) { e.preventDefault(); setBusy(true); setError(""); const form = new FormData(e.currentTarget); try { await request("/auth/portals/"); const data = await request("/auth/unified-login/", { method: "POST", body: JSON.stringify({ identifier: form.get("identifier"), password: form.get("password"), ...(staff ? {audience:"staff"} : {}) }) }); success(data); } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to sign in."); } finally { setBusy(false); } } return <div className="login"><button className="back" onClick={back}>← Back to hospital website</button>{controls}<section><aside><span className="brand inverse"><b>✚</b>NextCare</span><span className="eyebrow dark">ONE ACCOUNT, CONNECTED CARE</span><h1>Your care.<br />One trusted platform.</h1><p>Your email or username determines your authorised dashboard.</p><small>Protected health information<br />Role-based permissions<br />Connected care journeys</small></aside><form onSubmit={submit}><h2>Login</h2><p>{tr("Enter your hospital account details.","మీ ఖాతా వివరాలను నమోదు చేయండి.","अपने खाते का विवरण दर्ज करें।","اپنے اکاؤنٹ کی تفصیلات درج کریں۔")}</p><label>{tr("Email or username","ఈమెయిల్ లేదా యూజర్ పేరు","ईमेल या उपयोगकर्ता नाम","ای میل یا صارف نام")}<input name="identifier" required autoComplete="username" /></label><label>{tr("Password","పాస్‌వర్డ్","पासवर्ड","پاس ورڈ")}<input name="password" required type="password" autoComplete="current-password" /></label>{error && <p className="error">{error}</p>}<button className="primary wide" disabled={busy}>{busy ? "Logging in…" : tr("Login","లాగిన్","लॉगिन","لاگ ان")} <i>→</i></button><div className="login-links"><button type="button" onClick={() => setError("Password reset is available through the hospital help desk.")}>Forgot password?</button><a href={"/phone-booking"+location.search}>Register by phone</a></div><small>Access is granted only to authorised patients and hospital team members.</small></form></section></div>; }
-function Workspace({ session, back }: { session: { user: { full_name: string }; active_workspace: { name: string; slug: string } }; back: () => void }) { return <div className="workspace"><aside><span className="brand"><b>✚</b>NextCare</span><small>AUTHORISED WORKSPACE</small>{["Overview", "Patients", "Appointments", "Clinical records", "Diagnostics", "Billing & receipts", "Reports"].map((item, i) => <button className={i === 0 ? "active" : ""} key={item}>{item}</button>)}<button className="return" onClick={back}>← Return to hospital website</button></aside><main><header><div><span className="eyebrow">{session.active_workspace.name}</span><h1>Welcome, {session.user.full_name}.</h1><p>Your session is connected to the existing NextCare authorisation service.</p></div><span className="session">● Active session</span></header>{session.active_workspace.slug==="reception" && <Callbacks/>}<section className="secure-card"><h2>Your secure workspace is ready.</h2><p>You are signed into <strong>{session.active_workspace.name}</strong>. The redesigned shell is active; specific clinical modules are surfaced only through their authorised API workflows.</p><p className="muted">Workspace: {session.active_workspace.slug}</p></section></main></div>; }
-import { PhoneBooking, Callbacks } from "./PhoneBooking";
+
+function ShellRoutes() {
+  const { user, logout } = useAuth();
+  const { language, toggleLanguage, t } = useI18n();
+  const { preference, setPreference } = useTheme();
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+      <Topbar language={language} onToggleLanguage={toggleLanguage}
+        dark={preference === "dark"}
+        onToggleTheme={() => setPreference(preference === "dark" ? "light" : "dark")}
+        authenticatedUserName={user?.full_name || null} onLogout={logout} />
+      <Routes>
+        <Route path="/gateway" element={<PortalGateway language={language} />} />
+        <Route path="/login/:slug" element={<PortalLogin />} />
+        <Route path="/portal/:slug" element={<WorkspaceView language={language} />} />
+        <Route path="/phone-booking" element={<PhoneBooking />} />
+        <Route path="*" element={<Navigate to="/gateway" replace />} />
+      </Routes>
+      <footer className="border-t border-line py-4 text-center text-xs text-muted">{t("footerCopy")}</footer>
+    </div>
+  );
+}
+
 export function App() {
- const [session,setSession]=useState<{user:{full_name:string};active_workspace:{name:string;slug:string}}|null>(null);
- if (session) return <Workspace session={session} back={()=>location.assign("/")} />;
- if (["/login","/staff-login"].includes(location.pathname)) return <Login back={()=>location.assign("/")} success={data=>{history.replaceState({}, "", "/workspace/"+encodeURIComponent(data.active_workspace.slug)+location.search);setSession(data)}}/>;
- if(location.pathname==="/phone-booking") return <PhoneBooking/>;
- return <PublicCare/>;
+  return (
+    <ThemeProvider>
+      <I18nProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <Routes>
+              <Route path="/" element={<PublicCare />} />
+              <Route path="/public" element={<PublicCare />} />
+              <Route path="/login" element={<Navigate to="/gateway" replace />} />
+              <Route path="/staff-login" element={<Navigate to="/gateway" replace />} />
+              <Route path="/*" element={<ShellRoutes />} />
+            </Routes>
+          </AuthProvider>
+        </BrowserRouter>
+      </I18nProvider>
+    </ThemeProvider>
+  );
 }
+
+export default App;

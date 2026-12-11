@@ -13,6 +13,7 @@ import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
 import { CssdWorkspace } from "@/features/cssd/CssdWorkspace";
+import { DiagnosticsWorkspace } from "@/features/diagnostics/DiagnosticsWorkspace";
 import { DietaryWorkspace } from "@/features/dietary/DietaryWorkspace";
 import { HousekeepingWorkspace } from "@/features/housekeeping/HousekeepingWorkspace";
 import { HrWorkspace } from "@/features/hr/HrWorkspace";
@@ -201,6 +202,12 @@ export function WorkspaceView({
         <AmbulanceWorkspace portal={portal} />
       ) : portal.slug === "radiology" ? (
         <RadiologyWorkspace activeTab={safeActiveTab} />
+      ) : portal.slug === "laboratory" ? (
+        <DiagnosticsWorkspace
+          activeTab={safeActiveTab}
+          roleCode={authorizedGrant.role_code}
+          language={language}
+        />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}

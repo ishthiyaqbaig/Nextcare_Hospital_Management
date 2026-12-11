@@ -22,7 +22,7 @@ export function PhoneBooking() {
 type Callback={id:number;phone:string;doctor_name:string|null};
 export function Callbacks() {
  const [items,setItems]=useState<Callback[]>([]),[revision,refresh]=useState(0),[error,setError]=useState("");
- useEffect(()=>{let active=true;request("/appointments/reception-callbacks/").then(data=>{if(active)setItems(data)}).catch(()=>{if(active)setError("Could not load callbacks.")});return ()=>{active=false}},[revision]);
+ useEffect(()=>{let active=true;request<Callback[]>("/appointments/reception-callbacks/").then(data=>{if(active)setItems(data)}).catch(()=>{if(active)setError("Could not load callbacks.")});return ()=>{active=false}},[revision]);
  async function finish(id:number) {
    try {await request("/appointments/reception-callbacks/",{method:"POST",body:JSON.stringify({id})});refresh(v=>v+1);}
    catch {setError("Could not update the callback.");}
