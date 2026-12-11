@@ -29,12 +29,11 @@ function ShellRoutes() {
         onToggleTheme={() => setPreference(preference === "dark" ? "light" : "dark")}
         authenticatedUserName={user?.full_name || null} onLogout={logout} />
       <Routes>
-        <Route path="/" element={<PortalGateway language={language} />} />
+        <Route path="/gateway" element={<PortalGateway language={language} />} />
         <Route path="/login/:slug" element={<PortalLogin />} />
         <Route path="/portal/:slug" element={<WorkspaceView language={language} />} />
-        <Route path="/public" element={<PublicWebsitePage />} />
         <Route path="/phone-booking" element={<PhoneBooking />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/gateway" replace />} />
       </Routes>
       <footer className="border-t border-line py-4 text-center text-xs text-muted">{t("footerCopy")}</footer>
     </div>
@@ -42,7 +41,21 @@ function ShellRoutes() {
 }
 
 export function App() {
-  return <ThemeProvider><I18nProvider><BrowserRouter><AuthProvider><ShellRoutes /></AuthProvider></BrowserRouter></I18nProvider></ThemeProvider>;
+  return (
+    <ThemeProvider>
+      <I18nProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <Routes>
+              <Route path="/" element={<PublicWebsitePage />} />
+              <Route path="/public" element={<Navigate to="/" replace />} />
+              <Route path="/*" element={<ShellRoutes />} />
+            </Routes>
+          </AuthProvider>
+        </BrowserRouter>
+      </I18nProvider>
+    </ThemeProvider>
+  );
 }
 
 export default App;

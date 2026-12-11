@@ -23,7 +23,7 @@ export function Topbar({
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-[5%] py-4">
       <Link
-        to="/"
+        to="/gateway"
         className="text-2xl font-extrabold tracking-tight text-ink no-underline"
       >
         <span className="text-primary">✚</span> Next
@@ -42,7 +42,7 @@ export function Topbar({
           ◐ {getCoreText(language, "themeToggle")}
         </Button>
         <Link
-          to="/"
+          to="/gateway"
           className="inline-flex items-center justify-center rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink hover:bg-canvas"
         >
           {getCoreText(language, "workspaceGateway")}

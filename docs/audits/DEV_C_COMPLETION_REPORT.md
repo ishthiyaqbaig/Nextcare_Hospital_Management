@@ -6,9 +6,9 @@
 
 The shipped `frontend/src/app/App.tsx` had been replaced by a standalone public-care/login shell. It did not mount the canonical `BrowserRouter`, `AuthProvider`, `WorkspaceView`, shared API client, or protected portal routes; therefore the Laboratory integration was compiled but unreachable in the live application.
 
-Commit `b075054` restores one canonical application tree: public gateway (`/`), portal sign-in (`/login/:slug`), authorized workspace (`/portal/:slug`), public hospital site (`/public`), and phone booking. It retains the shared API client and avoids nested routers/providers. The necessary `PhoneBooking` generic was corrected after restoring the canonical typed request helper.
+Commit `b075054` restores one canonical application tree. A follow-up routing correction restores the public hospital homepage at `/`, keeps a compatibility redirect from `/public`, places the internal workspace gateway at `/gateway`, and retains portal sign-in (`/login/:slug`), authorized workspaces (`/portal/:slug`), and phone booking. It retains the shared API client and avoids nested routers/providers. The necessary `PhoneBooking` generic was corrected after restoring the canonical typed request helper.
 
-The routing regression suite now verifies the public gateway, unauthenticated protected-route redirect to the matching portal login, and continuing `/public` availability (3/3 passing). A live Chrome session against the Vite server also redirected `/portal/laboratory` to `/login/laboratory` and rendered the centralized, server-backed Laboratory sign-in screen.
+The routing regression suite now verifies the public homepage, explicit internal gateway, unauthenticated protected-route redirect to the matching portal login, and `/public` compatibility redirect (4/4 passing). A live Chrome session against the Vite server also redirected `/portal/laboratory` to `/login/laboratory` and rendered the centralized, server-backed Laboratory sign-in screen.
 
 ### Backend integration investigation
 

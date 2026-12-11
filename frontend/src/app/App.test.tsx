@@ -15,8 +15,15 @@ describe("canonical application routing", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the public workspace gateway", async () => {
+  it("renders the public hospital homepage", async () => {
     history.replaceState({}, "", "/");
+    unauthenticatedApi();
+    render(<App />);
+    expect((await screen.findAllByText(/lakshmi kishore/i)).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the internal workspace gateway on its explicit route", async () => {
+    history.replaceState({}, "", "/gateway");
     unauthenticatedApi();
     render(<App />);
     expect(await screen.findByRole("heading", { name: /every department/i })).toBeInTheDocument();
@@ -32,7 +39,7 @@ describe("canonical application routing", () => {
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  it("keeps the public hospital route available", async () => {
+  it("keeps the legacy public route available", async () => {
     history.replaceState({}, "", "/public");
     unauthenticatedApi();
     render(<App />);
