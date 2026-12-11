@@ -2,21 +2,25 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
 from apps.common.audit import record_audit_event
 from apps.common.pagination import NextCarePageNumberPagination
+from apps.common.pdf import PdfBinaryRenderer
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 from apps.radiology.pdf import render_imaging_report_pdf
 
+from .pdf import render_emr_discharge_summary_pdf, render_emr_patient_record_pdf
 from .permissions import EmrPortalPermission
 from .serializers import (
     ClinicalDiagnosisCreateSerializer,
     ClinicalDiagnosisSerializer,
     ClinicalNoteAmendSerializer,
     ClinicalNoteCreateSerializer,
+    ClinicalNoteFinalizeSerializer,
     ClinicalNoteSerializer,
     EmrPatientTimelineSerializer,
     PatientAllergyCreateSerializer,
@@ -28,6 +32,9 @@ from .services import (
     create_encounter_clinical_note,
     create_encounter_diagnosis,
     create_patient_allergy,
+    finalize_clinical_note,
+    get_authorized_encounter_for_discharge_pdf,
+    get_authorized_patient_clinical_record_pdf_data,
     list_encounter_clinical_notes,
     list_encounter_diagnoses,
     list_patient_allergies,
@@ -303,3 +310,109 @@ class EmrClinicalNoteAmendView(APIView):
             raw_idempotency_key=request.headers.get("Idempotency-Key"),
         )
         return api_success(payload, request=request, status=status_code)
+
+
+class EmrClinicalNoteFinalizeView(APIView):
+    """Explicitly finalize a draft ClinicalNote (`POST /api/v1/emr/notes/{id}/finalize/`)."""
+
+    permission_classes = [EmrPortalPermission]
+    audit_module_code = "FR-EMR"
+    audit_resource_type = "ClinicalNote"
+    required_permissions = [("FR-EMR", "clinical_note", PermissionAction.UPDATE)]
+    allowed_workspaces = ("doctor",)
+    allowed_role_codes = ("R-03",)
+
+    @extend_schema(
+        summary="Finalize a draft clinical note cleanly preserving version history",
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=True,
+                type=str,
+            )
+        ],
+        request=ClinicalNoteFinalizeSerializer,
+        responses={200: ClinicalNoteSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict},
+        tags=["EMR"],
+    )
+    def post(self, request, note_id: str):
+        serializer = ClinicalNoteFinalizeSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        status_code, payload = finalize_clinical_note(
+            request,
+            note_id,
+            serializer.validated_data,
+            raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        )
+        return api_success(payload, request=request, status=status_code)
+
+
+class EmrDischargeSummaryPdfView(APIView):
+    """Download/preview official ReportLab Discharge & Clinical Summary PDF (R-03 / scoped R-04)."""
+
+    permission_classes = [EmrPortalPermission]
+    renderer_classes = [PdfBinaryRenderer, JSONRenderer]
+    audit_module_code = "FR-EMR"
+    audit_resource_type = "Encounter"
+    required_permissions = [("FR-EMR", "clinical_note", PermissionAction.VIEW)]
+    allowed_workspaces = ("doctor", "nursing")
+    allowed_role_codes = ("R-03", "R-04")
+
+    @extend_schema(
+        summary="Download encounter Discharge & Clinical Summary PDF (FR-EMR)",
+        parameters=[OpenApiParameter(name="download", required=False, type=bool)],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["EMR"],
+    )
+    def get(self, request, encounter_id: str):
+        encounter = get_authorized_encounter_for_discharge_pdf(request, encounter_id)
+        pdf_bytes = render_emr_discharge_summary_pdf(encounter)
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disp = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'{disp}; filename="{encounter.encounter_number}-discharge-summary.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class EmrPatientClinicalRecordPdfView(APIView):
+    """Download/preview longitudinal Patient Clinical Record PDF (R-03 / scoped R-04)."""
+
+    permission_classes = [EmrPortalPermission]
+    renderer_classes = [PdfBinaryRenderer, JSONRenderer]
+    audit_module_code = "FR-EMR"
+    audit_resource_type = "Patient"
+    required_permissions = [("FR-EMR", "patient_timeline", PermissionAction.VIEW)]
+    allowed_workspaces = ("doctor", "nursing")
+    allowed_role_codes = ("R-03", "R-04")
+
+    @extend_schema(
+        summary="Download longitudinal Patient Clinical Record PDF (FR-EMR)",
+        parameters=[OpenApiParameter(name="download", required=False, type=bool)],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["EMR"],
+    )
+    def get(self, request, patient_id: str):
+        patient, timeline_data = get_authorized_patient_clinical_record_pdf_data(
+            request, patient_id
+        )
+        pdf_bytes = render_emr_patient_record_pdf(patient, timeline_data=timeline_data)
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disp = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'{disp}; filename="{patient.uhid}-clinical-record.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response

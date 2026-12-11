@@ -323,3 +323,16 @@ class PatientPortalOverviewSerializer(serializers.Serializer):
     total_paid_inr = serializers.DecimalField(max_digits=14, decimal_places=2)
     latest_appointment = PatientPortalAppointmentSerializer(allow_null=True)
     active_queue_token = PatientPortalQueueSerializer(allow_null=True)
+
+
+class PatientPortalClinicalRecordsSerializer(serializers.Serializer):
+    """Patient-safe projection of completed visit summaries, diagnoses, allergies, and follow-up documents."""
+
+    patient_id = serializers.UUIDField()
+    uhid = serializers.CharField()
+    has_active_allergies = serializers.BooleanField()
+    allergies = serializers.ListField(child=serializers.DictField())
+    completed_encounters = serializers.ListField(child=serializers.DictField())
+    follow_up_history = serializers.ListField(child=serializers.DictField())
+    referrals = serializers.ListField(child=serializers.DictField())
+    certificates = serializers.ListField(child=serializers.DictField())

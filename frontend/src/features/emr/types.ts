@@ -146,6 +146,59 @@ export interface EmrTimelineEncounterItem {
   clinical_notes: ClinicalNoteItem[];
 }
 
+export interface EmrFollowUpHistoryItem {
+  id: string;
+  encounter_id: string;
+  encounter_number: string;
+  follow_up_date: string;
+  follow_up_department_name: string | null;
+  instructions: string;
+  warning_signs: string;
+  status: string;
+  updated_at: string;
+}
+
+export interface EmrReferralSummaryItem {
+  id: string;
+  referral_number: string;
+  encounter_id: string;
+  encounter_number: string;
+  referral_type: string;
+  target_department_name: string | null;
+  target_doctor_name: string | null;
+  external_specialist_name: string;
+  external_facility_name: string;
+  urgency: string;
+  reason: string;
+  status: string;
+  created_at: string;
+}
+
+export interface EmrAdmissionAdviceItem {
+  id: string;
+  recommendation_number: string;
+  encounter_id: string;
+  encounter_number: string;
+  recommended_department_name: string;
+  admission_type: string;
+  preferred_ward_type: string;
+  provisional_diagnosis: string;
+  status: string;
+  created_at: string;
+}
+
+export interface EmrCertificateSummaryItem {
+  id: string;
+  certificate_number: string;
+  encounter_id: string;
+  encounter_number: string;
+  certificate_type: string;
+  valid_from: string;
+  valid_to: string | null;
+  status: string;
+  issued_at: string;
+}
+
 export interface EmrPatientTimelineResponse {
   patient_id: string;
   uhid: string;
@@ -158,6 +211,11 @@ export interface EmrPatientTimelineResponse {
   prescription_integration: EmrIntegrationFeed<PrescriptionRecord>;
   radiology_integration?: EmrIntegrationFeed<EmrRadiologyReport>;
   laboratory_integration?: EmrIntegrationFeed<EmrLaboratoryReport>;
+  opd_documents_integration?: EmrIntegrationFeed<Record<string, unknown>>;
+  follow_up_history?: EmrFollowUpHistoryItem[];
+  referrals?: EmrReferralSummaryItem[];
+  admission_recommendations?: EmrAdmissionAdviceItem[];
+  medical_certificates?: EmrCertificateSummaryItem[];
 }
 
 export interface EmrRadiologyReport {

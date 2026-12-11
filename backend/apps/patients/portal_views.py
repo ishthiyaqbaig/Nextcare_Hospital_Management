@@ -8,6 +8,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
 from apps.appointments.models import (
@@ -28,13 +29,30 @@ from apps.billing.models import Invoice, InvoiceStatus
 from apps.billing.pdf import render_invoice_pdf
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
-from apps.common.pdf import PdfBinaryRenderer
+from apps.common.pdf import PdfBinaryRenderer, format_ist_datetime
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
+from apps.emr.models import (
+    AllergyStatus,
+    ClinicalDiagnosis,
+    ClinicalNote,
+    DiagnosisStatus,
+    NoteStatus,
+    PatientAllergy,
+)
+from apps.emr.pdf import render_emr_discharge_summary_pdf
 from apps.iam.models import AccountState, IdentityType, PermissionAction
 from apps.iam.permissions import PortalPermission
 from apps.laboratory.models import LabReport, LabReportStatus
 from apps.laboratory.pdf import render_lab_report_pdf
+from apps.opd.models import (
+    Encounter,
+    EncounterStatus,
+    OpdFollowUpPlan,
+    OpdMedicalCertificate,
+    OpdReferral,
+)
+from apps.opd.pdf import render_medical_certificate_pdf
 from apps.payments.models import Payment, PaymentStatus
 from apps.payments.pdf import render_payment_receipt_pdf
 from apps.prescriptions.models import PrescriptionStatus
@@ -46,6 +64,7 @@ from .portal_serializers import (
     PatientPortalAppointmentCancelSerializer,
     PatientPortalAppointmentRequestSerializer,
     PatientPortalAppointmentSerializer,
+    PatientPortalClinicalRecordsSerializer,
     PatientPortalInvoiceSerializer,
     PatientPortalLabReportSerializer,
     PatientPortalOverviewSerializer,
@@ -708,4 +727,355 @@ class PatientPortalPaymentPdfView(BasePatientPortalView):
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'{disposition}; filename="{payment.receipt_number}.pdf"'
         response["Cache-Control"] = "no-store"
+        return response
+
+
+class PatientPortalClinicalRecordsView(BasePatientPortalView):
+    """Patient-safe view of own completed encounters, finalized notes, diagnoses, allergies & follow-up plans."""
+
+    @extend_schema(
+        summary="Get own finalized medical records, discharge summaries, and follow-up history (FR-POR / FR-EMR)",
+        responses={200: PatientPortalClinicalRecordsSerializer, 401: dict, 403: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request):
+        patient = _resolve_authenticated_patient(request)
+        allergies = [
+            {
+                "id": str(a.id),
+                "substance": a.substance,
+                "reaction": a.reaction,
+                "severity": a.severity,
+                "status": a.status,
+            }
+            for a in PatientAllergy.objects.filter(
+                patient_id=patient.id, status=AllergyStatus.ACTIVE
+            ).order_by("-created_at")[:25]
+        ]
+        completed_encounters = list(
+            Encounter.objects.select_related(
+                "department",
+                "doctor",
+                "doctor__user",
+                "follow_up_plan",
+                "follow_up_plan__follow_up_department",
+            )
+            .filter(patient_id=patient.id, status=EncounterStatus.COMPLETED)
+            .order_by("-completed_at", "-created_at")[:20]
+        )
+        enc_ids = [e.id for e in completed_encounters]
+
+        diag_map: dict[uuid.UUID, list[dict]] = {}
+        note_map: dict[uuid.UUID, list[dict]] = {}
+        if enc_ids:
+            for d in ClinicalDiagnosis.objects.filter(
+                encounter_id__in=enc_ids, status=DiagnosisStatus.ACTIVE
+            ).order_by("-is_primary", "-recorded_at"):
+                diag_map.setdefault(d.encounter_id, []).append(
+                    {
+                        "id": str(d.id),
+                        "diagnosis_code": d.diagnosis_code,
+                        "diagnosis_text": d.diagnosis_text,
+                        "diagnosis_type": d.diagnosis_type,
+                        "is_primary": d.is_primary,
+                    }
+                )
+            for n in (
+                ClinicalNote.objects.prefetch_related("versions")
+                .filter(
+                    encounter_id__in=enc_ids,
+                    note_status__in=(NoteStatus.FINAL, NoteStatus.AMENDED),
+                )
+                .order_by("-finalized_at", "-created_at")
+            ):
+                latest_ver = max(
+                    [v for v in n.versions.all() if v.approval_status != "draft"],
+                    key=lambda v: v.version_number,
+                    default=None,
+                )
+                if latest_ver is None:
+                    continue
+                note_map.setdefault(n.encounter_id, []).append(
+                    {
+                        "id": str(n.id),
+                        "note_type": n.note_type,
+                        "note_status": n.note_status,
+                        "current_version": n.current_version,
+                        "finalized_at_ist": (
+                            format_ist_datetime(n.finalized_at) if n.finalized_at else None
+                        ),
+                        "content": latest_ver.content,
+                    }
+                )
+
+        encounter_rows = []
+        for enc in completed_encounters:
+            plan = getattr(enc, "follow_up_plan", None)
+            encounter_rows.append(
+                {
+                    "id": str(enc.id),
+                    "encounter_number": enc.encounter_number,
+                    "department_name": enc.department.name,
+                    "doctor_name": enc.doctor.display_name if enc.doctor_id else None,
+                    "visit_type": enc.visit_type,
+                    "reason": enc.reason,
+                    "follow_up": enc.follow_up,
+                    "completed_at_ist": (
+                        format_ist_datetime(enc.completed_at) if enc.completed_at else None
+                    ),
+                    "diagnoses": diag_map.get(enc.id, []),
+                    "clinical_notes": note_map.get(enc.id, []),
+                    "follow_up_plan": (
+                        {
+                            "follow_up_date": plan.follow_up_date.isoformat(),
+                            "follow_up_department_name": (
+                                plan.follow_up_department.name
+                                if plan.follow_up_department_id
+                                else None
+                            ),
+                            "instructions": plan.instructions,
+                            "warning_signs": plan.warning_signs,
+                            "status": plan.status,
+                        }
+                        if plan is not None and plan.status != "cancelled"
+                        else None
+                    ),
+                }
+            )
+
+        follow_up_history = [
+            {
+                "id": str(f.id),
+                "encounter_id": str(f.encounter_id),
+                "encounter_number": f.encounter.encounter_number,
+                "follow_up_date": f.follow_up_date.isoformat(),
+                "follow_up_department_name": (
+                    f.follow_up_department.name if f.follow_up_department_id else None
+                ),
+                "instructions": f.instructions,
+                "warning_signs": f.warning_signs,
+                "status": f.status,
+            }
+            for f in OpdFollowUpPlan.objects.select_related("encounter", "follow_up_department")
+            .filter(
+                patient_id=patient.id,
+                encounter__status=EncounterStatus.COMPLETED,
+            )
+            .exclude(status="cancelled")
+            .order_by("-follow_up_date")[:20]
+        ]
+
+        referrals = [
+            {
+                "id": str(r.id),
+                "referral_number": r.referral_number,
+                "encounter_number": r.encounter.encounter_number,
+                "referral_type": r.referral_type,
+                "target_department_name": (
+                    r.target_department.name if r.target_department_id else None
+                ),
+                "target_doctor_name": (
+                    r.target_doctor.display_name if r.target_doctor_id else None
+                ),
+                "external_facility_name": r.external_facility_name,
+                "urgency": r.urgency,
+                "status": r.status,
+            }
+            for r in OpdReferral.objects.select_related(
+                "encounter", "target_department", "target_doctor", "target_doctor__user"
+            )
+            .filter(
+                patient_id=patient.id,
+                encounter__status=EncounterStatus.COMPLETED,
+            )
+            .exclude(status="cancelled")
+            .order_by("-created_at")[:20]
+        ]
+
+        certificates = [
+            {
+                "id": str(c.id),
+                "certificate_number": c.certificate_number,
+                "encounter_number": c.encounter.encounter_number,
+                "certificate_type": c.certificate_type,
+                "valid_from": c.valid_from.isoformat(),
+                "valid_to": c.valid_to.isoformat() if c.valid_to else None,
+                "status": c.status,
+                "issued_at_ist": format_ist_datetime(c.issued_at),
+            }
+            for c in OpdMedicalCertificate.objects.select_related("encounter")
+            .filter(patient_id=patient.id)
+            .order_by("-issued_at")[:20]
+        ]
+
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            actor_role_code="R-14",
+            action="fr_por.clinical_records.viewed",
+            module_code="FR-POR",
+            resource_type="Patient",
+            resource_id=patient.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "encounter_count": len(encounter_rows),
+                "certificate_count": len(certificates),
+            },
+        )
+
+        payload = {
+            "patient_id": patient.id,
+            "uhid": patient.uhid,
+            "has_active_allergies": len(allergies) > 0,
+            "allergies": allergies,
+            "completed_encounters": encounter_rows,
+            "follow_up_history": follow_up_history,
+            "referrals": referrals,
+            "certificates": certificates,
+        }
+        return api_success(
+            PatientPortalClinicalRecordsSerializer(payload).data, request=request
+        )
+
+
+class PatientPortalDischargeSummaryPdfView(BasePatientPortalView):
+    """Download/preview own completed Encounter Discharge & Clinical Summary PDF (FR-POR)."""
+
+    renderer_classes = [PdfBinaryRenderer, JSONRenderer]
+
+    @extend_schema(
+        summary="Download own completed encounter Discharge & Clinical Summary PDF",
+        parameters=[OpenApiParameter(name="download", required=False, type=bool)],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request, encounter_id: str):
+        patient = _resolve_authenticated_patient(request)
+        enc_uuid = _parse_uuid_or_404(encounter_id, "Encounter")
+        encounter = (
+            Encounter.objects.select_related(
+                "patient",
+                "patient__hospital",
+                "department",
+                "doctor",
+                "doctor__user",
+                "follow_up_plan",
+                "follow_up_plan__follow_up_department",
+            )
+            .filter(id=enc_uuid)
+            .first()
+        )
+        if encounter is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Encounter was not found.",
+                status_code=404,
+            )
+        if encounter.patient_id != patient.id or encounter.status != EncounterStatus.COMPLETED:
+            record_audit_event(
+                request=request,
+                actor_user=request.user,
+                actor_role_code="R-14",
+                action="fr_por.discharge_summary_pdf_denied",
+                module_code="FR-POR",
+                resource_type="Encounter",
+                resource_id=encounter.id,
+                outcome=AuditOutcome.DENIED,
+                reason="cross_patient_or_incomplete_encounter",
+            )
+            raise PermissionDenied("Completed clinical summary is not available for this request.")
+
+        pdf_bytes = render_emr_discharge_summary_pdf(encounter)
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            actor_role_code="R-14",
+            action="fr_por.discharge_summary_pdf.viewed",
+            module_code="FR-POR",
+            resource_type="Encounter",
+            resource_id=encounter.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "encounter_number": encounter.encounter_number,
+                "byte_length": len(pdf_bytes),
+            },
+        )
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disposition = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'{disposition}; filename="{encounter.encounter_number}-discharge-summary.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class PatientPortalCertificatePdfView(BasePatientPortalView):
+    """Download/preview own OPD Medical Certificate PDF (FR-POR)."""
+
+    renderer_classes = [PdfBinaryRenderer, JSONRenderer]
+
+    @extend_schema(
+        summary="Download own medical certificate PDF",
+        parameters=[OpenApiParameter(name="download", required=False, type=bool)],
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 401: dict, 403: dict, 404: dict},
+        tags=["Patient Portal"],
+    )
+    def get(self, request, certificate_id: str):
+        patient = _resolve_authenticated_patient(request)
+        cert_uuid = _parse_uuid_or_404(certificate_id, "OpdMedicalCertificate")
+        cert = (
+            OpdMedicalCertificate.objects.select_related(
+                "encounter", "patient", "patient__hospital", "doctor", "department"
+            )
+            .filter(id=cert_uuid)
+            .first()
+        )
+        if cert is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Medical certificate was not found.",
+                status_code=404,
+            )
+        if cert.patient_id != patient.id:
+            record_audit_event(
+                request=request,
+                actor_user=request.user,
+                actor_role_code="R-14",
+                action="fr_por.certificate_pdf_denied",
+                module_code="FR-POR",
+                resource_type="OpdMedicalCertificate",
+                resource_id=cert.id,
+                outcome=AuditOutcome.DENIED,
+                reason="cross_patient_certificate_access",
+            )
+            raise PermissionDenied("You are not authorized to access this certificate.")
+
+        pdf_bytes = render_medical_certificate_pdf(cert)
+        record_audit_event(
+            request=request,
+            actor_user=request.user,
+            actor_role_code="R-14",
+            action="fr_por.certificate_pdf.viewed",
+            module_code="FR-POR",
+            resource_type="OpdMedicalCertificate",
+            resource_id=cert.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={"certificate_number": cert.certificate_number},
+        )
+        as_download = (request.query_params.get("download") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        disposition = "attachment" if as_download else "inline"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'{disposition}; filename="{cert.certificate_number}.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
         return response

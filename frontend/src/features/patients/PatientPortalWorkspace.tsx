@@ -28,11 +28,14 @@ import { useI18n, type UiLanguage } from "@/lib/i18n/translations";
 import {
   cancelPatientPortalAppointment,
   createPatientAppointmentIdempotencyKey,
+  downloadPatientCertificatePdf,
+  downloadPatientDischargeSummaryPdf,
   downloadPatientInvoicePdf,
   downloadPatientLabReportPdf,
   downloadPatientPaymentPdf,
   downloadPatientPrescriptionPdf,
   getPatientPortalAvailability,
+  getPatientPortalClinicalRecords,
   getPatientPortalOverview,
   listPatientPortalAppointments,
   listPatientPortalDoctors,
@@ -44,6 +47,7 @@ import {
   requestPatientPortalAppointment,
   type PatientPortalAppointment,
   type PatientPortalAvailabilitySlot,
+  type PatientPortalClinicalRecords,
   type PatientPortalDoctorOption,
   type PatientPortalInvoice,
   type PatientPortalLabReport,
@@ -127,6 +131,14 @@ const TEXT = {
     unavailableNoticeBody:
       "Online payments, radiology downloads, and inpatient records are handled through hospital counters until enabled for online access. Appointment booking requests and released laboratory reports are available in your portal.",
     notRecorded: "Not recorded",
+    medicalRecordsTitle: "My Medical Records, Follow-Up & Discharge Summaries",
+    medicalRecordsEmpty: "No completed visit summaries or discharge records are available yet.",
+    allergiesHeading: "Recorded Allergies",
+    noAllergies: "No active allergies recorded.",
+    followUpHeading: "Follow-Up Schedule & Guidance",
+    warningSignsLabel: "Warning Signs",
+    dischargePdfBtn: "Discharge Summary PDF",
+    certPdfBtn: "Certificate PDF",
   },
   te: {
     eyebrow: "నా ఆరోగ్య సేవలు",
@@ -201,6 +213,14 @@ const TEXT = {
     unavailableNoticeBody:
       "ఆన్‌లైన్ చెల్లింపులు, రేడియాలజీ డౌన్‌లోడ్‌లు మరియు ఇన్‌పేషెంట్ రికార్డులు ప్రస్తుతం ఆసుపత్రి కౌంటర్ల ద్వారా నిర్వహించబడుతున్నాయి. అపాయింట్‌మెంట్ అభ్యర్థనలు మరియు విడుదలైన ల్యాబ్ నివేదికలు పోర్టల్‌లో అందుబాటులో ఉన్నాయి.",
     notRecorded: "నమోదు కాలేదు",
+    medicalRecordsTitle: "నా వైద్య రికార్డులు, తదుపరి సందర్శన & డిశ్చార్జ్ సారాంశాలు",
+    medicalRecordsEmpty: "పూర్తయిన సందర్శన సారాంశాలు ఇంకా అందుబాటులో లేవు.",
+    allergiesHeading: "నమోదైన అలర్జీలు",
+    noAllergies: "క్రియాశీల అలర్జీలు నమోదు కాలేదు.",
+    followUpHeading: "తదుపరి సందర్శన సూచనలు",
+    warningSignsLabel: "హెచ్చరిక లక్షణాలు",
+    dischargePdfBtn: "డిశ్చార్జ్ సారాంశం PDF",
+    certPdfBtn: "ధృవపత్రం PDF",
   },
 };
 
@@ -249,6 +269,7 @@ export function PatientPortalWorkspace({
   const [prescriptionLoading, setPrescriptionLoading] = useState(false);
   const [invoices, setInvoices] = useState<PatientPortalInvoice[] | null>(null);
   const [payments, setPayments] = useState<PatientPortalPayment[] | null>(null);
+  const [clinicalRecords, setClinicalRecords] = useState<PatientPortalClinicalRecords | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -275,7 +296,7 @@ export function PatientPortalWorkspace({
     setLoading(true);
     setError(null);
     try {
-      const [ov, appts, qTokens, rxs, labs, invs, pays] = await Promise.all([
+      const [ov, appts, qTokens, rxs, labs, invs, pays, emrRecs] = await Promise.all([
         getPatientPortalOverview(),
         listPatientPortalAppointments(1),
         listPatientPortalQueueStatus(1),
@@ -283,6 +304,7 @@ export function PatientPortalWorkspace({
         listPatientPortalLabReports(1),
         listPatientPortalInvoices(1),
         listPatientPortalPayments(1),
+        getPatientPortalClinicalRecords().catch(() => null),
       ]);
       setOverview(ov);
       setAppointments(appts.items);
@@ -293,6 +315,7 @@ export function PatientPortalWorkspace({
       setPrescriptionCount(rxs.totalCount);
       setInvoices(invs.items);
       setPayments(pays.items);
+      setClinicalRecords(emrRecs);
     } catch (err) {
       setError(extractApiErrorMessage(err));
     } finally {
@@ -621,6 +644,150 @@ export function PatientPortalWorkspace({
                   )}
                 </Card>
               </div>
+
+              {clinicalRecords && (
+                <Card className="space-y-4 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+                      {t.medicalRecordsTitle}
+                    </h3>
+                    <StatusBadge
+                      label={`${clinicalRecords.completed_encounters.length}`}
+                      tone="ok"
+                    />
+                  </div>
+
+                  <div className="rounded-lg border border-line bg-canvas p-3 text-xs space-y-1">
+                    <div className="font-semibold text-ink">{t.allergiesHeading}</div>
+                    {clinicalRecords.allergies.length === 0 ? (
+                      <p className="text-muted">{t.noAllergies}</p>
+                    ) : (
+                      <p className="text-ink">
+                        {clinicalRecords.allergies
+                          .map((a) => `${a.substance}${a.severity ? ` (${a.severity})` : ""}`)
+                          .join("; ")}
+                      </p>
+                    )}
+                  </div>
+
+                  {clinicalRecords.completed_encounters.length === 0 ? (
+                    <p className="text-sm text-muted">{t.medicalRecordsEmpty}</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {clinicalRecords.completed_encounters.map((enc) => (
+                        <div
+                          key={enc.id}
+                          className="rounded-xl border border-line bg-canvas p-4 space-y-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="font-mono font-bold text-ink">
+                                {enc.encounter_number}
+                              </span>{" "}
+                              <span className="text-muted">
+                                • {enc.department_name}
+                                {enc.doctor_name ? ` • ${enc.doctor_name}` : ""}
+                              </span>
+                              {enc.completed_at_ist ? (
+                                <span className="block text-muted">{enc.completed_at_ist}</span>
+                              ) : null}
+                            </div>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              disabled={downloadingId === enc.id}
+                              onClick={() =>
+                                void handleDownloadPdf(
+                                  enc.id,
+                                  `${enc.encounter_number}-discharge-summary.pdf`,
+                                  () => downloadPatientDischargeSummaryPdf(enc.id, true),
+                                )
+                              }
+                            >
+                              <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                              {t.dischargePdfBtn}
+                            </Button>
+                          </div>
+                          {enc.diagnoses.length > 0 && (
+                            <p className="text-ink">
+                              <span className="font-semibold">Diagnoses: </span>
+                              {enc.diagnoses.map((d) => d.diagnosis_text).join("; ")}
+                            </p>
+                          )}
+                          {enc.clinical_notes.length > 0 && (
+                            <p className="text-ink">
+                              <span className="font-semibold">Finalized Notes: </span>
+                              {enc.clinical_notes
+                                .map(
+                                  (n) =>
+                                    `${n.note_type} (v${n.current_version}): ${Object.values(
+                                      n.content || {},
+                                    )
+                                      .filter((v) => typeof v === "string")
+                                      .join(" | ")}`,
+                                )
+                                .join(" — ")}
+                            </p>
+                          )}
+                          {enc.follow_up_plan ? (
+                            <p className="text-ink">
+                              <span className="font-semibold">{t.followUpHeading}: </span>
+                              {enc.follow_up_plan.follow_up_date} — {enc.follow_up_plan.instructions}
+                              {enc.follow_up_plan.warning_signs ? (
+                                <span className="block text-amber-700 dark:text-amber-300">
+                                  {t.warningSignsLabel}: {enc.follow_up_plan.warning_signs}
+                                </span>
+                              ) : null}
+                            </p>
+                          ) : enc.follow_up ? (
+                            <p className="text-ink">
+                              <span className="font-semibold">{t.followUpHeading}: </span>
+                              {enc.follow_up}
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {clinicalRecords.certificates.length > 0 && (
+                    <div className="space-y-2 border-t border-line pt-3 text-xs">
+                      {clinicalRecords.certificates.map((cert) => (
+                        <div
+                          key={cert.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-canvas p-3"
+                        >
+                          <div>
+                            <span className="font-mono font-semibold text-ink">
+                              {cert.certificate_number}
+                            </span>{" "}
+                            <span className="text-muted">
+                              ({cert.certificate_type} • {cert.valid_from}
+                              {cert.valid_to ? ` → ${cert.valid_to}` : ""})
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={downloadingId === cert.id}
+                            onClick={() =>
+                              void handleDownloadPdf(
+                                cert.id,
+                                `${cert.certificate_number}.pdf`,
+                                () => downloadPatientCertificatePdf(cert.id, true),
+                              )
+                            }
+                          >
+                            <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                            {t.certPdfBtn}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              )}
             </>
           ) : null}
         </>

@@ -183,3 +183,52 @@ export async function amendClinicalNoteApi(
     },
   );
 }
+
+export async function finalizeClinicalNoteApi(
+  noteId: string,
+  expectedVersion?: number | null,
+  idempotencyKey = makeEmrIdempotencyKey("finalize"),
+): Promise<ApiSuccessEnvelope<ClinicalNoteItem>> {
+  return apiRequest<ClinicalNoteItem>(
+    `/emr/notes/${encodeURIComponent(noteId)}/finalize/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(
+        expectedVersion !== undefined ? { expected_version: expectedVersion } : {},
+      ),
+    },
+  );
+}
+
+export async function downloadEmrDischargeSummaryPdf(
+  encounterId: string,
+  download = true,
+): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+  const path = `/emr/encounters/${encodeURIComponent(encounterId)}/discharge-summary-pdf/${download ? "?download=true" : ""}`;
+  const response = await fetch(base + path, {
+    credentials: "include",
+    headers: { Accept: "application/pdf, application/json" },
+  });
+  if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/pdf")) {
+    throw new Error(`Unable to download discharge summary PDF (HTTP ${response.status}).`);
+  }
+  return response.blob();
+}
+
+export async function downloadEmrPatientClinicalRecordPdf(
+  patientId: string,
+  download = true,
+): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+  const path = `/emr/patients/${encodeURIComponent(patientId)}/clinical-record-pdf/${download ? "?download=true" : ""}`;
+  const response = await fetch(base + path, {
+    credentials: "include",
+    headers: { Accept: "application/pdf, application/json" },
+  });
+  if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/pdf")) {
+    throw new Error(`Unable to download clinical record PDF (HTTP ${response.status}).`);
+  }
+  return response.blob();
+}

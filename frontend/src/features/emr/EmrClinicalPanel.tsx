@@ -15,6 +15,7 @@ import {
   createEncounterDiagnosisApi,
   createEncounterNoteApi,
   createPatientAllergyApi,
+  finalizeClinicalNoteApi,
   listEncounterDiagnosesApi,
   listEncounterNotesApi,
   listPatientAllergiesApi,
@@ -69,6 +70,8 @@ const LABELS = {
     encounterLockedNotice:
       "This encounter is closed; new diagnoses and new notes are locked. You may still append a reasoned amendment to finalized clinical notes.",
     amendButton: "Append amendment",
+    finalizeNoteButton: "Finalize draft note",
+    finalizingNoteButton: "Finalizing...",
     draftFinalizesHint: "Draft — finalizes automatically when consultation is completed.",
     amendHeading: "Controlled Clinical Note Amendment",
     amendmentReasonLabel: "Amendment Reason (Mandatory)",
@@ -115,6 +118,8 @@ const LABELS = {
     encounterLockedNotice:
       "ఈ ఎన్కౌంటర్ పూర్తయింది; కొత్త నిర్ధారణలు మరియు కొత్త నోట్లు నిరోధించబడ్డాయి. ఖరారు చేసిన నోట్లపై కారణంతో సవరణ జోడించవచ్చు.",
     amendButton: "సవరణ జోడించండి",
+    finalizeNoteButton: "డ్రాఫ్ట్ నోట్ ఖరారు చేయి",
+    finalizingNoteButton: "ఖరారు చేస్తోంది...",
     draftFinalizesHint: "డ్రాఫ్ట్ — సంప్రదింపు పూర్తయినప్పుడు ఆటోమేటిక్‌గా ఖరారు అవుతుంది.",
     amendHeading: "నియంత్రిత క్లినికల్ నోట్ సవరణ",
     amendmentReasonLabel: "సవరణ కారణం (తప్పనిసరి)",
@@ -213,6 +218,7 @@ export function EmrClinicalPanel({
   const [amendPlan, setAmendPlan] = useState("");
   const [amendmentReason, setAmendmentReason] = useState("");
   const [savingAmendment, setSavingAmendment] = useState(false);
+  const [finalizingNoteId, setFinalizingNoteId] = useState<string | null>(null);
 
   const loadClinicalRecords = useCallback(async () => {
     setLoading(true);
@@ -412,6 +418,27 @@ export function EmrClinicalPanel({
       });
     } finally {
       setSavingAmendment(false);
+    }
+  }
+
+  async function handleFinalizeDraftNote(note: ClinicalNoteItem) {
+    setFinalizingNoteId(note.id);
+    setActionMessage(null);
+    try {
+      const res = await finalizeClinicalNoteApi(note.id, note.version);
+      setActionMessage({
+        tone: "ok",
+        text: `Finalized clinical note v${res.data.current_version} cleanly.`,
+      });
+      await loadClinicalRecords();
+      onClinicalUpdated?.();
+    } catch (err) {
+      setActionMessage({
+        tone: "err",
+        text: extractApiMessage(err, "Failed to finalize draft clinical note."),
+      });
+    } finally {
+      setFinalizingNoteId(null);
     }
   }
 
@@ -728,7 +755,21 @@ export function EmrClinicalPanel({
                             {t.amendButton}
                           </Button>
                         ) : note.note_status === "draft" ? (
-                          <span className="text-[11px] text-amber-800">{t.draftFinalizesHint}</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] text-amber-800">{t.draftFinalizesHint}</span>
+                            {!isEncounterClosed ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                disabled={finalizingNoteId === note.id}
+                                onClick={() => void handleFinalizeDraftNote(note)}
+                              >
+                                {finalizingNoteId === note.id
+                                  ? t.finalizingNoteButton
+                                  : t.finalizeNoteButton}
+                              </Button>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
 

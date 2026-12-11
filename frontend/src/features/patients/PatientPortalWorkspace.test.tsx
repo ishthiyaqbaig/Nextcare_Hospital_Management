@@ -173,6 +173,16 @@ describe("PatientPortalWorkspace", () => {
       ],
       totalCount: 1,
     });
+    vi.spyOn(api, "getPatientPortalClinicalRecords").mockResolvedValue({
+      patient_id: "pat-uuid-1",
+      uhid: "NC-2026-009999",
+      has_active_allergies: false,
+      allergies: [],
+      completed_encounters: [],
+      follow_up_history: [],
+      referrals: [],
+      certificates: [],
+    });
   });
 
   it("renders authenticated overview with real UHID, summary metrics, and single v4-hero", async () => {
@@ -328,5 +338,116 @@ describe("PatientPortalWorkspace", () => {
         expect.stringMatching(/^pat-cancel-/),
       );
     });
+  });
+
+  it("renders Patient Portal completed medical records, allergies, follow-up plan, and PDF downloads", async () => {
+    const discPdfBlob = new Blob(["%PDF-1.4\n"], { type: "application/pdf" });
+    const certPdfBlob = new Blob(["%PDF-1.4\n"], { type: "application/pdf" });
+    const discSpy = vi
+      .spyOn(api, "downloadPatientDischargeSummaryPdf")
+      .mockResolvedValue(discPdfBlob);
+    const certSpy = vi
+      .spyOn(api, "downloadPatientCertificatePdf")
+      .mockResolvedValue(certPdfBlob);
+    const dlSpy = vi
+      .spyOn(paymentUtils, "triggerBlobDownload")
+      .mockImplementation(() => {});
+
+    vi.spyOn(api, "getPatientPortalClinicalRecords").mockResolvedValue({
+      patient_id: "pat-uuid-1",
+      uhid: "NC-2026-009999",
+      has_active_allergies: true,
+      allergies: [
+        {
+          id: "alg-1",
+          substance: "Sulfa",
+          reaction: "Rash",
+          severity: "high",
+          status: "active",
+        },
+      ],
+      completed_encounters: [
+        {
+          id: "enc-done-1",
+          encounter_number: "ENC-2026-000888",
+          department_name: "General Medicine",
+          doctor_name: "Dr. Arjun Sharma",
+          visit_type: "new",
+          reason: "Fever",
+          follow_up: "Review in 5 days",
+          completed_at_ist: "08 Dec 2026, 12:30 PM IST",
+          diagnoses: [
+            {
+              id: "diag-1",
+              diagnosis_code: "A90",
+              diagnosis_text: "Viral dengue recovery",
+              diagnosis_type: "final",
+              is_primary: true,
+            },
+          ],
+          clinical_notes: [
+            {
+              id: "note-1",
+              note_type: "discharge",
+              note_status: "final",
+              current_version: 1,
+              finalized_at_ist: "08 Dec 2026, 12:28 PM IST",
+              content: { plan: "Oral hydration and rest" },
+            },
+          ],
+          follow_up_plan: {
+            follow_up_date: "2026-12-15",
+            follow_up_department_name: "General Medicine",
+            instructions: "Repeat CBC before review",
+            warning_signs: "High fever or bleeding",
+            status: "scheduled",
+          },
+        },
+      ],
+      follow_up_history: [],
+      referrals: [],
+      certificates: [
+        {
+          id: "cert-pat-1",
+          certificate_number: "CERT-2026-000010",
+          encounter_number: "ENC-2026-000888",
+          certificate_type: "fitness",
+          valid_from: "2026-12-08",
+          valid_to: null,
+          status: "issued",
+          issued_at_ist: "08 Dec 2026, 12:29 PM IST",
+        },
+      ],
+    });
+
+    const { rerender } = renderTab("Overview", "en");
+    expect(
+      await screen.findByText("My Medical Records, Follow-Up & Discharge Summaries"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sulfa \(high\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Viral dengue recovery/i)).toBeInTheDocument();
+    expect(screen.getByText(/Repeat CBC before review/i)).toBeInTheDocument();
+    expect(screen.getByText(/High fever or bleeding/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Discharge Summary PDF" }));
+    await waitFor(() => {
+      expect(discSpy).toHaveBeenCalledWith("enc-done-1", true);
+      expect(dlSpy).toHaveBeenCalledWith(discPdfBlob, "ENC-2026-000888-discharge-summary.pdf");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Certificate PDF" }));
+    await waitFor(() => {
+      expect(certSpy).toHaveBeenCalledWith("cert-pat-1", true);
+      expect(dlSpy).toHaveBeenCalledWith(certPdfBlob, "CERT-2026-000010.pdf");
+    });
+
+    rerender(
+      <MemoryRouter>
+        <PatientPortalWorkspace portal={PATIENT_PORTAL} activeTab="Overview" language="te" />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText("నా వైద్య రికార్డులు, తదుపరి సందర్శన & డిశ్చార్జ్ సారాంశాలు"),
+    ).toBeInTheDocument();
   });
 });
