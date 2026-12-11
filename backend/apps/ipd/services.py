@@ -365,11 +365,23 @@ def record_inpatient_charge_internal(
             status_code=409,
         )
 
-    # Validate authoritative tariff exists (never hardcode or invent prices)
-    resolve_active_tariff(
-        service=service,
-        payer_category=admission.insurance_payer_category or "SELF_PAY",
-    )
+    # Validate authoritative tariff exists (never hardcode or invent prices).
+    # Mirror FR-BIL consumer semantics by checking payer_category first and falling back to SELF_PAY
+    # when no payer-specific contract tariff is registered.
+    payer_cat = (admission.insurance_payer_category or "SELF_PAY").strip() or "SELF_PAY"
+    try:
+        resolve_active_tariff(
+            service_code=service.service_code,
+            payer_category=payer_cat,
+        )
+    except NextCareApiError as exc:
+        if payer_cat != "SELF_PAY" and exc.code == "TARIFF_NOT_CONFIGURED":
+            resolve_active_tariff(
+                service_code=service.service_code,
+                payer_category="SELF_PAY",
+            )
+        else:
+            raise
 
     now = timezone.now()
     event_id = uuid.uuid4()
