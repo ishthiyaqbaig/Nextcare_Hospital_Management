@@ -261,9 +261,8 @@ def _safe_emit_icu_realtime(
             }
         )
         emit_workspace_event(
-            workspace_slug=workspace_slug,
-            department_id=str(department_id),
-            envelope=envelope,
+            f"workspace_{workspace_slug}",
+            envelope,
         )
     except Exception as exc:
         logger.warning("ICU realtime dispatch skipped after non-fatal error: %s", exc)

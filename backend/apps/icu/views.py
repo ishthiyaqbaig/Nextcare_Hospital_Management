@@ -161,7 +161,7 @@ class IcuStayCollectionView(APIView):
             ser.validated_data,
             raw_idempotency_key=request.headers.get("Idempotency-Key"),
         )
-        return api_success(data, request=request, status_code=status_code)
+        return api_success(data, request=request, status=status_code)
 
 
 class IcuStayDetailView(APIView):
@@ -252,7 +252,7 @@ class IcuStayFlowsheetView(APIView):
         return api_success(
             record_icu_flowsheet(request, str(stay_id), ser.validated_data),
             request=request,
-            status_code=201,
+            status=201,
         )
 
 
@@ -299,7 +299,7 @@ class IcuStayDeviceReadingView(APIView):
         return api_success(
             record_icu_device_reading(request, str(stay_id), ser.validated_data),
             request=request,
-            status_code=201,
+            status=201,
         )
 
 
@@ -346,7 +346,7 @@ class IcuStayNoteView(APIView):
         return api_success(
             create_icu_clinical_note(request, str(stay_id), ser.validated_data),
             request=request,
-            status_code=201,
+            status=201,
         )
 
 
@@ -412,7 +412,7 @@ class IcuStayEscalationView(APIView):
         return api_success(
             raise_icu_escalation(request, str(stay_id), ser.validated_data),
             request=request,
-            status_code=201,
+            status=201,
         )
 
 
@@ -503,7 +503,7 @@ class IcuStayTransferView(APIView):
             ser.validated_data,
             raw_idempotency_key=request.headers.get("Idempotency-Key"),
         )
-        return api_success(data, request=request, status_code=status_code)
+        return api_success(data, request=request, status=status_code)
 
 
 class IcuStayDischargeView(APIView):
@@ -537,4 +537,4 @@ class IcuStayDischargeView(APIView):
             ser.validated_data,
             raw_idempotency_key=request.headers.get("Idempotency-Key"),
         )
-        return api_success(data, request=request, status_code=status_code)
+        return api_success(data, request=request, status=status_code)
