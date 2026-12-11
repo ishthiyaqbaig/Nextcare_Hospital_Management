@@ -529,18 +529,21 @@ def list_prescriptions_queryset(request):
                 )
             qs = qs.filter(encounter_id=enc_uuid)
     elif role_code == "R-06":
-        _, grant = _resolve_active_pharmacist_or_admin_context(
+        _, pharmacy_grant = _resolve_active_pharmacist_or_admin_context(
             request=request,
             allowed_roles=("R-06",),
             required_permission=("FR-RX", "prescription", PermissionAction.VIEW),
             audit_resource_type="Prescription",
         )
-        department = grant.user_role.department
-        if department is None:
+        pharmacy_department = pharmacy_grant.user_role.department
+        if pharmacy_department is None:
             return qs.none()
         qs = qs.filter(
-            patient__hospital_id=department.hospital_id,
-            status__in=[PrescriptionStatus.FINALIZED, PrescriptionStatus.CANCELLED]
+            patient__hospital_id=pharmacy_department.hospital_id,
+            department__hospital_id=pharmacy_department.hospital_id,
+            encounter__department__hospital_id=pharmacy_department.hospital_id,
+            encounter__patient_id=F("patient_id"),
+            status__in=[PrescriptionStatus.FINALIZED, PrescriptionStatus.CANCELLED],
         )
         if enc_uuid is not None:
             qs = qs.filter(encounter_id=enc_uuid)
@@ -639,14 +642,20 @@ def get_authorized_prescription(
         return prescription
 
     if allow_pharmacist_read and role_code == "R-06":
-        _, grant = _resolve_active_pharmacist_or_admin_context(
+        _, pharmacy_grant = _resolve_active_pharmacist_or_admin_context(
             request=request,
             allowed_roles=("R-06",),
             required_permission=("FR-RX", "prescription", PermissionAction.VIEW),
             audit_resource_type="Prescription",
         )
-        department = grant.user_role.department
-        if department is None or prescription.patient.hospital_id != department.hospital_id:
+        pharmacy_department = pharmacy_grant.user_role.department
+        if (
+            pharmacy_department is None
+            or prescription.patient.hospital_id != pharmacy_department.hospital_id
+            or prescription.department.hospital_id != pharmacy_department.hospital_id
+            or prescription.encounter.department.hospital_id != pharmacy_department.hospital_id
+            or prescription.encounter.patient_id != prescription.patient_id
+        ):
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND", message="Prescription was not found.", status_code=404
             )

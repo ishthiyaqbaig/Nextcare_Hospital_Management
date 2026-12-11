@@ -4,6 +4,7 @@ import { Activity, AlertTriangle, ClipboardList, FileText, Pill } from "lucide-r
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
+import { RadiologyReportEntry } from "./RadiologyReportEntry";
 import type { NursingAssessment } from "@/features/nursing/types";
 import type { PrescriptionRecord } from "@/features/prescriptions/types";
 import type { PreferredLanguage } from "@/features/patients/types";
@@ -523,6 +524,12 @@ export function EncounterHistoryPanel({
         <EmptyState title={t.emptyTitle} description={t.emptyDescription} />
       ) : (
         <ul className="space-y-2">
+          {timeline?.radiology_integration?.integration_status === "integrated" &&
+            timeline.radiology_integration.items.length === 0 && (
+              <li className="text-xs text-muted">
+                {language === "te" ? "విడుదలైన రేడియాలజీ నివేదికలు లేవు." : "No released radiology reports for these encounters."}
+              </li>
+            )}
           {encounters.map((enc) => {
             const isActive = enc.id === activeEncounterId;
             return (
@@ -563,6 +570,11 @@ export function EncounterHistoryPanel({
                     {enc.follow_up}
                   </p>
                 ) : null}
+                {timeline?.radiology_integration?.items
+                  .filter((report) => report.encounter_id === enc.id)
+                  .map((report) => (
+                    <RadiologyReportEntry key={report.report_id} report={report} patientId={patientId} language={language} />
+                  ))}
                 {enc.diagnoses.length > 0 ? (
                   <p className="mt-1 text-ink">
                     <span className="font-medium text-muted">{t.diagnosesLabel}: </span>
