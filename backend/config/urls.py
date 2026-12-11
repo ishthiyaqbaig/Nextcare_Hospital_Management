@@ -45,4 +45,5 @@ urlpatterns = [
     path("api/v1/cssd/", include("apps.cssd.urls")),
     path("api/v1/payroll/", include("apps.payroll.urls")),
     path("api/v1/assets/", include("apps.assets.urls")),
+    path("api/v1/radiology/", include("apps.radiology.urls")),
 ]

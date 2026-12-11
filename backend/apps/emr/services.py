@@ -301,9 +301,7 @@ def _resolve_active_r04_nursing_context(
             for mod, res, act in required_permissions
         )
         if not authorized:
-            perms_label = ",".join(
-                f"{m}:{r}:{a}" for m, r, a in required_permissions
-            )
+            perms_label = ",".join(f"{m}:{r}:{a}" for m, r, a in required_permissions)
             _record_emr_denial_and_raise(
                 request=request,
                 actor_user=user,
@@ -491,7 +489,8 @@ def _validate_emr_write_context(
         )
     if encounter is not None:
         if encounter.patient_id != patient.id or (
-            supplied_patient_id is not None and supplied_patient_id != encounter.patient_id
+            supplied_patient_id is not None
+            and supplied_patient_id != encounter.patient_id
         ):
             raise NextCareApiError(
                 code="PATIENT_ENCOUNTER_MISMATCH",
@@ -504,7 +503,10 @@ def _validate_emr_write_context(
                 message="Encounter department must be active and clinical.",
                 status_code=409,
             )
-        if not allow_completed_encounter and encounter.status == EncounterStatus.COMPLETED:
+        if (
+            not allow_completed_encounter
+            and encounter.status == EncounterStatus.COMPLETED
+        ):
             raise NextCareApiError(
                 code="ENCOUNTER_ALREADY_COMPLETED",
                 message="New diagnoses or notes cannot be added after consultation completion.",
@@ -570,9 +572,9 @@ def list_patient_allergies(request, patient_id_raw: str):
         required_permissions=EMR_ALLERGY_VIEW_PERMS,
         request=request,
     )
-    qs = PatientAllergy.objects.select_related(
-        "recorded_by", "verified_by"
-    ).filter(patient_id=patient.id)
+    qs = PatientAllergy.objects.select_related("recorded_by", "verified_by").filter(
+        patient_id=patient.id
+    )
 
     status_raw = (request.query_params.get("status") or "").strip()
     if status_raw:
@@ -581,7 +583,9 @@ def list_patient_allergies(request, patient_id_raw: str):
                 code="VALIDATION_ERROR",
                 message=f"Unsupported allergy status '{status_raw}'.",
                 status_code=400,
-                field_errors={"status": [f"Unsupported allergy status '{status_raw}'."]},
+                field_errors={
+                    "status": [f"Unsupported allergy status '{status_raw}'."]
+                },
             )
         qs = qs.filter(status=status_raw)
 
@@ -881,7 +885,10 @@ def create_patient_allergy(
                     )
                     return body
             except OperationalError as exc:
-                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                if (
+                    _is_transient_pg_error(exc)
+                    and attempt < MAX_SERIALIZATION_RETRIES - 1
+                ):
                     time.sleep(0.02 * (attempt + 1))
                     continue
                 raise
@@ -1087,7 +1094,10 @@ def create_encounter_diagnosis(
                     )
                     return body
             except OperationalError as exc:
-                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                if (
+                    _is_transient_pg_error(exc)
+                    and attempt < MAX_SERIALIZATION_RETRIES - 1
+                ):
                     time.sleep(0.02 * (attempt + 1))
                     continue
                 raise
@@ -1148,7 +1158,9 @@ def list_encounter_clinical_notes(request, encounter_id_raw: str):
         outcome=AuditOutcome.SUCCESS,
         after_snapshot={"encounter_id": str(encounter.id)},
     )
-    return _note_queryset().filter(encounter_id=encounter.id).order_by("-created_at", "id")
+    return (
+        _note_queryset().filter(encounter_id=encounter.id).order_by("-created_at", "id")
+    )
 
 
 def create_encounter_clinical_note(
@@ -1323,7 +1335,10 @@ def create_encounter_clinical_note(
                     )
                     return body
             except OperationalError as exc:
-                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                if (
+                    _is_transient_pg_error(exc)
+                    and attempt < MAX_SERIALIZATION_RETRIES - 1
+                ):
                     time.sleep(0.02 * (attempt + 1))
                     continue
                 raise
@@ -1381,7 +1396,10 @@ def amend_clinical_note(
         )
         preview = (
             ClinicalNote.objects.select_related(
-                "encounter", "encounter__doctor", "encounter__doctor__user", "encounter__department"
+                "encounter",
+                "encounter__doctor",
+                "encounter__doctor__user",
+                "encounter__department",
             )
             .filter(id=note_uuid)
             .first()
@@ -1474,7 +1492,10 @@ def amend_clinical_note(
                         )
 
                     expected_version = validated_data.get("expected_version")
-                    if expected_version is not None and note.version != expected_version:
+                    if (
+                        expected_version is not None
+                        and note.version != expected_version
+                    ):
                         raise NextCareApiError(
                             code="VERSION_CONFLICT",
                             message="Clinical note was modified concurrently.",
@@ -1573,7 +1594,10 @@ def amend_clinical_note(
                     )
                     return body
             except OperationalError as exc:
-                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                if (
+                    _is_transient_pg_error(exc)
+                    and attempt < MAX_SERIALIZATION_RETRIES - 1
+                ):
                     time.sleep(0.02 * (attempt + 1))
                     continue
                 raise
@@ -1773,6 +1797,104 @@ def _read_canonical_prescription_integration(
         }
 
 
+def released_radiology_versions(*, patient, encounter_ids):
+    from apps.radiology.models import ImagingReportStatus, ImagingReportVersion
+
+    return ImagingReportVersion.objects.filter(
+        report__hospital_id=patient.hospital_id,
+        report__order__hospital_id=patient.hospital_id,
+        report__order__patient_id=patient.id,
+        report__order__encounter_id__in=encounter_ids,
+        status__in=[ImagingReportStatus.RELEASED, ImagingReportStatus.SUPERSEDED],
+        released_at__isnull=False,
+        approved_at__isnull=False,
+        approved_by__isnull=False,
+    )
+
+
+def _read_released_radiology_integration(
+    *, patient: Patient, encounter_ids: list[uuid.UUID]
+) -> dict[str, Any]:
+    """Read the released FR-RAD source-of-truth without creating an EMR projection."""
+    if not encounter_ids:
+        return {"integration_status": "integrated", "dependency": None, "items": []}
+    versions = (
+        released_radiology_versions(patient=patient, encounter_ids=encounter_ids)
+        .order_by("report_id", "-version")
+        .distinct("report_id")
+        .select_related("report__order__procedure__modality", "approved_by")
+    )
+    items = []
+    for version in sorted(versions, key=lambda row: row.released_at, reverse=True):
+        report = version.report
+        items.append(
+            {
+                "report_id": str(report.id),
+                "report_number": report.report_number,
+                "encounter_id": str(report.order.encounter_id),
+                "order_number": report.order.order_number,
+                "procedure": report.order.procedure.name,
+                "modality": report.order.procedure.modality.name,
+                "findings": version.findings,
+                "impression": version.impression,
+                "recommendations": version.recommendations,
+                "version": version.version,
+                "radiologist": version.approved_by.full_name,
+                "released_at": version.released_at,
+                "completed_at": report.order.completed_at,
+            }
+        )
+    return {"integration_status": "integrated", "dependency": None, "items": items}
+
+
+def _read_released_laboratory_integration(*, patient: Patient) -> dict[str, Any]:
+    """Read released laboratory data directly from FR-LAB without copying it into EMR."""
+    try:
+        from apps.laboratory.models import LabReport, LabReportStatus
+    except ImportError:
+        return {
+            "integration_status": "pending_integration",
+            "dependency": "Canonical apps.laboratory read contract unavailable.",
+            "items": [],
+        }
+
+    reports = (
+        LabReport.objects.select_related("order")
+        .prefetch_related("versions")
+        .filter(
+            order__patient_id=patient.id,
+            released_at__isnull=False,
+            status__in=(LabReportStatus.RELEASED, LabReportStatus.CORRECTED),
+            versions__status=LabReportStatus.RELEASED,
+            versions__released_at__isnull=False,
+        )
+        .distinct()
+        .order_by("-released_at", "-created_at")[:50]
+    )
+    items = []
+    for report in reports:
+        versions = [
+            version
+            for version in report.versions.all()
+            if version.status == LabReportStatus.RELEASED and version.released_at is not None
+        ]
+        version = max(versions, key=lambda candidate: candidate.version, default=None)
+        if version is None:
+            continue
+        items.append(
+            {
+                "id": report.id,
+                "report_number": report.report_number,
+                "order_number": report.order.order_number,
+                "encounter_id": report.order.encounter_id,
+                "status": report.status,
+                "released_at": report.released_at,
+                "results": (version.snapshot or {}).get("results", []),
+            }
+        )
+    return {"integration_status": "integrated", "dependency": None, "items": items}
+
+
 def build_patient_timeline_response_data(
     request,
     *,
@@ -1869,6 +1991,10 @@ def build_patient_timeline_response_data(
         "prescription_integration": _read_canonical_prescription_integration(
             request, patient=patient, encounter_ids=enc_ids
         ),
+        "radiology_integration": _read_released_radiology_integration(
+            patient=patient, encounter_ids=enc_ids
+        ),
+        "laboratory_integration": _read_released_laboratory_integration(patient=patient),
     }
 
 

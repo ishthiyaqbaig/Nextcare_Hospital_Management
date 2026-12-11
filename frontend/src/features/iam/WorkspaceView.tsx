@@ -25,6 +25,7 @@ import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
 import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
+import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import {
   getCoreText,
@@ -46,6 +47,7 @@ const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "finance",
   "hrms",
   "patient",
+  "radiology",
 ]);
 
 export function WorkspaceView({
@@ -56,7 +58,10 @@ export function WorkspaceView({
   const { slug } = useParams();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
-  const portal = findPortalBySlug(slug);
+  let portal = findPortalBySlug(slug);
+  if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
+    portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  }
   const [activeTab, setActiveTab] = useState("Overview");
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -184,6 +189,8 @@ export function WorkspaceView({
         <HousekeepingWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "CSSD" ? (
         <CssdWorkspace portal={portal} />
+      ) : portal.slug === "radiology" ? (
+        <RadiologyWorkspace activeTab={safeActiveTab} />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}
