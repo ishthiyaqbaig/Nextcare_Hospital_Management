@@ -7,6 +7,7 @@ import { PortalGateway } from "@/features/iam/PortalGateway";
 import { PortalLogin } from "@/features/iam/PortalLogin";
 import { WorkspaceView } from "@/features/iam/WorkspaceView";
 import { PublicWebsitePage } from "@/features/public/PublicWebsitePage";
+import { PublicQueueDisplayPage } from "@/features/queue/PublicQueueDisplayPage";
 import { I18nProvider, useI18n } from "@/lib/i18n/translations";
 import { ThemeProvider, useTheme } from "@/lib/theme/ThemeProvider";
 
@@ -35,6 +36,7 @@ function ShellRoutes() {
           element={<WorkspaceView language={language} />}
         />
         <Route path="/public" element={<PublicWebsitePage />} />
+        <Route path="/queue-display" element={<PublicQueueDisplayPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <footer className="border-t border-line py-4 text-center text-xs text-muted">

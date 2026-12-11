@@ -177,6 +177,7 @@ const COPY = {
     portalCardTitle: "Hospital Portals",
     portalCardBody:
       "Existing portal-enrolled patients and authorized hospital staff can sign in below using their separate portals.",
+    liveQueueDisplay: "Live Queue Display",
     footerDesc:
       "Patient-centred multi-speciality healthcare connecting urban, semi-urban, and rural communities.",
     footerLinksTitle: "Hospital Links",
@@ -308,6 +309,7 @@ const COPY = {
     portalCardTitle: "ఆసుపత్రి పోర్టల్స్",
     portalCardBody:
       "రోగులు మరియు అధికారం పొందిన ఆసుపత్రి సిబ్బంది క్రింది ప్రత్యేక లింకుల ద్వారా లాగిన్ అవ్వవచ్చు.",
+    liveQueueDisplay: "లైవ్ క్యూ బోర్డ్",
     footerDesc: "పట్టణ, అర్ధ-పట్టణ మరియు గ్రామీణ ప్రజలకు నాణ్యమైన, సమన్వయ ఆరోగ్య సేవలు.",
     footerLinksTitle: "ఆసుపత్రి విభాగాలు",
     footerPortalsTitle: "పోర్టల్ ప్రవేశం",
@@ -718,6 +720,12 @@ export function PublicWebsitePage() {
                 className="inline-flex items-center rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm font-medium text-ink hover:border-primary transition-colors"
               >
                 {t.staffLogin}
+              </Link>
+              <Link
+                to="/queue-display"
+                className="inline-flex items-center rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm font-medium text-ink hover:border-primary transition-colors"
+              >
+                {t.liveQueueDisplay}
               </Link>
             </div>
           </Card>

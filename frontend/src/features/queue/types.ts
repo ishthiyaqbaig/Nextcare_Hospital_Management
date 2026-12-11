@@ -27,12 +27,32 @@ export interface QueueTokenItem {
   counter_label: string;
   status: QueueTokenStatus;
   skip_reason: string;
+  cancel_reason?: string;
+  cancelled_at?: string | null;
   called_at: string | null;
   started_at: string | null;
   completed_at: string | null;
   version: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface QueueDepartmentItem {
+  id: string;
+  code: string;
+  name: string;
+  allows_appointments: boolean;
+  approved_counters: string[];
+}
+
+export interface QueueBoardSummary {
+  waiting: number;
+  called: number;
+  recalled: number;
+  in_service: number;
+  skipped: number;
+  completed: number;
+  active_total: number;
 }
 
 export interface QueueDisplayTokenItem {
@@ -51,7 +71,31 @@ export interface QueueDisplayBoard {
   department_name: string;
   queue_date: string;
   timezone: string;
+  approved_counters?: string[];
+  summary?: QueueBoardSummary;
   tokens: QueueDisplayTokenItem[];
+}
+
+export interface PublicQueueDisplayTokenItem {
+  token_number: string;
+  display_token: string;
+  status: QueueTokenStatus;
+  priority: number;
+  counter_label: string;
+  updated_at: string;
+}
+
+export interface PublicQueueDisplayBoard {
+  department_id: string;
+  department_code: string;
+  department_name: string;
+  queue_date: string;
+  timezone: string;
+  departments: Array<{ id: string; code: string; name: string }>;
+  now_serving: PublicQueueDisplayTokenItem[];
+  waiting_next: PublicQueueDisplayTokenItem[];
+  summary: QueueBoardSummary;
+  tokens: PublicQueueDisplayTokenItem[];
 }
 
 export interface AppointmentCheckInResponse {

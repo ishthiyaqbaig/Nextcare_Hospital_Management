@@ -97,6 +97,8 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "queue.token.started": frozenset({"queue_token"}),
     "queue.token.completed": frozenset({"queue_token"}),
     "queue.token.skipped": frozenset({"queue_token"}),
+    "queue.token.cancelled": frozenset({"queue_token"}),
+    "queue.token.priority_updated": frozenset({"queue_token"}),
     "appointment.status_changed": frozenset({"appointment"}),
     "billing.charge.accepted": frozenset({"billing_charge_request"}),
     "billing.charge.reconciliation_required": frozenset({"billing_charge_request"}),
