@@ -671,14 +671,17 @@ def test_concurrent_nursing_completion_and_seed_demo_nurse_idempotency():
 
     def attempt_complete(idx: int):
         close_old_connections()
-        c = APIClient()
-        _attach_session(c, staff["nurse_opd_user"], staff["grant_opd"])
-        return c.post(
-            f"/api/v1/nursing/assessments/{assmt_id}/complete/",
-            data={"handoff_confirmed": True, "handoff_note": f"Attempt {idx}"},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"nur-conc-comp-{idx}",
-        )
+        try:
+            c = APIClient()
+            _attach_session(c, staff["nurse_opd_user"], staff["grant_opd"])
+            return c.post(
+                f"/api/v1/nursing/assessments/{assmt_id}/complete/",
+                data={"handoff_confirmed": True, "handoff_note": f"Attempt {idx}"},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"nur-conc-comp-{idx}",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(attempt_complete, [1, 2]))
