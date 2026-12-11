@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
+import { BedManagementPanel } from "@/features/beds/BedManagementPanel";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -52,7 +53,8 @@ type ConfigSection =
   | "specializations"
   | "service-catalog"
   | "tariffs"
-  | "sequences";
+  | "sequences"
+  | "wards-beds";
 
 const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string }[] = [
   { key: "departments", label: "Departments", teLabel: "విభాగాలు" },
@@ -60,6 +62,7 @@ const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string }[] =
   { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా" },
   { key: "tariffs", label: "Tariffs & Resolve", teLabel: "టారిఫ్ & ధరలు" },
   { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు" },
+  { key: "wards-beds", label: "Wards & Beds", teLabel: "వార్డులు & పడకలు" },
 ];
 
 const ADMIN_TEXT = {
@@ -1288,6 +1291,18 @@ export function AdministrationWorkspace({
                 )}
               </Card>
             </div>
+          ) : configSection === "wards-beds" ? (
+            <BedManagementPanel
+              language={lang}
+              canConfigure
+              canUpdateStatus
+              showConfigurationSection
+              departments={departments.map((d) => ({
+                id: d.id,
+                code: d.code,
+                name: d.name,
+              }))}
+            />
           ) : (
             <div className="space-y-5">
               <Card>
