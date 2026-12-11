@@ -278,6 +278,13 @@ SPECTACULAR_SETTINGS = {
             ("step_down_ward", "step_down_ward"),
         ),
         "ApproveRejectDecisionEnum": (("approve", "approve"), ("reject", "reject")),
+        "PreferredLanguageEnum": "apps.patients.models.PreferredLanguage",
+        "PortalDelegationRelationshipEnum": "apps.patients.models.PortalDelegationRelationship",
+        "PortalDelegationVerificationStatusEnum": "apps.patients.models.PortalDelegationVerificationStatus",
+        "PortalDelegationStatusEnum": "apps.patients.models.PortalDelegationStatus",
+        "RescheduleRequestStatusEnum": "apps.patients.models.RescheduleRequestStatus",
+        "PortalFeedbackCategoryEnum": "apps.patients.models.PortalFeedbackCategory",
+        "IoCategoryEnum": "apps.nursing.models.IoCategory",
     },
 }
 

@@ -1950,6 +1950,81 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/appointments/reschedule-requests/{request_id}/decide/:
+    post:
+      operationId: api_v1_appointments_reschedule_requests_decide_create
+      description: Approve or reject a patient-initiated reschedule request as Receptionist
+        (`FR-APT` / `FR-POR`).
+      summary: Approve or reject a pending patient appointment reschedule request
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: request_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRescheduleDecideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRescheduleDecideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRescheduleDecideRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalRescheduleRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/appointments/schedules/{schedule_id}/:
     patch:
       operationId: api_v1_appointments_schedules_partial_update
@@ -15630,6 +15705,80 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/patient/appointments/{appointment_id}/reschedule/:
+    post:
+      operationId: api_v1_patient_appointments_reschedule_create
+      description: Submit a patient appointment reschedule request awaiting receptionist
+        approval (FR-POR / FR-APT).
+      summary: Request appointment reschedule awaiting receptionist approval (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: appointment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRescheduleSubmitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRescheduleSubmitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRescheduleSubmitRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalRescheduleRequest'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalRescheduleRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/patient/availability/:
     get:
       operationId: api_v1_patient_availability_retrieve
@@ -15790,6 +15939,404 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/patient/consultations/:
+    get:
+      operationId: api_v1_patient_consultations_retrieve
+      description: Patient-safe My Consultations & inpatient hospitalization history
+        (FR-POR).
+      summary: Get My Consultations (OPD + IPD history) (FR-POR)
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalConsultations'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/delegations/:
+    get:
+      operationId: api_v1_patient_delegations_retrieve
+      description: List or initiate patient portal guardian/dependent delegations
+        (FR-POR).
+      summary: List guardian & grantor delegations (FR-POR)
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_patient_delegations_create
+      description: List or initiate patient portal guardian/dependent delegations
+        (FR-POR).
+      summary: Create or request a consented guardian/dependent delegation (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalDelegation'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalDelegation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/delegations/{delegation_id}/revoke/:
+    post:
+      operationId: api_v1_patient_delegations_revoke_create
+      description: Revoke delegation & withdraw linked PatientConsent immediately
+        (FR-POR).
+      summary: Revoke guardian/dependent portal delegation and withdraw consent (FR-POR)
+      parameters:
+      - in: path
+        name: delegation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationRevokeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationRevokeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationRevokeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalDelegation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/delegations/{delegation_id}/verify/:
+    post:
+      operationId: api_v1_patient_delegations_verify_create
+      description: Subject patient consent approval/rejection for a pending portal
+        delegation (FR-POR).
+      summary: Approve or reject a pending delegation as the subject patient (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: delegation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationVerifyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationVerifyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationVerifyRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalDelegation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/dependents/:
+    get:
+      operationId: api_v1_patient_dependents_list
+      description: List verified active dependent accounts the authenticated guardian
+        can switch into (FR-POR).
+      summary: List authorized dependent patients for guardian portal switching (FR-POR)
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalDelegation'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/discharge-summaries/:
+    get:
+      operationId: api_v1_patient_discharge_summaries_list
+      description: List finalized IPD discharge summaries for the authorized patient
+        (FR-POR).
+      summary: List finalized inpatient discharge summaries (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalDischargeSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/discharge-summaries/{summary_id}/pdf/:
+    get:
+      operationId: api_v1_patient_discharge_summaries_pdf_retrieve
+      description: Download/preview finalized IPD Discharge Summary PDF with strict
+        ownership & status guard.
+      summary: Download own finalized IPD discharge summary PDF (FR-POR)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      - in: path
+        name: summary_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/patient/doctors/:
     get:
       operationId: api_v1_patient_doctors_list
@@ -15903,6 +16450,133 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/feedback/:
+    get:
+      operationId: api_v1_patient_feedback_list
+      description: List or submit patient portal care experience feedback (FR-POR).
+      summary: List own patient feedback submissions (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalFeedback'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_patient_feedback_create
+      description: List or submit patient portal care experience feedback (FR-POR).
+      summary: Submit patient portal feedback (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalFeedbackCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalFeedbackCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalFeedbackCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalFeedback'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalFeedback'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/follow-up-reminders/:
+    get:
+      operationId: api_v1_patient_follow_up_reminders_list
+      description: Return follow-up and appointment reminders for the authorized patient
+        (FR-POR).
+      summary: List follow-up & appointment reminders (FR-POR)
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalFollowUpReminder'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
             application/json:
               schema:
                 type: object
@@ -16091,8 +16765,9 @@ paths:
   /api/v1/patient/me/:
     get:
       operationId: api_v1_patient_me_retrieve
-      description: Return authenticated patient's own profile (`GET /api/v1/patient/me/`).
-      summary: Get own patient portal profile (FR-POR)
+      description: Return or update safe preferences on authenticated patient's profile
+        (`GET/PATCH /api/v1/patient/me/`).
+      summary: Get own (or active dependent) patient portal profile (FR-POR)
       tags:
       - Patient Portal
       security:
@@ -16103,6 +16778,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PatientPortalProfile'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_patient_me_partial_update
+      description: Return or update safe preferences on authenticated patient's profile
+        (`GET/PATCH /api/v1/patient/me/`).
+      summary: Update own safe patient portal preferences (FR-POR)
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPatientPortalSelfPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPatientPortalSelfPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPatientPortalSelfPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
         '401':
           content:
@@ -16234,6 +16957,51 @@ paths:
         '404':
           content:
             application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/payments/online-initiate/:
+    post:
+      operationId: api_v1_patient_payments_online_initiate_create
+      description: Fail closed until an approved online payment gateway vendor contract
+        is configured (FR-POR).
+      summary: Initiate online payment (fails closed 424 without approved vendor)
+        (FR-POR)
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalOnlinePaymentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalOnlinePaymentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalOnlinePaymentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
               schema:
                 type: object
                 additionalProperties: {}
@@ -16435,6 +17203,216 @@ paths:
                 additionalProperties: {}
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/refunds/:
+    get:
+      operationId: api_v1_patient_refunds_list
+      description: List My Refunds or submit a pending refund request requiring staff
+        approval (FR-POR / FR-PAY).
+      summary: List own refund requests (My Refunds) (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalRefund'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_patient_refunds_create
+      description: List My Refunds or submit a pending refund request requiring staff
+        approval (FR-POR / FR-PAY).
+      summary: Submit patient refund request awaiting Finance approval (no auto-settlement)
+        (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRefundCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRefundCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalRefundCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalRefund'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalRefund'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/reschedule-requests/:
+    get:
+      operationId: api_v1_patient_reschedule_requests_list
+      description: List own patient appointment reschedule requests (FR-POR).
+      summary: List own appointment reschedule requests (FR-POR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Patient Portal
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPortalRescheduleRequest'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patient/result-access/renew/:
+    post:
+      operationId: api_v1_patient_result_access_renew_create
+      description: Renew expired 15-day released diagnostic report access with password
+        verification (FR-POR).
+      summary: Renew expired 15-day released-result access window (FR-POR)
+      tags:
+      - Patient Portal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalResultRenewRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalResultRenewRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalResultRenewRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
           content:
             application/json:
               schema:
@@ -17483,6 +18461,115 @@ paths:
                 additionalProperties: {}
           description: ''
         '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patients/{patient_id}/portal-reactivate/:
+    post:
+      operationId: api_v1_patients_portal_reactivate_create
+      description: Authorized staff reactivation of expired 15-day patient portal
+        result access (FR-POR).
+      summary: Reactivate patient portal released-result access window after 15-day
+        inactivity (FR-POR)
+      parameters:
+      - in: path
+        name: patient_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patients
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalResultStatus'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/patients/delegations/{delegation_id}/verify/:
+    post:
+      operationId: api_v1_patients_delegations_verify_create
+      description: Authorized staff verification of guardian relationship & consent
+        for portal delegation (FR-POR).
+      summary: Verify or reject a patient portal delegation request as authorized
+        staff (FR-POR)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Mandatory client-generated idempotency key (1..120 printable
+          ASCII).
+        required: true
+      - in: path
+        name: delegation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Patients
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationVerifyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationVerifyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientPortalDelegationVerifyRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPortalDelegation'
+          description: ''
+        '400':
           content:
             application/json:
               schema:
@@ -22230,28 +23317,6 @@ components:
         * `in_progress` - In Progress
         * `completed` - Completed
         * `skipped` - Skipped
-    CategoryEnum:
-      enum:
-      - oral
-      - iv_fluid
-      - blood_product
-      - enteral_feed
-      - urine
-      - drain
-      - emesis
-      - stool
-      - other
-      type: string
-      description: |-
-        * `oral` - Oral Fluid
-        * `iv_fluid` - IV Fluid / Infusion
-        * `blood_product` - Blood / Blood Product
-        * `enteral_feed` - Enteral / NG Feed
-        * `urine` - Urine Output
-        * `drain` - Surgical / Chest Drain
-        * `emesis` - Emesis / Suction
-        * `stool` - Liquid Stool
-        * `other` - Other
     CertificateTypeEnum:
       enum:
       - sick_leave
@@ -27207,7 +28272,7 @@ components:
         entry_type:
           $ref: '#/components/schemas/EntryTypeEnum'
         category:
-          $ref: '#/components/schemas/CategoryEnum'
+          $ref: '#/components/schemas/IoCategoryEnum'
         route_or_site:
           type: string
           default: ''
@@ -27252,7 +28317,7 @@ components:
         entry_type:
           $ref: '#/components/schemas/EntryTypeEnum'
         category:
-          $ref: '#/components/schemas/CategoryEnum'
+          $ref: '#/components/schemas/IoCategoryEnum'
         route_or_site:
           type: string
           maxLength: 80
@@ -27548,6 +28613,28 @@ components:
       description: |-
         * `OPD` - OPD
         * `OTHER` - Other
+    IoCategoryEnum:
+      enum:
+      - oral
+      - iv_fluid
+      - blood_product
+      - enteral_feed
+      - urine
+      - drain
+      - emesis
+      - stool
+      - other
+      type: string
+      description: |-
+        * `oral` - Oral Fluid
+        * `iv_fluid` - IV Fluid / Infusion
+        * `blood_product` - Blood / Blood Product
+        * `enteral_feed` - Enteral / NG Feed
+        * `urine` - Urine Output
+        * `drain` - Surgical / Chest Drain
+        * `emesis` - Emesis / Suction
+        * `stool` - Liquid Stool
+        * `other` - Other
     IpdProgressNoteTypeEnum:
       enum:
       - round_note
@@ -32839,6 +33926,48 @@ components:
           allOf:
           - $ref: '#/components/schemas/EmergencyContactInputRequest'
           nullable: true
+    PatchedPatientPortalSelfPatchRequest:
+      type: object
+      description: Strict self-editable preferences; identity/linking fields are disallowed.
+      properties:
+        preferred_language:
+          $ref: '#/components/schemas/PreferredLanguageEnum'
+        email:
+          type: string
+          format: email
+          nullable: true
+        mobile_secondary:
+          type: string
+          nullable: true
+          maxLength: 20
+        address_line_1:
+          type: string
+          nullable: true
+          maxLength: 200
+        address_line_2:
+          type: string
+          nullable: true
+          maxLength: 200
+        village_or_locality:
+          type: string
+          nullable: true
+          maxLength: 120
+        mandal_or_taluk:
+          type: string
+          nullable: true
+          maxLength: 120
+        district:
+          type: string
+          nullable: true
+          maxLength: 100
+        state:
+          type: string
+          nullable: true
+          maxLength: 100
+        pin_code:
+          type: string
+          nullable: true
+          pattern: ^(?:[0-9]{6})?$
     PatchedPrescriptionUpdateRequest:
       type: object
       properties:
@@ -33333,6 +34462,323 @@ components:
       - patient_id
       - referrals
       - uhid
+    PatientPortalConsultations:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        uhid:
+          type: string
+        opd_consultations:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        ipd_admissions:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - ipd_admissions
+      - opd_consultations
+      - patient_id
+      - uhid
+    PatientPortalDelegation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        guardian_user:
+          type: string
+          format: uuid
+        guardian_username:
+          type: string
+          readOnly: true
+        guardian_record:
+          type: string
+          format: uuid
+          nullable: true
+        consent_record:
+          type: string
+          format: uuid
+          nullable: true
+        consent_status:
+          type: string
+          readOnly: true
+          nullable: true
+        relationship:
+          $ref: '#/components/schemas/PortalDelegationRelationshipEnum'
+        verification_status:
+          $ref: '#/components/schemas/PortalDelegationVerificationStatusEnum'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PortalDelegationStatusEnum'
+          default: pending_consent
+        scope_clinical:
+          type: boolean
+        scope_appointments:
+          type: boolean
+        scope_billing:
+          type: boolean
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+        verified_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+        revocation_reason:
+          type: string
+          maxLength: 300
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - consent_status
+      - created_at
+      - guardian_user
+      - guardian_username
+      - id
+      - patient
+      - patient_name
+      - patient_uhid
+      - relationship
+    PatientPortalDelegationCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        guardian_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        guardian_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        relationship:
+          $ref: '#/components/schemas/PortalDelegationRelationshipEnum'
+        scope_clinical:
+          type: boolean
+          default: true
+        scope_appointments:
+          type: boolean
+          default: true
+        scope_billing:
+          type: boolean
+          default: true
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - patient_id
+      - relationship
+    PatientPortalDelegationRevokeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - reason
+    PatientPortalDelegationVerifyRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/ApproveRejectDecisionEnum'
+        guardian_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        witness_name:
+          type: string
+          default: ''
+          maxLength: 160
+        reason:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - decision
+    PatientPortalDischargeSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        summary_number:
+          type: string
+          maxLength: 40
+        admission:
+          type: string
+          format: uuid
+        admission_number:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        discharge_type:
+          $ref: '#/components/schemas/DischargeTypeEnum'
+        final_diagnosis:
+          type: string
+          maxLength: 500
+        hospital_course:
+          type: string
+        procedures_performed:
+          type: string
+        discharge_medications_note:
+          type: string
+        follow_up_instructions:
+          type: string
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        condition_at_discharge:
+          type: string
+          maxLength: 200
+        approved_at:
+          type: string
+          format: date-time
+        approved_at_ist:
+          type: string
+          readOnly: true
+      required:
+      - admission
+      - admission_number
+      - approved_at_ist
+      - department_name
+      - encounter
+      - final_diagnosis
+      - hospital_course
+      - id
+      - summary_number
+    PatientPortalFeedback:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        feedback_number:
+          type: string
+          maxLength: 40
+        patient:
+          type: string
+          format: uuid
+        encounter:
+          type: string
+          format: uuid
+          nullable: true
+        doctor:
+          type: string
+          format: uuid
+          nullable: true
+        rating:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        category:
+          $ref: '#/components/schemas/PortalFeedbackCategoryEnum'
+        comments:
+          type: string
+        submitted_at:
+          type: string
+          format: date-time
+      required:
+      - feedback_number
+      - id
+      - patient
+      - rating
+    PatientPortalFeedbackCreateRequest:
+      type: object
+      properties:
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+        category:
+          allOf:
+          - $ref: '#/components/schemas/PortalFeedbackCategoryEnum'
+          default: general
+        comments:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - rating
+    PatientPortalFollowUpReminder:
+      type: object
+      properties:
+        source:
+          type: string
+        reference_id:
+          type: string
+          format: uuid
+        reference_number:
+          type: string
+        due_date:
+          type: string
+        department_name:
+          type: string
+          nullable: true
+        doctor_name:
+          type: string
+          nullable: true
+        status:
+          type: string
+        instructions:
+          type: string
+        overdue:
+          type: boolean
+      required:
+      - department_name
+      - doctor_name
+      - due_date
+      - instructions
+      - overdue
+      - reference_id
+      - reference_number
+      - source
+      - status
     PatientPortalInvoice:
       type: object
       properties:
@@ -33475,6 +34921,24 @@ components:
       - release_date_ist
       - report_number
       - results
+    PatientPortalOnlinePaymentRequest:
+      type: object
+      properties:
+        invoice_id:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        preferred_channel:
+          type: string
+          minLength: 1
+          default: upi
+          maxLength: 40
+      required:
+      - amount
+      - invoice_id
     PatientPortalOverview:
       type: object
       description: Real aggregated overview metrics for the authenticated patient.
@@ -33825,6 +35289,226 @@ components:
       - sequence_number
       - started_at_ist
       - token_number
+    PatientPortalRefund:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        refund_number:
+          type: string
+          maxLength: 40
+        payment:
+          type: string
+          format: uuid
+        payment_number:
+          type: string
+          readOnly: true
+        invoice:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        currency:
+          type: string
+          maxLength: 3
+        reason:
+          type: string
+          maxLength: 300
+        status:
+          $ref: '#/components/schemas/RefundStatusEnum'
+        requested_at:
+          type: string
+          format: date-time
+        requested_at_ist:
+          type: string
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        rejected_at:
+          type: string
+          format: date-time
+          nullable: true
+        rejection_reason:
+          type: string
+          maxLength: 300
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        refund_method:
+          oneOf:
+          - $ref: '#/components/schemas/PaymentMethodEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        notes:
+          type: string
+          maxLength: 250
+      required:
+      - amount
+      - id
+      - invoice
+      - invoice_number
+      - payment
+      - payment_number
+      - reason
+      - refund_number
+      - requested_at
+      - requested_at_ist
+    PatientPortalRefundCreateRequest:
+      type: object
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+        notes:
+          type: string
+          default: ''
+          maxLength: 250
+      required:
+      - amount
+      - payment_id
+      - reason
+    PatientPortalRescheduleDecideRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/ApproveRejectDecisionEnum'
+        remarks:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - decision
+    PatientPortalRescheduleRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_number:
+          type: string
+          maxLength: 40
+        appointment:
+          type: string
+          format: uuid
+        appointment_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+        requested_doctor:
+          type: string
+          format: uuid
+          nullable: true
+        requested_department:
+          type: string
+          format: uuid
+          nullable: true
+        requested_department_name:
+          type: string
+          readOnly: true
+          nullable: true
+        requested_start_at:
+          type: string
+          format: date-time
+        requested_end_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          maxLength: 300
+        status:
+          $ref: '#/components/schemas/RescheduleRequestStatusEnum'
+        requested_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        decision_remarks:
+          type: string
+          maxLength: 300
+      required:
+      - appointment
+      - appointment_number
+      - id
+      - patient
+      - reason
+      - request_number
+      - requested_department_name
+      - requested_end_at
+      - requested_start_at
+    PatientPortalRescheduleSubmitRequest:
+      type: object
+      properties:
+        new_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        new_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        new_start_at:
+          type: string
+          format: date-time
+        new_end_at:
+          type: string
+          format: date-time
+          nullable: true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - new_start_at
+      - reason
+    PatientPortalResultRenewRequest:
+      type: object
+      properties:
+        confirm_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - confirm_password
+    PatientPortalResultStatus:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        reactivated_at:
+          type: string
+          format: date-time
+        inactivity_window_days:
+          type: integer
+        result_access_expired:
+          type: boolean
+      required:
+      - inactivity_window_days
+      - patient_id
+      - reactivated_at
+      - result_access_expired
     PatientRadiologyReport:
       type: object
       properties:
@@ -34282,6 +35966,58 @@ components:
         * `sign_in` - Sign-In
         * `time_out` - Time-Out
         * `sign_out` - Sign-Out
+    PortalDelegationRelationshipEnum:
+      enum:
+      - parent
+      - legal_guardian
+      - spouse
+      - child
+      - caregiver
+      type: string
+      description: |-
+        * `parent` - Parent
+        * `legal_guardian` - Legal Guardian
+        * `spouse` - Spouse
+        * `child` - Adult Child / Caregiver
+        * `caregiver` - Authorized Caregiver
+    PortalDelegationStatusEnum:
+      enum:
+      - pending_consent
+      - active
+      - revoked
+      - expired
+      type: string
+      description: |-
+        * `pending_consent` - Pending Consent / Verification
+        * `active` - Active
+        * `revoked` - Revoked
+        * `expired` - Expired
+    PortalDelegationVerificationStatusEnum:
+      enum:
+      - pending
+      - verified
+      - rejected
+      type: string
+      description: |-
+        * `pending` - Pending Verification
+        * `verified` - Verified
+        * `rejected` - Rejected
+    PortalFeedbackCategoryEnum:
+      enum:
+      - consultation
+      - nursing
+      - diagnostics
+      - billing
+      - facility
+      - general
+      type: string
+      description: |-
+        * `consultation` - Doctor Consultation
+        * `nursing` - Nursing Care
+        * `diagnostics` - Laboratory & Radiology
+        * `billing` - Billing & Refunds
+        * `facility` - Hospital Facility
+        * `general` - General Experience
     PortalSummary:
       type: object
       properties:
@@ -35465,6 +37201,18 @@ components:
         * `care_plan_review` - Care Plan Senior Review
         * `shift_handover_signoff` - Shift Handover Sign-Off
         * `clinical_escalation` - Ward / ICU Clinical Escalation
+    RescheduleRequestStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending Receptionist Approval
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
     ResultTypeEnum:
       enum:
       - numeric

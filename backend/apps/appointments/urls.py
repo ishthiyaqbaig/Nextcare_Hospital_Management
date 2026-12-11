@@ -11,6 +11,7 @@ from .views import (
     AppointmentNoShowView,
     AppointmentRejectView,
     AppointmentReminderView,
+    AppointmentRescheduleRequestDecideView,
     AppointmentRescheduleView,
     DoctorDetailPatchView,
     DoctorEligibleStaffView,
@@ -45,6 +46,11 @@ urlpatterns = [
         "availability/",
         AppointmentAvailabilityView.as_view(),
         name="appointments-availability",
+    ),
+    path(
+        "reschedule-requests/<str:request_id>/decide/",
+        AppointmentRescheduleRequestDecideView.as_view(),
+        name="appointments-reschedule-request-decide",
     ),
     path("", AppointmentCollectionView.as_view(), name="appointments-collection"),
     path(

@@ -128,6 +128,8 @@ class Command(BaseCommand):
             ("ICU_NOTE", "ICUN"),
             ("ICU_ESCALATION", "ICUE"),
             ("REFUND", "RFD"),
+            ("RESCHEDULE_REQUEST", "RREQ"),
+            ("PORTAL_FEEDBACK", "PFBK"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
                 document_type=doc_type,
@@ -365,6 +367,8 @@ class Command(BaseCommand):
             ("FR-ICU", "escalation", PermissionAction.CREATE),
             ("FR-ICU", "escalation", PermissionAction.APPROVE),
             ("FR-POR", "own_records", PermissionAction.VIEW),
+            ("FR-POR", "delegation", PermissionAction.APPROVE),
+            ("FR-POR", "portal_access", PermissionAction.APPROVE),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
         perms: dict[tuple[str, str, str], Permission] = {}
@@ -549,6 +553,10 @@ class Command(BaseCommand):
             ("R-11", ("FR-PAY", "refund", PermissionAction.APPROVE), ScopeType.HOSPITAL),
             ("R-11", ("FR-PAY", "refund", PermissionAction.REJECT), ScopeType.HOSPITAL),
             ("R-12", ("FR-ADM", "departments", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-POR", "delegation", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-POR", "portal_access", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-POR", "delegation", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-POR", "portal_access", PermissionAction.APPROVE), ScopeType.HOSPITAL),
             ("R-14", ("FR-POR", "own_records", PermissionAction.VIEW), ScopeType.SELF),
             ("R-15", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-IAM", "permissions", PermissionAction.VIEW), ScopeType.HOSPITAL),
