@@ -1301,46 +1301,17 @@ def record_icu_flowsheet(
                 "pain_score",
             )
         )
-        if validated_data.get("sync_to_nursing", True) and has_vitals:
-            nur_num, _, _ = allocate_sequence_number(
-                "NURSING_ASSESSMENT", default_prefix="NUR", default_padding=6
-            )
-            nursing_assessment = NursingAssessment.objects.create(
-                assessment_number=nur_num,
-                encounter=stay.encounter,
-                admission=stay.admission,
-                care_context=CareSetting.ICU,
-                patient=stay.patient,
-                department=stay.department,
-                assigned_doctor=stay.attending_intensivist,
-                recorded_by=ctx.user,
-                completed_by=ctx.user,
-                assessment_type=AssessmentType.ICU_MONITORING,
-                status=NursingAssessmentStatus.COMPLETED,
-                temperature_c=validated_data.get("temperature_c"),
-                pulse_bpm=validated_data.get("heart_rate_bpm"),
-                respiratory_rate=validated_data.get("respiratory_rate"),
-                systolic_bp_mmhg=sbp,
-                diastolic_bp_mmhg=dbp,
-                spo2_percent=validated_data.get("spo2_percent"),
-                pain_score=validated_data.get("pain_score"),
-                observations=(validated_data.get("nursing_observations") or "").strip(),
-                escalation_flag=bool(validated_data.get("clinical_alert_raised", False)),
-                recorded_at=rec_at,
-                completed_at=now,
-            )
 
         entry_num, _, _ = allocate_sequence_number(
             "ICU_FLOWSHEET", default_prefix="ICUF", default_padding=6
         )
-        entry = IcuFlowsheetEntry.objects.create(
+        entry = IcuFlowsheetEntry(
             entry_number=entry_num,
             icu_stay=stay,
             admission=stay.admission,
             patient=stay.patient,
             encounter=stay.encounter,
             bed=stay.current_bed,
-            nursing_assessment=nursing_assessment,
             recorded_at=rec_at,
             shift_label=(validated_data.get("shift_label") or "").strip(),
             temperature_c=validated_data.get("temperature_c"),
@@ -1375,20 +1346,48 @@ def record_icu_flowsheet(
         )
 
         breaches = _evaluate_configured_icu_thresholds(entry, now)
-        if breaches or entry.clinical_alert_raised:
-            if not entry.clinical_alert_raised:
-                entry.clinical_alert_raised = True
-                entry.save(update_fields=["clinical_alert_raised", "updated_at"])
-            if nursing_assessment and not nursing_assessment.escalation_flag:
-                nursing_assessment.escalation_flag = True
-                nursing_assessment.escalation_note = (
-                    "; ".join(b["description"] for b in breaches)
-                    if breaches
-                    else "ICU clinical alert raised"
-                )
-                nursing_assessment.save(
-                    update_fields=["escalation_flag", "escalation_note", "updated_at"]
-                )
+        alert_raised = entry.clinical_alert_raised or bool(breaches)
+        escalation_summary = (
+            "; ".join(b["description"] for b in breaches)
+            if breaches
+            else ("ICU clinical alert raised" if alert_raised else "")
+        )
+
+        if validated_data.get("sync_to_nursing", True) and has_vitals:
+            nur_num, _, _ = allocate_sequence_number(
+                "NURSING_ASSESSMENT", default_prefix="NUR", default_padding=6
+            )
+            nursing_assessment = NursingAssessment.objects.create(
+                assessment_number=nur_num,
+                encounter=stay.encounter,
+                admission=stay.admission,
+                care_context=CareSetting.ICU,
+                patient=stay.patient,
+                department=stay.department,
+                assigned_doctor=stay.attending_intensivist,
+                recorded_by=ctx.user,
+                completed_by=ctx.user,
+                assessment_type=AssessmentType.ICU_MONITORING,
+                status=NursingAssessmentStatus.COMPLETED,
+                temperature_c=validated_data.get("temperature_c"),
+                pulse_bpm=validated_data.get("heart_rate_bpm"),
+                respiratory_rate=validated_data.get("respiratory_rate"),
+                systolic_bp_mmhg=sbp,
+                diastolic_bp_mmhg=dbp,
+                spo2_percent=validated_data.get("spo2_percent"),
+                pain_score=validated_data.get("pain_score"),
+                observations=(validated_data.get("nursing_observations") or "").strip(),
+                escalation_flag=alert_raised,
+                escalation_note=escalation_summary,
+                recorded_at=rec_at,
+                completed_at=now,
+            )
+
+        entry.nursing_assessment = nursing_assessment
+        entry.clinical_alert_raised = alert_raised
+        entry.save()
+
+        if alert_raised:
             esc_num, _, _ = allocate_sequence_number(
                 "ICU_ESCALATION", default_prefix="ICUE", default_padding=6
             )

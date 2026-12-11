@@ -92,6 +92,8 @@ from apps.ipd.models import (
     AdmissionProgressNote,
     AdmissionSource,
     AdmissionStatus,
+    AdmissionTeamMember,
+    AdmissionTeamRole,
     DischargeSummary,
     IpdProgressNoteType,
 )
@@ -528,50 +530,62 @@ def _setup_icu_env():
 
 def _create_ipd_admission(env, patient: Patient, bed: Bed):
     now = timezone.now()
-    enc = Encounter.objects.create(
-        encounter_number=f"ENC-{uuid.uuid4().hex[:6].upper()}",
-        patient=patient,
-        department=env["opd_dept"],
-        doctor=env["opd_doc_profile"],
-        consultation_service=None,
-        consultation_service_code=None,
-        consultation_service_name=None,
-        consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.UNCONFIGURED,
-        consultation_service_snapshot_at=now,
-        visit_type=VisitType.URGENT,
-        status=EncounterStatus.IN_PROGRESS,
-        reason="Respiratory distress",
-        started_at=now,
-        created_by=env["admin_user"],
-    )
-    adm = Admission.objects.create(
-        admission_number=f"IPD-{uuid.uuid4().hex[:6].upper()}",
-        hospital=env["hospital"],
-        patient=patient,
-        encounter=enc,
-        admission_source=AdmissionSource.DIRECT_INPATIENT,
-        admission_category=AdmissionCategory.MEDICAL,
-        department=bed.ward.department,
-        admitting_doctor=env["opd_doc_profile"],
-        attending_doctor=env["opd_doc_profile"],
-        provisional_diagnosis="Acute Respiratory Failure",
-        status=AdmissionStatus.ADMITTED,
-        admitted_at=now,
-        created_by=env["admin_user"],
-        updated_by=env["admin_user"],
-    )
-    bed_obj, alloc_obj = allocate_bed_for_admission(
-        hospital_id=env["hospital"].id,
-        bed_id=bed.id,
-        patient=patient,
-        admission_id=adm.id,
-        encounter=enc,
-        actor_user=env["admin_user"],
-        correlation_id=uuid.uuid4(),
-    )
-    adm.current_bed = bed_obj
-    adm.active_bed_allocation = alloc_obj
-    adm.save(update_fields=["current_bed", "active_bed_allocation", "updated_at"])
+    with transaction.atomic():
+        enc = Encounter.objects.create(
+            encounter_number=f"ENC-{uuid.uuid4().hex[:6].upper()}",
+            patient=patient,
+            department=bed.ward.department,
+            doctor=env["opd_doc_profile"],
+            consultation_service=None,
+            consultation_service_code=None,
+            consultation_service_name=None,
+            consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.UNCONFIGURED,
+            consultation_service_snapshot_at=now,
+            visit_type=VisitType.URGENT,
+            status=EncounterStatus.IN_PROGRESS,
+            reason="Respiratory distress",
+            started_at=now,
+            created_by=env["admin_user"],
+        )
+        adm = Admission(
+            id=uuid.uuid4(),
+            admission_number=f"IPD-{uuid.uuid4().hex[:6].upper()}",
+            hospital=env["hospital"],
+            patient=patient,
+            encounter=enc,
+            admission_source=AdmissionSource.DIRECT_INPATIENT,
+            admission_category=AdmissionCategory.MEDICAL,
+            department=bed.ward.department,
+            admitting_doctor=env["opd_doc_profile"],
+            attending_doctor=env["opd_doc_profile"],
+            provisional_diagnosis="Acute Respiratory Failure",
+            status=AdmissionStatus.ADMITTED,
+            admitted_at=now,
+            created_by=env["admin_user"],
+            updated_by=env["admin_user"],
+        )
+        bed_obj, alloc_obj = allocate_bed_for_admission(
+            hospital_id=env["hospital"].id,
+            bed_id=bed.id,
+            patient=patient,
+            admission_id=adm.id,
+            encounter=enc,
+            actor_user=env["admin_user"],
+            correlation_id=uuid.uuid4(),
+        )
+        adm.current_bed = bed_obj
+        adm.active_bed_allocation = alloc_obj
+        adm.save()
+        AdmissionTeamMember.objects.create(
+            admission=adm,
+            role_in_team=AdmissionTeamRole.PRIMARY_DOCTOR,
+            doctor_profile=env["opd_doc_profile"],
+            user=env["opd_doc_user"],
+            is_primary=True,
+            is_active=True,
+            assigned_at=now,
+            assigned_by=env["admin_user"],
+        )
     return adm
 
 
@@ -704,14 +718,15 @@ def test_icu_models_constraints_serializers_and_realtime_contract():
 @pytest.mark.django_db
 def test_icu_admission_from_ipd_and_er_bed_occupancy_and_constraints():
     env = _setup_icu_env()
+    admin_client = env["client_for"](env["admin_user"], env["admin_grant"])
     doc_client = env["client_for"](env["icu_doc_user"], env["icu_doc_grant"])
 
     # 1. Existing general-ward IPD admission moved to ICU ventilator bed
     pat1 = env["mk_patient"]("A01", "Lakshmi", "Narayana")
     adm1 = _create_ipd_admission(env, pat1, env["gen_bed_1"])
 
-    # Reject general-ward bed & unclean ICU bed
-    bad_bed_res = doc_client.post(
+    # Reject general-ward bed (via hospital-scoped R-01) & unclean ICU bed
+    bad_bed_res = admin_client.post(
         "/api/v1/icu/stays/",
         {
             "admission_id": str(adm1.id),
