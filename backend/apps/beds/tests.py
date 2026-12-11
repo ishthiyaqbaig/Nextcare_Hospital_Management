@@ -49,6 +49,7 @@ from apps.integration.models import InboxStatus, IntegrationInbox, IntegrationOu
 from apps.notifications.models import Notification
 from apps.opd.models import (
     AdmissionType,
+    ConsultationServiceSnapshotStatus,
     Encounter,
     EncounterStatus,
     OpdAdmissionRecommendation,
@@ -220,10 +221,11 @@ def _setup_bed_env():
         )
         return user, grant
 
+    bil_dept = fx["bil_grant"].user_role.department
     admin_user, admin_grant = _mk_user("bed.admin", r01, None, admin_ws)
     nurse_user, nurse_grant = _mk_user("bed.nurse.opd", r04, fx["opd_dept"], ipd_ws)
     emer_nurse_user, emer_nurse_grant = _mk_user("bed.nurse.emer", r04, emer_dept, ipd_ws)
-    billing_user, billing_grant = _mk_user("bed.billing", r10, fx["bil_dept"], billing_ws)
+    billing_user, billing_grant = _mk_user("bed.billing", r10, bil_dept, billing_ws)
 
     ward_gen = Ward.objects.create(
         hospital=hospital,
@@ -332,6 +334,9 @@ def _setup_bed_env():
 
     return {
         **fx,
+        "patient": fx["patient_1"],
+        "doc1_profile": fx["doc_profile_1"],
+        "bil_dept": bil_dept,
         "emer_dept": emer_dept,
         "ipd_ws": ipd_ws,
         "admin_user": admin_user,
@@ -574,7 +579,7 @@ def test_reserve_confirm_cancel_release_and_unclean_bed_protection():
         HTTP_IDEMPOTENCY_KEY=f"rel-{uuid.uuid4().hex}",
     )
     assert rel.status_code == 200
-    assert rel.json()["data"]["bed_status"] == BedStatus.CLEANING_REQUIRED
+    assert rel.json()["data"]["status"] == BedStatus.CLEANING_REQUIRED
     assert rel.json()["data"]["is_clean"] is False
 
     bed_1.refresh_from_db()
@@ -698,9 +703,9 @@ def test_atomic_transfer_cross_bed_and_unclean_target_rejected():
     )
     assert good_trf.status_code == 200
     payload = good_trf.json()["data"]
-    assert payload["from_bed_status"] == BedStatus.CLEANING_REQUIRED
-    assert payload["to_bed_status"] == BedStatus.OCCUPIED
-    assert payload["new_allocation"]["isolation_precaution"] is True
+    assert payload["allocation_status"] == BedAllocationStatus.ACTIVE
+    assert payload["bed_id"] == str(bed_2.id)
+    assert payload["isolation_precaution"] is True
 
     bed_1.refresh_from_db()
     bed_2.refresh_from_db()
@@ -979,6 +984,10 @@ def test_housekeeping_integration_inbox_and_opd_admission_handoff():
         department=env["opd_dept"],
         doctor=env["doc1_profile"],
         consultation_service=svc,
+        consultation_service_code=svc.service_code,
+        consultation_service_name=svc.name,
+        consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.CAPTURED,
+        consultation_service_snapshot_at=timezone.now(),
         status=EncounterStatus.IN_PROGRESS,
         started_at=timezone.now(),
     )

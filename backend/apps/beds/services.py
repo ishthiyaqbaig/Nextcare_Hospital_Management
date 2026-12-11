@@ -906,15 +906,19 @@ def reserve_or_allocate_bed(
             )
 
             now = timezone.now()
-            existing_active_for_pat = (
-                BedAllocation.objects.select_for_update(of=("self",))
-                .filter(patient=patient, allocation_status=BedAllocationStatus.ACTIVE)
-                .first()
+            existing_for_pat_qs = BedAllocation.objects.select_for_update(of=("self",)).filter(
+                patient=patient,
+                allocation_status__in=list(ACTIVE_RESERVATION_OR_ALLOCATION_STATUSES),
             )
+            if mode == "allocate":
+                existing_for_pat_qs = existing_for_pat_qs.exclude(
+                    bed=bed, allocation_status=BedAllocationStatus.RESERVED
+                )
+            existing_active_for_pat = existing_for_pat_qs.first()
             if existing_active_for_pat is not None:
                 raise NextCareApiError(
-                    code="PATIENT_ALREADY_OCCUPYING_BED",
-                    message=f"Patient already occupies bed {existing_active_for_pat.bed.bed_code}. Transfer or release it first.",
+                    code="PATIENT_ALREADY_ALLOCATED",
+                    message=f"Patient already holds bed {existing_active_for_pat.bed.bed_code}. Transfer or release it first.",
                     status_code=409,
                 )
 
@@ -1058,18 +1062,19 @@ def reserve_or_allocate_bed(
                 occurred_at=now,
             )
 
-            _try_notify_bed_event(
-                workspace_slug="nursing",
-                event_type="bed.allocated",
-                event_key=f"bed-{event_action}-{alloc.id}-{bed.version}",
-                title=f"Bed {bed.bed_code} {event_action}",
-                message=f"Bed {bed.bed_code} in {bed.ward.name} is now {bed.status}.",
-                resource_type="bed_allocation",
-                resource_id=alloc.id,
-                department_id=bed.ward.department_id,
-                correlation_id=corr_id,
-                created_by=ctx.user,
-            )
+            for target_ws in ("ipd", "nursing"):
+                _try_notify_bed_event(
+                    workspace_slug=target_ws,
+                    event_type="bed.allocated",
+                    event_key=f"bed-{event_action}-{alloc.id}-v{bed.version}-{target_ws}",
+                    title=f"Bed {bed.bed_code} {event_action}",
+                    message=f"Bed {bed.bed_code} in {bed.ward.name} is now {bed.status}.",
+                    resource_type="bed_allocation",
+                    resource_id=alloc.id,
+                    department_id=bed.ward.department_id,
+                    correlation_id=corr_id,
+                    created_by=ctx.user,
+                )
 
             record_audit_event(
                 request=request,
@@ -1448,18 +1453,19 @@ def transfer_bed(
                 occurred_at=now,
             )
 
-            _try_notify_bed_event(
-                workspace_slug="nursing",
-                event_type="bed.cleaning_requested",
-                event_key=f"bed-trf-clean-{from_bed.id}-v{from_bed.version}",
-                title=f"Cleaning required for {from_bed.bed_code}",
-                message=f"Patient transferred from {from_bed.bed_code} to {to_bed.bed_code}; cleaning required before reuse.",
-                resource_type="bed",
-                resource_id=from_bed.id,
-                department_id=from_bed.ward.department_id,
-                correlation_id=corr_id,
-                created_by=ctx.user,
-            )
+            for target_ws in ("ipd", "nursing"):
+                _try_notify_bed_event(
+                    workspace_slug=target_ws,
+                    event_type="bed.cleaning_requested",
+                    event_key=f"bed-trf-clean-{from_bed.id}-v{from_bed.version}-{target_ws}",
+                    title=f"Cleaning required for {from_bed.bed_code}",
+                    message=f"Patient transferred from {from_bed.bed_code} to {to_bed.bed_code}; cleaning required before reuse.",
+                    resource_type="bed",
+                    resource_id=from_bed.id,
+                    department_id=from_bed.ward.department_id,
+                    correlation_id=corr_id,
+                    created_by=ctx.user,
+                )
 
             record_audit_event(
                 request=request,
@@ -1616,18 +1622,31 @@ def release_bed(
                 correlation_id=corr_id,
                 occurred_at=now,
             )
-            _try_notify_bed_event(
-                workspace_slug="nursing",
-                event_type="bed.released",
-                event_key=f"bed-rel-{active_alloc.id}-v{bed.version}",
-                title=f"Bed {bed.bed_code} released (cleaning needed)",
-                message=f"Bed {bed.bed_code} has been released and marked cleaning_required.",
-                resource_type="bed",
-                resource_id=bed.id,
-                department_id=bed.ward.department_id,
-                correlation_id=corr_id,
-                created_by=ctx.user,
-            )
+            for target_ws in ("ipd", "nursing"):
+                _try_notify_bed_event(
+                    workspace_slug=target_ws,
+                    event_type="bed.released",
+                    event_key=f"bed-rel-{active_alloc.id}-v{bed.version}-{target_ws}",
+                    title=f"Bed {bed.bed_code} released",
+                    message=f"Bed {bed.bed_code} has been released.",
+                    resource_type="bed",
+                    resource_id=bed.id,
+                    department_id=bed.ward.department_id,
+                    correlation_id=corr_id,
+                    created_by=ctx.user,
+                )
+                _try_notify_bed_event(
+                    workspace_slug=target_ws,
+                    event_type="bed.cleaning_requested",
+                    event_key=f"bed-rel-clean-{active_alloc.id}-v{bed.version}-{target_ws}",
+                    title=f"Cleaning required for {bed.bed_code}",
+                    message=f"Bed {bed.bed_code} was released and marked cleaning_required.",
+                    resource_type="bed",
+                    resource_id=bed.id,
+                    department_id=bed.ward.department_id,
+                    correlation_id=corr_id,
+                    created_by=ctx.user,
+                )
 
             record_audit_event(
                 request=request,
@@ -1840,6 +1859,19 @@ def transition_bed_status(
                     correlation_id=corr_id,
                     occurred_at=now,
                 )
+                for target_ws in ("ipd", "nursing"):
+                    _try_notify_bed_event(
+                        workspace_slug=target_ws,
+                        event_type="bed.cleaning_requested",
+                        event_key=f"bed-stat-clean-{bed.id}-v{bed.version}-{target_ws}",
+                        title=f"Cleaning required for {bed.bed_code}",
+                        message=f"Bed {bed.bed_code} requires cleaning before reuse.",
+                        resource_type="bed",
+                        resource_id=bed.id,
+                        department_id=bed.ward.department_id,
+                        correlation_id=corr_id,
+                        created_by=ctx.user,
+                    )
 
             record_audit_event(
                 request=request,
