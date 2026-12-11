@@ -842,8 +842,13 @@ def test_ot_room_scheduling_conflicts_reschedule_and_cancellation():
 
     # Availability endpoint flags overlapping window
     avail_busy = surg_client.get(
-        f"/api/v1/ot/availability/?ot_room_id={env['ot_room_1'].id}&doctor_id={env['surgeon_profile'].id}"
-        f"&start_at={(t0 + timedelta(minutes=15)).isoformat()}&end_at={(t1 - timedelta(minutes=15)).isoformat()}"
+        "/api/v1/ot/availability/",
+        {
+            "ot_room_id": str(env["ot_room_1"].id),
+            "doctor_id": str(env["surgeon_profile"].id),
+            "start_at": (t0 + timedelta(minutes=15)).isoformat(),
+            "end_at": (t1 - timedelta(minutes=15)).isoformat(),
+        },
     )
     assert avail_busy.status_code == 200
     assert avail_busy.data["data"]["room_available"] is False
@@ -901,7 +906,7 @@ def test_ot_room_scheduling_conflicts_reschedule_and_cancellation():
         HTTP_IDEMPOTENCY_KEY=f"ot-resch-{uuid.uuid4()}",
     )
     assert resch_res.status_code == 200
-    assert resch_res.data["data"]["ot_room"] == str(env["ot_room_2"].id)
+    assert str(resch_res.data["data"]["ot_room"]) == str(env["ot_room_2"].id)
 
     # Cancel frees slot completely
     cancel_res = surg_client.post(
@@ -1485,7 +1490,7 @@ def test_ot_rbac_department_isolation_idempotency_filters_and_realtime_resilienc
 
     replay = surg_client.post("/api/v1/ot/surgeries/", payload, format="json", HTTP_IDEMPOTENCY_KEY=idem)
     assert replay.status_code == 200
-    assert replay.data["data"]["id"] == s_id
+    assert str(replay.data["data"]["id"]) == str(s_id)
 
     mismatch = surg_client.post(
         "/api/v1/ot/surgeries/",

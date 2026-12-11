@@ -2021,34 +2021,33 @@ def _emit_ot_charge_internal(
             service_code=svc.service_code, payer_category="SELF_PAY", at=now
         )
         event_id = uuid.uuid4()
-        payload = validate_charge_requested_payload(
-            {
-                "event_id": str(event_id),
-                "source_module": "FR-OT",
-                "source_record_id": str(surgery.id),
-                "charge_key": clean_key,
-                "patient_id": str(surgery.patient_id),
-                "encounter_id": str(surgery.encounter_id),
-                "admission_id": None,
-                "service_code": svc.service_code,
-                "description": description[:240],
-                "quantity": format(quantity.quantize(Decimal("0.001")), "f"),
-                "unit_price": None,
-                "discount_amount": "0.00",
-                "tax_code": None,
-                "performed_at": now.isoformat(),
-                "ordered_by_user_id": str(actor_user.id),
-                "approved_by_user_id": None,
-                "idempotency_key": f"ot-chg-{surgery.id}-{clean_key}"[:120],
-                "correlation_id": str(correlation_id),
-            }
-        )
+        raw_payload = {
+            "event_id": str(event_id),
+            "source_module": "FR-OT",
+            "source_record_id": str(surgery.id),
+            "charge_key": clean_key,
+            "patient_id": str(surgery.patient_id),
+            "encounter_id": str(surgery.encounter_id),
+            "admission_id": None,
+            "service_code": svc.service_code,
+            "description": description.strip()[:240],
+            "quantity": format(quantity.quantize(Decimal("0.001")), "f"),
+            "unit_price": None,
+            "discount_amount": "0.00",
+            "tax_code": None,
+            "performed_at": now.isoformat(),
+            "ordered_by_user_id": str(actor_user.id),
+            "approved_by_user_id": None,
+            "idempotency_key": f"ot-chg-{surgery.id}-{clean_key}"[:120],
+            "correlation_id": str(correlation_id),
+        }
+        validate_charge_requested_payload(raw_payload)
         outbox = IntegrationOutbox.objects.create(
             event_id=event_id,
             event_type="billing.charge_requested.v1",
             aggregate_type="OtSurgery",
             aggregate_id=surgery.id,
-            payload=payload,
+            payload=raw_payload,
             occurred_at=now,
             available_at=now,
             correlation_id=correlation_id,
