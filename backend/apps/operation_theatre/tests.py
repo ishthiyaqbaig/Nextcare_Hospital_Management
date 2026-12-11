@@ -1154,7 +1154,7 @@ def test_ot_safety_gates_cssd_fail_closed_consent_preop_and_who_checklist():
 
 
 @pytest.mark.django_db
-def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu():
+def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu(monkeypatch):
     env = _setup_ot_env()
     surg_client = env["client_for"](env["surgeon_user"], env["surgeon_grant"])
     ana_client = env["client_for"](env["ana_user"], env["ana_grant"])
@@ -1403,6 +1403,24 @@ def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu():
     )
     assert deferred_icu.status_code == 424
     assert deferred_icu.data["error"]["code"] == "ICU_HANDOFF_DEFERRED"
+    assert OtSurgery.objects.get(id=s_id).status == OtSurgeryStatus.RECOVERY
+
+    # Incomplete / unallocated ICU handoff contract response also fails closed 424 without completing surgery
+    monkeypatch.setattr(
+        "apps.icu.contracts.admit_from_ot_recovery_contract",
+        lambda **kwargs: {"icu_stay_id": str(uuid.uuid4()), "bed_id": None},
+        raising=False,
+    )
+    bad_handoff = surg_client.post(
+        f"/api/v1/ot/surgeries/{s_id}/recovery/discharge-to-ward/",
+        {"disposition": PostopDisposition.HIGH_ACUITY_DEFERRED_ICU},
+        format="json",
+    )
+    assert bad_handoff.status_code == 424
+    assert bad_handoff.data["error"]["code"] == "ICU_HANDOFF_DEFERRED"
+    assert OtSurgery.objects.get(id=s_id).status == OtSurgeryStatus.RECOVERY
+
+    monkeypatch.delattr("apps.icu.contracts.admit_from_ot_recovery_contract", raising=False)
 
     ward_disch = surg_client.post(
         f"/api/v1/ot/surgeries/{s_id}/recovery/discharge-to-ward/",
@@ -1417,6 +1435,64 @@ def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu():
     assert cleaned.status_code == 200
     assert cleaned.data["data"]["status"] == OtRoomStatus.AVAILABLE
     assert len(get_ot_surgeries_summary_for_admission(admission_id=adm.id)) == 1
+
+    # Supported atomic ICU handoff contract path on a separate inpatient OT recovery case
+    pat_icu = env["mk_patient"]("E02", "Kalyani", "Verma")
+    adm_icu = _create_ipd_admission(
+        env,
+        pat_icu,
+        Bed.objects.create(
+            hospital=env["hospital"],
+            ward=env["ward_bed_1"].ward,
+            room=env["ward_bed_1"].room,
+            bed_code="SURG-210-3",
+            bed_label="Surgical Bed 3",
+            bed_type=BedType.STANDARD,
+            status=BedStatus.AVAILABLE,
+            is_clean=True,
+            created_by=env["admin_user"],
+        ),
+    )
+    s_icu = OtSurgery.objects.create(
+        surgery_number=f"OT-ICU-{uuid.uuid4().hex[:6].upper()}",
+        hospital=env["hospital"],
+        patient=pat_icu,
+        admission=adm_icu,
+        encounter=adm_icu.encounter,
+        department=env["ot_dept"],
+        ot_room=env["ot_room_2"],
+        primary_surgeon=env["surgeon_profile"],
+        procedure_name="Emergency Laparotomy",
+        preop_diagnosis="Peritonitis",
+        scheduled_start_at=now + timedelta(hours=5),
+        scheduled_end_at=now + timedelta(hours=7),
+        status=OtSurgeryStatus.RECOVERY,
+        created_by=env["surgeon_user"],
+        updated_by=env["surgeon_user"],
+    )
+    handoff_calls = []
+
+    def _mock_icu_handoff(**kwargs):
+        handoff_calls.append(kwargs["surgery"].id)
+        return {
+            "icu_stay_id": str(uuid.uuid4()),
+            "admission_id": str(kwargs["surgery"].admission_id),
+            "bed_id": str(uuid.uuid4()),
+        }
+
+    monkeypatch.setattr(
+        "apps.icu.contracts.admit_from_ot_recovery_contract",
+        _mock_icu_handoff,
+        raising=False,
+    )
+    ok_handoff = surg_client.post(
+        f"/api/v1/ot/surgeries/{s_icu.id}/recovery/discharge-to-ward/",
+        {"disposition": PostopDisposition.HIGH_ACUITY_DEFERRED_ICU, "aldrete_score": 8},
+        format="json",
+    )
+    assert ok_handoff.status_code == 200
+    assert ok_handoff.data["data"]["status"] == OtSurgeryStatus.COMPLETED
+    assert handoff_calls == [s_icu.id]
 
 
 @pytest.mark.django_db

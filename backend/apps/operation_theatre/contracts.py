@@ -276,6 +276,6 @@ def has_active_ot_surgery_for_patient(*, hospital_id: uuid.UUID, patient_id: uui
 
 
 FR_OT_DEFERRED_DEPENDENCIES = (
-    "FR-ICU (Post-operative direct ICU bed transfer & ICU handoff): deferred until FR-ICU is merged into next_implementations.",
+    "FR-ICU (Automated postoperative PACU-to-ICU handoff contract): apps.icu is installed, while apps.icu.contracts.admit_from_ot_recovery_contract remains unimplemented; discharge_from_recovery fails closed with 424 ICU_HANDOFF_DEFERRED unless an authorized handoff contract allocates/verifies the ICU stay.",
     "FR-CSSD (Developer D) & FR-INV (Developer A): integrated via fail-closed contracts in apps.operation_theatre.contracts.",
 )

@@ -2466,6 +2466,16 @@ def record_postop_recovery(
         return OtPostopRecoverySerializer(rec).data
 
 
+def _resolve_icu_postop_handoff_contract():
+    """Return callable FR-ICU post-op transfer contract when explicitly provided, else None."""
+    if not django_apps.is_installed("apps.icu"):
+        return None
+    from apps.icu import contracts as icu_contracts  # type: ignore
+
+    fn = getattr(icu_contracts, "admit_from_ot_recovery_contract", None)
+    return fn if callable(fn) else None
+
+
 def discharge_from_recovery(
     request, surgery_id_raw: str, validated_data: dict[str, Any]
 ) -> dict[str, Any]:
@@ -2480,17 +2490,26 @@ def discharge_from_recovery(
         raise PermissionDenied("Only authorized doctors (R-03) or administration (R-01) may discharge patient from PACU.")
 
     disposition = validated_data["disposition"]
-    if disposition == PostopDisposition.HIGH_ACUITY_DEFERRED_ICU and not django_apps.is_installed("apps.icu"):
-        raise NextCareApiError(
-            code="ICU_HANDOFF_DEFERRED",
-            message="Automated FR-ICU postoperative transfer handoff is deferred until FR-ICU is merged.",
-            status_code=424,
-        )
+    icu_handoff_fn = None
+    if disposition == PostopDisposition.HIGH_ACUITY_DEFERRED_ICU:
+        icu_handoff_fn = _resolve_icu_postop_handoff_contract()
+        if icu_handoff_fn is None:
+            raise NextCareApiError(
+                code="ICU_HANDOFF_DEFERRED",
+                message=(
+                    "Automated FR-ICU postoperative transfer handoff contract is unavailable; "
+                    "perform an explicit FR-ICU admission with verified ICU bed allocation."
+                ),
+                status_code=424,
+            )
 
+    corr_id = getattr(request, "request_id", None) or uuid.uuid4()
     now = timezone.now()
     with transaction.atomic():
-        surgery = OtSurgery.objects.select_for_update(of=("self",)).get(
-            id=preview.id, hospital=ctx.hospital
+        surgery = (
+            OtSurgery.objects.select_for_update(of=("self",))
+            .select_related("admission", "patient", "encounter")
+            .get(id=preview.id, hospital=ctx.hospital)
         )
         if surgery.status != OtSurgeryStatus.RECOVERY:
             raise NextCareApiError(
@@ -2514,6 +2533,45 @@ def discharge_from_recovery(
         rec.discharged_from_pacu_at = now
         rec.discharged_by = ctx.user
         rec.save()
+
+        icu_stay_id = None
+        if icu_handoff_fn is not None:
+            if surgery.admission_id is None:
+                raise NextCareApiError(
+                    code="ADMISSION_REQUIRED_FOR_ICU_HANDOFF",
+                    message="An active IPD admission is required for postoperative ICU transfer handoff.",
+                    status_code=409,
+                )
+            handoff_res = icu_handoff_fn(
+                request=request,
+                surgery=surgery,
+                recovery=rec,
+                actor_user=ctx.user,
+                actor_role_code=ctx.role_code,
+                correlation_id=corr_id,
+            )
+            if isinstance(handoff_res, dict):
+                icu_stay_id = handoff_res.get("icu_stay_id")
+                handoff_adm_id = handoff_res.get("admission_id")
+                has_valid_bed = bool(handoff_res.get("bed_id")) or bool(
+                    handoff_res.get("bed_exception_approved")
+                )
+            else:
+                icu_stay_id = getattr(handoff_res, "id", None)
+                handoff_adm_id = getattr(handoff_res, "admission_id", None)
+                has_valid_bed = bool(getattr(handoff_res, "current_bed_id", None)) or bool(
+                    getattr(handoff_res, "bed_exception_approved", False)
+                )
+            if (
+                not icu_stay_id
+                or not has_valid_bed
+                or (handoff_adm_id is not None and str(handoff_adm_id) != str(surgery.admission_id))
+            ):
+                raise NextCareApiError(
+                    code="ICU_HANDOFF_DEFERRED",
+                    message="FR-ICU postoperative handoff did not produce an active ICU stay with verified bed allocation.",
+                    status_code=424,
+                )
 
         if surgery.admission_id is not None:
             ipd_num, _, _ = allocate_sequence_number(
@@ -2539,6 +2597,9 @@ def discharge_from_recovery(
         surgery.updated_by = ctx.user
         surgery.save()
 
+        snapshot: dict[str, Any] = {"status": surgery.status, "disposition": disposition}
+        if icu_stay_id is not None:
+            snapshot["icu_stay_id"] = str(icu_stay_id)
         record_audit_event(
             request=request,
             actor_user=ctx.user,
@@ -2548,7 +2609,7 @@ def discharge_from_recovery(
             resource_type="OtSurgery",
             resource_id=surgery.id,
             outcome=AuditOutcome.SUCCESS,
-            after_snapshot={"status": surgery.status, "disposition": disposition},
+            after_snapshot=snapshot,
         )
     loaded = _surgery_prefetched_qs(ctx.hospital.id).get(id=surgery.id)
     return OtSurgeryDetailSerializer(loaded).data
