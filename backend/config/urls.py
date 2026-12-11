@@ -41,4 +41,5 @@ urlpatterns = [
     path("api/v1/pharmacy/queue/", PharmacyQueueView.as_view(), name="pharmacy-queue"),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/lab/", include("apps.laboratory.urls")),
+    path("api/v1/radiology/", include("apps.radiology.urls")),
 ]

@@ -21,6 +21,7 @@ import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverview
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
+import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import {
   getCoreText,
@@ -41,6 +42,7 @@ const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "billing",
   "finance",
   "patient",
+  "radiology",
 ]);
 
 export function WorkspaceView({
@@ -164,6 +166,8 @@ export function WorkspaceView({
           roleCode={authorizedGrant.role_code}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "radiology" ? (
+        <RadiologyWorkspace activeTab={safeActiveTab} />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}

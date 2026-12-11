@@ -156,6 +156,19 @@ export async function createEncounterNoteApi(
   );
 }
 
+export async function downloadEmrRadiologyPdf(patientId: string, reportId: string, version: number) {
+  const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+  const path = `/emr/patients/${encodeURIComponent(patientId)}/radiology-reports/${encodeURIComponent(reportId)}/versions/${version}/pdf/`;
+  const response = await fetch(base + path, {
+    credentials: "include",
+    headers: { Accept: "application/pdf, application/json" },
+  });
+  if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/pdf")) {
+    throw new Error(String(response.status));
+  }
+  return response.blob();
+}
+
 export async function amendClinicalNoteApi(
   noteId: string,
   payload: ClinicalNoteAmendPayload,
