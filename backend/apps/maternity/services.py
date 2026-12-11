@@ -26,13 +26,7 @@ from apps.beds.models import Bed, WardType
 from apps.blood_bank.models import BloodRequest
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
-from apps.common.idempotency import (
-    acquire_idempotency_lease,
-    complete_idempotency_lease,
-    compute_request_sha256,
-    release_failed_idempotency_lease,
-    validate_idempotency_key,
-)
+from apps.common.idempotency import execute_idempotent_operation
 from apps.common.realtime import emit_workspace_event, validate_realtime_envelope
 from apps.emr.models import (
     ClinicalNote,
@@ -344,13 +338,18 @@ def _emit_mat_outbox(
     aggregate_id: uuid.UUID,
     payload: dict[str, Any],
     correlation_id: uuid.UUID,
+    occurred_at: datetime | None = None,
 ) -> IntegrationOutbox:
+    now = occurred_at or timezone.now()
     outbox = IntegrationOutbox.objects.create(
         event_id=uuid.uuid4(),
         event_type=event_type,
+        schema_version=1,
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,
         payload=payload,
+        occurred_at=now,
+        available_at=now,
         correlation_id=correlation_id,
     )
     transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
@@ -530,11 +529,11 @@ def _resolve_maternity_doctor(
 ) -> DoctorProfile:
     if raw_doctor_id is not None:
         doc = DoctorProfile.objects.select_related("user", "department").filter(
-            id=raw_doctor_id, is_active=True
+            id=raw_doctor_id, user__is_active=True
         ).first()
     else:
         doc = DoctorProfile.objects.select_related("user", "department").filter(
-            user=actor.user, is_active=True
+            user=actor.user, user__is_active=True
         ).first()
     if doc is None:
         raise NextCareApiError(
@@ -596,278 +595,269 @@ def admit_maternity_episode(request, data: dict[str, Any]) -> tuple[MaternityEpi
         required_permissions=[("FR-MAT", "admission", PermissionAction.CREATE)],
         audit_resource_type="MaternityEpisode",
     )
-    key = validate_idempotency_key(request)
-    req_hash = compute_request_sha256(data)
-    lease = acquire_idempotency_lease(
-        user=actor.user,
-        endpoint="maternity:episodes:create",
-        idempotency_key=key,
-        request_hash=req_hash,
-    )
-    if lease.replay_payload is not None:
-        ep = _episode_base_queryset().get(id=lease.replay_payload["episode_id"])
-        return ep, True
-
     correlation_id = getattr(request, "correlation_id", uuid.uuid4())
     now = timezone.now()
-    try:
-        with transaction.atomic():
-            adm_id = data.get("admission_id")
-            if adm_id is not None:
-                existing_adm = validate_admission_for_specialty_handoff(
-                    admission_id=adm_id, hospital_id=actor.hospital.id
-                )
-                resolve_maternity_actor_context(
-                    request,
-                    required_permissions=[("FR-MAT", "admission", PermissionAction.CREATE)],
-                    target_department_id=existing_adm.department_id,
-                    audit_resource_type="Admission",
-                    audit_resource_id=existing_adm.id,
-                )
-                Patient.objects.select_for_update().order_by().only("id").get(
-                    id=existing_adm.patient_id
-                )
-                mother = Patient.objects.get(id=existing_adm.patient_id)
-                _validate_maternal_patient_eligible(mother)
-                if (
-                    MaternityEpisode.objects.filter(admission=existing_adm).exists()
-                    or MaternityEpisode.objects.filter(
-                        mother_patient=mother,
-                        status__in=list(ACTIVE_MATERNITY_EPISODE_STATUSES),
-                    ).exists()
-                ):
-                    raise NextCareApiError(
-                        code="DUPLICATE_ACTIVE_MATERNITY_EPISODE",
-                        message=f"Patient {mother.uhid} already has an active maternity episode.",
-                        status_code=409,
-                    )
-                dept = existing_adm.department
-                attending_doc = (
-                    _resolve_maternity_doctor(actor, data.get("attending_obstetrician_id"))
-                    if data.get("attending_obstetrician_id")
-                    else existing_adm.attending_doctor
-                )
-                adm = existing_adm
-                encounter = existing_adm.encounter
-            else:
-                pat_id = data.get("patient_id")
-                if pat_id is None:
-                    raise ValidationError(
-                        {"patient_id": ["Provide admission_id or patient_id."]}
-                    )
-                mother_preview = Patient.objects.filter(
-                    id=pat_id, hospital=actor.hospital
-                ).first()
-                if mother_preview is None:
-                    raise NextCareApiError(
-                        code="RESOURCE_NOT_FOUND",
-                        message="Mother patient record was not found.",
-                        status_code=404,
-                    )
-                Patient.objects.select_for_update().order_by().only("id").get(
-                    id=mother_preview.id
-                )
-                mother = Patient.objects.get(id=mother_preview.id)
-                _validate_maternal_patient_eligible(mother)
-                if MaternityEpisode.objects.filter(
+
+    def _work() -> tuple[int, dict[str, Any]]:
+        adm_id = data.get("admission_id")
+        if adm_id is not None:
+            existing_adm = validate_admission_for_specialty_handoff(
+                admission_id=adm_id, hospital_id=actor.hospital.id
+            )
+            resolve_maternity_actor_context(
+                request,
+                required_permissions=[("FR-MAT", "admission", PermissionAction.CREATE)],
+                target_department_id=existing_adm.department_id,
+                audit_resource_type="Admission",
+                audit_resource_id=existing_adm.id,
+            )
+            Patient.objects.select_for_update().order_by().only("id").get(
+                id=existing_adm.patient_id
+            )
+            mother = Patient.objects.get(id=existing_adm.patient_id)
+            _validate_maternal_patient_eligible(mother)
+            if (
+                MaternityEpisode.objects.filter(admission=existing_adm).exists()
+                or MaternityEpisode.objects.filter(
                     mother_patient=mother,
                     status__in=list(ACTIVE_MATERNITY_EPISODE_STATUSES),
-                ).exists():
-                    raise NextCareApiError(
-                        code="DUPLICATE_ACTIVE_MATERNITY_EPISODE",
-                        message=f"Patient {mother.uhid} already has an active maternity episode.",
-                        status_code=409,
-                    )
-                dept = _resolve_maternity_department(actor, data.get("department_id"))
-                resolve_maternity_actor_context(
-                    request,
-                    required_permissions=[("FR-MAT", "admission", PermissionAction.CREATE)],
-                    target_department_id=dept.id,
-                    audit_resource_type="MaternityEpisode",
-                )
-                attending_doc = _resolve_maternity_doctor(
-                    actor, data.get("attending_obstetrician_id")
-                )
-
-                bed_id = data.get("bed_id")
-                if bed_id is not None:
-                    bed_preview = (
-                        Bed.objects.select_related("ward")
-                        .filter(id=bed_id, hospital=actor.hospital)
-                        .first()
-                    )
-                    if bed_preview is None:
-                        raise NextCareApiError(
-                            code="RESOURCE_NOT_FOUND",
-                            message="Selected maternity bed was not found.",
-                            status_code=404,
-                        )
-                    if bed_preview.ward.ward_type in DISALLOWED_MATERNITY_WARD_TYPES:
-                        raise NextCareApiError(
-                            code="INVALID_MATERNITY_BED",
-                            message="ICU/NICU beds cannot be assigned for routine maternal admission.",
-                            status_code=409,
-                        )
-
-                enc_id = data.get("encounter_id")
-                if enc_id is not None:
-                    encounter = Encounter.objects.filter(
-                        id=enc_id, patient=mother
-                    ).first()
-                    if encounter is None:
-                        raise NextCareApiError(
-                            code="RESOURCE_NOT_FOUND",
-                            message="Encounter was not found for maternal patient.",
-                            status_code=404,
-                        )
-                else:
-                    enc_num, _, _ = allocate_sequence_number(
-                        "ENCOUNTER", default_prefix="ENC", default_padding=6
-                    )
-                    encounter = Encounter.objects.create(
-                        encounter_number=enc_num,
-                        patient=mother,
-                        doctor=attending_doc,
-                        department=dept,
-                        consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.UNCONFIGURED,
-                        consultation_service_snapshot_at=now,
-                        visit_type=VisitType.NEW,
-                        status=EncounterStatus.IN_PROGRESS,
-                        reason=data["admission_indication"][:300],
-                        started_at=now,
-                        created_by=actor.user,
-                    )
-
-                adm = admit_patient_to_maternity_contract(
-                    request=request,
-                    hospital=actor.hospital,
-                    patient=mother,
-                    target_department=dept,
-                    attending_doctor=attending_doc,
-                    admission_source=AdmissionSource.DIRECT_INPATIENT,
-                    provisional_diagnosis=data["admission_indication"],
-                    chief_complaint=data["admission_indication"],
-                    clinical_summary=data.get("antenatal_notes", ""),
-                    encounter=encounter,
-                    bed_id=bed_id,
-                    bed_exception_approved=bool(data.get("bed_exception_approved")),
-                    bed_exception_reason=data.get("bed_exception_reason", ""),
-                    isolation_required=bool(data.get("isolation_required")),
-                    actor_user=actor.user,
-                    actor_role_code=actor.role_code,
-                    correlation_id=correlation_id,
-                )
-
-            ep_num, _, _ = allocate_sequence_number(
-                "MATERNITY_EPISODE", default_prefix="MAT", default_padding=6
-            )
-            try:
-                with transaction.atomic():
-                    ep = MaternityEpisode.objects.create(
-                        episode_number=ep_num,
-                        hospital=actor.hospital,
-                        mother_patient=mother,
-                        admission=adm,
-                        encounter=encounter,
-                        department=dept,
-                        attending_obstetrician=attending_doc,
-                        current_bed=adm.current_bed,
-                        active_bed_allocation=adm.active_bed_allocation,
-                        gravida=data["gravida"],
-                        para=data["para"],
-                        living_children=data["living_children"],
-                        abortions=data["abortions"],
-                        lmp_date=data.get("lmp_date"),
-                        edd_date=data.get("edd_date"),
-                        gestational_age_weeks=data.get("gestational_age_weeks"),
-                        gestational_age_days=data.get("gestational_age_days"),
-                        fetus_count_expected=data["fetus_count_expected"],
-                        presentation=data.get("presentation", ""),
-                        maternal_blood_group=data.get("maternal_blood_group") or mother.blood_group,
-                        rh_status=data["rh_status"],
-                        risk_category=data["risk_category"],
-                        high_risk_factors=data.get("high_risk_factors", ""),
-                        antenatal_notes=data.get("antenatal_notes", ""),
-                        admission_indication=data["admission_indication"].strip(),
-                        status=MaternityEpisodeStatus.ANTENATAL_ADMITTED,
-                        admitted_at=now,
-                        created_by=actor.user,
-                        updated_by=actor.user,
-                    )
-            except IntegrityError as exc:
+                ).exists()
+            ):
                 raise NextCareApiError(
                     code="DUPLICATE_ACTIVE_MATERNITY_EPISODE",
-                    message=f"Mother {mother.uhid} already has an active maternity episode.",
+                    message=f"Patient {mother.uhid} already has an active maternity episode.",
                     status_code=409,
-                ) from exc
-
-            _emit_mat_outbox(
-                event_type="maternity.episode.admitted.v1",
-                aggregate_type="MaternityEpisode",
-                aggregate_id=ep.id,
-                payload={
-                    "episode_id": str(ep.id),
-                    "episode_number": ep.episode_number,
-                    "mother_patient_id": str(mother.id),
-                    "admission_id": str(adm.id),
-                    "department_id": str(dept.id),
-                    "status": ep.status,
-                    "risk_category": ep.risk_category,
-                    "admitted_at": now.isoformat(),
-                },
-                correlation_id=correlation_id,
+                )
+            dept = existing_adm.department
+            attending_doc = (
+                _resolve_maternity_doctor(actor, data.get("attending_obstetrician_id"))
+                if data.get("attending_obstetrician_id")
+                else existing_adm.attending_doctor
             )
-            record_audit_event(
+            adm = existing_adm
+            encounter = existing_adm.encounter
+        else:
+            pat_id = data.get("patient_id")
+            if pat_id is None:
+                raise ValidationError(
+                    {"patient_id": ["Provide admission_id or patient_id."]}
+                )
+            mother_preview = Patient.objects.filter(
+                id=pat_id, hospital=actor.hospital
+            ).first()
+            if mother_preview is None:
+                raise NextCareApiError(
+                    code="RESOURCE_NOT_FOUND",
+                    message="Mother patient record was not found.",
+                    status_code=404,
+                )
+            Patient.objects.select_for_update().order_by().only("id").get(
+                id=mother_preview.id
+            )
+            mother = Patient.objects.get(id=mother_preview.id)
+            _validate_maternal_patient_eligible(mother)
+            if MaternityEpisode.objects.filter(
+                mother_patient=mother,
+                status__in=list(ACTIVE_MATERNITY_EPISODE_STATUSES),
+            ).exists():
+                raise NextCareApiError(
+                    code="DUPLICATE_ACTIVE_MATERNITY_EPISODE",
+                    message=f"Patient {mother.uhid} already has an active maternity episode.",
+                    status_code=409,
+                )
+            dept = _resolve_maternity_department(actor, data.get("department_id"))
+            resolve_maternity_actor_context(
+                request,
+                required_permissions=[("FR-MAT", "admission", PermissionAction.CREATE)],
+                target_department_id=dept.id,
+                audit_resource_type="MaternityEpisode",
+            )
+            attending_doc = _resolve_maternity_doctor(
+                actor, data.get("attending_obstetrician_id")
+            )
+
+            bed_id = data.get("bed_id")
+            if bed_id is not None:
+                bed_preview = (
+                    Bed.objects.select_related("ward")
+                    .filter(id=bed_id, hospital=actor.hospital)
+                    .first()
+                )
+                if bed_preview is None:
+                    raise NextCareApiError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Selected maternity bed was not found.",
+                        status_code=404,
+                    )
+                if bed_preview.ward.ward_type in DISALLOWED_MATERNITY_WARD_TYPES:
+                    raise NextCareApiError(
+                        code="INVALID_MATERNITY_BED",
+                        message="ICU/NICU beds cannot be assigned for routine maternal admission.",
+                        status_code=409,
+                    )
+
+            enc_id = data.get("encounter_id")
+            if enc_id is not None:
+                encounter = Encounter.objects.filter(
+                    id=enc_id, patient=mother
+                ).first()
+                if encounter is None:
+                    raise NextCareApiError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Encounter was not found for maternal patient.",
+                        status_code=404,
+                    )
+            else:
+                enc_num, _, _ = allocate_sequence_number(
+                    "ENCOUNTER", default_prefix="ENC", default_padding=6
+                )
+                encounter = Encounter.objects.create(
+                    encounter_number=enc_num,
+                    patient=mother,
+                    doctor=attending_doc,
+                    department=dept,
+                    consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.UNCONFIGURED,
+                    consultation_service_snapshot_at=now,
+                    visit_type=VisitType.NEW,
+                    status=EncounterStatus.IN_PROGRESS,
+                    reason=data["admission_indication"][:300],
+                    started_at=now,
+                    created_by=actor.user,
+                )
+
+            adm = admit_patient_to_maternity_contract(
                 request=request,
+                hospital=actor.hospital,
+                patient=mother,
+                target_department=dept,
+                attending_doctor=attending_doc,
+                admission_source=AdmissionSource.DIRECT_INPATIENT,
+                provisional_diagnosis=data["admission_indication"],
+                chief_complaint=data["admission_indication"],
+                clinical_summary=data.get("antenatal_notes", ""),
+                encounter=encounter,
+                bed_id=bed_id,
+                bed_exception_approved=bool(data.get("bed_exception_approved")),
+                bed_exception_reason=data.get("bed_exception_reason", ""),
+                isolation_required=bool(data.get("isolation_required")),
                 actor_user=actor.user,
                 actor_role_code=actor.role_code,
-                action="mat.episode.admitted",
-                module_code="FR-MAT",
-                resource_type="MaternityEpisode",
-                resource_id=ep.id,
-                outcome=AuditOutcome.SUCCESS,
-                after_snapshot={
-                    "episode_number": ep.episode_number,
-                    "mother_patient_id": str(mother.id),
-                    "admission_id": str(adm.id),
-                    "status": ep.status,
-                },
-            )
-            _try_notify_mat_event(
-                workspace_slug="maternity",
-                event_type="maternity.episode.admitted",
-                event_key=f"mat-ep-admit-{ep.id}",
-                title=f"Maternity Admission {ep.episode_number}",
-                message=f"Maternal admission recorded in {dept.name} (G{ep.gravida}P{ep.para}).",
-                resource_type="maternity_episode",
-                resource_id=ep.id,
-                department_id=dept.id,
                 correlation_id=correlation_id,
-                created_by=actor.user,
             )
-            transaction.on_commit(
-                lambda eid=ep.id, ever=ep.version, est=ep.status, did=dept.id: (
-                    _safe_emit_mat_realtime(
-                        workspace_slug="maternity",
-                        event_type="maternity.episode.updated",
-                        resource_type="maternity_episode",
-                        resource_id=eid,
-                        version=ever,
-                        status_value=est,
-                        department_id=did,
-                        correlation_id=correlation_id,
-                        occurred_at=now,
-                    )
+
+        ep_num, _, _ = allocate_sequence_number(
+            "MATERNITY_EPISODE", default_prefix="MAT", default_padding=6
+        )
+        try:
+            with transaction.atomic():
+                ep = MaternityEpisode.objects.create(
+                    episode_number=ep_num,
+                    hospital=actor.hospital,
+                    mother_patient=mother,
+                    admission=adm,
+                    encounter=encounter,
+                    department=dept,
+                    attending_obstetrician=attending_doc,
+                    current_bed=adm.current_bed,
+                    active_bed_allocation=adm.active_bed_allocation,
+                    gravida=data["gravida"],
+                    para=data["para"],
+                    living_children=data["living_children"],
+                    abortions=data["abortions"],
+                    lmp_date=data.get("lmp_date"),
+                    edd_date=data.get("edd_date"),
+                    gestational_age_weeks=data.get("gestational_age_weeks"),
+                    gestational_age_days=data.get("gestational_age_days"),
+                    fetus_count_expected=data["fetus_count_expected"],
+                    presentation=data.get("presentation", ""),
+                    maternal_blood_group=data.get("maternal_blood_group") or mother.blood_group,
+                    rh_status=data["rh_status"],
+                    risk_category=data["risk_category"],
+                    high_risk_factors=data.get("high_risk_factors", ""),
+                    antenatal_notes=data.get("antenatal_notes", ""),
+                    admission_indication=data["admission_indication"].strip(),
+                    status=MaternityEpisodeStatus.ANTENATAL_ADMITTED,
+                    admitted_at=now,
+                    created_by=actor.user,
+                    updated_by=actor.user,
+                )
+        except IntegrityError as exc:
+            raise NextCareApiError(
+                code="DUPLICATE_ACTIVE_MATERNITY_EPISODE",
+                message=f"Mother {mother.uhid} already has an active maternity episode.",
+                status_code=409,
+            ) from exc
+
+        _emit_mat_outbox(
+            event_type="maternity.episode.admitted.v1",
+            aggregate_type="MaternityEpisode",
+            aggregate_id=ep.id,
+            payload={
+                "episode_id": str(ep.id),
+                "episode_number": ep.episode_number,
+                "mother_patient_id": str(mother.id),
+                "admission_id": str(adm.id),
+                "department_id": str(dept.id),
+                "status": ep.status,
+                "risk_category": ep.risk_category,
+                "admitted_at": now.isoformat(),
+            },
+            correlation_id=correlation_id,
+            occurred_at=now,
+        )
+        record_audit_event(
+            request=request,
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            action="mat.episode.admitted",
+            module_code="FR-MAT",
+            resource_type="MaternityEpisode",
+            resource_id=ep.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "episode_number": ep.episode_number,
+                "mother_patient_id": str(mother.id),
+                "admission_id": str(adm.id),
+                "status": ep.status,
+            },
+        )
+        _try_notify_mat_event(
+            workspace_slug="maternity",
+            event_type="maternity.episode.admitted",
+            event_key=f"mat-ep-admit-{ep.id}",
+            title=f"Maternity Admission {ep.episode_number}",
+            message=f"Maternal admission recorded in {dept.name} (G{ep.gravida}P{ep.para}).",
+            resource_type="maternity_episode",
+            resource_id=ep.id,
+            department_id=dept.id,
+            correlation_id=correlation_id,
+            created_by=actor.user,
+        )
+        transaction.on_commit(
+            lambda eid=ep.id, ever=ep.version, est=ep.status, did=dept.id: (
+                _safe_emit_mat_realtime(
+                    workspace_slug="maternity",
+                    event_type="maternity.episode.updated",
+                    resource_type="maternity_episode",
+                    resource_id=eid,
+                    version=ever,
+                    status_value=est,
+                    department_id=did,
+                    correlation_id=correlation_id,
+                    occurred_at=now,
                 )
             )
-            complete_idempotency_lease(
-                lease=lease, response_status=201, response_payload={"episode_id": str(ep.id)}
-            )
-    except Exception:
-        release_failed_idempotency_lease(lease)
-        raise
+        )
+        return 201, {"episode_id": str(ep.id)}
 
-    return _episode_base_queryset().get(id=ep.id), False
+    _, body, replayed = execute_idempotent_operation(
+        scope="maternity:episodes:create",
+        actor_user=actor.user,
+        raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        payload=data,
+        work_fn=_work,
+    )
+    return _episode_base_queryset().get(id=body["episode_id"]), replayed
 
 
 def update_maternity_episode(
@@ -1094,6 +1084,7 @@ def upsert_labour_delivery_record(
                 "delivered": delivery_completed_at is not None,
             },
             correlation_id=correlation_id,
+            occurred_at=now,
         )
         record_audit_event(
             request=request,
@@ -1155,307 +1146,295 @@ def register_newborn_record(
         episode_id,
         required_permissions=[("FR-MAT", "newborn", PermissionAction.CREATE)],
     )
-    key = validate_idempotency_key(request)
-    req_hash = compute_request_sha256({"episode_id": str(ep.id), **data})
-    lease = acquire_idempotency_lease(
-        user=actor.user,
-        endpoint=f"maternity:episodes:{ep.id}:newborns:create",
-        idempotency_key=key,
-        request_hash=req_hash,
-    )
-    if lease.replay_payload is not None:
-        nb = NewbornRecord.objects.select_related(
-            "mother_patient", "newborn_patient", "crib_bed", "recorded_by"
-        ).get(id=lease.replay_payload["newborn_id"])
-        return nb, True
-
     correlation_id = getattr(request, "correlation_id", uuid.uuid4())
     now = timezone.now()
     delivered_at = data.get("delivered_at") or now
     birth_order = int(data["birth_order"])
     plurality_total = int(data["plurality_total"])
 
-    try:
-        with transaction.atomic():
-            MaternityEpisode.objects.select_for_update().order_by().only("id").get(id=ep.id)
-            ep = _episode_base_queryset().get(id=ep.id)
-            if ep.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
-                raise NextCareApiError(
-                    code="INVALID_MATERNITY_STATE",
-                    message=f"Maternity episode {ep.episode_number} is '{ep.status}' and cannot register newborns.",
-                    status_code=409,
-                )
-            if NewbornRecord.objects.filter(episode=ep, birth_order=birth_order).exists():
-                raise NextCareApiError(
-                    code="DUPLICATE_NEWBORN_BIRTH_ORDER",
-                    message=f"Birth order #{birth_order} is already registered for maternity episode {ep.episode_number}.",
-                    status_code=409,
-                )
-
-            mother = ep.mother_patient
-            newborn_uhid = allocate_uhid(at=delivered_at)
-            mother_label = (mother.first_name or mother.uhid).strip()
-            baby_first_name = (
-                data.get("baby_first_name", "").strip()
-                or (
-                    f"Baby of {mother_label}"
-                    if plurality_total == 1
-                    else f"Baby {birth_order} of {mother_label}"
-                )
-            )[:100]
-            baby_middle_name = data.get("baby_middle_name", "").strip()[:100] or None
-
-            newborn_patient = Patient.objects.create(
-                hospital=ep.hospital,
-                uhid=newborn_uhid,
-                patient_type=PatientType.REGULAR,
-                first_name=baby_first_name,
-                middle_name=baby_middle_name,
-                last_name=mother.last_name,
-                date_of_birth=delivered_at.astimezone(IST_ZONE).date(),
-                age_years_estimate=0,
-                sex_at_registration=data["sex"],
-                mobile_primary=mother.mobile_primary,
-                preferred_language=mother.preferred_language,
-                address_line_1=mother.address_line_1,
-                address_line_2=mother.address_line_2,
-                village_or_locality=mother.village_or_locality,
-                mandal_or_taluk=mother.mandal_or_taluk,
-                district=mother.district,
-                state=mother.state,
-                pin_code=mother.pin_code,
-                identity_status=IdentityStatus.VERIFIED,
-                registration_source=RegistrationSource.COUNTER,
-                shared_phone_belongs_to="Mother",
-                registered_at=delivered_at,
-                created_by_id=actor.user.id,
-                updated_by_id=actor.user.id,
+    def _work() -> tuple[int, dict[str, Any]]:
+        MaternityEpisode.objects.select_for_update().order_by().only("id").get(id=ep.id)
+        ep_locked = _episode_base_queryset().get(id=ep.id)
+        if ep_locked.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
+            raise NextCareApiError(
+                code="INVALID_MATERNITY_STATE",
+                message=f"Maternity episode {ep_locked.episode_number} is '{ep_locked.status}' and cannot register newborns.",
+                status_code=409,
             )
-            mother_guardian = PatientGuardian.objects.create(
+        if NewbornRecord.objects.filter(episode=ep_locked, birth_order=birth_order).exists():
+            raise NextCareApiError(
+                code="DUPLICATE_NEWBORN_BIRTH_ORDER",
+                message=f"Birth order #{birth_order} is already registered for maternity episode {ep_locked.episode_number}.",
+                status_code=409,
+            )
+
+        mother = ep_locked.mother_patient
+        newborn_uhid = allocate_uhid(at=delivered_at)
+        mother_label = (mother.first_name or mother.uhid).strip()
+        baby_first_name = (
+            data.get("baby_first_name", "").strip()
+            or (
+                f"Baby of {mother_label}"
+                if plurality_total == 1
+                else f"Baby {birth_order} of {mother_label}"
+            )
+        )[:100]
+        baby_middle_name = data.get("baby_middle_name", "").strip()[:100] or None
+
+        newborn_patient = Patient.objects.create(
+            hospital=ep_locked.hospital,
+            uhid=newborn_uhid,
+            patient_type=PatientType.REGULAR,
+            first_name=baby_first_name,
+            middle_name=baby_middle_name,
+            last_name=mother.last_name,
+            date_of_birth=delivered_at.astimezone(IST_ZONE).date(),
+            age_years_estimate=0,
+            sex_at_registration=data["sex"],
+            mobile_primary=mother.mobile_primary,
+            preferred_language=mother.preferred_language,
+            address_line_1=mother.address_line_1,
+            address_line_2=mother.address_line_2,
+            village_or_locality=mother.village_or_locality,
+            mandal_or_taluk=mother.mandal_or_taluk,
+            district=mother.district,
+            state=mother.state,
+            pin_code=mother.pin_code,
+            identity_status=IdentityStatus.VERIFIED,
+            registration_source=RegistrationSource.COUNTER,
+            shared_phone_belongs_to="Mother",
+            registered_at=delivered_at,
+            created_by_id=actor.user.id,
+            updated_by_id=actor.user.id,
+        )
+        mother_guardian = PatientGuardian.objects.create(
+            patient=newborn_patient,
+            guardian_name=(mother.full_name or mother.uhid)[:160],
+            relationship="mother",
+            mobile=mother.mobile_primary,
+            address=mother.address_line_1,
+            is_primary=True,
+            is_legal_guardian=True,
+            is_active=True,
+        )
+        enc_num, _, _ = allocate_sequence_number(
+            "ENCOUNTER", default_prefix="ENC", default_padding=6
+        )
+        newborn_encounter = Encounter.objects.create(
+            encounter_number=enc_num,
+            patient=newborn_patient,
+            doctor=ep_locked.attending_obstetrician,
+            department=ep_locked.department,
+            consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.UNCONFIGURED,
+            consultation_service_snapshot_at=delivered_at,
+            visit_type=VisitType.NEW,
+            status=EncounterStatus.IN_PROGRESS,
+            reason=f"Newborn birth {ep_locked.episode_number} (#{birth_order} of {plurality_total})"[:300],
+            started_at=delivered_at,
+            created_by=actor.user,
+        )
+
+        crib_bed = None
+        crib_allocation = None
+        crib_bed_id = data.get("crib_bed_id")
+        if crib_bed_id is not None:
+            crib_bed, crib_allocation = allocate_bed_for_admission(
+                hospital_id=ep_locked.hospital_id,
+                bed_id=crib_bed_id,
                 patient=newborn_patient,
-                guardian_name=(mother.full_name or mother.uhid)[:160],
-                relationship="mother",
-                mobile=mother.mobile_primary,
-                address=mother.address_line_1,
-                is_primary=True,
-                is_legal_guardian=True,
-                is_active=True,
+                admission_id=None,
+                encounter=newborn_encounter,
+                actor_user=actor.user,
+                notes=f"Newborn Crib ({ep_locked.episode_number} #{birth_order})",
+                correlation_id=correlation_id,
             )
-            enc_num, _, _ = allocate_sequence_number(
-                "ENCOUNTER", default_prefix="ENC", default_padding=6
-            )
-            newborn_encounter = Encounter.objects.create(
-                encounter_number=enc_num,
+
+        emr_note = None
+        if django_apps.is_installed("apps.emr"):
+            emr_note = _create_emr_final_note(
+                encounter=newborn_encounter,
                 patient=newborn_patient,
-                doctor=ep.attending_obstetrician,
-                department=ep.department,
-                consultation_service_snapshot_status=ConsultationServiceSnapshotStatus.UNCONFIGURED,
-                consultation_service_snapshot_at=delivered_at,
-                visit_type=VisitType.NEW,
-                status=EncounterStatus.IN_PROGRESS,
-                reason=f"Newborn birth {ep.episode_number} (#{birth_order} of {plurality_total})"[:300],
-                started_at=delivered_at,
-                created_by=actor.user,
-            )
-
-            crib_bed = None
-            crib_allocation = None
-            crib_bed_id = data.get("crib_bed_id")
-            if crib_bed_id is not None:
-                crib_bed, crib_allocation = allocate_bed_for_admission(
-                    hospital_id=ep.hospital_id,
-                    bed_id=crib_bed_id,
-                    patient=newborn_patient,
-                    admission_id=None,
-                    encounter=newborn_encounter,
-                    actor_user=actor.user,
-                    notes=f"Newborn Crib ({ep.episode_number} #{birth_order})",
-                    correlation_id=correlation_id,
-                )
-
-            emr_note = None
-            if django_apps.is_installed("apps.emr"):
-                emr_note = _create_emr_final_note(
-                    encounter=newborn_encounter,
-                    patient=newborn_patient,
-                    actor_user=actor.user,
-                    now=now,
-                    content={
-                        "source": "FR-MAT",
-                        "event": "newborn_birth_registration",
-                        "episode_number": ep.episode_number,
-                        "mother_uhid": mother.uhid,
-                        "newborn_uhid": newborn_patient.uhid,
-                        "birth_order": birth_order,
-                        "plurality_total": plurality_total,
-                        "delivery_outcome": data["delivery_outcome"],
-                        "apgar_1_min": data.get("apgar_1_min"),
-                        "apgar_5_min": data.get("apgar_5_min"),
-                        "birth_weight_grams": data.get("birth_weight_grams"),
-                    },
-                )
-
-            nb_num, _, _ = allocate_sequence_number(
-                "MATERNITY_NEWBORN", default_prefix="NB", default_padding=6
-            )
-            labour_record = getattr(ep, "labour_record", None)
-            try:
-                with transaction.atomic():
-                    nb = NewbornRecord.objects.create(
-                        newborn_record_number=nb_num,
-                        hospital=ep.hospital,
-                        episode=ep,
-                        labour_record=labour_record,
-                        mother_patient=mother,
-                        newborn_patient=newborn_patient,
-                        newborn_encounter=newborn_encounter,
-                        mother_guardian_record=mother_guardian,
-                        birth_order=birth_order,
-                        plurality_total=plurality_total,
-                        delivery_outcome=data["delivery_outcome"],
-                        sex=data["sex"],
-                        delivered_at=delivered_at,
-                        birth_weight_grams=data.get("birth_weight_grams"),
-                        birth_length_cm=data.get("birth_length_cm"),
-                        head_circumference_cm=data.get("head_circumference_cm"),
-                        apgar_1_min=data.get("apgar_1_min"),
-                        apgar_5_min=data.get("apgar_5_min"),
-                        resuscitation_notes=data.get("resuscitation_notes", ""),
-                        congenital_anomalies_notes=data.get("congenital_anomalies_notes", ""),
-                        vitamin_k_given=bool(data.get("vitamin_k_given")),
-                        bcg_given=bool(data.get("bcg_given")),
-                        opv_zero_given=bool(data.get("opv_zero_given")),
-                        hep_b_zero_given=bool(data.get("hep_b_zero_given")),
-                        feeding_initiated=data["feeding_initiated"],
-                        crib_bed=crib_bed,
-                        crib_allocation=crib_allocation,
-                        care_status=data["care_status"],
-                        emr_clinical_note=emr_note,
-                        recorded_by=actor.user,
-                    )
-            except IntegrityError as exc:
-                raise NextCareApiError(
-                    code="DUPLICATE_NEWBORN_BIRTH_ORDER",
-                    message=f"Duplicate newborn birth order #{birth_order} on episode {ep.episode_number}.",
-                    status_code=409,
-                ) from exc
-
-            service_code = (data.get("service_code") or "").strip()
-            if service_code:
-                charge_key = f"MAT-NB-{nb.id.hex[:12]}"
-                charge_rec = post_external_inpatient_charge(
-                    admission_id=ep.admission_id,
-                    service_code=service_code,
-                    charge_key=charge_key,
-                    quantity=Decimal("1.000"),
-                    description=f"Newborn Birth Care ({nb.newborn_record_number})",
-                    actor_user=actor.user,
-                    charge_type=IpdChargeType.PROCEDURE,
-                    correlation_id=correlation_id,
-                )
-                MaternityBillingTrace.objects.create(
-                    episode=ep,
-                    newborn=nb,
-                    charge_key=charge_key,
-                    service=charge_rec.service,
-                    quantity=Decimal("1.000"),
-                    description=f"Newborn Birth Care ({nb.newborn_record_number})",
-                    outbox_event_id=charge_rec.outbox_event_id,
-                    ordered_by=actor.user,
-                )
-
-            if ep.delivered_at is None:
-                ep.delivered_at = delivered_at
-            if ep.status in (
-                MaternityEpisodeStatus.ANTENATAL_ADMITTED,
-                MaternityEpisodeStatus.IN_LABOUR,
-            ):
-                ep.status = MaternityEpisodeStatus.DELIVERED_POSTNATAL
-            if data["delivery_outcome"] in (
-                NewbornDeliveryOutcome.LIVE_BIRTH,
-                NewbornDeliveryOutcome.NEONATAL_RESUSCITATION_REQUIRED,
-            ):
-                ep.living_children += 1
-            ep.para = max(ep.para, ep.newborns.count())
-            ep.version += 1
-            ep.updated_by = actor.user
-            ep.save()
-
-            _emit_mat_outbox(
-                event_type="maternity.newborn.registered.v1",
-                aggregate_type="NewbornRecord",
-                aggregate_id=nb.id,
-                payload={
-                    "newborn_record_id": str(nb.id),
-                    "newborn_record_number": nb.newborn_record_number,
-                    "newborn_patient_id": str(newborn_patient.id),
-                    "newborn_uhid": newborn_patient.uhid,
-                    "mother_patient_id": str(mother.id),
+                actor_user=actor.user,
+                now=now,
+                content={
+                    "source": "FR-MAT",
+                    "event": "newborn_birth_registration",
+                    "episode_number": ep_locked.episode_number,
                     "mother_uhid": mother.uhid,
-                    "episode_id": str(ep.id),
+                    "newborn_uhid": newborn_patient.uhid,
                     "birth_order": birth_order,
                     "plurality_total": plurality_total,
-                    "delivery_outcome": nb.delivery_outcome,
-                    "care_status": nb.care_status,
+                    "delivery_outcome": data["delivery_outcome"],
+                    "apgar_1_min": data.get("apgar_1_min"),
+                    "apgar_5_min": data.get("apgar_5_min"),
+                    "birth_weight_grams": data.get("birth_weight_grams"),
                 },
-                correlation_id=correlation_id,
             )
-            record_audit_event(
-                request=request,
+
+        nb_num, _, _ = allocate_sequence_number(
+            "MATERNITY_NEWBORN", default_prefix="NB", default_padding=6
+        )
+        labour_record = getattr(ep_locked, "labour_record", None)
+        try:
+            with transaction.atomic():
+                nb = NewbornRecord.objects.create(
+                    newborn_record_number=nb_num,
+                    hospital=ep_locked.hospital,
+                    episode=ep_locked,
+                    labour_record=labour_record,
+                    mother_patient=mother,
+                    newborn_patient=newborn_patient,
+                    newborn_encounter=newborn_encounter,
+                    mother_guardian_record=mother_guardian,
+                    birth_order=birth_order,
+                    plurality_total=plurality_total,
+                    delivery_outcome=data["delivery_outcome"],
+                    sex=data["sex"],
+                    delivered_at=delivered_at,
+                    birth_weight_grams=data.get("birth_weight_grams"),
+                    birth_length_cm=data.get("birth_length_cm"),
+                    head_circumference_cm=data.get("head_circumference_cm"),
+                    apgar_1_min=data.get("apgar_1_min"),
+                    apgar_5_min=data.get("apgar_5_min"),
+                    resuscitation_notes=data.get("resuscitation_notes", ""),
+                    congenital_anomalies_notes=data.get("congenital_anomalies_notes", ""),
+                    vitamin_k_given=bool(data.get("vitamin_k_given")),
+                    bcg_given=bool(data.get("bcg_given")),
+                    opv_zero_given=bool(data.get("opv_zero_given")),
+                    hep_b_zero_given=bool(data.get("hep_b_zero_given")),
+                    feeding_initiated=data["feeding_initiated"],
+                    crib_bed=crib_bed,
+                    crib_allocation=crib_allocation,
+                    care_status=data["care_status"],
+                    emr_clinical_note=emr_note,
+                    recorded_by=actor.user,
+                )
+        except IntegrityError as exc:
+            raise NextCareApiError(
+                code="DUPLICATE_NEWBORN_BIRTH_ORDER",
+                message=f"Duplicate newborn birth order #{birth_order} on episode {ep_locked.episode_number}.",
+                status_code=409,
+            ) from exc
+
+        service_code = (data.get("service_code") or "").strip()
+        if service_code:
+            charge_key = f"MAT-NB-{nb.id.hex[:12]}"
+            charge_rec = post_external_inpatient_charge(
+                admission_id=ep_locked.admission_id,
+                service_code=service_code,
+                charge_key=charge_key,
+                quantity=Decimal("1.000"),
+                description=f"Newborn Birth Care ({nb.newborn_record_number})",
                 actor_user=actor.user,
-                actor_role_code=actor.role_code,
-                action="mat.newborn.registered",
-                module_code="FR-MAT",
-                resource_type="NewbornRecord",
-                resource_id=nb.id,
-                outcome=AuditOutcome.SUCCESS,
-                after_snapshot={
-                    "newborn_record_number": nb.newborn_record_number,
-                    "newborn_uhid": newborn_patient.uhid,
-                    "mother_uhid": mother.uhid,
-                    "episode_id": str(ep.id),
-                    "birth_order": birth_order,
-                },
-            )
-            _try_notify_mat_event(
-                workspace_slug="maternity",
-                event_type="maternity.newborn.registered",
-                event_key=f"mat-nb-reg-{nb.id}",
-                title=f"Newborn Registered {newborn_patient.uhid}",
-                message=f"Newborn #{birth_order} of {ep.episode_number} registered ({nb.delivery_outcome}).",
-                resource_type="newborn_record",
-                resource_id=nb.id,
-                department_id=ep.department_id,
+                charge_type=IpdChargeType.PROCEDURE,
                 correlation_id=correlation_id,
-                created_by=actor.user,
             )
-            transaction.on_commit(
-                lambda nbid=nb.id, nbver=nb.version, nbst=nb.care_status, did=ep.department_id: (
-                    _safe_emit_mat_realtime(
-                        workspace_slug="maternity",
-                        event_type="maternity.newborn.updated",
-                        resource_type="newborn_record",
-                        resource_id=nbid,
-                        version=nbver,
-                        status_value=nbst,
-                        department_id=did,
-                        correlation_id=correlation_id,
-                        occurred_at=now,
-                    )
+            MaternityBillingTrace.objects.create(
+                episode=ep_locked,
+                newborn=nb,
+                charge_key=charge_key,
+                service=charge_rec.service,
+                quantity=Decimal("1.000"),
+                description=f"Newborn Birth Care ({nb.newborn_record_number})",
+                outbox_event_id=charge_rec.outbox_event_id,
+                ordered_by=actor.user,
+            )
+
+        if ep_locked.delivered_at is None:
+            ep_locked.delivered_at = delivered_at
+        if ep_locked.status in (
+            MaternityEpisodeStatus.ANTENATAL_ADMITTED,
+            MaternityEpisodeStatus.IN_LABOUR,
+        ):
+            ep_locked.status = MaternityEpisodeStatus.DELIVERED_POSTNATAL
+        if data["delivery_outcome"] in (
+            NewbornDeliveryOutcome.LIVE_BIRTH,
+            NewbornDeliveryOutcome.NEONATAL_RESUSCITATION_REQUIRED,
+        ):
+            ep_locked.living_children += 1
+        ep_locked.para = max(ep_locked.para, ep_locked.newborns.count())
+        ep_locked.version += 1
+        ep_locked.updated_by = actor.user
+        ep_locked.save()
+
+        _emit_mat_outbox(
+            event_type="maternity.newborn.registered.v1",
+            aggregate_type="NewbornRecord",
+            aggregate_id=nb.id,
+            payload={
+                "newborn_record_id": str(nb.id),
+                "newborn_record_number": nb.newborn_record_number,
+                "newborn_patient_id": str(newborn_patient.id),
+                "newborn_uhid": newborn_patient.uhid,
+                "mother_patient_id": str(mother.id),
+                "mother_uhid": mother.uhid,
+                "episode_id": str(ep_locked.id),
+                "birth_order": birth_order,
+                "plurality_total": plurality_total,
+                "delivery_outcome": nb.delivery_outcome,
+                "care_status": nb.care_status,
+            },
+            correlation_id=correlation_id,
+            occurred_at=now,
+        )
+        record_audit_event(
+            request=request,
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            action="mat.newborn.registered",
+            module_code="FR-MAT",
+            resource_type="NewbornRecord",
+            resource_id=nb.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "newborn_record_number": nb.newborn_record_number,
+                "newborn_uhid": newborn_patient.uhid,
+                "mother_uhid": mother.uhid,
+                "episode_id": str(ep_locked.id),
+                "birth_order": birth_order,
+            },
+        )
+        _try_notify_mat_event(
+            workspace_slug="maternity",
+            event_type="maternity.newborn.registered",
+            event_key=f"mat-nb-reg-{nb.id}",
+            title=f"Newborn Registered {newborn_patient.uhid}",
+            message=f"Newborn #{birth_order} of {ep_locked.episode_number} registered ({nb.delivery_outcome}).",
+            resource_type="newborn_record",
+            resource_id=nb.id,
+            department_id=ep_locked.department_id,
+            correlation_id=correlation_id,
+            created_by=actor.user,
+        )
+        transaction.on_commit(
+            lambda nbid=nb.id, nbver=nb.version, nbst=nb.care_status, did=ep_locked.department_id: (
+                _safe_emit_mat_realtime(
+                    workspace_slug="maternity",
+                    event_type="maternity.newborn.updated",
+                    resource_type="newborn_record",
+                    resource_id=nbid,
+                    version=nbver,
+                    status_value=nbst,
+                    department_id=did,
+                    correlation_id=correlation_id,
+                    occurred_at=now,
                 )
             )
-            complete_idempotency_lease(
-                lease=lease, response_status=201, response_payload={"newborn_id": str(nb.id)}
-            )
-    except Exception:
-        release_failed_idempotency_lease(lease)
-        raise
+        )
+        return 201, {"newborn_id": str(nb.id)}
 
+    _, body, replayed = execute_idempotent_operation(
+        scope=f"maternity:episodes:{ep.id}:newborns:create",
+        actor_user=actor.user,
+        raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        payload={"episode_id": str(ep.id), **data},
+        work_fn=_work,
+    )
     return (
         NewbornRecord.objects.select_related(
             "mother_patient", "newborn_patient", "crib_bed", "recorded_by"
-        ).get(id=nb.id),
-        False,
+        ).get(id=body["newborn_id"]),
+        replayed,
     )
 
 
@@ -1745,108 +1724,101 @@ def post_maternity_charge(
         episode_id,
         required_permissions=[("FR-MAT", "charge", PermissionAction.CREATE)],
     )
-    key = validate_idempotency_key(request)
-    req_hash = compute_request_sha256({"episode_id": str(ep.id), **data})
-    lease = acquire_idempotency_lease(
-        user=actor.user,
-        endpoint=f"maternity:episodes:{ep.id}:charges:create",
-        idempotency_key=key,
-        request_hash=req_hash,
-    )
-    if lease.replay_payload is not None:
-        trace = MaternityBillingTrace.objects.select_related("service").get(
-            id=lease.replay_payload["billing_trace_id"]
-        )
-        return trace, True
-
     correlation_id = getattr(request, "correlation_id", uuid.uuid4())
-    try:
-        with transaction.atomic():
-            MaternityEpisode.objects.select_for_update().order_by().only("id").get(id=ep.id)
-            ep = _episode_base_queryset().get(id=ep.id)
-            if ep.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
+
+    def _work() -> tuple[int, dict[str, Any]]:
+        MaternityEpisode.objects.select_for_update().order_by().only("id").get(id=ep.id)
+        ep_locked = _episode_base_queryset().get(id=ep.id)
+        if ep_locked.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
+            raise NextCareApiError(
+                code="INVALID_MATERNITY_STATE",
+                message=f"Maternity episode {ep_locked.episode_number} is '{ep_locked.status}' and cannot post charges.",
+                status_code=409,
+            )
+
+        newborn = None
+        if data.get("newborn_id"):
+            newborn = NewbornRecord.objects.filter(
+                id=data["newborn_id"], episode=ep_locked
+            ).first()
+            if newborn is None:
                 raise NextCareApiError(
-                    code="INVALID_MATERNITY_STATE",
-                    message=f"Maternity episode {ep.episode_number} is '{ep.status}' and cannot post charges.",
-                    status_code=409,
+                    code="RESOURCE_NOT_FOUND",
+                    message="Newborn record was not found for this maternity episode.",
+                    status_code=404,
                 )
 
-            newborn = None
-            if data.get("newborn_id"):
-                newborn = NewbornRecord.objects.filter(
-                    id=data["newborn_id"], episode=ep
-                ).first()
-                if newborn is None:
-                    raise NextCareApiError(
-                        code="RESOURCE_NOT_FOUND",
-                        message="Newborn record was not found for this maternity episode.",
-                        status_code=404,
-                    )
-
-            charge_key = data["charge_key"].strip()
-            if MaternityBillingTrace.objects.filter(episode=ep, charge_key=charge_key).exists():
-                raise NextCareApiError(
-                    code="DUPLICATE_MATERNITY_CHARGE",
-                    message=f"Charge key '{charge_key}' already exists for episode {ep.episode_number}.",
-                    status_code=409,
-                )
-
-            service_code = data["service_code"].strip()
-            resolve_active_tariff(service_code=service_code)
-            svc = ServiceCatalog.objects.filter(service_code=service_code, is_active=True).first()
-            if svc is None:
-                raise NextCareApiError(
-                    code="SERVICE_NOT_CONFIGURED",
-                    message=f"ServiceCatalog '{service_code}' is missing or inactive.",
-                    status_code=422,
-                )
-
-            charge_rec = post_external_inpatient_charge(
-                admission_id=ep.admission_id,
-                service_code=service_code,
-                charge_key=charge_key,
-                quantity=data["quantity"],
-                description=data["description"].strip(),
-                actor_user=actor.user,
-                charge_type=IpdChargeType.PROCEDURE,
-                correlation_id=correlation_id,
+        charge_key = data["charge_key"].strip()
+        if MaternityBillingTrace.objects.filter(
+            episode=ep_locked, charge_key=charge_key
+        ).exists():
+            raise NextCareApiError(
+                code="DUPLICATE_MATERNITY_CHARGE",
+                message=f"Charge key '{charge_key}' already exists for episode {ep_locked.episode_number}.",
+                status_code=409,
             )
-            trace = MaternityBillingTrace.objects.create(
-                episode=ep,
-                newborn=newborn,
-                charge_key=charge_key,
-                service=svc,
-                quantity=data["quantity"],
-                description=data["description"].strip(),
-                outbox_event_id=charge_rec.outbox_event_id,
-                ordered_by=actor.user,
-            )
-            record_audit_event(
-                request=request,
-                actor_user=actor.user,
-                actor_role_code=actor.role_code,
-                action="mat.charge.posted",
-                module_code="FR-MAT",
-                resource_type="MaternityBillingTrace",
-                resource_id=trace.id,
-                outcome=AuditOutcome.SUCCESS,
-                after_snapshot={
-                    "episode_id": str(ep.id),
-                    "service_code": service_code,
-                    "charge_key": charge_key,
-                    "quantity": str(data["quantity"]),
-                },
-            )
-            complete_idempotency_lease(
-                lease=lease,
-                response_status=201,
-                response_payload={"billing_trace_id": str(trace.id)},
-            )
-    except Exception:
-        release_failed_idempotency_lease(lease)
-        raise
 
-    return MaternityBillingTrace.objects.select_related("service").get(id=trace.id), False
+        service_code = data["service_code"].strip()
+        resolve_active_tariff(service_code=service_code)
+        svc = ServiceCatalog.objects.filter(service_code=service_code, is_active=True).first()
+        if svc is None:
+            raise NextCareApiError(
+                code="SERVICE_NOT_CONFIGURED",
+                message=f"ServiceCatalog '{service_code}' is missing or inactive.",
+                status_code=422,
+            )
+
+        charge_rec = post_external_inpatient_charge(
+            admission_id=ep_locked.admission_id,
+            service_code=service_code,
+            charge_key=charge_key,
+            quantity=data["quantity"],
+            description=data["description"].strip(),
+            actor_user=actor.user,
+            charge_type=IpdChargeType.PROCEDURE,
+            correlation_id=correlation_id,
+        )
+        trace = MaternityBillingTrace.objects.create(
+            episode=ep_locked,
+            newborn=newborn,
+            charge_key=charge_key,
+            service=svc,
+            quantity=data["quantity"],
+            description=data["description"].strip(),
+            outbox_event_id=charge_rec.outbox_event_id,
+            ordered_by=actor.user,
+        )
+        record_audit_event(
+            request=request,
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            action="mat.charge.posted",
+            module_code="FR-MAT",
+            resource_type="MaternityBillingTrace",
+            resource_id=trace.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "episode_id": str(ep_locked.id),
+                "service_code": service_code,
+                "charge_key": charge_key,
+                "quantity": str(data["quantity"]),
+            },
+        )
+        return 201, {"billing_trace_id": str(trace.id)}
+
+    _, body, replayed = execute_idempotent_operation(
+        scope=f"maternity:episodes:{ep.id}:charges:create",
+        actor_user=actor.user,
+        raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        payload={"episode_id": str(ep.id), **data},
+        work_fn=_work,
+    )
+    return (
+        MaternityBillingTrace.objects.select_related("service").get(
+            id=body["billing_trace_id"]
+        ),
+        replayed,
+    )
 
 
 def list_maternity_blood_requests(
@@ -1868,111 +1840,108 @@ def create_maternity_blood_request(
         episode_id,
         required_permissions=[("FR-MAT", "blood_request", PermissionAction.CREATE)],
     )
-    key = validate_idempotency_key(request)
-    req_hash = compute_request_sha256({"episode_id": str(ep.id), **data})
-    lease = acquire_idempotency_lease(
-        user=actor.user,
-        endpoint=f"maternity:episodes:{ep.id}:blood_requests:create",
-        idempotency_key=key,
-        request_hash=req_hash,
-    )
-    if lease.replay_payload is not None:
-        link = MaternityBloodBankLink.objects.select_related("blood_request").get(
-            id=lease.replay_payload["blood_link_id"]
-        )
-        return link, True
-
     correlation_id = getattr(request, "correlation_id", uuid.uuid4())
-    try:
-        with transaction.atomic():
-            if ep.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
-                raise NextCareApiError(
-                    code="INVALID_MATERNITY_STATE",
-                    message=f"Maternity episode {ep.episode_number} is '{ep.status}' and cannot raise blood requests.",
-                    status_code=409,
-                )
-            submission_id = data["submission_id"]
-            if BloodRequest.objects.filter(
-                encounter=ep.encounter, requested_by=actor.user, submission_id=submission_id
-            ).exists():
-                raise NextCareApiError(
-                    code="DUPLICATE_BLOOD_REQUEST",
-                    message="Duplicate BloodRequest submission_id for this maternal encounter.",
-                    status_code=409,
-                )
+    now = timezone.now()
 
-            blood_req = BloodRequest.objects.create(
-                encounter=ep.encounter,
-                requested_by=actor.user,
-                component=data["component"].strip(),
-                quantity=data["quantity"],
-                indication=data["indication"].strip(),
-                priority=data["priority"],
-                submission_id=submission_id,
+    def _work() -> tuple[int, dict[str, Any]]:
+        MaternityEpisode.objects.select_for_update().order_by().only("id").get(id=ep.id)
+        ep_locked = _episode_base_queryset().get(id=ep.id)
+        if ep_locked.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
+            raise NextCareApiError(
+                code="INVALID_MATERNITY_STATE",
+                message=f"Maternity episode {ep_locked.episode_number} is '{ep_locked.status}' and cannot raise blood requests.",
+                status_code=409,
             )
-            link = MaternityBloodBankLink.objects.create(
-                episode=ep,
-                blood_request=blood_req,
-                indication_category=data["indication_category"],
-                notes=data.get("notes", ""),
-                requested_by=actor.user,
+        submission_id = data["submission_id"]
+        if BloodRequest.objects.filter(
+            encounter=ep_locked.encounter,
+            requested_by=actor.user,
+            submission_id=submission_id,
+        ).exists():
+            raise NextCareApiError(
+                code="DUPLICATE_BLOOD_REQUEST",
+                message="Duplicate BloodRequest submission_id for this maternal encounter.",
+                status_code=409,
             )
-            record_audit_event(
-                request=request,
-                actor_user=actor.user,
-                actor_role_code=actor.role_code,
-                action="bbk.request.created",
-                module_code="FR-BBK",
-                resource_type="BloodRequest",
-                resource_id=blood_req.id,
-                outcome=AuditOutcome.SUCCESS,
-                after_snapshot={
-                    "encounter_id": str(ep.encounter_id),
-                    "component": blood_req.component,
-                    "quantity": blood_req.quantity,
-                    "priority": blood_req.priority,
-                    "maternity_episode_id": str(ep.id),
-                },
-            )
-            record_audit_event(
-                request=request,
-                actor_user=actor.user,
-                actor_role_code=actor.role_code,
-                action="mat.blood_request.created",
-                module_code="FR-MAT",
-                resource_type="MaternityBloodBankLink",
-                resource_id=link.id,
-                outcome=AuditOutcome.SUCCESS,
-                after_snapshot={
-                    "episode_id": str(ep.id),
-                    "blood_request_id": str(blood_req.id),
-                    "indication_category": link.indication_category,
-                },
-            )
-            _emit_mat_outbox(
-                event_type="maternity.blood_request.created.v1",
-                aggregate_type="MaternityBloodBankLink",
-                aggregate_id=link.id,
-                payload={
-                    "blood_link_id": str(link.id),
-                    "blood_request_id": str(blood_req.id),
-                    "episode_id": str(ep.id),
-                    "component": blood_req.component,
-                    "quantity": blood_req.quantity,
-                    "priority": blood_req.priority,
-                },
-                correlation_id=correlation_id,
-            )
-            complete_idempotency_lease(
-                lease=lease,
-                response_status=201,
-                response_payload={"blood_link_id": str(link.id)},
-            )
-    except Exception:
-        release_failed_idempotency_lease(lease)
-        raise
 
-    return MaternityBloodBankLink.objects.select_related("blood_request").get(id=link.id), False
+        blood_req = BloodRequest.objects.create(
+            encounter=ep_locked.encounter,
+            requested_by=actor.user,
+            component=data["component"].strip(),
+            quantity=data["quantity"],
+            indication=data["indication"].strip(),
+            priority=data["priority"],
+            submission_id=submission_id,
+        )
+        link = MaternityBloodBankLink.objects.create(
+            episode=ep_locked,
+            blood_request=blood_req,
+            indication_category=data["indication_category"],
+            notes=data.get("notes", ""),
+            requested_by=actor.user,
+        )
+        record_audit_event(
+            request=request,
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            action="bbk.request.created",
+            module_code="FR-BBK",
+            resource_type="BloodRequest",
+            resource_id=blood_req.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "encounter_id": str(ep_locked.encounter_id),
+                "component": blood_req.component,
+                "quantity": blood_req.quantity,
+                "priority": blood_req.priority,
+                "maternity_episode_id": str(ep_locked.id),
+            },
+        )
+        record_audit_event(
+            request=request,
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            action="mat.blood_request.created",
+            module_code="FR-MAT",
+            resource_type="MaternityBloodBankLink",
+            resource_id=link.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "episode_id": str(ep_locked.id),
+                "blood_request_id": str(blood_req.id),
+                "indication_category": link.indication_category,
+            },
+        )
+        _emit_mat_outbox(
+            event_type="maternity.blood_request.created.v1",
+            aggregate_type="MaternityBloodBankLink",
+            aggregate_id=link.id,
+            payload={
+                "blood_link_id": str(link.id),
+                "blood_request_id": str(blood_req.id),
+                "episode_id": str(ep_locked.id),
+                "component": blood_req.component,
+                "quantity": blood_req.quantity,
+                "priority": blood_req.priority,
+            },
+            correlation_id=correlation_id,
+            occurred_at=now,
+        )
+        return 201, {"blood_link_id": str(link.id)}
+
+    _, body, replayed = execute_idempotent_operation(
+        scope=f"maternity:episodes:{ep.id}:blood_requests:create",
+        actor_user=actor.user,
+        raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        payload={"episode_id": str(ep.id), **data},
+        work_fn=_work,
+    )
+    return (
+        MaternityBloodBankLink.objects.select_related("blood_request").get(
+            id=body["blood_link_id"]
+        ),
+        replayed,
+    )
 
 
 def check_or_issue_maternity_blood(
@@ -2001,173 +1970,170 @@ def discharge_maternity_episode(
         episode_id,
         required_permissions=[("FR-MAT", "postnatal", PermissionAction.RELEASE)],
     )
-    key = validate_idempotency_key(request)
-    req_hash = compute_request_sha256({"episode_id": str(ep.id), **data})
-    lease = acquire_idempotency_lease(
-        user=actor.user,
-        endpoint=f"maternity:episodes:{ep.id}:discharge",
-        idempotency_key=key,
-        request_hash=req_hash,
-    )
-    if lease.replay_payload is not None:
-        return _episode_base_queryset().get(id=ep.id), True
-
     correlation_id = getattr(request, "correlation_id", uuid.uuid4())
     now = timezone.now()
-    try:
-        with transaction.atomic():
-            MaternityEpisode.objects.select_for_update().order_by().only("id").get(id=ep.id)
-            ep = _episode_base_queryset().get(id=ep.id)
-            if ep.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
-                raise NextCareApiError(
-                    code="INVALID_MATERNITY_STATE",
-                    message=f"Maternity episode {ep.episode_number} is already '{ep.status}'.",
-                    status_code=409,
+
+    def _work() -> tuple[int, dict[str, Any]]:
+        MaternityEpisode.objects.select_for_update().order_by().only("id").get(id=ep.id)
+        ep_locked = _episode_base_queryset().get(id=ep.id)
+        if ep_locked.status in TERMINAL_MATERNITY_EPISODE_STATUSES:
+            raise NextCareApiError(
+                code="INVALID_MATERNITY_STATE",
+                message=f"Maternity episode {ep_locked.episode_number} is already '{ep_locked.status}'.",
+                status_code=409,
+            )
+
+        adm = Admission.objects.select_for_update().order_by().get(id=ep_locked.admission_id)
+        complete_ipd_discharge_from_maternity_contract(
+            request=request,
+            admission=adm,
+            discharge_type=data["discharge_type"],
+            final_diagnosis=data["final_diagnosis"].strip(),
+            hospital_course=data["hospital_course"].strip(),
+            procedures_performed=data.get("procedures_performed", ""),
+            discharge_medications_note=data.get("discharge_medications_note", ""),
+            follow_up_instructions=data.get("follow_up_instructions", ""),
+            follow_up_date=data.get("follow_up_date"),
+            condition_at_discharge=data.get(
+                "condition_at_discharge", "Stable / Postnatal Discharged"
+            ),
+            discharge_notes=data.get("discharge_notes", ""),
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            correlation_id=correlation_id,
+        )
+
+        target_status = (
+            MaternityEpisodeStatus.REFERRED_OUT
+            if data["discharge_type"]
+            in (DischargeType.REFERRED, DischargeType.TRANSFER_OUT)
+            else MaternityEpisodeStatus.DISCHARGED
+        )
+        ep_locked.status = target_status
+        ep_locked.discharged_at = now
+        ep_locked.discharged_by = actor.user
+        ep_locked.discharge_notes = data.get("discharge_notes", "")
+        ep_locked.follow_up_date = data.get("follow_up_date")
+        ep_locked.current_bed = None
+        ep_locked.active_bed_allocation = None
+        ep_locked.version += 1
+        ep_locked.updated_by = actor.user
+        ep_locked.save()
+
+        nb_ids = list(
+            NewbornRecord.objects.select_for_update()
+            .order_by()
+            .only("id")
+            .filter(
+                episode=ep_locked,
+                care_status__in=[
+                    NewbornCareStatus.ROOMING_IN_STABLE,
+                    NewbornCareStatus.OBSERVATION_NURSERY,
+                ],
+            )
+            .values_list("id", flat=True)
+        )
+        rooming_newborns = list(
+            NewbornRecord.objects.select_related("newborn_encounter").filter(id__in=nb_ids)
+        )
+        nb_notes = data.get("newborn_discharge_notes") or data.get("discharge_notes", "")
+        for nb in rooming_newborns:
+            if nb.crib_bed_id is not None and nb.crib_allocation_id is not None:
+                release_bed_for_discharge(
+                    hospital_id=ep_locked.hospital_id,
+                    bed_id=nb.crib_bed_id,
+                    allocation_id=nb.crib_allocation_id,
+                    actor_user=actor.user,
+                    reason=f"Maternity discharge ({ep_locked.episode_number} / {nb.newborn_record_number})",
+                    correlation_id=correlation_id,
+                )
+                nb.crib_bed = None
+                nb.crib_allocation = None
+            nb.care_status = NewbornCareStatus.DISCHARGED
+            nb.discharged_at = now
+            nb.discharged_by = actor.user
+            nb.follow_up_date = data.get("follow_up_date")
+            nb.discharge_notes = nb_notes
+            nb.version += 1
+            nb.save()
+            if nb.newborn_encounter.status != EncounterStatus.COMPLETED:
+                nb.newborn_encounter.status = EncounterStatus.COMPLETED
+                nb.newborn_encounter.completed_at = now
+                nb.newborn_encounter.save(
+                    update_fields=["status", "completed_at", "updated_at"]
                 )
 
-            adm = Admission.objects.select_for_update().order_by().get(id=ep.admission_id)
-            complete_ipd_discharge_from_maternity_contract(
-                request=request,
-                admission=adm,
-                discharge_type=data["discharge_type"],
-                final_diagnosis=data["final_diagnosis"].strip(),
-                hospital_course=data["hospital_course"].strip(),
-                procedures_performed=data.get("procedures_performed", ""),
-                discharge_medications_note=data.get("discharge_medications_note", ""),
-                follow_up_instructions=data.get("follow_up_instructions", ""),
-                follow_up_date=data.get("follow_up_date"),
-                condition_at_discharge=data.get(
-                    "condition_at_discharge", "Stable / Postnatal Discharged"
+        _emit_mat_outbox(
+            event_type="maternity.episode.discharged.v1",
+            aggregate_type="MaternityEpisode",
+            aggregate_id=ep_locked.id,
+            payload={
+                "episode_id": str(ep_locked.id),
+                "episode_number": ep_locked.episode_number,
+                "mother_patient_id": str(ep_locked.mother_patient_id),
+                "admission_id": str(ep_locked.admission_id),
+                "status": ep_locked.status,
+                "discharge_type": data["discharge_type"],
+                "discharged_at": now.isoformat(),
+                "discharged_newborn_count": len(rooming_newborns),
+            },
+            correlation_id=correlation_id,
+            occurred_at=now,
+        )
+        record_audit_event(
+            request=request,
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            action="mat.episode.discharged",
+            module_code="FR-MAT",
+            resource_type="MaternityEpisode",
+            resource_id=ep_locked.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "episode_number": ep_locked.episode_number,
+                "status": ep_locked.status,
+                "discharged_newborns": len(rooming_newborns),
+                "follow_up_date": (
+                    data["follow_up_date"].isoformat()
+                    if data.get("follow_up_date")
+                    else None
                 ),
-                discharge_notes=data.get("discharge_notes", ""),
-                actor_user=actor.user,
-                actor_role_code=actor.role_code,
-                correlation_id=correlation_id,
-            )
-
-            target_status = (
-                MaternityEpisodeStatus.REFERRED_OUT
-                if data["discharge_type"]
-                in (DischargeType.REFERRED, DischargeType.TRANSFER_OUT)
-                else MaternityEpisodeStatus.DISCHARGED
-            )
-            ep.status = target_status
-            ep.discharged_at = now
-            ep.discharged_by = actor.user
-            ep.discharge_notes = data.get("discharge_notes", "")
-            ep.follow_up_date = data.get("follow_up_date")
-            ep.current_bed = None
-            ep.active_bed_allocation = None
-            ep.version += 1
-            ep.updated_by = actor.user
-            ep.save()
-
-            rooming_newborns = list(
-                NewbornRecord.objects.select_for_update(of=("self",))
-                .select_related("newborn_encounter")
-                .filter(
-                    episode=ep,
-                    care_status__in=[
-                        NewbornCareStatus.ROOMING_IN_STABLE,
-                        NewbornCareStatus.OBSERVATION_NURSERY,
-                    ],
+            },
+        )
+        _try_notify_mat_event(
+            workspace_slug="maternity",
+            event_type="maternity.episode.discharged",
+            event_key=f"mat-ep-disch-{ep_locked.id}",
+            title=f"Maternity Discharge {ep_locked.episode_number}",
+            message=f"Maternal discharge completed ({ep_locked.status}) with {len(rooming_newborns)} rooming-in newborn(s).",
+            resource_type="maternity_episode",
+            resource_id=ep_locked.id,
+            department_id=ep_locked.department_id,
+            correlation_id=correlation_id,
+            created_by=actor.user,
+        )
+        transaction.on_commit(
+            lambda eid=ep_locked.id, ever=ep_locked.version, est=ep_locked.status, did=ep_locked.department_id: (
+                _safe_emit_mat_realtime(
+                    workspace_slug="maternity",
+                    event_type="maternity.episode.updated",
+                    resource_type="maternity_episode",
+                    resource_id=eid,
+                    version=ever,
+                    status_value=est,
+                    department_id=did,
+                    correlation_id=correlation_id,
+                    occurred_at=now,
                 )
             )
-            nb_notes = data.get("newborn_discharge_notes") or data.get("discharge_notes", "")
-            for nb in rooming_newborns:
-                if nb.crib_bed_id is not None and nb.crib_allocation_id is not None:
-                    release_bed_for_discharge(
-                        hospital_id=ep.hospital_id,
-                        bed_id=nb.crib_bed_id,
-                        allocation_id=nb.crib_allocation_id,
-                        actor_user=actor.user,
-                        reason=f"Maternity discharge ({ep.episode_number} / {nb.newborn_record_number})",
-                        correlation_id=correlation_id,
-                    )
-                    nb.crib_bed = None
-                    nb.crib_allocation = None
-                nb.care_status = NewbornCareStatus.DISCHARGED
-                nb.discharged_at = now
-                nb.discharged_by = actor.user
-                nb.follow_up_date = data.get("follow_up_date")
-                nb.discharge_notes = nb_notes
-                nb.version += 1
-                nb.save()
-                if nb.newborn_encounter.status != EncounterStatus.COMPLETED:
-                    nb.newborn_encounter.status = EncounterStatus.COMPLETED
-                    nb.newborn_encounter.completed_at = now
-                    nb.newborn_encounter.save(
-                        update_fields=["status", "completed_at", "updated_at"]
-                    )
+        )
+        return 200, {"episode_id": str(ep_locked.id)}
 
-            _emit_mat_outbox(
-                event_type="maternity.episode.discharged.v1",
-                aggregate_type="MaternityEpisode",
-                aggregate_id=ep.id,
-                payload={
-                    "episode_id": str(ep.id),
-                    "episode_number": ep.episode_number,
-                    "mother_patient_id": str(ep.mother_patient_id),
-                    "admission_id": str(ep.admission_id),
-                    "status": ep.status,
-                    "discharge_type": data["discharge_type"],
-                    "discharged_at": now.isoformat(),
-                    "discharged_newborn_count": len(rooming_newborns),
-                },
-                correlation_id=correlation_id,
-            )
-            record_audit_event(
-                request=request,
-                actor_user=actor.user,
-                actor_role_code=actor.role_code,
-                action="mat.episode.discharged",
-                module_code="FR-MAT",
-                resource_type="MaternityEpisode",
-                resource_id=ep.id,
-                outcome=AuditOutcome.SUCCESS,
-                after_snapshot={
-                    "episode_number": ep.episode_number,
-                    "status": ep.status,
-                    "discharged_newborns": len(rooming_newborns),
-                    "follow_up_date": (
-                        data["follow_up_date"].isoformat()
-                        if data.get("follow_up_date")
-                        else None
-                    ),
-                },
-            )
-            _try_notify_mat_event(
-                workspace_slug="maternity",
-                event_type="maternity.episode.discharged",
-                event_key=f"mat-ep-disch-{ep.id}",
-                title=f"Maternity Discharge {ep.episode_number}",
-                message=f"Maternal discharge completed ({ep.status}) with {len(rooming_newborns)} rooming-in newborn(s).",
-                resource_type="maternity_episode",
-                resource_id=ep.id,
-                department_id=ep.department_id,
-                correlation_id=correlation_id,
-                created_by=actor.user,
-            )
-            transaction.on_commit(
-                lambda eid=ep.id, ever=ep.version, est=ep.status, did=ep.department_id: (
-                    _safe_emit_mat_realtime(
-                        workspace_slug="maternity",
-                        event_type="maternity.episode.updated",
-                        resource_type="maternity_episode",
-                        resource_id=eid,
-                        version=ever,
-                        status_value=est,
-                        department_id=did,
-                        correlation_id=correlation_id,
-                        occurred_at=now,
-                    )
-                )
-            )
-            complete_idempotency_lease(
-                lease=lease, response_status=200, response_payload={"episode_id": str(ep.id)}
-            )
-    except Exception:
-        release_failed_idempotency_lease(lease)
-        raise
-
-    return _episode_base_queryset().get(id=ep.id), False
+    _, body, replayed = execute_idempotent_operation(
+        scope=f"maternity:episodes:{ep.id}:discharge",
+        actor_user=actor.user,
+        raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        payload={"episode_id": str(ep.id), **data},
+        work_fn=_work,
+    )
+    return _episode_base_queryset().get(id=body["episode_id"]), replayed
