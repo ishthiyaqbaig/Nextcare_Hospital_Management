@@ -71,10 +71,21 @@ class InpatientNursingAssessmentSerializer(serializers.ModelSerializer):
         return _display_user_name(obj.recorded_by)
 
 
+def _validate_inpatient_setting(value: str) -> str:
+    """Reject outpatient context on inpatient nursing write endpoints."""
+    if value == CareSetting.OUTPATIENT:
+        raise serializers.ValidationError(
+            "Outpatient care setting is not valid for inpatient nursing endpoints."
+        )
+    return value
+
+
 class InpatientNursingAssessmentCreateSerializer(serializers.Serializer):
     admission_id = serializers.UUIDField()
     care_context = serializers.ChoiceField(
-        choices=(CareSetting.WARD, CareSetting.ICU), default=CareSetting.WARD
+        choices=CareSetting.choices,
+        default=CareSetting.WARD,
+        validators=[_validate_inpatient_setting],
     )
     assessment_type = serializers.ChoiceField(
         choices=(
@@ -242,7 +253,9 @@ class NursingCarePlanSerializer(serializers.ModelSerializer):
 class NursingCarePlanCreateSerializer(serializers.Serializer):
     admission_id = serializers.UUIDField()
     care_setting = serializers.ChoiceField(
-        choices=(CareSetting.WARD, CareSetting.ICU), default=CareSetting.WARD
+        choices=CareSetting.choices,
+        default=CareSetting.WARD,
+        validators=[_validate_inpatient_setting],
     )
     problem_statement = serializers.CharField(
         max_length=300, allow_blank=False, trim_whitespace=True
@@ -334,7 +347,9 @@ class MarScheduleCreateSerializer(serializers.Serializer):
     )
     scheduled_for = serializers.DateTimeField()
     care_setting = serializers.ChoiceField(
-        choices=(CareSetting.WARD, CareSetting.ICU), default=CareSetting.WARD
+        choices=CareSetting.choices,
+        default=CareSetting.WARD,
+        validators=[_validate_inpatient_setting],
     )
 
 
@@ -402,7 +417,9 @@ class IntakeOutputRecordSerializer(serializers.ModelSerializer):
 class IntakeOutputCreateSerializer(serializers.Serializer):
     admission_id = serializers.UUIDField()
     care_setting = serializers.ChoiceField(
-        choices=(CareSetting.WARD, CareSetting.ICU), default=CareSetting.WARD
+        choices=CareSetting.choices,
+        default=CareSetting.WARD,
+        validators=[_validate_inpatient_setting],
     )
     entry_type = serializers.ChoiceField(choices=IoEntryType.choices)
     category = serializers.ChoiceField(choices=IoCategory.choices)
@@ -467,7 +484,9 @@ class ShiftHandoverCreateSerializer(serializers.Serializer):
     ward_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     admission_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     care_setting = serializers.ChoiceField(
-        choices=(CareSetting.WARD, CareSetting.ICU), default=CareSetting.WARD
+        choices=CareSetting.choices,
+        default=CareSetting.WARD,
+        validators=[_validate_inpatient_setting],
     )
     shift_code = serializers.ChoiceField(choices=ShiftCode.choices)
     shift_date = serializers.DateField()

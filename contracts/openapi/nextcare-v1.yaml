@@ -18292,14 +18292,6 @@ components:
       description: |-
         * `routine` - Routine
         * `urgent` - Urgent
-    CareContext9a1Enum:
-      enum:
-      - ward
-      - icu
-      type: string
-      description: |-
-        * `ward` - ward
-        * `icu` - icu
     CarePlanStatusEnum:
       enum:
       - active
@@ -18312,14 +18304,6 @@ components:
         * `under_review` - Under Senior Review
         * `completed` - Completed
         * `discontinued` - Discontinued
-    CareSetting9a1Enum:
-      enum:
-      - ward
-      - icu
-      type: string
-      description: |-
-        * `ward` - ward
-        * `icu` - icu
     CareSettingEnum:
       enum:
       - outpatient
@@ -20396,7 +20380,7 @@ components:
           format: uuid
         care_context:
           allOf:
-          - $ref: '#/components/schemas/CareContext9a1Enum'
+          - $ref: '#/components/schemas/CareSettingEnum'
           default: ward
         assessment_type:
           allOf:
@@ -20634,7 +20618,7 @@ components:
           format: uuid
         care_setting:
           allOf:
-          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          - $ref: '#/components/schemas/CareSettingEnum'
           default: ward
         entry_type:
           $ref: '#/components/schemas/EntryTypeEnum'
@@ -22399,7 +22383,7 @@ components:
           format: date-time
         care_setting:
           allOf:
-          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          - $ref: '#/components/schemas/CareSettingEnum'
           default: ward
       required:
       - admission_id
@@ -23226,7 +23210,7 @@ components:
           format: uuid
         care_setting:
           allOf:
-          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          - $ref: '#/components/schemas/CareSettingEnum'
           default: ward
         problem_statement:
           type: string
@@ -27825,7 +27809,7 @@ components:
           nullable: true
         care_setting:
           allOf:
-          - $ref: '#/components/schemas/CareSetting9a1Enum'
+          - $ref: '#/components/schemas/CareSettingEnum'
           default: ward
         shift_code:
           $ref: '#/components/schemas/ShiftCodeEnum'
