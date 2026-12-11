@@ -127,6 +127,10 @@ class Command(BaseCommand):
             ("ICU_DEVICE_READING", "ICUD"),
             ("ICU_NOTE", "ICUN"),
             ("ICU_ESCALATION", "ICUE"),
+            ("MATERNITY_EPISODE", "MAT"),
+            ("MATERNITY_DELIVERY", "MATDEL"),
+            ("MATERNITY_NEWBORN", "NB"),
+            ("MATERNITY_POSTNATAL", "MATPN"),
             ("REFUND", "RFD"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
@@ -143,6 +147,7 @@ class Command(BaseCommand):
             ("EMER", "Emergency & Casualty", True, False),
             ("OT", "Operation Theatre & Anaesthesia", True, False),
             ("ICU", "Intensive Care Unit", True, False),
+            ("MAT", "Obstetrics, Maternity & Newborn Care", True, False),
             ("LAB", "Central Laboratory", True, False),
             ("RAD", "Radiology", True, False),
             ("PHM", "Hospital Pharmacy", False, False),
@@ -364,6 +369,21 @@ class Command(BaseCommand):
             ("FR-ICU", "escalation", PermissionAction.VIEW),
             ("FR-ICU", "escalation", PermissionAction.CREATE),
             ("FR-ICU", "escalation", PermissionAction.APPROVE),
+            ("FR-MAT", "admission", PermissionAction.VIEW),
+            ("FR-MAT", "admission", PermissionAction.CREATE),
+            ("FR-MAT", "admission", PermissionAction.UPDATE),
+            ("FR-MAT", "labour", PermissionAction.VIEW),
+            ("FR-MAT", "labour", PermissionAction.CREATE),
+            ("FR-MAT", "labour", PermissionAction.UPDATE),
+            ("FR-MAT", "newborn", PermissionAction.VIEW),
+            ("FR-MAT", "newborn", PermissionAction.CREATE),
+            ("FR-MAT", "newborn", PermissionAction.UPDATE),
+            ("FR-MAT", "postnatal", PermissionAction.VIEW),
+            ("FR-MAT", "postnatal", PermissionAction.CREATE),
+            ("FR-MAT", "postnatal", PermissionAction.RELEASE),
+            ("FR-MAT", "charge", PermissionAction.CREATE),
+            ("FR-MAT", "blood_request", PermissionAction.VIEW),
+            ("FR-MAT", "blood_request", PermissionAction.CREATE),
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
@@ -804,6 +824,55 @@ class Command(BaseCommand):
             ("R-15", ("FR-ICU", "device_reading", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-ICU", "note", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-ICU", "escalation", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            # FR-MAT Maternity & Newborn (separate maternal vs newborn permissions)
+            ("R-01", ("FR-MAT", "admission", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "admission", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "admission", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "labour", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "labour", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "labour", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "newborn", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "newborn", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "newborn", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "postnatal", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "postnatal", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "postnatal", PermissionAction.RELEASE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "charge", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "blood_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-MAT", "blood_request", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-MAT", "admission", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-MAT", "labour", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-MAT", "newborn", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-MAT", "postnatal", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-MAT", "blood_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-03", ("FR-MAT", "admission", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "admission", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "admission", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "labour", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "labour", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "labour", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "newborn", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "newborn", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "newborn", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "postnatal", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "postnatal", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "postnatal", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "charge", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "blood_request", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-MAT", "blood_request", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-MAT", "admission", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-MAT", "labour", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-MAT", "newborn", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-MAT", "newborn", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-MAT", "postnatal", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-MAT", "postnatal", PermissionAction.CREATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-MAT", "blood_request", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-10", ("FR-MAT", "admission", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-MAT", "charge", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-15", ("FR-MAT", "admission", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-MAT", "labour", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-MAT", "postnatal", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-MAT", "blood_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(
@@ -957,7 +1026,7 @@ class Command(BaseCommand):
             is_active=True,
         )
         staff_accounts = [
-            (admin_user, "R-01", None, ["administration", "ipd", "emergency", "operation-theatre", "icu"]),
+            (admin_user, "R-01", None, ["administration", "ipd", "emergency", "operation-theatre", "icu", "maternity"]),
             (
                 _ensure_user(
                     username="demo.reception",
@@ -975,7 +1044,7 @@ class Command(BaseCommand):
                 demo_doctor_user,
                 "R-03",
                 departments["OPD-GEN"],
-                ["doctor", "emergency", "ipd", "operation-theatre", "icu"],
+                ["doctor", "emergency", "ipd", "operation-theatre", "icu", "maternity"],
             ),
             (
                 _ensure_user(
@@ -988,7 +1057,7 @@ class Command(BaseCommand):
                 ),
                 "R-04",
                 departments["OPD-GEN"],
-                ["nursing", "ipd", "emergency", "operation-theatre", "icu"],
+                ["nursing", "ipd", "emergency", "operation-theatre", "icu", "maternity"],
             ),
             (
                 _ensure_user(
@@ -1271,6 +1340,20 @@ class Command(BaseCommand):
                 "updated_by": admin_user,
             },
         )
+        ward_mat, _ = Ward.objects.get_or_create(
+            hospital=hospital,
+            code="WARD-MAT",
+            defaults={
+                "department": departments["MAT"],
+                "name": "Maternity & Labour Suite",
+                "ward_type": WardType.MATERNITY,
+                "floor_label": "Floor 3",
+                "gender_policy": WardGenderPolicy.MATERNITY,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
         room_gen_a, _ = Room.objects.get_or_create(
             ward=ward_gen,
             room_number="201-A",
@@ -1327,6 +1410,20 @@ class Command(BaseCommand):
                 "updated_by": admin_user,
             },
         )
+        room_mat_suite, _ = Room.objects.get_or_create(
+            ward=ward_mat,
+            room_number="MAT-SUITE-1",
+            defaults={
+                "hospital": hospital,
+                "room_type": RoomType.SEMI_PRIVATE,
+                "floor_label": "Floor 3",
+                "bed_capacity": 4,
+                "is_isolation_room": False,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
         for ward_obj, room_obj, bed_code, bed_label, bed_type, is_iso in [
             (ward_gen, room_gen_a, "BED-GEN-01", "Gen Bay Bed 1", BedType.STANDARD, False),
             (ward_gen, room_gen_a, "BED-GEN-02", "Gen Bay Bed 2", BedType.STANDARD, False),
@@ -1334,6 +1431,9 @@ class Command(BaseCommand):
             (ward_emer, room_er_obs, "BED-ER-01", "ER Observation 1", BedType.ER_TROLLEY, False),
             (ward_icu, room_icu_bay, "BED-ICU-01", "ICU Ventilator Bed 1", BedType.ICU_VENTILATOR, False),
             (ward_icu, room_icu_bay, "BED-ICU-02", "ICU Ventilator Bed 2", BedType.ICU_VENTILATOR, False),
+            (ward_mat, room_mat_suite, "BED-MAT-01", "Maternity Suite Bed 1", BedType.MATERNITY, False),
+            (ward_mat, room_mat_suite, "BED-MAT-02", "Maternity Suite Bed 2", BedType.MATERNITY, False),
+            (ward_mat, room_mat_suite, "BED-MAT-CRIB-01", "Neonatal Crib 1", BedType.PEDIATRIC, False),
         ]:
             Bed.objects.get_or_create(
                 hospital=hospital,
