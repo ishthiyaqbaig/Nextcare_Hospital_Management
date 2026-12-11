@@ -9,7 +9,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
-from redis.exceptions import RedisError
 
 from apps.administration.models import (
     Department,
@@ -39,7 +38,7 @@ from apps.common.idempotency import (
     release_failed_idempotency_lease,
     validate_idempotency_key,
 )
-from apps.common.realtime import RealtimePayloadError, emit_workspace_event
+from apps.common.realtime import emit_workspace_event
 from apps.emr.models import (
     AllergyStatus,
     ClinicalDiagnosis,
@@ -81,7 +80,6 @@ from apps.nursing.models import (
     NursingAssessmentStatus,
     NursingCarePlan,
     SeniorNursingApproval,
-    ShiftHandover,
 )
 from apps.opd.models import (
     ConsultationServiceSnapshotStatus,
@@ -302,7 +300,7 @@ def _safe_emit_er_realtime(
             "status": status_value,
         }
         emit_workspace_event(f"ws:emergency:dept:{department_id}", payload)
-    except (RealtimePayloadError, RedisError, OSError, TimeoutError, ConnectionError) as exc:
+    except Exception as exc:
         logger.warning("ER realtime skipped after non-fatal error: %s", exc)
 
 
@@ -1920,7 +1918,6 @@ def _repoint_temporary_patient_references(
     _mv("nursing_care_plans", NursingCarePlan.objects.filter(patient=temp_patient))
     _mv("nursing_mar", MedicationAdministrationRecord.objects.filter(patient=temp_patient))
     _mv("nursing_io", IntakeOutputRecord.objects.filter(patient=temp_patient))
-    _mv("nursing_handovers", ShiftHandover.objects.filter(patient=temp_patient))
     _mv("nursing_senior_approvals", SeniorNursingApproval.objects.filter(patient=temp_patient))
     _mv("bed_allocations", BedAllocation.objects.filter(patient=temp_patient))
     _mv("bed_transfers", BedTransferHistory.objects.filter(patient=temp_patient))

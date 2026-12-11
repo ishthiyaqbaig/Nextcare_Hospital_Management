@@ -384,11 +384,12 @@ def admit_patient_from_emergency_contract(
         },
     )
     _try_notify_ipd_event(
+        workspace_slug="ipd",
         event_type="ipd.admitted",
         event_key=f"ipd-er-admit-{adm.id}",
         title=f"ER Admission {adm.admission_number}",
         message=f"Emergency patient admitted to {target_department.name}.",
-        resource_id=adm.id,
+        admission_id=adm.id,
         department_id=target_department.id,
         correlation_id=correlation_id,
         created_by=actor_user,
@@ -396,8 +397,8 @@ def admit_patient_from_emergency_contract(
     transaction.on_commit(
         lambda a_id=adm.id, a_ver=adm.version, a_st=adm.status, d_id=target_department.id: (
             _safe_emit_ipd_realtime(
-                event_type="ipd.admission_changed",
-                resource_id=a_id,
+                workspace_slug="ipd",
+                admission_id=a_id,
                 version=a_ver,
                 status_value=a_st,
                 department_id=d_id,

@@ -91,13 +91,7 @@ class EmergencyVisitCollectionView(APIView):
     )
     def get(self, request):
         qs = list_er_visits_queryset(request)
-        page = paginate_queryset(request, qs)
-        return api_success(
-            EmergencyVisitSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, EmergencyVisitSerializer)
 
     @extend_schema(
         summary="Register ER visit (permanent or temporary unidentified patient)",
@@ -224,13 +218,7 @@ class EmergencyAssessmentView(APIView):
         qs = EmergencyClinicalAssessment.objects.select_related(
             "recorded_by", "clinician"
         ).filter(emergency_visit=visit)
-        page = paginate_queryset(request, qs)
-        return api_success(
-            EmergencyClinicalAssessmentSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, EmergencyClinicalAssessmentSerializer)
 
     @extend_schema(
         summary="Record ER clinical assessment and treatment",
@@ -313,13 +301,7 @@ class EmergencyBillingExceptionView(APIView):
         qs = EmergencyBillingException.objects.select_related("approved_by").filter(
             emergency_visit=visit
         )
-        page = paginate_queryset(request, qs)
-        return api_success(
-            EmergencyBillingExceptionSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, EmergencyBillingExceptionSerializer)
 
     @extend_schema(
         summary="Approve emergency billing exception for urgent ER STAT workflow",
@@ -377,13 +359,7 @@ class EmergencyStatOrderCollectionView(APIView):
             target_department_id=visit.department_id,
         )
         qs = EmergencyStatOrder.objects.select_related("ordered_by").filter(emergency_visit=visit)
-        page = paginate_queryset(request, qs)
-        return api_success(
-            EmergencyStatOrderSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, EmergencyStatOrderSerializer)
 
     @extend_schema(
         summary="Place STAT emergency Lab / Radiology / Medication / Procedure order",
