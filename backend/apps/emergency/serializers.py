@@ -154,6 +154,12 @@ class EmergencyVisitRegisterSerializer(serializers.Serializer):
 
 
 class EmergencyTriageSerializer(serializers.ModelSerializer):
+    emergency_visit_id = serializers.UUIDField(read_only=True)
+    patient_id = serializers.UUIDField(read_only=True)
+    encounter_id = serializers.UUIDField(read_only=True)
+    department_id = serializers.UUIDField(read_only=True)
+    nursing_assessment_id = serializers.UUIDField(read_only=True, allow_null=True)
+    triaged_by_id = serializers.UUIDField(read_only=True)
     triaged_by_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -208,6 +214,14 @@ class EmergencyClinicalAssessmentCreateSerializer(serializers.Serializer):
 
 
 class EmergencyClinicalAssessmentSerializer(serializers.ModelSerializer):
+    emergency_visit_id = serializers.UUIDField(read_only=True)
+    patient_id = serializers.UUIDField(read_only=True)
+    encounter_id = serializers.UUIDField(read_only=True)
+    department_id = serializers.UUIDField(read_only=True)
+    clinician_id = serializers.UUIDField(read_only=True, allow_null=True)
+    recorded_by_id = serializers.UUIDField(read_only=True)
+    clinical_note_id = serializers.UUIDField(read_only=True, allow_null=True)
+    clinical_diagnosis_id = serializers.UUIDField(read_only=True, allow_null=True)
     recorded_by_name = serializers.SerializerMethodField()
     clinician_name = serializers.SerializerMethodField()
 
@@ -257,6 +271,11 @@ class EmergencyBillingExceptionCreateSerializer(serializers.Serializer):
 
 
 class EmergencyBillingExceptionSerializer(serializers.ModelSerializer):
+    emergency_visit_id = serializers.UUIDField(read_only=True)
+    patient_id = serializers.UUIDField(read_only=True)
+    encounter_id = serializers.UUIDField(read_only=True)
+    approved_by_id = serializers.UUIDField(read_only=True)
+    settled_by_id = serializers.UUIDField(read_only=True, allow_null=True)
     approved_by_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -387,6 +406,16 @@ class EmergencyStatOrderCancelSerializer(serializers.Serializer):
 
 
 class EmergencyStatOrderSerializer(serializers.ModelSerializer):
+    emergency_visit_id = serializers.UUIDField(read_only=True)
+    patient_id = serializers.UUIDField(read_only=True)
+    encounter_id = serializers.UUIDField(read_only=True)
+    department_id = serializers.UUIDField(read_only=True)
+    billing_exception_id = serializers.UUIDField(read_only=True, allow_null=True)
+    lab_order_id = serializers.UUIDField(read_only=True, allow_null=True)
+    imaging_order_id = serializers.UUIDField(read_only=True, allow_null=True)
+    prescription_id = serializers.UUIDField(read_only=True, allow_null=True)
+    ordered_by_id = serializers.UUIDField(read_only=True)
+    cancelled_by_id = serializers.UUIDField(read_only=True, allow_null=True)
     ordered_by_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -475,6 +504,12 @@ class EmergencyReconciliationDecisionSerializer(serializers.Serializer):
 
 
 class EmergencyReconciliationRecordSerializer(serializers.ModelSerializer):
+    emergency_visit_id = serializers.UUIDField(read_only=True)
+    temporary_patient_id = serializers.UUIDField(read_only=True)
+    target_patient_id = serializers.UUIDField(read_only=True)
+    identity_merge_id = serializers.UUIDField(read_only=True, allow_null=True)
+    requested_by_id = serializers.UUIDField(read_only=True)
+    approved_by_id = serializers.UUIDField(read_only=True, allow_null=True)
     requested_by_name = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
 
@@ -546,6 +581,17 @@ class EmergencyDispositionSerializer(serializers.Serializer):
 
 
 class EmergencyVisitSerializer(serializers.ModelSerializer):
+    department_id = serializers.UUIDField(read_only=True)
+    patient_id = serializers.UUIDField(read_only=True)
+    temporary_patient_id = serializers.UUIDField(read_only=True, allow_null=True)
+    encounter_id = serializers.UUIDField(read_only=True)
+    attending_doctor_id = serializers.UUIDField(read_only=True, allow_null=True)
+    triage_nurse_id = serializers.UUIDField(read_only=True, allow_null=True)
+    identity_merge_id = serializers.UUIDField(read_only=True, allow_null=True)
+    observation_bed_id = serializers.UUIDField(read_only=True, allow_null=True)
+    observation_bed_allocation_id = serializers.UUIDField(read_only=True, allow_null=True)
+    admitted_admission_id = serializers.UUIDField(read_only=True, allow_null=True)
+    opd_referral_id = serializers.UUIDField(read_only=True, allow_null=True)
     patient_uhid = serializers.CharField(source="patient.uhid", read_only=True)
     patient_name = serializers.CharField(source="patient.full_name", read_only=True)
     patient_type = serializers.CharField(source="patient.patient_type", read_only=True)

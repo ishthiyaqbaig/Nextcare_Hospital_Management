@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from django.core.management import call_command
-from django.db import IntegrityError, connections
+from django.db import IntegrityError, connections, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -576,7 +576,7 @@ def test_er_models_non_deletable_and_db_constraints():
         started_at=now,
         created_by=env["er_doc_user"],
     )
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError), transaction.atomic():
         EmergencyVisit.objects.create(
             visit_number=f"ER-{uuid.uuid4().hex[:6].upper()}",
             hospital=env["hospital"],
@@ -590,7 +590,7 @@ def test_er_models_non_deletable_and_db_constraints():
         )
 
     # Triage DB check: systolic <= diastolic must fail
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError), transaction.atomic():
         EmergencyTriage.objects.create(
             triage_number=f"ERT-{uuid.uuid4().hex[:6].upper()}",
             hospital=env["hospital"],

@@ -541,7 +541,6 @@ def _record_triage_internal(
         module_code="FR-ER",
         resource_type="EmergencyTriage",
         resource_id=triage.id,
-        patient_id=visit.patient_id,
         outcome=AuditOutcome.SUCCESS,
         after_snapshot={
             "triage_number": triage.triage_number,
@@ -910,7 +909,6 @@ def register_er_visit(
                 module_code="FR-ER",
                 resource_type="EmergencyVisit",
                 resource_id=visit.id,
-                patient_id=patient.id,
                 outcome=AuditOutcome.SUCCESS,
                 after_snapshot={
                     "visit_number": visit.visit_number,
@@ -1155,7 +1153,6 @@ def record_er_clinical_assessment(
             module_code="FR-ER",
             resource_type="EmergencyClinicalAssessment",
             resource_id=assessment.id,
-            patient_id=visit.patient_id,
             outcome=AuditOutcome.SUCCESS,
             after_snapshot={
                 "visit_number": visit.visit_number,
@@ -1282,7 +1279,6 @@ def assign_er_observation_bed(
                 module_code="FR-ER",
                 resource_type="EmergencyVisit",
                 resource_id=visit.id,
-                patient_id=visit.patient_id,
                 outcome=AuditOutcome.SUCCESS,
                 after_snapshot={
                     "visit_number": visit.visit_number,
@@ -1382,7 +1378,6 @@ def create_er_billing_exception(
                 module_code="FR-ER",
                 resource_type="EmergencyBillingException",
                 resource_id=exc_obj.id,
-                patient_id=visit.patient_id,
                 outcome=AuditOutcome.SUCCESS,
                 after_snapshot={
                     "exception_number": exc_obj.exception_number,
@@ -1769,7 +1764,6 @@ def place_er_stat_order(
                 module_code="FR-ER",
                 resource_type="EmergencyStatOrder",
                 resource_id=stat_order.id,
-                patient_id=visit.patient_id,
                 outcome=AuditOutcome.SUCCESS,
                 after_snapshot={
                     "stat_order_number": stat_order.stat_order_number,
@@ -1876,7 +1870,6 @@ def cancel_er_stat_order(
             module_code="FR-ER",
             resource_type="EmergencyStatOrder",
             resource_id=stat_order.id,
-            patient_id=stat_order.patient_id,
             outcome=AuditOutcome.SUCCESS,
             reason=reason,
         )
@@ -2115,7 +2108,6 @@ def initiate_er_reconciliation(
                     module_code="FR-ER",
                     resource_type="EmergencyReconciliationRecord",
                     resource_id=rec.id,
-                    patient_id=temp_patient.id,
                     outcome=AuditOutcome.SUCCESS,
                     after_snapshot={
                         "reconciliation_number": rec.reconciliation_number,
@@ -2224,7 +2216,6 @@ def initiate_er_reconciliation(
                     module_code="FR-ER",
                     resource_type="EmergencyReconciliationRecord",
                     resource_id=rec.id,
-                    patient_id=temp_patient.id,
                     outcome=AuditOutcome.SUCCESS,
                     after_snapshot={
                         "old_temp_uhid": old_temp_uhid,
@@ -2345,7 +2336,6 @@ def decide_er_reconciliation(
                     module_code="FR-ER",
                     resource_type="EmergencyReconciliationRecord",
                     resource_id=rec.id,
-                    patient_id=visit.patient_id,
                     outcome=AuditOutcome.SUCCESS,
                     reason=rec.rejection_reason,
                 )
@@ -2482,7 +2472,6 @@ def decide_er_reconciliation(
                     module_code="FR-ER",
                     resource_type="EmergencyReconciliationRecord",
                     resource_id=rec.id,
-                    patient_id=target_patient.id,
                     outcome=AuditOutcome.SUCCESS,
                     after_snapshot={
                         "temporary_patient_id": str(temp_patient.id),
@@ -2736,7 +2725,6 @@ def execute_er_disposition(
                 module_code="FR-ER",
                 resource_type="EmergencyVisit",
                 resource_id=visit.id,
-                patient_id=visit.patient_id,
                 outcome=AuditOutcome.SUCCESS,
                 after_snapshot={
                     "visit_number": visit.visit_number,

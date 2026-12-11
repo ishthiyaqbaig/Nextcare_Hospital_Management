@@ -375,9 +375,9 @@ def admit_patient_from_emergency_contract(
         module_code="FR-IPD",
         resource_type="Admission",
         resource_id=adm.id,
-        patient_id=patient.id,
         outcome=AuditOutcome.SUCCESS,
         after_snapshot={
+            "patient_id": str(patient.id),
             "admission_number": adm.admission_number,
             "er_referral_reference": er_referral_reference,
             "bed_id": str(adm.current_bed_id) if adm.current_bed_id else None,

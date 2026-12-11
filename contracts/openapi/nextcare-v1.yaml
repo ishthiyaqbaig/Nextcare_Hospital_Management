@@ -20403,8 +20403,8 @@ components:
         settled_by_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         settled_at:
           type: string
           format: date-time
@@ -20460,8 +20460,8 @@ components:
         clinician_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         clinician_name:
           type: string
           nullable: true
@@ -20489,13 +20489,13 @@ components:
         clinical_note_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         clinical_diagnosis_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         recorded_at:
           type: string
           format: date-time
@@ -20738,8 +20738,8 @@ components:
         identity_merge_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         verification_method:
           type: string
           maxLength: 80
@@ -20758,8 +20758,8 @@ components:
         approved_by_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         approved_by_name:
           type: string
           nullable: true
@@ -20893,8 +20893,8 @@ components:
         billing_exception_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         billing_bypass_applied:
           type: boolean
         billing_charge_status:
@@ -20903,18 +20903,18 @@ components:
         lab_order_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         imaging_order_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         prescription_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         ordered_by_id:
           type: string
           format: uuid
@@ -20928,8 +20928,8 @@ components:
         cancelled_by_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         cancelled_at:
           type: string
           format: date-time
@@ -21121,8 +21121,8 @@ components:
         nursing_assessment_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         triaged_by_id:
           type: string
           format: uuid
@@ -21268,8 +21268,8 @@ components:
         temporary_patient_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         encounter_id:
           type: string
           format: uuid
@@ -21280,8 +21280,8 @@ components:
         attending_doctor_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         attending_doctor_name:
           type: string
           nullable: true
@@ -21289,8 +21289,8 @@ components:
         triage_nurse_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         is_temporary_identity:
           type: boolean
         reconciliation_status:
@@ -21298,8 +21298,8 @@ components:
         identity_merge_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         reconciled_at:
           type: string
           format: date-time
@@ -21344,8 +21344,8 @@ components:
         observation_bed_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         observation_bed_code:
           type: string
           nullable: true
@@ -21353,8 +21353,8 @@ components:
         observation_bed_allocation_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         disposition_type:
           nullable: true
           oneOf:
@@ -21373,13 +21373,13 @@ components:
         admitted_admission_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         opd_referral_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         version:
           type: integer
           maximum: 2147483647
@@ -21457,8 +21457,8 @@ components:
         temporary_patient_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         encounter_id:
           type: string
           format: uuid
@@ -21469,8 +21469,8 @@ components:
         attending_doctor_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         attending_doctor_name:
           type: string
           nullable: true
@@ -21478,8 +21478,8 @@ components:
         triage_nurse_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         is_temporary_identity:
           type: boolean
         reconciliation_status:
@@ -21487,8 +21487,8 @@ components:
         identity_merge_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         reconciled_at:
           type: string
           format: date-time
@@ -21533,8 +21533,8 @@ components:
         observation_bed_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         observation_bed_code:
           type: string
           nullable: true
@@ -21542,8 +21542,8 @@ components:
         observation_bed_allocation_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         disposition_type:
           nullable: true
           oneOf:
@@ -21562,13 +21562,13 @@ components:
         admitted_admission_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         opd_referral_id:
           type: string
           format: uuid
-          nullable: true
           readOnly: true
+          nullable: true
         version:
           type: integer
           maximum: 2147483647
