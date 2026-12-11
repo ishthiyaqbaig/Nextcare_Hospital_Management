@@ -266,36 +266,51 @@ def _try_notify_ot_event(
     created_by,
     priority: str = NotificationPriority.NORMAL,
 ) -> None:
-    grants = WorkspaceGrant.objects.select_related("user_role", "user_role__role").filter(
-        workspace__slug=workspace_slug,
-        revoked_at__isnull=True,
-        user__is_active=True,
-    )
-    if department_id is not None:
-        grants = grants.filter(
-            Q(user_role__department_id=department_id)
-            | Q(user_role__role__code__in=["R-01", "R-02"])
+    try:
+        grants = WorkspaceGrant.objects.select_related(
+            "user_role", "user_role__role", "user_role__user"
+        ).filter(
+            workspace__slug=workspace_slug,
+            revoked_at__isnull=True,
+            user_role__is_active=True,
+            user_role__user__is_active=True,
         )
-    for uid in list(grants.values_list("user_id", flat=True).distinct()[:50]):
-        try:
-            Notification.objects.get_or_create(
-                recipient_user_id=uid,
-                event_key=event_key[:180],
-                defaults={
-                    "event_type": event_type,
-                    "module_code": "FR-OT",
-                    "resource_type": resource_type,
-                    "resource_id": resource_id,
-                    "workspace_slug": workspace_slug,
-                    "department_id": department_id,
-                    "title": title[:160],
-                    "message": message[:400],
-                    "priority": priority,
-                    "action_path": "/operation-theatre",
-                    "correlation_id": correlation_id,
-                    "created_by": created_by,
-                },
+        if department_id is not None:
+            grants = grants.filter(
+                Q(user_role__department_id=department_id)
+                | Q(user_role__role__code__in=["R-01", "R-02"])
             )
+        recipient_ids = list(
+            grants.values_list("user_role__user_id", flat=True).distinct()[:50]
+        )
+    except Exception:
+        logger.exception(
+            "OT notification recipient resolution failed for event_type=%s",
+            event_type,
+        )
+        return
+
+    for uid in recipient_ids:
+        try:
+            with transaction.atomic():
+                Notification.objects.get_or_create(
+                    recipient_user_id=uid,
+                    event_key=event_key[:180],
+                    defaults={
+                        "event_type": event_type,
+                        "module_code": "FR-OT",
+                        "resource_type": resource_type,
+                        "resource_id": resource_id,
+                        "workspace_slug": workspace_slug,
+                        "department_id": department_id,
+                        "title": title[:160],
+                        "message": message[:400],
+                        "priority": priority,
+                        "action_path": "/operation-theatre",
+                        "correlation_id": correlation_id,
+                        "created_by": created_by,
+                    },
+                )
         except Exception:
             logger.exception("OT notification write failed for recipient_id=%s", uid)
 
