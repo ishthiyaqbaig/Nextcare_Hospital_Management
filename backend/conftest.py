@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 
 import pytest
 from asgiref.sync import sync_to_async
@@ -17,7 +18,5 @@ def _close_async_executor_db_connections(django_db_setup):
     """Close ORM connections on asgiref's thread-sensitive executor before DB teardown."""
     yield
     connections.close_all()
-    try:
+    with contextlib.suppress(RuntimeError):
         asyncio.run(sync_to_async(connections.close_all, thread_sensitive=True)())
-    except RuntimeError:
-        pass
