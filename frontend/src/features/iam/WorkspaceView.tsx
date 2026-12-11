@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { AmbulanceWorkspace } from "@/features/ambulance/AmbulanceWorkspace";
 import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
 import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
@@ -63,6 +64,9 @@ export function WorkspaceView({
   let portal = findPortalBySlug(slug);
   if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
     portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  }
+  if (portal?.slug === "facilities" && !portal.tabs.includes("Ambulance")) {
+    portal = { ...portal, tabs: [...portal.tabs, "Ambulance"] };
   }
   const [activeTab, setActiveTab] = useState("Overview");
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
@@ -193,6 +197,8 @@ export function WorkspaceView({
         <DietaryWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "CSSD" ? (
         <CssdWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "Ambulance" ? (
+        <AmbulanceWorkspace portal={portal} />
       ) : portal.slug === "radiology" ? (
         <RadiologyWorkspace activeTab={safeActiveTab} />
       ) : portal.slug === "patient" ? (

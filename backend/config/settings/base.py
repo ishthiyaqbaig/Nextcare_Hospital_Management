@@ -62,6 +62,8 @@ INSTALLED_APPS = [
     "apps.assets",
     # NextCare Dietary & Kitchen Management (FR-DIE)
     "apps.dietary",
+    # NextCare Ambulance Management (FR-AMB)
+    "apps.ambulance",
 ]
 
 MIDDLEWARE = [
@@ -295,6 +297,20 @@ SPECTACULAR_SETTINGS = {
         "DieQualityInspectionResultEnum": "apps.dietary.models.QualityInspectionResult",
         "DieMealAllocationStatusEnum": "apps.dietary.models.MealAllocationStatus",
         "DieWastageReasonEnum": "apps.dietary.models.WastageReason",
+        "AmbAmbulanceStatusEnum": "apps.ambulance.models.AmbulanceStatus",
+        "AmbDriverDutyStatusEnum": "apps.ambulance.models.DriverDutyStatus",
+        "AmbRequestSourceEnum": "apps.ambulance.models.RequestSource",
+        "AmbRequestPriorityEnum": "apps.ambulance.models.RequestPriority",
+        "AmbEmergencyRequestStatusEnum": "apps.ambulance.models.EmergencyRequestStatus",
+        "AmbDispatchStatusEnum": "apps.ambulance.models.DispatchStatus",
+        "AmbTripStatusEnum": "apps.ambulance.models.TripStatus",
+        "AmbTransportReasonEnum": "apps.ambulance.models.TransportReason",
+        "AmbEquipmentInspectionStatusEnum": "apps.ambulance.models.EquipmentInspectionStatus",
+        "AmbExpenseTypeEnum": "apps.ambulance.models.ExpenseType",
+        "AmbMaintenanceTypeEnum": "apps.ambulance.models.AmbulanceMaintenanceType",
+        "AmbMaintenanceStatusEnum": "apps.ambulance.models.AmbulanceMaintenanceStatus",
+        "AmbComplianceDocTypeEnum": "apps.ambulance.models.ComplianceDocumentType",
+        "AmbComplianceDocStatusEnum": "apps.ambulance.models.ComplianceDocumentStatus",
     },
 }
 
