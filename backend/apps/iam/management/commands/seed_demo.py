@@ -348,6 +348,28 @@ class Command(BaseCommand):
             ("FR-AST", "disposal", PermissionAction.CREATE),
             ("FR-AST", "disposal", PermissionAction.APPROVE),
             ("FR-AST", "report", PermissionAction.VIEW),
+            ("FR-DIE", "master_data", PermissionAction.VIEW),
+            ("FR-DIE", "master_data", PermissionAction.CONFIGURE),
+            ("FR-DIE", "dietary_profile", PermissionAction.VIEW),
+            ("FR-DIE", "dietary_profile", PermissionAction.CREATE),
+            ("FR-DIE", "diet_order", PermissionAction.VIEW),
+            ("FR-DIE", "diet_order", PermissionAction.CREATE),
+            ("FR-DIE", "diet_order", PermissionAction.UPDATE),
+            ("FR-DIE", "meal_schedule", PermissionAction.VIEW),
+            ("FR-DIE", "meal_schedule", PermissionAction.CREATE),
+            ("FR-DIE", "menu", PermissionAction.VIEW),
+            ("FR-DIE", "menu", PermissionAction.CONFIGURE),
+            ("FR-DIE", "kitchen", PermissionAction.VIEW),
+            ("FR-DIE", "kitchen", PermissionAction.CREATE),
+            ("FR-DIE", "kitchen", PermissionAction.UPDATE),
+            ("FR-DIE", "quality", PermissionAction.VIEW),
+            ("FR-DIE", "quality", PermissionAction.CREATE),
+            ("FR-DIE", "delivery", PermissionAction.VIEW),
+            ("FR-DIE", "delivery", PermissionAction.CREATE),
+            ("FR-DIE", "delivery", PermissionAction.UPDATE),
+            ("FR-DIE", "wastage", PermissionAction.VIEW),
+            ("FR-DIE", "wastage", PermissionAction.CREATE),
+            ("FR-DIE", "report", PermissionAction.VIEW),
         ]
         perms: dict[tuple[str, str, str], Permission] = {}
         for mod, res, act in perm_defs:
@@ -543,6 +565,8 @@ class Command(BaseCommand):
             ("R-15", ("FR-PAY", "refund", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-AST", "asset", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-DIE", "diet_order", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-DIE", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-AST", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:

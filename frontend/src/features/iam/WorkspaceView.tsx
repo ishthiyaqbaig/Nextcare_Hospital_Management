@@ -12,6 +12,7 @@ import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
 import { CssdWorkspace } from "@/features/cssd/CssdWorkspace";
+import { DietaryWorkspace } from "@/features/dietary/DietaryWorkspace";
 import { HousekeepingWorkspace } from "@/features/housekeeping/HousekeepingWorkspace";
 import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
@@ -188,6 +189,8 @@ export function WorkspaceView({
         <AssetWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
         <HousekeepingWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "Dietary" ? (
+        <DietaryWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "CSSD" ? (
         <CssdWorkspace portal={portal} />
       ) : portal.slug === "radiology" ? (

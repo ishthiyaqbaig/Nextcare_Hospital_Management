@@ -4702,6 +4702,567 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/dietary/allocations/:
+    get:
+      operationId: api_v1_dietary_allocations_list
+      parameters:
+      - in: query
+        name: service_date
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: ward
+        schema:
+          type: string
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MealAllocation'
+          description: ''
+    post:
+      operationId: api_v1_dietary_allocations_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealAllocationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MealAllocationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MealAllocationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealAllocation'
+          description: ''
+  /api/v1/dietary/allocations/{allocation_id}/deliver/:
+    post:
+      operationId: api_v1_dietary_allocations_deliver_create
+      parameters:
+      - in: path
+        name: allocation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealDeliveryConfirmRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MealDeliveryConfirmRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MealDeliveryConfirmRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealAllocation'
+          description: ''
+  /api/v1/dietary/allocations/{allocation_id}/dispatch/:
+    post:
+      operationId: die_meal_dispatch
+      parameters:
+      - in: path
+        name: allocation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealAllocation'
+          description: ''
+  /api/v1/dietary/batches/:
+    get:
+      operationId: api_v1_dietary_batches_list
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KitchenBatch'
+          description: ''
+    post:
+      operationId: api_v1_dietary_batches_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KitchenBatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/KitchenBatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/KitchenBatchRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KitchenBatch'
+          description: ''
+  /api/v1/dietary/batches/{batch_id}/transition/:
+    post:
+      operationId: api_v1_dietary_batches_transition_create
+      parameters:
+      - in: path
+        name: batch_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KitchenBatchTransitionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/KitchenBatchTransitionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/KitchenBatchTransitionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KitchenBatch'
+          description: ''
+  /api/v1/dietary/categories/:
+    get:
+      operationId: api_v1_dietary_categories_list
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DietCategory'
+          description: ''
+    post:
+      operationId: api_v1_dietary_categories_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DietCategoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DietCategoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DietCategoryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DietCategory'
+          description: ''
+  /api/v1/dietary/inspections/:
+    get:
+      operationId: api_v1_dietary_inspections_list
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FoodQualityInspection'
+          description: ''
+    post:
+      operationId: api_v1_dietary_inspections_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodQualityInspectionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FoodQualityInspectionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FoodQualityInspectionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodQualityInspection'
+          description: ''
+  /api/v1/dietary/menu-items/:
+    get:
+      operationId: api_v1_dietary_menu_items_list
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MenuItem'
+          description: ''
+    post:
+      operationId: api_v1_dietary_menu_items_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuItemRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MenuItemRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MenuItemRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuItem'
+          description: ''
+  /api/v1/dietary/orders/:
+    get:
+      operationId: api_v1_dietary_orders_list
+      parameters:
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: ward
+        schema:
+          type: string
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DietOrder'
+          description: ''
+    post:
+      operationId: api_v1_dietary_orders_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DietOrderRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DietOrderRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DietOrderRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DietOrder'
+          description: ''
+  /api/v1/dietary/orders/{order_id}/discontinue/:
+    post:
+      operationId: api_v1_dietary_orders_discontinue_create
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DietOrderDiscontinueRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DietOrderDiscontinueRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DietOrderDiscontinueRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DietOrder'
+          description: ''
+  /api/v1/dietary/overview/:
+    get:
+      operationId: api_v1_dietary_overview_retrieve
+      parameters:
+      - in: query
+        name: service_date
+        schema:
+          type: string
+          format: date
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/dietary/profiles/:
+    get:
+      operationId: api_v1_dietary_profiles_list
+      parameters:
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientDietaryProfile'
+          description: ''
+    post:
+      operationId: api_v1_dietary_profiles_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientDietaryProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientDietaryProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientDietaryProfileRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientDietaryProfile'
+          description: ''
+  /api/v1/dietary/reports/export.csv:
+    get:
+      operationId: api_v1_dietary_reports_export.csv_retrieve
+      parameters:
+      - in: query
+        name: service_date
+        schema:
+          type: string
+          format: date
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+          description: ''
+  /api/v1/dietary/schedules/:
+    get:
+      operationId: api_v1_dietary_schedules_list
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MealSchedule'
+          description: ''
+    post:
+      operationId: api_v1_dietary_schedules_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealScheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MealScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MealScheduleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealSchedule'
+          description: ''
+  /api/v1/dietary/wastage/:
+    get:
+      operationId: api_v1_dietary_wastage_list
+      tags:
+      - Dietary (FR-DIE)
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FoodWastageRecord'
+          description: ''
+    post:
+      operationId: api_v1_dietary_wastage_create
+      tags:
+      - Dietary (FR-DIE)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodWastageRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FoodWastageRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FoodWastageRecordRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodWastageRecord'
+          description: ''
   /api/v1/emr/encounters/{encounter_id}/diagnoses/:
     get:
       operationId: api_v1_emr_encounters_diagnoses_list
@@ -5561,34 +6122,6 @@ paths:
                 $ref: '#/components/schemas/LinenDamageLossRecord'
           description: ''
   /api/v1/housekeeping/linen/distributions/:
-  /api/v1/pharmacy/queue/:
-    get:
-      operationId: pharmacy_queue_list
-      summary: List finalized prescriptions for pharmacy review
-      description: R-06 pharmacy workspace and FR-RX prescription view permission required. The queue is hospital-scoped and excludes drafts, cancellations, and prescriptions past their validity date.
-      tags: [Pharmacy]
-      security:
-      - cookieAuth: []
-      parameters:
-      - {name: search, in: query, schema: {type: string}}
-      - {name: page, in: query, schema: {type: integer, minimum: 1}}
-      - {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
-      responses:
-        '200':
-          description: Paginated NextCare success envelope
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Prescription'
-                  meta: {type: object}
-                  links: {type: object}
-        '403': {description: Pharmacy access denied}
-  /api/v1/prescriptions/:
     get:
       operationId: api_v1_housekeeping_linen_distributions_list
       summary: List clean linen distributions
@@ -13868,6 +14401,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/SalaryStructureComponent'
           description: ''
+  /api/v1/pharmacy/queue/:
+    get:
+      operationId: api_v1_pharmacy_queue_list
+      summary: List finalized prescriptions for pharmacy review
+      parameters:
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Pharmacy
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Prescription'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/prescriptions/:
     get:
       operationId: api_v1_prescriptions_list
@@ -19645,6 +20207,408 @@ components:
       required:
       - code
       - name
+    DieKitchenBatchStatusEnum:
+      enum:
+      - pending
+      - planned
+      - preparing
+      - quality_check
+      - ready
+      - dispatched
+      - delivered
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `planned` - Planned
+        * `preparing` - Preparing
+        * `quality_check` - Quality Check
+        * `ready` - Ready for Dispatch
+        * `dispatched` - Dispatched
+        * `delivered` - Delivered
+        * `rejected` - Quality Rejected
+        * `cancelled` - Cancelled
+    DieMealAllocationStatusEnum:
+      enum:
+      - allocated
+      - dispatched
+      - delivered
+      - undelivered
+      - refused
+      - returned
+      - cancelled
+      type: string
+      description: |-
+        * `allocated` - Allocated
+        * `dispatched` - Dispatched
+        * `delivered` - Delivered
+        * `undelivered` - Undelivered
+        * `refused` - Patient Refused
+        * `returned` - Returned
+        * `cancelled` - Cancelled
+    DieMealScheduleStatusEnum:
+      enum:
+      - planned
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `planned` - Planned
+        * `in_progress` - In Progress
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    DieMealSlotEnum:
+      enum:
+      - breakfast
+      - morning_snack
+      - lunch
+      - evening_snack
+      - dinner
+      - special
+      - additional
+      type: string
+      description: |-
+        * `breakfast` - Breakfast
+        * `morning_snack` - Morning Snack
+        * `lunch` - Lunch
+        * `evening_snack` - Evening Snack
+        * `dinner` - Dinner
+        * `special` - Special Meal
+        * `additional` - Additional Prescribed Meal
+    DieOrderPriorityEnum:
+      enum:
+      - routine
+      - urgent
+      - stat
+      type: string
+      description: |-
+        * `routine` - Routine Diet
+        * `urgent` - Urgent Diet
+        * `stat` - Immediate / STAT
+    DieOrderStatusEnum:
+      enum:
+      - active
+      - superseded
+      - discontinued
+      - cancelled
+      - completed
+      type: string
+      description: |-
+        * `active` - Active
+        * `superseded` - Superseded
+        * `discontinued` - Discontinued
+        * `cancelled` - Cancelled
+        * `completed` - Completed
+    DieQualityInspectionResultEnum:
+      enum:
+      - pass
+      - fail
+      - hold
+      type: string
+      description: |-
+        * `pass` - Pass
+        * `fail` - Fail
+        * `hold` - Hold
+    DieWastageReasonEnum:
+      enum:
+      - spoilage
+      - quality_rejection
+      - overproduction
+      - patient_refusal
+      - preparation_error
+      type: string
+      description: |-
+        * `spoilage` - Spoilage / Expired
+        * `quality_rejection` - Quality Inspection Rejection
+        * `overproduction` - Overproduction
+        * `patient_refusal` - Patient Refusal / Return
+        * `preparation_error` - Preparation Error
+    DietCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 140
+        description:
+          type: string
+        is_npo:
+          type: boolean
+        is_therapeutic:
+          type: boolean
+        default_restrictions:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+    DietCategoryRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 140
+        description:
+          type: string
+        is_npo:
+          type: boolean
+        is_therapeutic:
+          type: boolean
+        default_restrictions:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    DietOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        order_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+          nullable: true
+        admission_reference:
+          type: string
+          maxLength: 80
+        ward_label:
+          type: string
+          maxLength: 120
+        bed_label:
+          type: string
+          maxLength: 60
+        diet_category:
+          type: string
+          format: uuid
+        diet_category_code:
+          type: string
+          readOnly: true
+        diet_category_name:
+          type: string
+          readOnly: true
+        is_npo:
+          type: boolean
+          readOnly: true
+        ordering_doctor:
+          type: string
+          format: uuid
+          nullable: true
+        ordered_by_user_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        meal_instructions:
+          type: string
+        food_restrictions:
+          type: string
+        allergy_warnings:
+          type: string
+        nutritional_requirements:
+          type: string
+        meal_frequency:
+          type: string
+          maxLength: 80
+        priority:
+          $ref: '#/components/schemas/DieOrderPriorityEnum'
+        effective_date:
+          type: string
+          format: date
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DieOrderStatusEnum'
+          readOnly: true
+        clinical_notes:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/DietOrderHistory'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - diet_category
+      - diet_category_code
+      - diet_category_name
+      - effective_date
+      - history
+      - id
+      - is_npo
+      - order_number
+      - ordered_by_user_id
+      - patient
+      - patient_name
+      - patient_uhid
+      - start_at
+      - status
+    DietOrderDiscontinueNewStatusEnum:
+      enum:
+      - discontinued
+      - cancelled
+      type: string
+      description: |-
+        * `discontinued` - Discontinued
+        * `cancelled` - Cancelled
+    DietOrderDiscontinueRequest:
+      type: object
+      properties:
+        new_status:
+          allOf:
+          - $ref: '#/components/schemas/DietOrderDiscontinueNewStatusEnum'
+          default: discontinued
+        reason:
+          type: string
+          default: ''
+    DietOrderHistory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        previous_status:
+          type: string
+          maxLength: 24
+        new_status:
+          type: string
+          maxLength: 24
+        changed_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+        snapshot: {}
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - new_status
+    DietOrderHistoryRequest:
+      type: object
+      properties:
+        previous_status:
+          type: string
+          maxLength: 24
+        new_status:
+          type: string
+          minLength: 1
+          maxLength: 24
+        changed_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+        snapshot: {}
+      required:
+      - new_status
+    DietOrderRequest:
+      type: object
+      properties:
+        patient:
+          type: string
+          format: uuid
+        encounter:
+          type: string
+          format: uuid
+          nullable: true
+        admission_reference:
+          type: string
+          maxLength: 80
+        ward_label:
+          type: string
+          maxLength: 120
+        bed_label:
+          type: string
+          maxLength: 60
+        diet_category:
+          type: string
+          format: uuid
+        ordering_doctor:
+          type: string
+          format: uuid
+          nullable: true
+        meal_instructions:
+          type: string
+        food_restrictions:
+          type: string
+        allergy_warnings:
+          type: string
+        nutritional_requirements:
+          type: string
+        meal_frequency:
+          type: string
+          maxLength: 80
+        priority:
+          $ref: '#/components/schemas/DieOrderPriorityEnum'
+        effective_date:
+          type: string
+          format: date
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+          nullable: true
+        clinical_notes:
+          type: string
+      required:
+      - diet_category
+      - effective_date
+      - patient
+      - start_at
     DoctorProfile:
       type: object
       properties:
@@ -21478,6 +22442,175 @@ components:
         * `draft` - Draft
         * `in_progress` - In Progress
         * `completed` - Completed
+    FoodQualityInspection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        inspection_number:
+          type: string
+          readOnly: true
+        batch:
+          type: string
+          format: uuid
+        batch_number:
+          type: string
+          readOnly: true
+        temperature_celsius:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        hygiene_ok:
+          type: boolean
+        observations:
+          type: string
+        result:
+          $ref: '#/components/schemas/DieQualityInspectionResultEnum'
+        rejection_reason:
+          type: string
+        corrective_action:
+          type: string
+        inspector_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        inspected_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch
+      - batch_number
+      - created_at
+      - id
+      - inspection_number
+      - inspector_id
+    FoodQualityInspectionRequest:
+      type: object
+      properties:
+        batch:
+          type: string
+          format: uuid
+        temperature_celsius:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        hygiene_ok:
+          type: boolean
+        observations:
+          type: string
+        result:
+          $ref: '#/components/schemas/DieQualityInspectionResultEnum'
+        rejection_reason:
+          type: string
+        corrective_action:
+          type: string
+        inspected_at:
+          type: string
+          format: date-time
+      required:
+      - batch
+    FoodWastageRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        wastage_number:
+          type: string
+          readOnly: true
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+        menu_item:
+          type: string
+          format: uuid
+        menu_item_name:
+          type: string
+          readOnly: true
+        ward_label:
+          type: string
+          maxLength: 120
+        quantity_wasted:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        unit:
+          type: string
+          maxLength: 30
+        reason:
+          $ref: '#/components/schemas/DieWastageReasonEnum'
+        inventory_adjustment_reference:
+          type: string
+          maxLength: 80
+        recorded_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - menu_item
+      - menu_item_name
+      - quantity_wasted
+      - recorded_by_id
+      - wastage_number
+    FoodWastageRecordRequest:
+      type: object
+      properties:
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+        menu_item:
+          type: string
+          format: uuid
+        ward_label:
+          type: string
+          maxLength: 120
+        quantity_wasted:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 30
+        reason:
+          $ref: '#/components/schemas/DieWastageReasonEnum'
+        inventory_adjustment_reference:
+          type: string
+          maxLength: 80
+        approved_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        remarks:
+          type: string
+      required:
+      - menu_item
+      - quantity_wasted
     GuardianInputRequest:
       type: object
       properties:
@@ -22926,6 +24059,128 @@ components:
       description: |-
         * `OPD` - OPD
         * `OTHER` - Other
+    KitchenBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        batch_number:
+          type: string
+          readOnly: true
+        meal_schedule:
+          type: string
+          format: uuid
+        service_date:
+          type: string
+          format: date
+          readOnly: true
+        meal_slot:
+          type: string
+          readOnly: true
+        menu_item:
+          type: string
+          format: uuid
+        menu_item_name:
+          type: string
+          readOnly: true
+        diet_category:
+          type: string
+          format: uuid
+        diet_category_name:
+          type: string
+          readOnly: true
+        quantity_required:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        quantity_prepared:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        assigned_staff:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DieKitchenBatchStatusEnum'
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        preparation_notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch_number
+      - completed_at
+      - created_at
+      - diet_category
+      - diet_category_name
+      - id
+      - meal_schedule
+      - meal_slot
+      - menu_item
+      - menu_item_name
+      - service_date
+      - started_at
+      - status
+    KitchenBatchRequest:
+      type: object
+      properties:
+        meal_schedule:
+          type: string
+          format: uuid
+        menu_item:
+          type: string
+          format: uuid
+        diet_category:
+          type: string
+          format: uuid
+        quantity_required:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        quantity_prepared:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        assigned_staff:
+          type: string
+          format: uuid
+          nullable: true
+        preparation_notes:
+          type: string
+      required:
+      - diet_category
+      - meal_schedule
+      - menu_item
+    KitchenBatchTransitionRequest:
+      type: object
+      properties:
+        new_status:
+          $ref: '#/components/schemas/DieKitchenBatchStatusEnum'
+        quantity_prepared:
+          type: integer
+          minimum: 0
+          nullable: true
+        preparation_notes:
+          type: string
+          default: ''
+      required:
+      - new_status
     LabBillingService:
       type: object
       properties:
@@ -24933,6 +26188,186 @@ components:
       required:
       - asset
       - description
+    MealAllocation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        tray_number:
+          type: string
+          maxLength: 40
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        diet_order:
+          type: string
+          format: uuid
+        meal_schedule:
+          type: string
+          format: uuid
+        menu_item:
+          type: string
+          format: uuid
+        menu_item_name:
+          type: string
+          readOnly: true
+        diet_category_name:
+          type: string
+          readOnly: true
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+        service_date:
+          type: string
+          format: date
+        meal_slot:
+          $ref: '#/components/schemas/DieMealSlotEnum'
+        ward_label:
+          type: string
+          maxLength: 120
+        bed_label:
+          type: string
+          maxLength: 60
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DieMealAllocationStatusEnum'
+          default: allocated
+        dispatched_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivered_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivery_confirmed_by_name:
+          type: string
+          maxLength: 120
+        exception_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - diet_category_name
+      - diet_order
+      - id
+      - meal_schedule
+      - meal_slot
+      - menu_item
+      - menu_item_name
+      - patient
+      - patient_name
+      - patient_uhid
+      - service_date
+      - tray_number
+    MealAllocationCreateRequest:
+      type: object
+      properties:
+        diet_order:
+          type: string
+          format: uuid
+        meal_schedule:
+          type: string
+          format: uuid
+        menu_item:
+          type: string
+          format: uuid
+        batch:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - diet_order
+      - meal_schedule
+      - menu_item
+    MealDeliveryConfirmRequest:
+      type: object
+      properties:
+        outcome_status:
+          allOf:
+          - $ref: '#/components/schemas/OutcomeStatusEnum'
+          default: delivered
+        confirmed_by_name:
+          type: string
+          default: ''
+          maxLength: 120
+        exception_reason:
+          type: string
+          default: ''
+    MealSchedule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        schedule_code:
+          type: string
+          readOnly: true
+        service_date:
+          type: string
+          format: date
+        meal_slot:
+          allOf:
+          - $ref: '#/components/schemas/DieMealSlotEnum'
+          default: lunch
+        preparation_deadline:
+          type: string
+          format: date-time
+        dispatch_time:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/DieMealScheduleStatusEnum'
+        notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - preparation_deadline
+      - schedule_code
+      - service_date
+    MealScheduleRequest:
+      type: object
+      properties:
+        service_date:
+          type: string
+          format: date
+        meal_slot:
+          allOf:
+          - $ref: '#/components/schemas/DieMealSlotEnum'
+          default: lunch
+        preparation_deadline:
+          type: string
+          format: date-time
+        dispatch_time:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/DieMealScheduleStatusEnum'
+        notes:
+          type: string
+      required:
+      - preparation_deadline
+      - service_date
     Medicine:
       type: object
       properties:
@@ -25050,6 +26485,98 @@ components:
         * `ointment` - Ointment
         * `powder` - Powder
         * `solution` - Solution
+    MenuItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 160
+        meal_slot:
+          $ref: '#/components/schemas/DieMealSlotEnum'
+        diet_categories:
+          type: array
+          items:
+            type: string
+            format: uuid
+        diet_category_codes:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        ingredients: {}
+        allergen_tags: {}
+        portion_size:
+          type: string
+          maxLength: 80
+        calories_kcal:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        protein_grams:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        is_available:
+          type: boolean
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - diet_categories
+      - diet_category_codes
+      - id
+      - name
+    MenuItemRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        meal_slot:
+          $ref: '#/components/schemas/DieMealSlotEnum'
+        diet_categories:
+          type: array
+          items:
+            type: string
+            format: uuid
+        ingredients: {}
+        allergen_tags: {}
+        portion_size:
+          type: string
+          maxLength: 80
+        calories_kcal:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        protein_grams:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        is_available:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - code
+      - diet_categories
+      - name
     Notification:
       type: object
       properties:
@@ -25846,6 +27373,18 @@ components:
       - queue_token_status
       - uhid
       - updated_at
+    OutcomeStatusEnum:
+      enum:
+      - delivered
+      - undelivered
+      - refused
+      - returned
+      type: string
+      description: |-
+        * `delivered` - Delivered
+        * `undelivered` - Undelivered
+        * `refused` - Patient Refused
+        * `returned` - Returned
     PatchedDepartmentPatchRequest:
       type: object
       properties:
@@ -26912,6 +28451,112 @@ components:
         * `er` - Emergency
         * `portal` - Patient Portal
         * `import` - Approved Import
+    PatientDietaryProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+          nullable: true
+        admission_reference:
+          type: string
+          maxLength: 80
+        ward_label:
+          type: string
+          maxLength: 120
+        bed_label:
+          type: string
+          maxLength: 60
+        attending_doctor:
+          type: string
+          format: uuid
+          nullable: true
+        preferred_diet_category:
+          type: string
+          format: uuid
+          nullable: true
+        preferred_category_name:
+          type: string
+          readOnly: true
+          default: ''
+        food_allergies: {}
+        food_intolerances: {}
+        medical_restrictions:
+          type: string
+        cultural_preferences:
+          type: string
+        nutrition_notes:
+          type: string
+        assessment_summary:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - patient
+      - patient_name
+      - patient_uhid
+      - preferred_category_name
+      - updated_at
+    PatientDietaryProfileRequest:
+      type: object
+      properties:
+        patient:
+          type: string
+          format: uuid
+        encounter:
+          type: string
+          format: uuid
+          nullable: true
+        admission_reference:
+          type: string
+          maxLength: 80
+        ward_label:
+          type: string
+          maxLength: 120
+        bed_label:
+          type: string
+          maxLength: 60
+        attending_doctor:
+          type: string
+          format: uuid
+          nullable: true
+        preferred_diet_category:
+          type: string
+          format: uuid
+          nullable: true
+        food_allergies: {}
+        food_intolerances: {}
+        medical_restrictions:
+          type: string
+        cultural_preferences:
+          type: string
+        nutrition_notes:
+          type: string
+        assessment_summary:
+          type: string
+      required:
+      - patient
     PatientPortalAppointment:
       type: object
       properties:
