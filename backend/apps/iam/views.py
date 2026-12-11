@@ -19,6 +19,7 @@ from .models import Permission, PermissionAction, Role, Workspace
 from .permissions import PortalPermission
 from .serializers import (
     LoginRequestSerializer,
+    UnifiedLoginRequestSerializer,
     PermissionCatalogSerializer,
     PortalSummarySerializer,
     RoleCatalogSerializer,
@@ -29,6 +30,7 @@ from .services import (
     LoginError,
     active_grants_for_user,
     authenticate_portal_login,
+    authenticate_unified_login,
     logout_session,
     select_workspace_grant,
 )
@@ -126,6 +128,37 @@ class LoginView(APIView):
             },
             request=request,
         )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class UnifiedLoginView(APIView):
+    """Email/username login that resolves a user's authorised default workspace."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        summary="Authenticate and resolve an authorised default workspace",
+        request=UnifiedLoginRequestSerializer,
+        responses={200: dict, 400: dict, 401: dict, 403: dict},
+        tags=["Auth"],
+    )
+    def post(self, request):
+        serializer = UnifiedLoginRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            user, matching_grant, _ = authenticate_unified_login(
+                request,
+                identifier=serializer.validated_data["identifier"],
+                password=serializer.validated_data["password"],
+                audience=serializer.validated_data["audience"],
+            )
+        except LoginError as exc:
+            return api_error(code=exc.code, message=exc.message, status_code=exc.status_code, request=request)
+        workspace = matching_grant.workspace
+        return api_success({
+            "user": {"id": str(user.id), "username": user.username, "full_name": user.full_name, "identity_type": user.identity_type},
+            "active_workspace": {"grant_id": str(matching_grant.id), "slug": workspace.slug, "name": workspace.name, "portal_index": workspace.portal_index, "audience": workspace.audience, "role_code": matching_grant.user_role.role.code},
+        }, request=request)
 
 
 class LogoutView(APIView):

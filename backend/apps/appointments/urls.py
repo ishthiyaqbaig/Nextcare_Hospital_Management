@@ -8,9 +8,11 @@ from .views import (
     AppointmentDetailView,
     AppointmentRescheduleView,
     DoctorListView,
+    PublicDoctorDirectoryView,
 )
 
 urlpatterns = [
+    path("public-doctors/", PublicDoctorDirectoryView.as_view(), name="appointments-public-doctors"),
     path("doctors/", DoctorListView.as_view(), name="appointments-doctors"),
     path(
         "availability/",
