@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .phone_booking import ReceptionCallbacks, RequestCallback
 from .queue_views import AppointmentCheckInView
 from .views import (
     AppointmentApproveView,
@@ -15,12 +16,10 @@ from .views import (
     DoctorDetailPatchView,
     DoctorEligibleStaffView,
     DoctorListView,
-    PublicDoctorDirectoryView,
     DoctorScheduleDetailPatchView,
     DoctorScheduleListCreateView,
+    PublicDoctorDirectoryView,
 )
-
-from .phone_booking import RequestCallback, ReceptionCallbacks
 
 urlpatterns = [
     path("phone-requests/", RequestCallback.as_view()),

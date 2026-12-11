@@ -19,10 +19,10 @@ from .models import Permission, PermissionAction, Role, Workspace
 from .permissions import PortalPermission
 from .serializers import (
     LoginRequestSerializer,
-    UnifiedLoginRequestSerializer,
     PermissionCatalogSerializer,
     PortalSummarySerializer,
     RoleCatalogSerializer,
+    UnifiedLoginRequestSerializer,
     WorkspaceGrantSummarySerializer,
     WorkspaceSelectSerializer,
 )

@@ -6,8 +6,8 @@ from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 
-from .permissions import AppointmentPortalPermission
 from .models import DoctorProfile
+from .permissions import AppointmentPortalPermission
 from .serializers import (
     AppointmentApproveRequestSerializer,
     AppointmentBookingRequestSerializer,
@@ -19,12 +19,12 @@ from .serializers import (
     AppointmentRescheduleRequestSerializer,
     DoctorProfileCreateSerializer,
     DoctorProfileSerializer,
-    PublicDoctorDirectorySerializer,
     DoctorProfileUpdateSerializer,
     DoctorScheduleCreateSerializer,
     DoctorScheduleSummarySerializer,
     DoctorScheduleUpdateSerializer,
     EligibleStaffUserSerializer,
+    PublicDoctorDirectorySerializer,
 )
 from .services import (
     approve_appointment,

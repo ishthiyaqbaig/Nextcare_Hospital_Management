@@ -2,10 +2,10 @@ from django.urls import path
 
 from .views import (
     LoginView,
-    UnifiedLoginView,
     LogoutView,
     MeView,
     PublicPortalCatalogView,
+    UnifiedLoginView,
     WorkspaceListView,
     WorkspaceSelectView,
 )
