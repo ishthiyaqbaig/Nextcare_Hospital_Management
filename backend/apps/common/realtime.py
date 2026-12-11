@@ -107,6 +107,14 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "IcuFlowsheetEntry": "icu_flowsheet",
     "icu_escalation": "icu_escalation",
     "IcuEscalationEvent": "icu_escalation",
+    "maternity_episode": "maternity_episode",
+    "MaternityEpisode": "maternity_episode",
+    "maternity_labour": "maternity_labour",
+    "LabourDeliveryRecord": "maternity_labour",
+    "newborn_record": "newborn_record",
+    "NewbornRecord": "newborn_record",
+    "maternity_postnatal": "maternity_postnatal",
+    "MaternityPostnatalCheck": "maternity_postnatal",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -156,6 +164,10 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "icu.stay.updated": frozenset({"icu_stay"}),
     "icu.flowsheet.recorded": frozenset({"icu_flowsheet"}),
     "icu.escalation.updated": frozenset({"icu_escalation"}),
+    "maternity.episode.updated": frozenset({"maternity_episode"}),
+    "maternity.labour.updated": frozenset({"maternity_labour"}),
+    "maternity.newborn.updated": frozenset({"newborn_record"}),
+    "maternity.postnatal.updated": frozenset({"maternity_postnatal"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -264,6 +276,28 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     ),
     "icu_flowsheet": frozenset({"recorded", "alert_raised"}),
     "icu_escalation": frozenset({"open", "acknowledged", "resolved"}),
+    "maternity_episode": frozenset(
+        {
+            "antenatal_admitted",
+            "in_labour",
+            "delivered_postnatal",
+            "discharged",
+            "referred_out",
+            "cancelled",
+        }
+    ),
+    "maternity_labour": frozenset({"in_labour", "delivered"}),
+    "newborn_record": frozenset(
+        {
+            "rooming_in_stable",
+            "observation_nursery",
+            "nicu_admitted",
+            "discharged",
+            "referred_out",
+            "expired",
+        }
+    ),
+    "maternity_postnatal": frozenset({"recorded", "escalated"}),
 }
 
 

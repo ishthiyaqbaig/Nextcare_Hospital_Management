@@ -10787,6 +10787,814 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/maternity/episodes/:
+    get:
+      operationId: api_v1_maternity_episodes_list
+      description: List or create maternal admissions and antenatal episodes.
+      summary: List maternity episodes
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: risk_category
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Maternity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaternityEpisode'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_maternity_episodes_create
+      description: List or create maternal admissions and antenatal episodes.
+      summary: Admit maternal patient / create maternity episode
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaternityEpisodeCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaternityEpisodeCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaternityEpisodeCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityEpisodeDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/:
+    get:
+      operationId: api_v1_maternity_episodes_retrieve
+      description: Retrieve or update a single maternity episode.
+      summary: Get maternity episode detail
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityEpisodeDetail'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_maternity_episodes_partial_update
+      description: Retrieve or update a single maternity episode.
+      summary: Update maternity antenatal/episode context
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMaternityEpisodeUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMaternityEpisodeUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMaternityEpisodeUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityEpisodeDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/blood-issue/:
+    post:
+      operationId: api_v1_maternity_episodes_blood_issue_create
+      description: Compatibility cross-match / issue gateway failing closed when FR-BBK
+        fulfillment is unavailable.
+      summary: Issue compatible blood units (fails closed 424 until FR-BBK fulfillment
+        exists)
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaternityBloodIssueCheckRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaternityBloodIssueCheckRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaternityBloodIssueCheckRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/blood-requests/:
+    get:
+      operationId: api_v1_maternity_episodes_blood_requests_list
+      description: List or create obstetric blood requests integrated with FR-BBK
+        intake.
+      summary: List maternity blood requests
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaternityBloodBankLink'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_maternity_episodes_blood_requests_create
+      description: List or create obstetric blood requests integrated with FR-BBK
+        intake.
+      summary: Create maternity blood request via FR-BBK intake
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaternityBloodRequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaternityBloodRequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaternityBloodRequestCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityBloodBankLink'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityBloodBankLink'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/charges/:
+    post:
+      operationId: api_v1_maternity_episodes_charges_create
+      description: Post maternity or newborn procedure/delivery charges to Billing
+        via IPD contract.
+      summary: Post maternity or newborn charge event
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaternityChargePostRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaternityChargePostRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaternityChargePostRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityBillingTrace'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityBillingTrace'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/discharge/:
+    post:
+      operationId: api_v1_maternity_episodes_discharge_create
+      description: Finalize maternal & rooming-in newborn postnatal discharge and
+        release beds.
+      summary: Discharge maternity episode and rooming-in newborns
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaternityDischargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaternityDischargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaternityDischargeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityEpisodeDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/labour-delivery/:
+    post:
+      operationId: api_v1_maternity_episodes_labour_delivery_create
+      description: Record or update intrapartum labour progression & maternal delivery
+        outcome.
+      summary: Create or update labour and delivery record
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabourDeliveryUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LabourDeliveryUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LabourDeliveryUpsertRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabourDeliveryRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabourDeliveryRecord'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/newborns/:
+    get:
+      operationId: api_v1_maternity_episodes_newborns_list
+      description: List or atomically register newborn(s) linked to mother with UHID.
+      summary: List newborns registered under a maternity episode
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NewbornRecord'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_maternity_episodes_newborns_create
+      description: List or atomically register newborn(s) linked to mother with UHID.
+      summary: Atomically register newborn UHID linked to maternal episode
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewbornRegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NewbornRegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NewbornRegisterRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewbornRecord'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewbornRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/episodes/{episode_id}/postnatal-checks/:
+    get:
+      operationId: api_v1_maternity_episodes_postnatal_checks_list
+      description: List or record maternal/newborn postnatal care checks.
+      summary: List postnatal care checks for a maternity episode
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaternityPostnatalCheck'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_maternity_episodes_postnatal_checks_create
+      description: List or record maternal/newborn postnatal care checks.
+      summary: Record maternal or newborn postnatal assessment check
+      parameters:
+      - in: path
+        name: episode_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaternityPostnatalCheckCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaternityPostnatalCheckCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaternityPostnatalCheckCreateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaternityPostnatalCheck'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maternity/newborns/{newborn_id}/:
+    get:
+      operationId: api_v1_maternity_newborns_retrieve
+      description: Retrieve or update an individual newborn clinical record.
+      summary: Get newborn clinical record
+      parameters:
+      - in: path
+        name: newborn_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewbornRecord'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_maternity_newborns_partial_update
+      description: Retrieve or update an individual newborn clinical record.
+      summary: Update newborn care status, immunizations, or feeding
+      parameters:
+      - in: path
+        name: newborn_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Maternity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNewbornUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNewbornUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNewbornUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewbornRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/notifications/:
     get:
       operationId: api_v1_notifications_list
@@ -20359,14 +21167,6 @@ components:
         * `AB-` - AB-
         * `O+` - O+
         * `O-` - O-
-    BloodRequestInputPriorityEnum:
-      enum:
-      - routine
-      - urgent
-      type: string
-      description: |-
-        * `routine` - routine
-        * `urgent` - urgent
     BloodRequestInputRequest:
       type: object
       properties:
@@ -20383,7 +21183,7 @@ components:
           minLength: 1
           maxLength: 4000
         priority:
-          $ref: '#/components/schemas/BloodRequestInputPriorityEnum'
+          $ref: '#/components/schemas/BloodRequestPriorityEnum'
         submission_id:
           type: string
           format: uuid
@@ -20443,6 +21243,14 @@ components:
       description: |-
         * `routine` - Routine
         * `urgent` - Urgent
+    BloodRequestPriorityEnum:
+      enum:
+      - routine
+      - urgent
+      type: string
+      description: |-
+        * `routine` - routine
+        * `urgent` - urgent
     CarePlanStatusEnum:
       enum:
       - active
@@ -21039,6 +21847,22 @@ components:
           type: string
           default: ''
           maxLength: 240
+    DeliveryModeEnum:
+      enum:
+      - normal_vaginal
+      - assisted_vaginal_vacuum
+      - assisted_vaginal_forceps
+      - lscs_elective
+      - lscs_emergency
+      - vbac
+      type: string
+      description: |-
+        * `normal_vaginal` - Normal Vaginal Delivery (NVD)
+        * `assisted_vaginal_vacuum` - Assisted Vaginal (Vacuum)
+        * `assisted_vaginal_forceps` - Assisted Vaginal (Forceps)
+        * `lscs_elective` - Elective LSCS
+        * `lscs_emergency` - Emergency LSCS
+        * `vbac` - Vaginal Birth After Caesarean (VBAC)
     Department:
       type: object
       properties:
@@ -27102,6 +27926,184 @@ components:
       - completed_items
       - pending_items
       - total_items
+    LabourDeliveryRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        delivery_number:
+          type: string
+          maxLength: 40
+        episode:
+          type: string
+          format: uuid
+        hospital:
+          type: string
+          format: uuid
+        mother_patient:
+          type: string
+          format: uuid
+        labour_onset_type:
+          $ref: '#/components/schemas/LabourOnsetTypeEnum'
+        labour_started_at:
+          type: string
+          format: date-time
+        membranes_ruptured_at:
+          type: string
+          format: date-time
+          nullable: true
+        full_dilation_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivery_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivery_mode:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DeliveryModeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        partogram_summary: {}
+        oxytocin_used:
+          type: boolean
+        analgesia_type:
+          type: string
+          maxLength: 80
+        episiotomy_performed:
+          type: boolean
+        estimated_blood_loss_ml:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        placenta_delivered_complete:
+          type: boolean
+        third_stage_notes:
+          type: string
+        maternal_outcome:
+          $ref: '#/components/schemas/MaternalDeliveryOutcomeEnum'
+        delivered_by:
+          type: string
+          format: uuid
+        delivered_by_name:
+          type: string
+          readOnly: true
+        assisted_by:
+          type: string
+          format: uuid
+          nullable: true
+        emr_clinical_note:
+          type: string
+          format: uuid
+          nullable: true
+        ipd_progress_note:
+          type: string
+          format: uuid
+          nullable: true
+        recorded_by:
+          type: string
+          format: uuid
+        recorded_by_username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - delivered_by
+      - delivered_by_name
+      - delivery_number
+      - episode
+      - hospital
+      - id
+      - mother_patient
+      - recorded_by
+      - recorded_by_username
+      - updated_at
+    LabourDeliveryUpsertRequest:
+      type: object
+      properties:
+        labour_onset_type:
+          allOf:
+          - $ref: '#/components/schemas/LabourOnsetTypeEnum'
+          default: spontaneous
+        labour_started_at:
+          type: string
+          format: date-time
+        membranes_ruptured_at:
+          type: string
+          format: date-time
+          nullable: true
+        full_dilation_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivery_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivery_mode:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DeliveryModeEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        partogram_summary:
+          type: object
+          additionalProperties: {}
+        oxytocin_used:
+          type: boolean
+          default: false
+        analgesia_type:
+          type: string
+          default: ''
+          maxLength: 80
+        episiotomy_performed:
+          type: boolean
+          default: false
+        estimated_blood_loss_ml:
+          type: integer
+          maximum: 15000
+          minimum: 0
+          nullable: true
+        placenta_delivered_complete:
+          type: boolean
+          default: true
+        third_stage_notes:
+          type: string
+          default: ''
+        maternal_outcome:
+          allOf:
+          - $ref: '#/components/schemas/MaternalDeliveryOutcomeEnum'
+          default: stable
+        delivered_by_id:
+          type: string
+          format: uuid
+          nullable: true
+    LabourOnsetTypeEnum:
+      enum:
+      - spontaneous
+      - induced
+      - elective_caesarean
+      - emergency_caesarean
+      - precipitate
+      type: string
+      description: |-
+        * `spontaneous` - Spontaneous Onset
+        * `induced` - Induced Labour
+        * `elective_caesarean` - Elective Caesarean Section
+        * `emergency_caesarean` - Emergency Caesarean Section
+        * `precipitate` - Precipitate Labour
     LoginRequestRequest:
       type: object
       properties:
@@ -27222,6 +28224,962 @@ components:
       - prescription_id
       - prescription_item_id
       - scheduled_for
+    MaternalDeliveryOutcomeEnum:
+      enum:
+      - stable
+      - postpartum_hemorrhage
+      - preeclampsia_escalation
+      - icu_transfer_needed
+      - expired
+      type: string
+      description: |-
+        * `stable` - Maternal Condition Stable
+        * `postpartum_hemorrhage` - Postpartum Hemorrhage (PPH)
+        * `preeclampsia_escalation` - Severe Pre-eclampsia / Eclampsia
+        * `icu_transfer_needed` - Maternal Critical / ICU Transfer Indicated
+        * `expired` - Maternal Mortality
+    MaternalRhStatusEnum:
+      enum:
+      - positive
+      - negative
+      - unknown
+      type: string
+      description: |-
+        * `positive` - Rh Positive
+        * `negative` - Rh Negative
+        * `unknown` - Unknown / Pending Grouping
+    MaternityBillingTrace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        episode:
+          type: string
+          format: uuid
+        newborn:
+          type: string
+          format: uuid
+          nullable: true
+        charge_key:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9._:-]*$
+          maxLength: 80
+        service:
+          type: string
+          format: uuid
+        service_code:
+          type: string
+          readOnly: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+        description:
+          type: string
+          maxLength: 240
+        outbox_event_id:
+          type: string
+          format: uuid
+        ordered_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - charge_key
+      - created_at
+      - description
+      - episode
+      - id
+      - ordered_by
+      - outbox_event_id
+      - service
+      - service_code
+    MaternityBloodBankLink:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        episode:
+          type: string
+          format: uuid
+        blood_request:
+          type: string
+          format: uuid
+        indication_category:
+          $ref: '#/components/schemas/MaternityBloodIndicationEnum'
+        component:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+          readOnly: true
+        indication:
+          type: string
+          readOnly: true
+        priority:
+          type: string
+          readOnly: true
+        submission_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+        notes:
+          type: string
+        requested_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - blood_request
+      - component
+      - created_at
+      - episode
+      - id
+      - indication
+      - priority
+      - quantity
+      - requested_by
+      - status
+      - submission_id
+    MaternityBloodIndicationEnum:
+      enum:
+      - pph
+      - placenta_previa
+      - anaemia_severe
+      - surgical_standby
+      - other
+      type: string
+      description: |-
+        * `pph` - Postpartum Hemorrhage / Active Bleeding
+        * `placenta_previa` - Placenta Previa / Abruption
+        * `anaemia_severe` - Severe Maternal Anaemia
+        * `surgical_standby` - LSCS / Operative Blood Standby
+        * `other` - Other Obstetric Indication
+    MaternityBloodIssueCheckRequest:
+      type: object
+      properties:
+        blood_request_id:
+          type: string
+          format: uuid
+          nullable: true
+        blood_group:
+          $ref: '#/components/schemas/BloodGroupEnum'
+        units_requested:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 1
+        crossmatch_reference:
+          type: string
+          default: ''
+          maxLength: 100
+      required:
+      - blood_group
+    MaternityBloodRequestCreateRequest:
+      type: object
+      properties:
+        component:
+          type: string
+          minLength: 1
+          maxLength: 120
+        quantity:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        indication_category:
+          allOf:
+          - $ref: '#/components/schemas/MaternityBloodIndicationEnum'
+          default: surgical_standby
+        indication:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/BloodRequestPriorityEnum'
+          default: routine
+        submission_id:
+          type: string
+          format: uuid
+        notes:
+          type: string
+          default: ''
+      required:
+      - component
+      - indication
+      - quantity
+      - submission_id
+    MaternityChargePostRequest:
+      type: object
+      properties:
+        newborn_id:
+          type: string
+          format: uuid
+          nullable: true
+        service_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        charge_key:
+          type: string
+          minLength: 1
+          maxLength: 80
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+          default: '1.000'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+      required:
+      - charge_key
+      - description
+      - service_code
+    MaternityDischargeRequest:
+      type: object
+      properties:
+        discharge_type:
+          allOf:
+          - $ref: '#/components/schemas/DischargeTypeEnum'
+          default: routine
+        final_diagnosis:
+          type: string
+          minLength: 1
+          maxLength: 500
+        hospital_course:
+          type: string
+          minLength: 1
+        procedures_performed:
+          type: string
+          default: ''
+        discharge_medications_note:
+          type: string
+          default: ''
+        follow_up_instructions:
+          type: string
+          default: ''
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        condition_at_discharge:
+          type: string
+          default: Stable / Postnatal Discharged
+          maxLength: 200
+        discharge_notes:
+          type: string
+          default: ''
+        newborn_discharge_notes:
+          type: string
+          default: ''
+      required:
+      - final_diagnosis
+      - hospital_course
+    MaternityEpisode:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        episode_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        mother_patient:
+          type: string
+          format: uuid
+        mother_uhid:
+          type: string
+          readOnly: true
+        mother_name:
+          type: string
+          readOnly: true
+        admission:
+          type: string
+          format: uuid
+        admission_number:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        attending_obstetrician:
+          type: string
+          format: uuid
+        obstetrician_name:
+          type: string
+          readOnly: true
+        current_bed:
+          type: string
+          format: uuid
+          nullable: true
+        current_bed_code:
+          type: string
+          readOnly: true
+          nullable: true
+        active_bed_allocation:
+          type: string
+          format: uuid
+          nullable: true
+        gravida:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        para:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        living_children:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        abortions:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        lmp_date:
+          type: string
+          format: date
+          nullable: true
+        edd_date:
+          type: string
+          format: date
+          nullable: true
+        gestational_age_weeks:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        gestational_age_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        fetus_count_expected:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        presentation:
+          type: string
+          maxLength: 60
+        maternal_blood_group:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/BloodGroupEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        rh_status:
+          $ref: '#/components/schemas/MaternalRhStatusEnum'
+        risk_category:
+          $ref: '#/components/schemas/MaternityRiskCategoryEnum'
+        high_risk_factors:
+          type: string
+        antenatal_notes:
+          type: string
+        admission_indication:
+          type: string
+          maxLength: 300
+        status:
+          $ref: '#/components/schemas/MaternityEpisodeStatusEnum'
+        admitted_at:
+          type: string
+          format: date-time
+        labour_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivered_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharged_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharge_notes:
+          type: string
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        newborn_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - admission_indication
+      - admission_number
+      - attending_obstetrician
+      - created_at
+      - current_bed_code
+      - department
+      - department_code
+      - department_name
+      - encounter
+      - episode_number
+      - hospital
+      - id
+      - mother_name
+      - mother_patient
+      - mother_uhid
+      - newborn_count
+      - obstetrician_name
+      - updated_at
+    MaternityEpisodeCreateRequest:
+      type: object
+      properties:
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        bed_id:
+          type: string
+          format: uuid
+          nullable: true
+        attending_obstetrician_id:
+          type: string
+          format: uuid
+          nullable: true
+        bed_exception_approved:
+          type: boolean
+          default: false
+        bed_exception_reason:
+          type: string
+          default: ''
+          maxLength: 300
+        isolation_required:
+          type: boolean
+          default: false
+        gravida:
+          type: integer
+          maximum: 30
+          minimum: 1
+          default: 1
+        para:
+          type: integer
+          maximum: 30
+          minimum: 0
+          default: 0
+        living_children:
+          type: integer
+          maximum: 30
+          minimum: 0
+          default: 0
+        abortions:
+          type: integer
+          maximum: 30
+          minimum: 0
+          default: 0
+        lmp_date:
+          type: string
+          format: date
+          nullable: true
+        edd_date:
+          type: string
+          format: date
+          nullable: true
+        gestational_age_weeks:
+          type: integer
+          maximum: 45
+          minimum: 0
+          nullable: true
+        gestational_age_days:
+          type: integer
+          maximum: 6
+          minimum: 0
+          nullable: true
+        fetus_count_expected:
+          type: integer
+          maximum: 8
+          minimum: 1
+          default: 1
+        presentation:
+          type: string
+          default: ''
+          maxLength: 60
+        maternal_blood_group:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/BloodGroupEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        rh_status:
+          allOf:
+          - $ref: '#/components/schemas/MaternalRhStatusEnum'
+          default: unknown
+        risk_category:
+          allOf:
+          - $ref: '#/components/schemas/MaternityRiskCategoryEnum'
+          default: low_risk
+        high_risk_factors:
+          type: string
+          default: ''
+        antenatal_notes:
+          type: string
+          default: ''
+        admission_indication:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - admission_indication
+    MaternityEpisodeDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        episode_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        mother_patient:
+          type: string
+          format: uuid
+        mother_uhid:
+          type: string
+          readOnly: true
+        mother_name:
+          type: string
+          readOnly: true
+        admission:
+          type: string
+          format: uuid
+        admission_number:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        attending_obstetrician:
+          type: string
+          format: uuid
+        obstetrician_name:
+          type: string
+          readOnly: true
+        current_bed:
+          type: string
+          format: uuid
+          nullable: true
+        current_bed_code:
+          type: string
+          readOnly: true
+          nullable: true
+        active_bed_allocation:
+          type: string
+          format: uuid
+          nullable: true
+        gravida:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        para:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        living_children:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        abortions:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        lmp_date:
+          type: string
+          format: date
+          nullable: true
+        edd_date:
+          type: string
+          format: date
+          nullable: true
+        gestational_age_weeks:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        gestational_age_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        fetus_count_expected:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        presentation:
+          type: string
+          maxLength: 60
+        maternal_blood_group:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/BloodGroupEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        rh_status:
+          $ref: '#/components/schemas/MaternalRhStatusEnum'
+        risk_category:
+          $ref: '#/components/schemas/MaternityRiskCategoryEnum'
+        high_risk_factors:
+          type: string
+        antenatal_notes:
+          type: string
+        admission_indication:
+          type: string
+          maxLength: 300
+        status:
+          $ref: '#/components/schemas/MaternityEpisodeStatusEnum'
+        admitted_at:
+          type: string
+          format: date-time
+        labour_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivered_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharged_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharge_notes:
+          type: string
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        newborn_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        labour_record:
+          allOf:
+          - $ref: '#/components/schemas/LabourDeliveryRecord'
+          readOnly: true
+        newborns:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewbornRecord'
+          readOnly: true
+        postnatal_checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaternityPostnatalCheck'
+          readOnly: true
+        billing_traces:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaternityBillingTrace'
+          readOnly: true
+        blood_requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaternityBloodBankLink'
+          readOnly: true
+      required:
+      - admission
+      - admission_indication
+      - admission_number
+      - attending_obstetrician
+      - billing_traces
+      - blood_requests
+      - created_at
+      - current_bed_code
+      - department
+      - department_code
+      - department_name
+      - encounter
+      - episode_number
+      - hospital
+      - id
+      - labour_record
+      - mother_name
+      - mother_patient
+      - mother_uhid
+      - newborn_count
+      - newborns
+      - obstetrician_name
+      - postnatal_checks
+      - updated_at
+    MaternityEpisodeStatusEnum:
+      enum:
+      - antenatal_admitted
+      - in_labour
+      - delivered_postnatal
+      - discharged
+      - referred_out
+      - cancelled
+      type: string
+      description: |-
+        * `antenatal_admitted` - Antenatal Admitted
+        * `in_labour` - In Labour / Delivery Room
+        * `delivered_postnatal` - Delivered / Postnatal Care
+        * `discharged` - Discharged
+        * `referred_out` - Referred to Higher Center
+        * `cancelled` - Cancelled
+    MaternityEpisodeUpdateStatusEnum:
+      enum:
+      - antenatal_admitted
+      - in_labour
+      - delivered_postnatal
+      type: string
+      description: |-
+        * `antenatal_admitted` - Antenatal Admitted
+        * `in_labour` - In Labour / Delivery Room
+        * `delivered_postnatal` - Delivered / Postnatal Care
+    MaternityPostnatalCheck:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        check_number:
+          type: string
+          maxLength: 40
+        episode:
+          type: string
+          format: uuid
+        newborn:
+          type: string
+          format: uuid
+          nullable: true
+        subject_type:
+          $ref: '#/components/schemas/PostnatalSubjectTypeEnum'
+        recorded_at:
+          type: string
+          format: date-time
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        pulse_bpm:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        fundus_status:
+          type: string
+          maxLength: 120
+        lochia_status:
+          type: string
+          maxLength: 120
+        wound_status:
+          type: string
+          maxLength: 120
+        newborn_jaundice_checked:
+          type: boolean
+        newborn_cord_clean:
+          type: boolean
+        feeding_adequacy_notes:
+          type: string
+        clinical_observations:
+          type: string
+        escalation_needed:
+          type: boolean
+        nursing_assessment:
+          type: string
+          format: uuid
+          nullable: true
+        recorded_by:
+          type: string
+          format: uuid
+        recorded_by_username:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - check_number
+      - created_at
+      - episode
+      - id
+      - recorded_by
+      - recorded_by_username
+    MaternityPostnatalCheckCreateRequest:
+      type: object
+      properties:
+        subject_type:
+          allOf:
+          - $ref: '#/components/schemas/PostnatalSubjectTypeEnum'
+          default: maternal
+        newborn_id:
+          type: string
+          format: uuid
+          nullable: true
+        recorded_at:
+          type: string
+          format: date-time
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        pulse_bpm:
+          type: integer
+          maximum: 300
+          minimum: 20
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 80
+          minimum: 4
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 300
+          minimum: 30
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 250
+          minimum: 10
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        fundus_status:
+          type: string
+          default: ''
+          maxLength: 120
+        lochia_status:
+          type: string
+          default: ''
+          maxLength: 120
+        wound_status:
+          type: string
+          default: ''
+          maxLength: 120
+        newborn_jaundice_checked:
+          type: boolean
+          default: false
+        newborn_cord_clean:
+          type: boolean
+          default: true
+        feeding_adequacy_notes:
+          type: string
+          default: ''
+        clinical_observations:
+          type: string
+          default: ''
+        escalation_needed:
+          type: boolean
+          default: false
+        sync_to_nursing:
+          type: boolean
+          default: true
+    MaternityRiskCategoryEnum:
+      enum:
+      - low_risk
+      - moderate_risk
+      - high_risk
+      - critical
+      type: string
+      description: |-
+        * `low_risk` - Low Risk Pregnancy
+        * `moderate_risk` - Moderate Risk Pregnancy
+        * `high_risk` - High Risk Pregnancy
+        * `critical` - Critical Obstetric Escalation
     MedicationAdministrationRecord:
       type: object
       properties:
@@ -27446,6 +29404,304 @@ components:
         * `ointment` - Ointment
         * `powder` - Powder
         * `solution` - Solution
+    NewbornCareStatusEnum:
+      enum:
+      - rooming_in_stable
+      - observation_nursery
+      - nicu_admitted
+      - discharged
+      - referred_out
+      - expired
+      type: string
+      description: |-
+        * `rooming_in_stable` - Rooming-In with Mother (Stable)
+        * `observation_nursery` - Neonatal Observation Nursery
+        * `nicu_admitted` - NICU Admitted
+        * `discharged` - Discharged with Mother / Follow-Up
+        * `referred_out` - Referred to Higher Neonatal Center
+        * `expired` - Neonatal Mortality
+    NewbornDeliveryOutcomeEnum:
+      enum:
+      - live_birth
+      - stillbirth_fresh
+      - stillbirth_macerated
+      - neonatal_resuscitation_required
+      type: string
+      description: |-
+        * `live_birth` - Live Birth
+        * `stillbirth_fresh` - Fresh Stillbirth
+        * `stillbirth_macerated` - Macerated Stillbirth
+        * `neonatal_resuscitation_required` - Live Birth Requiring Resuscitation
+    NewbornFeedingMethodEnum:
+      enum:
+      - breastfeeding
+      - expressed_breastmilk
+      - formula_medically_indicated
+      - npo_nicu
+      type: string
+      description: |-
+        * `breastfeeding` - Exclusive Breastfeeding
+        * `expressed_breastmilk` - Expressed Breast Milk
+        * `formula_medically_indicated` - Formula (Medically Indicated)
+        * `npo_nicu` - Nil Per Oral / NICU Support
+    NewbornRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        newborn_record_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        episode:
+          type: string
+          format: uuid
+        labour_record:
+          type: string
+          format: uuid
+          nullable: true
+        mother_patient:
+          type: string
+          format: uuid
+        mother_uhid:
+          type: string
+          readOnly: true
+        mother_name:
+          type: string
+          readOnly: true
+        newborn_patient:
+          type: string
+          format: uuid
+        newborn_uhid:
+          type: string
+          readOnly: true
+        newborn_name:
+          type: string
+          readOnly: true
+        newborn_encounter:
+          type: string
+          format: uuid
+        mother_guardian_record:
+          type: string
+          format: uuid
+          nullable: true
+        birth_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          default: 1
+        plurality_total:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        delivery_outcome:
+          $ref: '#/components/schemas/NewbornDeliveryOutcomeEnum'
+        sex:
+          $ref: '#/components/schemas/SexEnum'
+        delivered_at:
+          type: string
+          format: date-time
+        birth_weight_grams:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        birth_length_cm:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        head_circumference_cm:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        apgar_1_min:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        apgar_5_min:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        resuscitation_notes:
+          type: string
+        congenital_anomalies_notes:
+          type: string
+        vitamin_k_given:
+          type: boolean
+        bcg_given:
+          type: boolean
+        opv_zero_given:
+          type: boolean
+        hep_b_zero_given:
+          type: boolean
+        feeding_initiated:
+          $ref: '#/components/schemas/NewbornFeedingMethodEnum'
+        crib_bed:
+          type: string
+          format: uuid
+          nullable: true
+        crib_bed_code:
+          type: string
+          readOnly: true
+          nullable: true
+        crib_allocation:
+          type: string
+          format: uuid
+          nullable: true
+        care_status:
+          $ref: '#/components/schemas/NewbornCareStatusEnum'
+        discharge_notes:
+          type: string
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        discharged_at:
+          type: string
+          format: date-time
+          nullable: true
+        discharged_by:
+          type: string
+          format: uuid
+          nullable: true
+        emr_clinical_note:
+          type: string
+          format: uuid
+          nullable: true
+        recorded_by:
+          type: string
+          format: uuid
+        recorded_by_username:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - crib_bed_code
+      - episode
+      - hospital
+      - id
+      - mother_name
+      - mother_patient
+      - mother_uhid
+      - newborn_encounter
+      - newborn_name
+      - newborn_patient
+      - newborn_record_number
+      - newborn_uhid
+      - recorded_by
+      - recorded_by_username
+      - updated_at
+    NewbornRegisterRequest:
+      type: object
+      properties:
+        birth_order:
+          type: integer
+          maximum: 8
+          minimum: 1
+          default: 1
+        plurality_total:
+          type: integer
+          maximum: 8
+          minimum: 1
+          default: 1
+        baby_first_name:
+          type: string
+          default: ''
+          maxLength: 100
+        baby_middle_name:
+          type: string
+          default: ''
+          maxLength: 100
+        delivery_outcome:
+          allOf:
+          - $ref: '#/components/schemas/NewbornDeliveryOutcomeEnum'
+          default: live_birth
+        sex:
+          allOf:
+          - $ref: '#/components/schemas/SexEnum'
+          default: unspecified
+        delivered_at:
+          type: string
+          format: date-time
+        birth_weight_grams:
+          type: integer
+          maximum: 8000
+          minimum: 200
+          nullable: true
+        birth_length_cm:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        head_circumference_cm:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        apgar_1_min:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        apgar_5_min:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        resuscitation_notes:
+          type: string
+          default: ''
+        congenital_anomalies_notes:
+          type: string
+          default: ''
+        vitamin_k_given:
+          type: boolean
+          default: false
+        bcg_given:
+          type: boolean
+          default: false
+        opv_zero_given:
+          type: boolean
+          default: false
+        hep_b_zero_given:
+          type: boolean
+          default: false
+        feeding_initiated:
+          allOf:
+          - $ref: '#/components/schemas/NewbornFeedingMethodEnum'
+          default: breastfeeding
+        crib_bed_id:
+          type: string
+          format: uuid
+          nullable: true
+        care_status:
+          allOf:
+          - $ref: '#/components/schemas/NewbornCareStatusEnum'
+          default: rooming_in_stable
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
     Notification:
       type: object
       properties:
@@ -29373,6 +31629,41 @@ components:
           minimum: 0
         is_active:
           type: boolean
+    PatchedMaternityEpisodeUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/MaternityEpisodeUpdateStatusEnum'
+        risk_category:
+          $ref: '#/components/schemas/MaternityRiskCategoryEnum'
+        gestational_age_weeks:
+          type: integer
+          maximum: 45
+          minimum: 0
+          nullable: true
+        gestational_age_days:
+          type: integer
+          maximum: 6
+          minimum: 0
+          nullable: true
+        fetus_count_expected:
+          type: integer
+          maximum: 8
+          minimum: 1
+        presentation:
+          type: string
+          maxLength: 60
+        maternal_blood_group:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/BloodGroupEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        rh_status:
+          $ref: '#/components/schemas/MaternalRhStatusEnum'
+        high_risk_factors:
+          type: string
+        antenatal_notes:
+          type: string
     PatchedMedicineUpdateRequest:
       type: object
       properties:
@@ -29405,6 +31696,27 @@ components:
           maxLength: 30
         is_active:
           type: boolean
+    PatchedNewbornUpdateRequest:
+      type: object
+      properties:
+        vitamin_k_given:
+          type: boolean
+        bcg_given:
+          type: boolean
+        opv_zero_given:
+          type: boolean
+        hep_b_zero_given:
+          type: boolean
+        feeding_initiated:
+          $ref: '#/components/schemas/NewbornFeedingMethodEnum'
+        care_status:
+          $ref: '#/components/schemas/NewbornCareStatusEnum'
+        discharge_notes:
+          type: string
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
     PatchedNursingAssessmentUpdateRequest:
       type: object
       properties:
@@ -31066,6 +33378,14 @@ components:
       - name
       - requires_grant
       - slug
+    PostnatalSubjectTypeEnum:
+      enum:
+      - maternal
+      - newborn
+      type: string
+      description: |-
+        * `maternal` - Maternal Postnatal Assessment
+        * `newborn` - Newborn Assessment
     PreferredLanguageEnum:
       enum:
       - en
