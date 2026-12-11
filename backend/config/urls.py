@@ -1,9 +1,20 @@
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.blood_bank.views import BloodBankQueueView, EncounterBloodRequestsView
 from apps.common.views import HealthCheckView, ReadinessCheckView
 
 urlpatterns = [
+    path(
+        "api/v1/blood-bank/requests/",
+        BloodBankQueueView.as_view(),
+        name="blood-bank-requests",
+    ),
+    path(
+        "api/v1/blood-bank/encounters/<uuid:encounter_id>/requests/",
+        EncounterBloodRequestsView.as_view(),
+        name="encounter-blood-requests",
+    ),
     path("api/health/", HealthCheckView.as_view(), name="api-health"),
     path("api/ready/", ReadinessCheckView.as_view(), name="api-ready"),
     path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
@@ -28,4 +39,6 @@ urlpatterns = [
     path("api/v1/prescriptions/", include("apps.prescriptions.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/hr/", include("apps.hr.urls")),
+    path("api/v1/lab/", include("apps.laboratory.urls")),
+    path("api/v1/radiology/", include("apps.radiology.urls")),
 ]

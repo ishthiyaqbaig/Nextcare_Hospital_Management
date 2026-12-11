@@ -120,10 +120,20 @@ class PatientAllergyCreateSerializer(serializers.Serializer):
         max_length=160, allow_blank=False, trim_whitespace=True
     )
     reaction = serializers.CharField(
-        max_length=240, required=False, allow_blank=True, allow_null=True, default=None, trim_whitespace=True
+        max_length=240,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default=None,
+        trim_whitespace=True,
     )
     severity = serializers.CharField(
-        max_length=20, required=False, allow_blank=True, allow_null=True, default=None, trim_whitespace=True
+        max_length=20,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default=None,
+        trim_whitespace=True,
     )
     status = serializers.ChoiceField(
         choices=AllergyStatus.choices, required=False, default=AllergyStatus.ACTIVE
@@ -177,10 +187,20 @@ class ClinicalDiagnosisSerializer(serializers.ModelSerializer):
 class ClinicalDiagnosisCreateSerializer(serializers.Serializer):
     patient_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     code_system = serializers.CharField(
-        max_length=30, required=False, allow_blank=True, allow_null=True, default=None, trim_whitespace=True
+        max_length=30,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default=None,
+        trim_whitespace=True,
     )
     diagnosis_code = serializers.CharField(
-        max_length=40, required=False, allow_blank=True, allow_null=True, default=None, trim_whitespace=True
+        max_length=40,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default=None,
+        trim_whitespace=True,
     )
     diagnosis_text = serializers.CharField(
         max_length=300, allow_blank=False, trim_whitespace=True
@@ -334,6 +354,16 @@ class EmrIntegrationFeedSerializer(serializers.Serializer):
     items = serializers.ListField(child=serializers.DictField())
 
 
+class EmrLaboratoryReportSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    report_number = serializers.CharField()
+    order_number = serializers.CharField()
+    encounter_id = serializers.UUIDField(allow_null=True)
+    status = serializers.CharField()
+    released_at = serializers.DateTimeField()
+    results = serializers.ListField(child=serializers.DictField())
+
+
 class EmrTimelineEncounterSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     encounter_number = serializers.CharField()
@@ -369,3 +399,5 @@ class EmrPatientTimelineSerializer(serializers.Serializer):
     encounters = EmrTimelineEncounterSerializer(many=True)
     nursing_integration = EmrIntegrationFeedSerializer()
     prescription_integration = EmrIntegrationFeedSerializer()
+    radiology_integration = EmrIntegrationFeedSerializer()
+    laboratory_integration = EmrIntegrationFeedSerializer()

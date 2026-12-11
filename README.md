@@ -13,7 +13,7 @@ NextCare is a full-stack Hospital Management System (HMS) and Enterprise Resourc
 
 - **V4 Department-Specific Portals (`ADR-001`, `ADR-002`):** Staff portals present department-specific login screens (`/login/<slug>`) authenticating against one centralized `iam.User` model (`POST /api/v1/auth/login/`) with server-enforced role, department, workspace grant, action, and patient scope (`401`/`403`/`404`/`409`). Patient Portal (`FR-POR`, `/portal/patient`) and Public Website (`FR-WEB`, `/public`) stay strictly isolated from staff workspaces.
 - **UI Accessibility & Localization:** Follows [nextcare_v4_revised.html](docs/design/nextcare_v4_revised.html) tokens (`#F8FAFC` / `#087F80` / `#102D43`), light/dark theme toggle, OS `prefers-reduced-motion` accessibility (without the deprecated `Pause motion` button), and English (`en`) / Telugu (`te`) toggle hooks.
-- **No Invented Clinical/Financial Rules:** Authoritative source requirements (`TN-LKSH-NC-BRD-FRD-001`, Specs `01–07`) prevail; unapproved `[POL]` and `[COND]` rules remain explicitly gated for hospital sign-off ([hospital_policy_register.md](docs/requirements/hospital_policy_register.md)).
+- **No Invented Clinical/Financial Rules:** Authoritative source requirements (`TN-LKSH-NC-BRD-FRD-001`) prevail; unapproved `[POL]` and `[COND]` rules remain explicitly gated for hospital sign-off.
 
 ---
 
@@ -34,7 +34,7 @@ NextCare is a full-stack Hospital Management System (HMS) and Enterprise Resourc
 
 - **Explicitly Deferred from Sprint 1:** **`FR-LAB` (§24 Laboratory Information System)**.
 - **Planned in Phases 2–9 (`31` remaining modules):** `FR-ER` (§17), `FR-IPD` (§18), `FR-BED` (§19), `FR-ICU` (§21), `FR-OT` (§22), `FR-MAT` (§23), `FR-RAD` (§25), `FR-PHM` (§26), `FR-BBK` (§27), `FR-INS` (§30), `FR-GOV` (§31), `FR-FIN` (§32), `FR-HR` (§33), `FR-ATT` (§34), `FR-PRL` (§35), `FR-PRO` (§36), `FR-INV` (§37), `FR-AST` (§38), `FR-HSK` (§39), `FR-DIE` (§40), `FR-CSSD` (§41), `FR-AMB` (§42), `FR-MOR` (§43), `FR-POR` (§44), `FR-TEL` (§45), `FR-COM` (§46), `FR-RUR` (§47), `FR-MRD` (§48), `FR-QLT` (§49), `FR-RPT` (§50), `FR-WEB` (§51).
-- Non-implemented V4 workspaces remain explicitly marked preview-only per [module_register.csv](docs/module_register.csv) and [option_b_master_implementation_plan.md](prompts/sprint/option_b_master_implementation_plan.md).
+- Non-implemented V4 workspaces remain explicitly marked preview-only per [nextcare-v1.yaml](contracts/openapi/nextcare-v1.yaml).
 
 ---
 
@@ -92,7 +92,7 @@ NextCare separates **development** workspaces from isolated **integration** work
 Install on Windows 10/11:
 - **Git**, **Python `3.11.9`**, **Node.js `24.12.0`** (`npm 11.6.2`), **PostgreSQL `18`** (Windows service `postgresql-x64-18`), and **Docker Desktop** (for Redis & Linux Celery hybrid workers).
 
-For complete step-by-step clean-clone provisioning (creating `.venv`, installing `backend/requirements.lock`, `frontend/npm ci`, copying [.env.example](.env.example) to `.env`, PostgreSQL role/DB grants, and running initial migrations + `seed_demo`), follow [docs/runbooks/setup.md](docs/runbooks/setup.md).
+For clean-clone provisioning: create `.venv`, install `backend/requirements.lock` and `frontend/npm ci`, copy [.env.example](.env.example) to `.env`, provision PostgreSQL roles/databases (`nextcare_dev`, `test_nextcare_dev`), and run initial Django migrations + `manage.py seed_demo`.
 
 Quick read-only environment sanity check:
 ```powershell
@@ -188,7 +188,7 @@ docker start nextcare-integration-redis
 docker start nextcare-integration-celery
 docker ps --filter "name=nextcare-integration" --format "table {{.Names}}`t{{.Status}}`t{{.Ports}}"
 ```
-*(If running Celery manually from the worktree instead of the container, point `CELERY_BROKER_URL` to `redis://127.0.0.1:6381/1` via `D:\Nextcare-integration\.env` per [setup.md](docs/runbooks/setup.md) §3A.)*
+*(If running Celery manually instead of the container, point `CELERY_BROKER_URL` to `redis://127.0.0.1:6381/1` via `D:\Nextcare\.env.integration`.)*
 
 **Step 2 — Terminal 1: Integration ASGI Server (`127.0.0.1:8010`):**
 ```powershell
@@ -269,7 +269,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/ready/  | ConvertTo-Json -Depth 4
 
 ```text
 Nextcare/
-├── .github/                  # CODEOWNERS, PULL_REQUEST_TEMPLATE.md, workflows/ci.yml
+├── .github/                  # CODEOWNERS, workflows/ci.yml
 ├── backend/
 │   ├── config/               # Django settings (base/local/docker/test), urls, asgi, wsgi, celery
 │   └── apps/                 # administration, appointments, audit, billing, common, emr,
@@ -278,18 +278,11 @@ Nextcare/
 ├── frontend/
 │   └── src/                  # app/, components/, features/, lib/, mocks/, styles/
 ├── contracts/
-│   ├── events/               # integration_register.md, event JSON schemas
-│   └── openapi/              # nextcare-v1.yaml (84 paths), module contracts, api_coverage_matrix.md
+│   ├── events/               # Event JSON schemas (billing.charge_requested.v1, realtime.envelope.v1)
+│   └── openapi/              # nextcare-v1.yaml (exported OpenAPI specification)
 ├── docs/
-│   ├── adr/                  # ADR-001..003
-│   ├── archive/              # Superseded historical docs (00_SHARED_REPO_PROTOCOL, Sprint 1 prompts/plans)
-│   ├── design/               # nextcare_v4_revised.html (baseline), nextcare_v4.html, NextCare_V4_traceability.md
-│   ├── requirements/         # README.md, traceability_matrix.md, hospital_policy_register.md
-│   ├── runbooks/             # setup.md, sprint_audit_protocol.md, verification.md
-│   ├── specifications/       # 01..07 technical specifications
-│   └── module_register.csv   # Canonical 44-module register
+│   └── design/               # nextcare_v4_revised.html (baseline)
 ├── infra/                    # Dockerfiles and Nginx configuration
-├── prompts/                  # member_a/, member_b/, shared/, sprint/ (Option B roadmap & prompts)
 ├── scripts/                  # validate_repo.py, check_env.ps1
 ├── tests/                    # Contract / integration / E2E placeholders
 ├── .env.example              # Safe environment variable template
@@ -324,18 +317,15 @@ npm run build
 
 ---
 
-## 15. Essential Documentation Links
+## 15. Essential Artifact Links
 
-- **Repository Rules & Leads:** [AGENTS.md](AGENTS.md) · [MEMBER_A.md](MEMBER_A.md) · [MEMBER_B.md](MEMBER_B.md)
-- **Architecture & Decisions:** [ADR-001](docs/adr/ADR-001-v4-baseline-and-spec-reconciliation.md) · [ADR-002](docs/adr/ADR-002-centralized-iam-and-custom-user-model.md) · [ADR-003](docs/adr/ADR-003-accelerated-demo-scope-and-stack.md) · [01–07 Specifications](docs/specifications/01_architecture_and_db.md)
-- **Requirements & Traceability:** [module_register.csv](docs/module_register.csv) · [traceability_matrix.md](docs/requirements/traceability_matrix.md) · [hospital_policy_register.md](docs/requirements/hospital_policy_register.md)
-- **Contracts:** [OpenAPI Contracts](contracts/openapi/README.md) · [Integration Register](contracts/events/integration_register.md)
-- **Runbooks & Audit Protocol:** [Setup Guide](docs/runbooks/setup.md) · [Sprint Audit Protocol](docs/runbooks/sprint_audit_protocol.md) · [Verification Log](docs/runbooks/verification.md)
-- **Master Roadmap & Archive:** [Option B Master Plan](prompts/sprint/option_b_master_implementation_plan.md) · [Option B Prompts](prompts/sprint/option_b_sprint_prompts.md) · [Historical Archive Notice](docs/archive/00_SHARED_REPO_PROTOCOL.md)
+- **V4 Design Baseline:** [nextcare_v4_revised.html](docs/design/nextcare_v4_revised.html)
+- **API & Event Contracts:** [nextcare-v1.yaml](contracts/openapi/nextcare-v1.yaml) · [billing.charge_requested.v1.schema.json](contracts/events/billing.charge_requested.v1.schema.json) · [realtime.envelope.v1.schema.json](contracts/events/realtime.envelope.v1.schema.json)
+- **Project Metadata:** [LICENSE](LICENSE) · [.env.example](.env.example) · [docker-compose.yml](docker-compose.yml)
 
 ---
 
 ## 16. Custody of Confidential Sources & Offline Archives
 
 - **Original Hospital BRD/FRD Source:** Stored strictly outside this Git repository under `D:\Nextcare-private-requirements\` (`*.docx` ignored in `.gitignore`). Never commit real patient data (PHI), hospital financials, credentials, `.env*`, `secrets/`, or database dumps.
-- **Historical & Closure Artifacts:** Sprint 1 closure checkpoints are archived offline at `D:\Nextcare-archive\Sprint-01-Closure-2026-12-07.zip` (outside Git), while superseded repository planning docs are preserved under `docs/archive/` for audit traceability.
+- **Historical & Documentation Cleanup:** Sprint 1 closure checkpoints are archived offline under `D:\Nextcare\local-backups\` / `Sprint-01-Closure-2026-12-07.zip` (outside Git tracking); historical and reference markdown/CSV/HTML documentation files were removed from the repository on `next_implementations`.

@@ -1,7 +1,7 @@
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
-from apps.billing.pdf import _resolve_hospital_header, _resolve_patient_summary
+from apps.billing.pdf import _resolve_hospital_header
 from apps.common.pdf import build_hospital_pdf_document, format_ist_datetime
 
 from .models import Prescription, PrescriptionStatus
@@ -17,8 +17,9 @@ def _format_decimal_clean(val: Decimal | None) -> str:
 
 def render_prescription_pdf(prescription: Prescription) -> bytes:
     """Render an authorized A4 ReportLab prescription using immutable prescribed snapshots."""
-    hospital_name, hospital_lines = _resolve_hospital_header()
-    patient_name, uhid_label = _resolve_patient_summary(prescription.patient_id)
+    patient = prescription.patient
+    hospital_name, hospital_lines = _resolve_hospital_header(patient.hospital)
+    patient_name, uhid_label = patient.full_name, patient.uhid
 
     watermark_text: str | None = None
     doc_title = "OUTPATIENT PRESCRIPTION"
@@ -40,6 +41,7 @@ def render_prescription_pdf(prescription: Prescription) -> bytes:
     metadata_rows: list[tuple[str, str]] = [
         ("Prescription Number", escape(prescription.prescription_number)),
         ("Status", escape(prescription.status.upper())),
+        ("Version", str(prescription.version)),
         ("Date & Time (IST)", escape(format_ist_datetime(issued_dt))),
         ("Encounter Reference", escape(prescription.encounter.encounter_number)),
         ("Department", escape(dept_name)),
