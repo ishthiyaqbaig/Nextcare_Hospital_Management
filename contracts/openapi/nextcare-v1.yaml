@@ -620,56 +620,6 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
-  /api/v1/admin/tariffs/resolve/:
-    get:
-      operationId: api_v1_admin_tariffs_resolve_retrieve
-      summary: Resolve active INR tariff for service code and payer category
-      tags:
-      - Administration
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TariffResolve'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '422':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
   /api/v1/admin/tariffs/{id}/:
     patch:
       operationId: api_v1_admin_tariffs_partial_update
@@ -725,6 +675,56 @@ paths:
                 additionalProperties: {}
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/admin/tariffs/resolve/:
+    get:
+      operationId: api_v1_admin_tariffs_resolve_retrieve
+      summary: Resolve active INR tariff for service code and payer category
+      tags:
+      - Administration
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TariffResolve'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
           content:
             application/json:
               schema:
@@ -845,533 +845,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AppointmentDetail'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/appointments/availability/:
-    get:
-      operationId: api_v1_appointments_availability_retrieve
-      description: Compute IST slot availability from DoctorSchedule minus active
-        appointments (`FR-APT`).
-      summary: Get doctor slot availability for a date (IST)
-      parameters:
-      - in: query
-        name: date
-        schema:
-          type: string
-        required: true
-      - in: query
-        name: department_id
-        schema:
-          type: string
-      - in: query
-        name: doctor_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - Appointments
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/appointments/doctors/:
-    get:
-      operationId: api_v1_appointments_doctors_list
-      description: List or create active doctor profiles and weekly fixed schedules
-        (`FR-APT`).
-      summary: List bookable doctors
-      parameters:
-      - in: query
-        name: available_only
-        schema:
-          type: boolean
-      - in: query
-        name: department_id
-        schema:
-          type: string
-      - in: query
-        name: include_inactive_schedules
-        schema:
-          type: boolean
-      - in: query
-        name: ordering
-        schema:
-          type: string
-      - in: query
-        name: page
-        schema:
-          type: integer
-      - in: query
-        name: page_size
-        schema:
-          type: integer
-      - in: query
-        name: search
-        schema:
-          type: string
-      - in: query
-        name: specialization_id
-        schema:
-          type: string
-      tags:
-      - Appointments
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DoctorProfile'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-    post:
-      operationId: api_v1_appointments_doctors_create
-      description: List or create active doctor profiles and weekly fixed schedules
-        (`FR-APT`).
-      summary: Create doctor profile
-      parameters:
-      - in: header
-        name: Idempotency-Key
-        schema:
-          type: string
-        required: true
-      tags:
-      - Appointments
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DoctorProfileCreateRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/DoctorProfileCreateRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/DoctorProfileCreateRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DoctorProfile'
-          description: ''
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DoctorProfile'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/appointments/doctors/eligible-staff/:
-    get:
-      operationId: api_v1_appointments_doctors_eligible_staff_list
-      description: List active staff accounts eligible for doctor profile assignment
-        (`FR-APT`).
-      summary: List staff users eligible for doctor profiles
-      parameters:
-      - in: query
-        name: page
-        schema:
-          type: integer
-      - in: query
-        name: page_size
-        schema:
-          type: integer
-      - in: query
-        name: search
-        schema:
-          type: string
-      tags:
-      - Appointments
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/EligibleStaffUser'
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/appointments/doctors/{doctor_id}/:
-    patch:
-      operationId: api_v1_appointments_doctors_partial_update
-      description: Update an existing DoctorProfile (`FR-APT`).
-      summary: Update doctor profile
-      parameters:
-      - in: path
-        name: doctor_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - Appointments
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DoctorProfile'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/appointments/doctors/{doctor_id}/schedules/:
-    get:
-      operationId: api_v1_appointments_doctors_schedules_list
-      description: List or create weekly OPD schedule windows for a doctor (`FR-APT`).
-      summary: List schedules for a doctor
-      parameters:
-      - in: query
-        name: active_only
-        schema:
-          type: boolean
-      - in: path
-        name: doctor_id
-        schema:
-          type: string
-        required: true
-      - in: query
-        name: page
-        schema:
-          type: integer
-      - in: query
-        name: page_size
-        schema:
-          type: integer
-      tags:
-      - Appointments
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DoctorScheduleSummary'
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-    post:
-      operationId: api_v1_appointments_doctors_schedules_create
-      description: List or create weekly OPD schedule windows for a doctor (`FR-APT`).
-      summary: Create weekly schedule window for a doctor
-      parameters:
-      - in: header
-        name: Idempotency-Key
-        schema:
-          type: string
-        required: true
-      - in: path
-        name: doctor_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - Appointments
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DoctorScheduleSummary'
-          description: ''
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DoctorScheduleSummary'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/appointments/schedules/{schedule_id}/:
-    patch:
-      operationId: api_v1_appointments_schedules_partial_update
-      description: Update or deactivate an existing DoctorSchedule (`FR-APT`).
-      summary: Update or deactivate doctor schedule
-      parameters:
-      - in: path
-        name: schedule_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - Appointments
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DoctorScheduleSummary'
           description: ''
         '400':
           content:
@@ -1982,6 +1455,533 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AppointmentDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/availability/:
+    get:
+      operationId: api_v1_appointments_availability_retrieve
+      description: Compute IST slot availability from DoctorSchedule minus active
+        appointments (`FR-APT`).
+      summary: Get doctor slot availability for a date (IST)
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/doctors/:
+    get:
+      operationId: api_v1_appointments_doctors_list
+      description: List or create active doctor profiles and weekly fixed schedules
+        (`FR-APT`).
+      summary: List bookable doctors
+      parameters:
+      - in: query
+        name: available_only
+        schema:
+          type: boolean
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: include_inactive_schedules
+        schema:
+          type: boolean
+      - in: query
+        name: ordering
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: specialization_id
+        schema:
+          type: string
+      tags:
+      - Appointments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DoctorProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_appointments_doctors_create
+      description: List or create active doctor profiles and weekly fixed schedules
+        (`FR-APT`).
+      summary: Create doctor profile
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoctorProfileCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DoctorProfileCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DoctorProfileCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorProfile'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/doctors/{doctor_id}/:
+    patch:
+      operationId: api_v1_appointments_doctors_partial_update
+      description: Update an existing DoctorProfile (`FR-APT`).
+      summary: Update doctor profile
+      parameters:
+      - in: path
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorProfileUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/doctors/{doctor_id}/schedules/:
+    get:
+      operationId: api_v1_appointments_doctors_schedules_list
+      description: List or create weekly OPD schedule windows for a doctor (`FR-APT`).
+      summary: List schedules for a doctor
+      parameters:
+      - in: query
+        name: active_only
+        schema:
+          type: boolean
+      - in: path
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Appointments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DoctorScheduleSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_appointments_doctors_schedules_create
+      description: List or create weekly OPD schedule windows for a doctor (`FR-APT`).
+      summary: Create weekly schedule window for a doctor
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DoctorScheduleCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorScheduleSummary'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorScheduleSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/doctors/eligible-staff/:
+    get:
+      operationId: api_v1_appointments_doctors_eligible_staff_list
+      description: List active staff accounts eligible for doctor profile assignment
+        (`FR-APT`).
+      summary: List staff users eligible for doctor profiles
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Appointments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EligibleStaffUser'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/appointments/schedules/{schedule_id}/:
+    patch:
+      operationId: api_v1_appointments_schedules_partial_update
+      description: Update or deactivate an existing DoctorSchedule (`FR-APT`).
+      summary: Update or deactivate doctor schedule
+      parameters:
+      - in: path
+        name: schedule_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDoctorScheduleUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorScheduleSummary'
           description: ''
         '400':
           content:
@@ -2819,93 +2819,82 @@ paths:
                 additionalProperties: {}
           description: ''
   /api/v1/blood-bank/encounters/{encounter_id}/requests/:
-    parameters:
-    - name: encounter_id
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
     get:
-      operationId: blood_bank_encounter_requests
-      summary: List requests for the assigned doctor's encounter
-      security:
-      - cookieAuth: []
+      operationId: api_v1_blood_bank_encounters_requests_list
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+          format: uuid
+        required: true
       tags:
       - Blood Bank
-      responses:
-        '200':
-          $ref: '#/components/responses/BloodRequestList'
-        '403':
-          description: Access denied
-        '404':
-          description: Encounter unavailable
-    post:
-      operationId: blood_bank_create_request
-      summary: Record an in-progress OPD encounter request for review
       security:
       - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
+    post:
+      operationId: api_v1_blood_bank_encounters_requests_create
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+          format: uuid
+        required: true
       tags:
       - Blood Bank
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              type: object
-              required:
-              - component
-              - quantity
-              - indication
-              - priority
-              - submission_id
-              properties:
-                component:
-                  type: string
-                  maxLength: 120
-                quantity:
-                  type: integer
-                  minimum: 1
-                  maximum: 32767
-                indication:
-                  type: string
-                  maxLength: 4000
-                priority:
-                  type: string
-                  enum:
-                  - routine
-                  - urgent
-                submission_id:
-                  type: string
-                  format: uuid
-      responses:
-        '200':
-          $ref: '#/components/responses/BloodRequestResult'
-        '201':
-          $ref: '#/components/responses/BloodRequestResult'
-        '400':
-          description: Invalid request data
-        '403':
-          description: Access denied
-        '404':
-          description: Encounter unavailable
-        '409':
-          description: Encounter inactive or submission ID reused with different data
-  /api/v1/blood-bank/requests/:
-    get:
-      operationId: blood_bank_queue
-      summary: List blood requests for the authorized hospital
-      description: Requires Blood Bank workspace access and hospital-scoped FR-BBK
-        blood request view permission.
+              $ref: '#/components/schemas/BloodRequestInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BloodRequestInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BloodRequestInputRequest'
+        required: true
       security:
       - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
+  /api/v1/blood-bank/requests/:
+    get:
+      operationId: api_v1_blood_bank_requests_list
       tags:
       - Blood Bank
+      security:
+      - cookieAuth: []
       responses:
         '200':
-          $ref: '#/components/responses/BloodRequestList'
-        '403':
-          description: Access denied
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BloodRequestOutput'
+          description: ''
   /api/v1/emr/encounters/{encounter_id}/diagnoses/:
     get:
       operationId: api_v1_emr_encounters_diagnoses_list
@@ -4473,117 +4462,6 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
-  /api/v1/lab/reports/turnaround/:
-    get:
-      operationId: lab_turnaround_list
-      parameters:
-      - in: query
-        name: date_from
-        schema:
-          type: string
-      - in: query
-        name: date_to
-        schema:
-          type: string
-      tags:
-      - Laboratory
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/LabTurnaroundRow'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '422':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/lab/reports/workload/:
-    get:
-      operationId: lab_workload_list
-      tags:
-      - Laboratory
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/LabWorkloadRow'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '422':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
   /api/v1/lab/reports/{report_id}/:
     get:
       operationId: lab_report_retrieve
@@ -4831,6 +4709,117 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LabReport'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/lab/reports/turnaround/:
+    get:
+      operationId: lab_turnaround_list
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+      - in: query
+        name: date_to
+        schema:
+          type: string
+      tags:
+      - Laboratory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LabTurnaroundRow'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/lab/reports/workload/:
+    get:
+      operationId: lab_workload_list
+      tags:
+      - Laboratory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LabWorkloadRow'
           description: ''
         '400':
           content:
@@ -6330,6 +6319,50 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/notifications/{notification_id}/read/:
+    post:
+      operationId: api_v1_notifications_read_create
+      description: Mark a single notification as read (`POST /api/v1/notifications/{id}/read/`).
+      summary: Mark one scoped notification as read
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/notifications/read-all/:
     post:
       operationId: api_v1_notifications_read_all_create
@@ -6402,50 +6435,6 @@ paths:
                 additionalProperties: {}
           description: ''
         '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/notifications/{notification_id}/read/:
-    post:
-      operationId: api_v1_notifications_read_create
-      description: Mark a single notification as read (`POST /api/v1/notifications/{id}/read/`).
-      summary: Mark one scoped notification as read
-      parameters:
-      - in: path
-        name: notification_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Notifications
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Notification'
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
           content:
             application/json:
               schema:
@@ -8102,66 +8091,6 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
-  /api/v1/patients/duplicate-candidates/:
-    get:
-      operationId: api_v1_patients_duplicate_candidates_list
-      description: Standalone advisory duplicate lookup (`GET /api/v1/patients/duplicate-candidates/`).
-      summary: Check advisory duplicate patient candidates
-      parameters:
-      - in: query
-        name: date_of_birth
-        schema:
-          type: string
-      - in: query
-        name: name
-        schema:
-          type: string
-      - in: query
-        name: page
-        schema:
-          type: integer
-      - in: query
-        name: page_size
-        schema:
-          type: integer
-      - in: query
-        name: phone
-        schema:
-          type: string
-      tags:
-      - Patients
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DuplicateCandidate'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
   /api/v1/patients/{patient_id}/:
     get:
       operationId: api_v1_patients_retrieve
@@ -9100,6 +9029,66 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/patients/duplicate-candidates/:
+    get:
+      operationId: api_v1_patients_duplicate_candidates_list
+      description: Standalone advisory duplicate lookup (`GET /api/v1/patients/duplicate-candidates/`).
+      summary: Check advisory duplicate patient candidates
+      parameters:
+      - in: query
+        name: date_of_birth
+        schema:
+          type: string
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: phone
+        schema:
+          type: string
+      tags:
+      - Patients
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DuplicateCandidate'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/payments/:
     get:
       operationId: api_v1_payments_list
@@ -9200,6 +9189,117 @@ paths:
           description: ''
         '422':
           content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/payments/{payment_id}/:
+    get:
+      operationId: api_v1_payments_retrieve
+      summary: Get payment details and transaction-time invoice balance snapshot
+      parameters:
+      - in: path
+        name: payment_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Payments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/payments/{payment_id}/receipt/pdf/:
+    get:
+      operationId: api_v1_payments_receipt_pdf_retrieve
+      summary: Download or view an immutable payment receipt PDF
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+        description: Set true/1 to request attachment Content-Disposition.
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      - in: path
+        name: payment_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Payments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
             application/json:
               schema:
                 type: object
@@ -9693,117 +9793,6 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
-  /api/v1/payments/{payment_id}/:
-    get:
-      operationId: api_v1_payments_retrieve
-      summary: Get payment details and transaction-time invoice balance snapshot
-      parameters:
-      - in: path
-        name: payment_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Payments
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Payment'
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/payments/{payment_id}/receipt/pdf/:
-    get:
-      operationId: api_v1_payments_receipt_pdf_retrieve
-      summary: Download or view an immutable payment receipt PDF
-      parameters:
-      - in: query
-        name: download
-        schema:
-          type: boolean
-        description: Set true/1 to request attachment Content-Disposition.
-      - in: query
-        name: format
-        schema:
-          type: string
-          enum:
-          - json
-          - pdf
-      - in: path
-        name: payment_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Payments
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/pdf:
-              schema:
-                type: string
-                format: binary
-          description: ''
-        '401':
-          content:
-            application/pdf:
-              schema:
-                type: object
-                additionalProperties: {}
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/pdf:
-              schema:
-                type: object
-                additionalProperties: {}
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/pdf:
-              schema:
-                type: object
-                additionalProperties: {}
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
   /api/v1/pharmacy/queue/:
     get:
       operationId: api_v1_pharmacy_queue_list
@@ -9940,190 +9929,6 @@ paths:
                 additionalProperties: {}
           description: ''
         '409':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/prescriptions/encounters/:
-    get:
-      operationId: api_v1_prescriptions_encounters_list
-      description: Authorized assigned-doctor open Encounters lookup for Prescription
-        UI (`GET /api/v1/prescriptions/encounters/`).
-      summary: List assigned doctor encounters eligible for prescription workflow
-      tags:
-      - Prescriptions
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PrescriptionEncounterSummary'
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/prescriptions/medicines/:
-    get:
-      operationId: api_v1_prescriptions_medicines_list
-      description: Search active medicines (`GET /api/v1/prescriptions/medicines/`)
-        or create master (`R-01`).
-      summary: List/search active medicine master
-      tags:
-      - Prescriptions
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Medicine'
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-    post:
-      operationId: api_v1_prescriptions_medicines_create
-      description: Search active medicines (`GET /api/v1/prescriptions/medicines/`)
-        or create master (`R-01`).
-      summary: Create medicine master entry (Administrator only)
-      tags:
-      - Prescriptions
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MedicineCreateRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/MedicineCreateRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/MedicineCreateRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Medicine'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-  /api/v1/prescriptions/medicines/{medicine_id}/:
-    patch:
-      operationId: api_v1_prescriptions_medicines_partial_update
-      description: Update medicine master entry (`PATCH /api/v1/prescriptions/medicines/{medicine_id}/`,
-        R-01 only).
-      summary: Update medicine master entry (Administrator only)
-      parameters:
-      - in: path
-        name: medicine_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - Prescriptions
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedMedicineUpdateRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedMedicineUpdateRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedMedicineUpdateRequest'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Medicine'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '401':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '403':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
           content:
             application/json:
               schema:
@@ -10439,6 +10244,190 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/prescriptions/encounters/:
+    get:
+      operationId: api_v1_prescriptions_encounters_list
+      description: Authorized assigned-doctor open Encounters lookup for Prescription
+        UI (`GET /api/v1/prescriptions/encounters/`).
+      summary: List assigned doctor encounters eligible for prescription workflow
+      tags:
+      - Prescriptions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PrescriptionEncounterSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/prescriptions/medicines/:
+    get:
+      operationId: api_v1_prescriptions_medicines_list
+      description: Search active medicines (`GET /api/v1/prescriptions/medicines/`)
+        or create master (`R-01`).
+      summary: List/search active medicine master
+      tags:
+      - Prescriptions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Medicine'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_prescriptions_medicines_create
+      description: Search active medicines (`GET /api/v1/prescriptions/medicines/`)
+        or create master (`R-01`).
+      summary: Create medicine master entry (Administrator only)
+      tags:
+      - Prescriptions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MedicineCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MedicineCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MedicineCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Medicine'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/prescriptions/medicines/{medicine_id}/:
+    patch:
+      operationId: api_v1_prescriptions_medicines_partial_update
+      description: Update medicine master entry (`PATCH /api/v1/prescriptions/medicines/{medicine_id}/`,
+        R-01 only).
+      summary: Update medicine master entry (Administrator only)
+      parameters:
+      - in: path
+        name: medicine_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Prescriptions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMedicineUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMedicineUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMedicineUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Medicine'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/queue/boards/{department_id}/display/:
     get:
       operationId: api_v1_queue_boards_display_retrieve
@@ -10490,6 +10479,39 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/queue/departments/:
+    get:
+      operationId: api_v1_queue_departments_list
+      description: List clinical queue departments and configured approved counters
+        (`FR-QUE`).
+      summary: List clinical queue departments and allowlisted counters
+      tags:
+      - Queue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QueueDepartment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/queue/display/:
     get:
       operationId: api_v1_queue_display_retrieve
@@ -10535,11 +10557,84 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/queue/public-display/:
+    get:
+      operationId: api_v1_queue_public_display_retrieve
+      description: Unauthenticated zero-PHI lobby display board for today's IST OPD
+        queues.
+      summary: Get public zero-PHI queue lobby display board (no patient or clinical
+        data)
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      tags:
+      - Queue
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/queue/tokens/:
     get:
       operationId: api_v1_queue_tokens_list
       description: List queue tokens or issue walk-in/linked queue token (`FR-QUE`).
       summary: List queue tokens
+      parameters:
+      - in: query
+        name: active_only
+        schema:
+          type: boolean
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: doctor_id
+        schema:
+          type: string
+      - in: query
+        name: ordering
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: queue_date
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
       tags:
       - Queue
       security:
@@ -10758,6 +10853,80 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/queue/tokens/{token_id}/cancel/:
+    post:
+      operationId: api_v1_queue_tokens_cancel_create
+      description: Cancel queue token (`R-05` reception only; frees active appointment/encounter
+        slot).
+      summary: Cancel queue token with mandatory reason (R-05)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+      - in: path
+        name: token_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Queue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueueTokenCancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QueueTokenCancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QueueTokenCancelRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueToken'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/queue/tokens/{token_id}/complete/:
     post:
       operationId: api_v1_queue_tokens_complete_create
@@ -10866,6 +11035,76 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/queue/tokens/{token_id}/priority/:
+    post:
+      operationId: api_v1_queue_tokens_priority_create
+      description: Update queue token priority (1 Emergency .. 5 Routine) with version
+        check.
+      summary: Update queue token priority (1 highest – 5 lowest)
+      parameters:
+      - in: path
+        name: token_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Queue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueueTokenPriorityRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QueueTokenPriorityRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QueueTokenPriorityRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueToken'
           description: ''
         '400':
           content:
@@ -11532,13 +11771,11 @@ components:
       - high
       - critical
       type: string
-      description: '* `normal` - Normal
-
+      description: |-
+        * `normal` - Normal
         * `low` - Low
-
         * `high` - High
-
-        * `critical` - Critical'
+        * `critical` - Critical
     AppointmentApproveRequestRequest:
       type: object
       properties:
@@ -11606,15 +11843,12 @@ components:
       - portal
       - assisted
       type: string
-      description: '* `counter` - Counter
-
+      description: |-
+        * `counter` - Counter
         * `phone` - Phone
-
         * `walk_in` - Walk-in
-
         * `portal` - Patient Portal
-
-        * `assisted` - Assisted'
+        * `assisted` - Assisted
     AppointmentCancelRequestRequest:
       type: object
       properties:
@@ -11631,6 +11865,11 @@ components:
           type: string
           default: ''
           maxLength: 40
+        priority:
+          type: integer
+          maximum: 5
+          minimum: 1
+          nullable: true
     AppointmentDetail:
       type: object
       properties:
@@ -11843,34 +12082,26 @@ components:
       - cancelled
       - no_show
       type: string
-      description: '* `requested` - Requested
-
+      description: |-
+        * `requested` - Requested
         * `confirmed` - Confirmed
-
         * `rejected` - Rejected
-
         * `checked_in` - Checked In
-
         * `waiting` - Waiting
-
         * `in_consultation` - In Consultation
-
         * `completed` - Completed
-
         * `cancelled` - Cancelled
-
-        * `no_show` - No Show'
+        * `no_show` - No Show
     AppointmentVisitTypeEnum:
       enum:
       - new
       - follow_up
       - urgent
       type: string
-      description: '* `new` - New Consultation
-
+      description: |-
+        * `new` - New Consultation
         * `follow_up` - Follow-up
-
-        * `urgent` - Urgent'
+        * `urgent` - Urgent
     AuditEventRead:
       type: object
       description: PHI-safe, redacted read serializer for Administration Audit Trail
@@ -12079,13 +12310,11 @@ components:
       - reversed
       - on_hold_tariff
       type: string
-      description: '* `pending` - Pending
-
+      description: |-
+        * `pending` - Pending
         * `invoiced` - Invoiced
-
         * `reversed` - Reversed
-
-        * `on_hold_tariff` - On Hold (Tariff)'
+        * `on_hold_tariff` - On Hold (Tariff)
     BillingInvoiceStatusEnum:
       enum:
       - draft
@@ -12095,17 +12324,13 @@ components:
       - cancelled
       - adjusted
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `final` - Final
-
         * `part_paid` - Part Paid
-
         * `paid` - Paid
-
         * `cancelled` - Cancelled
-
-        * `adjusted` - Adjusted'
+        * `adjusted` - Adjusted
     BlankEnum:
       enum:
       - ''
@@ -12120,59 +12345,23 @@ components:
       - O+
       - O-
       type: string
-      description: '* `A+` - A+
-
+      description: |-
+        * `A+` - A+
         * `A-` - A-
-
         * `B+` - B+
-
         * `B-` - B-
-
         * `AB+` - AB+
-
         * `AB-` - AB-
-
         * `O+` - O+
-
-        * `O-` - O-'
-    BloodRequest:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        patient_uhid:
-          type: string
-        encounter_number:
-          type: string
-        clinician:
-          type: string
-        component:
-          type: string
-        quantity:
-          type: integer
-        indication:
-          type: string
-        priority:
-          type: string
-          enum:
-          - routine
-          - urgent
-        status:
-          type: string
-          enum:
-          - pending_review
-        created_at:
-          type: string
-          format: date-time
+        * `O-` - O-
     BloodRequestInputPriorityEnum:
       enum:
       - routine
       - urgent
       type: string
-      description: '* `routine` - routine
-
-        * `urgent` - urgent'
+      description: |-
+        * `routine` - routine
+        * `urgent` - urgent
     BloodRequestInputRequest:
       type: object
       properties:
@@ -12246,9 +12435,9 @@ components:
       - routine
       - urgent
       type: string
-      description: '* `routine` - Routine
-
-        * `urgent` - Urgent'
+      description: |-
+        * `routine` - Routine
+        * `urgent` - Urgent
     ChannelEnum:
       enum:
       - in_app
@@ -12444,20 +12633,19 @@ components:
       - draft
       - final
       type: string
-      description: '* `draft` - Draft
-
-        * `final` - Final'
+      description: |-
+        * `draft` - Draft
+        * `final` - Final
     ClinicalNoteCreateNoteTypeEnum:
       enum:
       - consultation
       - progress
       - discharge
       type: string
-      description: '* `consultation` - Consultation
-
+      description: |-
+        * `consultation` - Consultation
         * `progress` - Progress
-
-        * `discharge` - Discharge'
+        * `discharge` - Discharge
     ClinicalNoteCreateRequest:
       type: object
       properties:
@@ -12596,9 +12784,9 @@ components:
       - granted
       - denied
       type: string
-      description: '* `granted` - Granted
-
-        * `denied` - Denied'
+      description: |-
+        * `granted` - Granted
+        * `denied` - Denied
     ConsentInputRequest:
       type: object
       properties:
@@ -12671,11 +12859,10 @@ components:
       - denied
       - withdrawn
       type: string
-      description: '* `granted` - Granted
-
+      description: |-
+        * `granted` - Granted
         * `denied` - Denied
-
-        * `withdrawn` - Withdrawn'
+        * `withdrawn` - Withdrawn
     ConsentWithdrawRequest:
       type: object
       properties:
@@ -13101,30 +13288,28 @@ components:
       - inactive
       - unverified
       type: string
-      description: '* `active` - Active
-
+      description: |-
+        * `active` - Active
         * `inactive` - Inactive
-
-        * `unverified` - Unverified'
+        * `unverified` - Unverified
     EmrDiagnosisStatusEnum:
       enum:
       - active
       - resolved
       - cancelled
       type: string
-      description: '* `active` - Active
-
+      description: |-
+        * `active` - Active
         * `resolved` - Resolved
-
-        * `cancelled` - Cancelled'
+        * `cancelled` - Cancelled
     EmrDiagnosisTypeEnum:
       enum:
       - provisional
       - final
       type: string
-      description: '* `provisional` - Provisional
-
-        * `final` - Final'
+      description: |-
+        * `provisional` - Provisional
+        * `final` - Final
     EmrIntegrationFeed:
       type: object
       properties:
@@ -13149,13 +13334,11 @@ components:
       - amended
       - superseded
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `final` - Final
-
         * `amended` - Amended
-
-        * `superseded` - Superseded'
+        * `superseded` - Superseded
     EmrNoteTypeEnum:
       enum:
       - consultation
@@ -13163,24 +13346,21 @@ components:
       - discharge
       - amendment
       type: string
-      description: '* `consultation` - Consultation
-
+      description: |-
+        * `consultation` - Consultation
         * `progress` - Progress
-
         * `discharge` - Discharge
-
-        * `amendment` - Amendment'
+        * `amendment` - Amendment
     EmrNoteVersionApprovalStatusEnum:
       enum:
       - draft
       - final
       - approved
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `final` - Final
-
-        * `approved` - Approved'
+        * `approved` - Approved
     EmrPatientTimeline:
       type: object
       properties:
@@ -13316,11 +13496,10 @@ components:
       - in_progress
       - completed
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `in_progress` - In Progress
-
-        * `completed` - Completed'
+        * `completed` - Completed
     EventTypeEnum:
       enum:
       - adm.master_changed
@@ -13350,57 +13529,33 @@ components:
       - rx.finalized
       - sys.processing_failure
       type: string
-      description: '* `adm.master_changed` - adm.master_changed
-
+      description: |-
+        * `adm.master_changed` - adm.master_changed
         * `apt.cancelled` - apt.cancelled
-
         * `apt.confirmed` - apt.confirmed
-
         * `apt.rejected` - apt.rejected
-
         * `apt.requested` - apt.requested
-
         * `apt.rescheduled` - apt.rescheduled
-
         * `bil.charge_ready` - bil.charge_ready
-
         * `bil.charge_reconciliation_required` - bil.charge_reconciliation_required
-
         * `bil.invoice_finalized` - bil.invoice_finalized
-
         * `emr.allergy_changed` - emr.allergy_changed
-
         * `iam.grant_changed` - iam.grant_changed
-
         * `lab.order_created` - lab.order_created
-
         * `lab.report_released` - lab.report_released
-
         * `lab.result_critical` - lab.result_critical
-
         * `nur.completed` - nur.completed
-
         * `opd.completed` - opd.completed
-
         * `pat.registered` - pat.registered
-
         * `pay.payment_recorded` - pay.payment_recorded
-
         * `pay.refund_approved` - pay.refund_approved
-
         * `pay.refund_completed` - pay.refund_completed
-
         * `pay.refund_rejected` - pay.refund_rejected
-
         * `pay.refund_requested` - pay.refund_requested
-
         * `que.called` - que.called
-
         * `que.checked_in` - que.checked_in
-
         * `rx.finalized` - rx.finalized
-
-        * `sys.processing_failure` - sys.processing_failure'
+        * `sys.processing_failure` - sys.processing_failure
     GuardianInputRequest:
       type: object
       properties:
@@ -13549,11 +13704,10 @@ components:
       - verified
       - merged
       type: string
-      description: '* `unverified` - Unverified
-
+      description: |-
+        * `unverified` - Unverified
         * `verified` - Verified
-
-        * `merged` - Merged'
+        * `merged` - Merged
     ImagingModality:
       type: object
       properties:
@@ -13739,34 +13893,26 @@ components:
       - released
       - cancelled
       type: string
-      description: '* `ordered` - Ordered
-
+      description: |-
+        * `ordered` - Ordered
         * `scheduled` - Scheduled
-
         * `prepared` - Prepared
-
         * `in_progress` - In progress
-
         * `completed` - Completed
-
         * `reported` - Reported
-
         * `approved` - Approved
-
         * `released` - Released
-
-        * `cancelled` - Cancelled'
+        * `cancelled` - Cancelled
     ImagingPriorityEnum:
       enum:
       - routine
       - urgent
       - stat
       type: string
-      description: '* `routine` - Routine
-
+      description: |-
+        * `routine` - Routine
         * `urgent` - Urgent
-
-        * `stat` - STAT'
+        * `stat` - STAT
     ImagingProcedure:
       type: object
       properties:
@@ -13910,13 +14056,11 @@ components:
       - released
       - superseded
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `approved` - Approved
-
         * `released` - Released
-
-        * `superseded` - Superseded'
+        * `superseded` - Superseded
     ImagingReportVersion:
       type: object
       properties:
@@ -14258,9 +14402,9 @@ components:
       - OPD
       - OTHER
       type: string
-      description: '* `OPD` - OPD
-
-        * `OTHER` - Other'
+      description: |-
+        * `OPD` - OPD
+        * `OTHER` - Other
     LabBillingService:
       type: object
       properties:
@@ -14440,11 +14584,10 @@ components:
       - urgent
       - stat
       type: string
-      description: '* `routine` - routine
-
+      description: |-
+        * `routine` - routine
         * `urgent` - urgent
-
-        * `stat` - stat'
+        * `stat` - stat
     LabOrderCreateRequest:
       type: object
       properties:
@@ -14525,17 +14668,6 @@ components:
       - test_code_snapshot
       - test_id
       - test_name_snapshot
-    LabOrderPriorityEnum:
-      enum:
-      - routine
-      - urgent
-      - stat
-      type: string
-      description: '* `routine` - Routine
-
-        * `urgent` - Urgent
-
-        * `stat` - STAT'
     LabOrderStatusEnum:
       enum:
       - ordered
@@ -14548,23 +14680,16 @@ components:
       - rejected
       - cancelled
       type: string
-      description: '* `ordered` - Ordered
-
+      description: |-
+        * `ordered` - Ordered
         * `collected` - Collected
-
         * `processing` - Processing
-
         * `result_entered` - Result Entered
-
         * `verified` - Verified
-
         * `approved` - Approved
-
         * `released` - Released
-
         * `rejected` - Rejected
-
-        * `cancelled` - Cancelled'
+        * `cancelled` - Cancelled
     LabReport:
       type: object
       properties:
@@ -14672,9 +14797,9 @@ components:
       - approved
       - rejected
       type: string
-      description: '* `approved` - Approved
-
-        * `rejected` - Rejected'
+      description: |-
+        * `approved` - Approved
+        * `rejected` - Rejected
     LabReportCorrectionRequest:
       type: object
       properties:
@@ -14705,13 +14830,11 @@ components:
       - released
       - corrected
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `approved` - Approved
-
         * `released` - Released
-
-        * `corrected` - Corrected'
+        * `corrected` - Corrected
     LabReportVersion:
       type: object
       properties:
@@ -14919,9 +15042,9 @@ components:
       - verified
       - rejected
       type: string
-      description: '* `verified` - Verified
-
-        * `rejected` - Rejected'
+      description: |-
+        * `verified` - Verified
+        * `rejected` - Rejected
     LabResultCreateRequest:
       type: object
       properties:
@@ -15007,17 +15130,13 @@ components:
       - released
       - amended
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `submitted` - Submitted
-
         * `verified` - Verified
-
         * `approved` - Approved
-
         * `released` - Released
-
-        * `amended` - Amended'
+        * `amended` - Amended
     LabResultVerifyRequest:
       type: object
       properties:
@@ -15248,19 +15367,14 @@ components:
       - processing
       - completed
       type: string
-      description: '* `pending_collection` - Pending Collection
-
+      description: |-
+        * `pending_collection` - Pending Collection
         * `collected` - Collected
-
         * `received` - Received
-
         * `accepted` - Accepted
-
         * `rejected` - Rejected
-
         * `processing` - Processing
-
-        * `completed` - Completed'
+        * `completed` - Completed
     LabTariffOption:
       type: object
       properties:
@@ -15708,25 +15822,17 @@ components:
       - powder
       - solution
       type: string
-      description: '* `tablet` - Tablet
-
+      description: |-
+        * `tablet` - Tablet
         * `capsule` - Capsule
-
         * `syrup` - Syrup
-
         * `suspension` - Suspension
-
         * `injection` - Injection
-
         * `inhaler` - Inhaler
-
         * `drops` - Drops
-
         * `ointment` - Ointment
-
         * `powder` - Powder
-
-        * `solution` - Solution'
+        * `solution` - Solution
     Notification:
       type: object
       properties:
@@ -15840,11 +15946,10 @@ components:
       - high
       - urgent
       type: string
-      description: '* `normal` - Normal
-
+      description: |-
+        * `normal` - Normal
         * `high` - High
-
-        * `urgent` - Urgent'
+        * `urgent` - Urgent
     NotificationUnreadCount:
       type: object
       properties:
@@ -16140,9 +16245,9 @@ components:
       - draft
       - completed
       type: string
-      description: '* `draft` - Draft
-
-        * `completed` - Completed'
+      description: |-
+        * `draft` - Draft
+        * `completed` - Completed
     NursingAssessmentTypeEnum:
       enum:
       - outpatient_vitals
@@ -17196,15 +17301,12 @@ components:
       - portal
       - import
       type: string
-      description: '* `counter` - Counter
-
+      description: |-
+        * `counter` - Counter
         * `rural` - Rural Outreach
-
         * `er` - Emergency
-
         * `portal` - Patient Portal
-
-        * `import` - Approved Import'
+        * `import` - Approved Import
     PatientPortalAppointment:
       type: object
       properties:
@@ -17442,41 +17544,6 @@ components:
       - release_date_ist
       - report_number
       - results
-    PatientPortalLabResult:
-      type: object
-      required:
-      - result_id
-      - test_name
-      - result_value
-      - unit
-      - reference_range
-      - abnormal_flag
-      - is_critical
-      properties:
-        result_id:
-          type: string
-          format: uuid
-        test_code:
-          type: string
-        test_name:
-          type: string
-        result_value:
-          type: string
-        numeric_value:
-          type: string
-          nullable: true
-        unit:
-          type: string
-        reference_range:
-          type: object
-          additionalProperties: {}
-        abnormal_flag:
-          type: string
-        is_critical:
-          type: boolean
-        entered_at:
-          type: string
-          format: date-time
     PatientPortalOverview:
       type: object
       description: Real aggregated overview metrics for the authenticated patient.
@@ -17859,9 +17926,9 @@ components:
       - counter
       - rural
       type: string
-      description: '* `counter` - Counter
-
-        * `rural` - Rural Outreach'
+      description: |-
+        * `counter` - Counter
+        * `rural` - Rural Outreach
     PatientRegistrationRequestRequest:
       type: object
       properties:
@@ -18075,9 +18142,9 @@ components:
       - regular
       - temporary
       type: string
-      description: '* `regular` - Regular
-
-        * `temporary` - Temporary'
+      description: |-
+        * `regular` - Regular
+        * `temporary` - Temporary
     Payment:
       type: object
       properties:
@@ -18221,11 +18288,10 @@ components:
       - card
       - upi
       type: string
-      description: '* `cash` - Cash
-
+      description: |-
+        * `cash` - Cash
         * `card` - Card
-
-        * `upi` - UPI'
+        * `upi` - UPI
     PaymentMethodSummary:
       type: object
       properties:
@@ -18244,15 +18310,12 @@ components:
       - refunded
       - failed
       type: string
-      description: '* `completed` - Completed
-
+      description: |-
+        * `completed` - Completed
         * `pending` - Pending
-
         * `reversed` - Reversed
-
         * `refunded` - Refunded
-
-        * `failed` - Failed'
+        * `failed` - Failed
     PermissionCatalog:
       type: object
       properties:
@@ -18306,9 +18369,9 @@ components:
       - en
       - te
       type: string
-      description: '* `en` - English
-
-        * `te` - Telugu'
+      description: |-
+        * `en` - English
+        * `te` - Telugu
     PreparationRequest:
       type: object
       properties:
@@ -18325,11 +18388,10 @@ components:
       - complete
       - not_required
       type: string
-      description: '* `pending` - pending
-
+      description: |-
+        * `pending` - pending
         * `complete` - complete
-
-        * `not_required` - not_required'
+        * `not_required` - not_required
     Prescription:
       type: object
       properties:
@@ -18532,15 +18594,12 @@ components:
       - months
       - doses
       type: string
-      description: '* `hours` - Hours
-
+      description: |-
+        * `hours` - Hours
         * `days` - Days
-
         * `weeks` - Weeks
-
         * `months` - Months
-
-        * `doses` - Doses'
+        * `doses` - Doses
     PrescriptionEncounterSummary:
       type: object
       properties:
@@ -18783,11 +18842,32 @@ components:
       - finalized
       - cancelled
       type: string
-      description: '* `draft` - Draft
-
+      description: |-
+        * `draft` - Draft
         * `finalized` - Finalized
-
-        * `cancelled` - Cancelled'
+        * `cancelled` - Cancelled
+    QueueDepartment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        allows_appointments:
+          type: boolean
+        approved_counters:
+          type: array
+          items:
+            type: string
+      required:
+      - allows_appointments
+      - approved_counters
+      - code
+      - id
+      - name
     QueueToken:
       type: object
       properties:
@@ -18856,6 +18936,13 @@ components:
         skip_reason:
           type: string
           maxLength: 300
+        cancel_reason:
+          type: string
+          maxLength: 300
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
         called_at:
           type: string
           format: date-time
@@ -18909,6 +18996,19 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    QueueTokenCancelRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+        expected_version:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - reason
     QueueTokenCreateRequest:
       type: object
       properties:
@@ -18930,7 +19030,7 @@ components:
           type: integer
           maximum: 5
           minimum: 1
-          default: 3
+          nullable: true
         counter_label:
           type: string
           default: ''
@@ -18959,6 +19059,23 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    QueueTokenPriorityRequest:
+      type: object
+      properties:
+        priority:
+          type: integer
+          maximum: 5
+          minimum: 1
+        reason:
+          type: string
+          default: ''
+          maxLength: 300
+        expected_version:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - priority
     QueueTokenSkipRequest:
       type: object
       properties:
@@ -18982,19 +19099,14 @@ components:
       - completed
       - cancelled
       type: string
-      description: '* `waiting` - Waiting
-
+      description: |-
+        * `waiting` - Waiting
         * `called` - Called
-
         * `recalled` - Recalled
-
         * `in_service` - In Service
-
         * `skipped` - Skipped
-
         * `completed` - Completed
-
-        * `cancelled` - Cancelled'
+        * `cancelled` - Cancelled
     QueueTokenVersionRequest:
       type: object
       properties:
@@ -19017,17 +19129,13 @@ components:
       - government_scheme
       - other
       type: string
-      description: '* `self` - Self / Walk-in
-
+      description: |-
+        * `self` - Self / Walk-in
         * `doctor` - Referring Doctor
-
         * `clinic_hospital` - Referring Clinic / Hospital
-
         * `outreach_camp` - Rural / Health Camp
-
         * `government_scheme` - Government Scheme / Programme
-
-        * `other` - Other'
+        * `other` - Other
     Refund:
       type: object
       properties:
@@ -19248,13 +19356,11 @@ components:
       - rejected
       - completed
       type: string
-      description: '* `requested` - Requested
-
+      description: |-
+        * `requested` - Requested
         * `approved` - Approved
-
         * `rejected` - Rejected
-
-        * `completed` - Completed'
+        * `completed` - Completed
     RejectedInbox:
       type: object
       properties:
@@ -19310,11 +19416,10 @@ components:
       - processed
       - rejected
       type: string
-      description: '* `received` - Received
-
+      description: |-
+        * `received` - Received
         * `processed` - Processed
-
-        * `rejected` - Rejected'
+        * `rejected` - Rejected
     ReportAmendRequest:
       type: object
       properties:
@@ -19361,11 +19466,10 @@ components:
       - text
       - qualitative
       type: string
-      description: '* `numeric` - Numeric
-
+      description: |-
+        * `numeric` - Numeric
         * `text` - Text
-
-        * `qualitative` - Qualitative'
+        * `qualitative` - Qualitative
     RoleCatalog:
       type: object
       properties:
@@ -19476,13 +19580,11 @@ components:
       - other
       - unspecified
       type: string
-      description: '* `male` - Male
-
+      description: |-
+        * `male` - Male
         * `female` - Female
-
         * `other` - Other
-
-        * `unspecified` - Unspecified'
+        * `unspecified` - Unspecified
     Specialization:
       type: object
       properties:
@@ -19633,11 +19735,10 @@ components:
       - manual_staff_sighting
       - external_abdm
       type: string
-      description: '* `none` - Unverified
-
+      description: |-
+        * `none` - Unverified
         * `manual_staff_sighting` - Manual Staff Sighting
-
-        * `external_abdm` - External ABDM Verification'
+        * `external_abdm` - External ABDM Verification
     WorkspaceGrantSummary:
       type: object
       properties:
@@ -19677,33 +19778,3 @@ components:
       type: apiKey
       in: cookie
       name: nextcare_sessionid
-  responses:
-    BloodRequestList:
-      description: Paginated blood requests
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              data:
-                type: array
-                items:
-                  $ref: '#/components/schemas/BloodRequest'
-              meta:
-                type: object
-              links:
-                type: object
-    BloodRequestResult:
-      description: Recorded pending request
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              data:
-                $ref: '#/components/schemas/BloodRequest'
-              meta:
-                type: object
-              links:
-                type: object
-                nullable: true

@@ -1,4 +1,5 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
 from apps.common.queries import paginate_queryset
@@ -8,19 +9,25 @@ from apps.iam.models import PermissionAction
 from .permissions import AppointmentPortalPermission
 from .queue_serializers import (
     AppointmentCheckInRequestSerializer,
+    QueueDepartmentSerializer,
     QueueTokenCallSerializer,
+    QueueTokenCancelSerializer,
     QueueTokenCreateSerializer,
     QueueTokenEnsureEncounterSerializer,
+    QueueTokenPrioritySerializer,
     QueueTokenSerializer,
     QueueTokenSkipSerializer,
     QueueTokenVersionSerializer,
 )
 from .queue_services import (
+    cancel_queue_token_record,
     check_in_appointment,
     create_queue_token_record,
     ensure_walkin_encounter_for_queue_token,
+    get_public_queue_display_board,
     get_queue_display_board,
     get_queue_token_or_404,
+    list_queue_departments,
     list_queue_tokens_queryset,
     transition_queue_token,
 )
@@ -86,6 +93,18 @@ class QueueTokenCollectionView(APIView):
 
     @extend_schema(
         summary="List queue tokens",
+        parameters=[
+            OpenApiParameter(name="department_id", location=OpenApiParameter.QUERY, required=False, type=str),
+            OpenApiParameter(name="doctor_id", location=OpenApiParameter.QUERY, required=False, type=str),
+            OpenApiParameter(name="patient_id", location=OpenApiParameter.QUERY, required=False, type=str),
+            OpenApiParameter(name="queue_date", location=OpenApiParameter.QUERY, required=False, type=str),
+            OpenApiParameter(name="status", location=OpenApiParameter.QUERY, required=False, type=str),
+            OpenApiParameter(name="active_only", location=OpenApiParameter.QUERY, required=False, type=bool),
+            OpenApiParameter(name="search", location=OpenApiParameter.QUERY, required=False, type=str),
+            OpenApiParameter(name="ordering", location=OpenApiParameter.QUERY, required=False, type=str),
+            OpenApiParameter(name="page", location=OpenApiParameter.QUERY, required=False, type=int),
+            OpenApiParameter(name="page_size", location=OpenApiParameter.QUERY, required=False, type=int),
+        ],
         responses={200: QueueTokenSerializer(many=True), 400: dict, 401: dict, 403: dict},
         tags=["Queue"],
     )
@@ -208,6 +227,61 @@ class QueueTokenSkipView(_QueueTransitionBaseView):
         return self._handle_transition(request, token_id)
 
 
+class QueueTokenCancelView(APIView):
+    """Cancel queue token (`R-05` reception only; frees active appointment/encounter slot)."""
+
+    permission_classes = [AppointmentPortalPermission]
+    audit_module_code = "FR-QUE"
+    audit_resource_type = "QueueToken"
+    required_permissions = [("FR-QUE", "queue_token", PermissionAction.CANCEL)]
+    allowed_workspaces = ("reception",)
+    allowed_role_codes = ("R-05",)
+
+    @extend_schema(
+        summary="Cancel queue token with mandatory reason (R-05)",
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=False,
+                type=str,
+            )
+        ],
+        request=QueueTokenCancelSerializer,
+        responses={200: QueueTokenSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Queue"],
+    )
+    def post(self, request, token_id: str):
+        serializer = QueueTokenCancelSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        result = cancel_queue_token_record(
+            request,
+            token_id,
+            serializer.validated_data,
+            raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        )
+        return api_success(result.payload, request=request, status=result.status_code)
+
+
+class QueueTokenPriorityView(_QueueTransitionBaseView):
+    """Update queue token priority (1 Emergency .. 5 Routine) with version check."""
+
+    action_name = "priority"
+    request_serializer_cls = QueueTokenPrioritySerializer
+    required_permissions = [("FR-QUE", "queue_token", PermissionAction.UPDATE)]
+    allowed_workspaces = ("reception", "doctor")
+    allowed_role_codes = ("R-05", "R-03")
+
+    @extend_schema(
+        summary="Update queue token priority (1 highest – 5 lowest)",
+        request=QueueTokenPrioritySerializer,
+        responses={200: QueueTokenSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Queue"],
+    )
+    def post(self, request, token_id: str):
+        return self._handle_transition(request, token_id)
+
+
 class QueueTokenStartView(_QueueTransitionBaseView):
     """Clinician start action (`R-03` department-scoped only; delegates to OPD Encounter)."""
 
@@ -280,6 +354,25 @@ class QueueTokenEnsureEncounterView(APIView):
         return api_success(result.payload, request=request, status=result.status_code)
 
 
+class QueueDepartmentListView(APIView):
+    """List clinical queue departments and configured approved counters (`FR-QUE`)."""
+
+    permission_classes = [AppointmentPortalPermission]
+    audit_module_code = "FR-QUE"
+    audit_resource_type = "QueueToken"
+    required_permissions = [("FR-QUE", "queue_token", PermissionAction.VIEW)]
+    allowed_workspaces = ("reception", "doctor")
+    allowed_role_codes = ("R-05", "R-03")
+
+    @extend_schema(
+        summary="List clinical queue departments and allowlisted counters",
+        responses={200: QueueDepartmentSerializer(many=True), 401: dict, 403: dict},
+        tags=["Queue"],
+    )
+    def get(self, request):
+        return api_success(list_queue_departments(request), request=request)
+
+
 class QueueDisplayBoardView(APIView):
     """Zero-PHI queue display projection (`FR-QUE`)."""
 
@@ -300,4 +393,27 @@ class QueueDisplayBoardView(APIView):
     )
     def get(self, request, department_id: str | None = None):
         payload = get_queue_display_board(request, department_id_raw=department_id)
+        return api_success(payload, request=request)
+
+
+class PublicQueueDisplayView(APIView):
+    """Unauthenticated zero-PHI lobby display board for today's IST OPD queues."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        summary="Get public zero-PHI queue lobby display board (no patient or clinical data)",
+        parameters=[
+            OpenApiParameter(
+                name="department_id",
+                location=OpenApiParameter.QUERY,
+                required=False,
+                type=str,
+            )
+        ],
+        responses={200: dict, 404: dict},
+        tags=["Queue"],
+    )
+    def get(self, request, department_id: str | None = None):
+        payload = get_public_queue_display_board(request, department_id_raw=department_id)
         return api_success(payload, request=request)

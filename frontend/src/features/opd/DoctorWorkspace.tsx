@@ -33,6 +33,7 @@ import { DoctorRadiologyOrderPanel } from "@/features/radiology/DoctorRadiologyO
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import { ConsultationPrescriptionSection } from "@/features/prescriptions/ConsultationPrescriptionSection";
 import { EncounterHistoryPanel } from "@/features/emr/EncounterHistoryPanel";
+import { DoctorQueuePanel } from "@/features/queue/DoctorQueuePanel";
 import { PortalArt } from "@/features/iam/PortalArt";
 import {
   extractNursingApiError,
@@ -401,6 +402,7 @@ export function DoctorWorkspace({
           msg.event_type === "appointment.status_changed"
         ) {
           void loadWorklist();
+          setHistoryRefreshKey((k) => k + 1);
           if (selectedId) {
             void loadDetail(selectedId);
           }
@@ -721,6 +723,18 @@ export function DoctorWorkspace({
           />
         )}
       </Card>
+
+      <DoctorQueuePanel
+        language={language}
+        refreshTrigger={historyRefreshKey}
+        onSelectEncounter={(encId) => setSelectedId(encId)}
+        onQueueChanged={() => {
+          void loadWorklist();
+          if (selectedId) {
+            void loadDetail(selectedId);
+          }
+        }}
+      />
 
       {!selectedId ? (
         <Card>

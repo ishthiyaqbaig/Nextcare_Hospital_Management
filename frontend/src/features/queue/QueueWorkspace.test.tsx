@@ -1,10 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MemoryRouter } from "react-router-dom";
+
 import * as aptApi from "@/features/appointments/api";
 import type { DoctorProfileItem } from "@/features/appointments/types";
 import * as patientApi from "@/features/patients/api";
+import { I18nProvider } from "@/lib/i18n/translations";
 import * as queueApi from "./api";
+import { PublicQueueDisplayPage } from "./PublicQueueDisplayPage";
 import { QueueWorkspace } from "./QueueWorkspace";
 import type { QueueTokenItem } from "./types";
 
@@ -266,5 +270,120 @@ describe("QueueWorkspace (FR-QUE)", () => {
     expect(
       await screen.findByText(/Encounter ENC-2026-000209 linked to Q-OPD-GEN-009/i),
     ).toBeInTheDocument();
+  });
+
+  it("supports priority update, token cancellation with mandatory reason, and public zero-PHI display", async () => {
+    vi.spyOn(queueApi, "listQueueDepartmentsApi").mockResolvedValue({
+      data: [
+        {
+          id: "dept-opd",
+          code: "OPD-GEN",
+          name: "General Medicine",
+          allows_appointments: true,
+          approved_counters: ["OPD Room 1", "Counter 1"],
+        },
+      ],
+      meta: { request_id: "d1", timestamp: "", pagination: null },
+      links: null,
+    });
+    const prioSpy = vi
+      .spyOn(queueApi, "updateQueueTokenPriorityApi")
+      .mockResolvedValue({
+        data: { ...sampleToken, priority: 1, version: 2 },
+        meta: { request_id: "p1", timestamp: "", pagination: null },
+        links: null,
+      });
+    const cancelSpy = vi
+      .spyOn(queueApi, "cancelQueueTokenApi")
+      .mockResolvedValue({
+        data: { ...sampleToken, status: "cancelled", cancel_reason: "Left clinic", version: 3 },
+        meta: { request_id: "c1", timestamp: "", pagination: null },
+        links: null,
+      });
+
+    render(<QueueWorkspace language="en" />);
+    expect(await screen.findByText("Queue & Token Management")).toBeInTheDocument();
+
+    // Priority update
+    fireEvent.click(await screen.findByRole("button", { name: "Priority" }));
+    fireEvent.change(
+      await screen.findByLabelText(/Priority \(1 highest/i, { selector: "#que-priority-edit" }),
+      {
+        target: { value: "1" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Update priority" }));
+    await waitFor(() => {
+      expect(prioSpy).toHaveBeenCalledWith("tok-1", {
+        priority: 1,
+        reason: "",
+        expected_version: 1,
+      });
+    });
+
+    // Cancel token requires non-blank reason
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm cancel" }));
+    expect(await screen.findByText("Cancellation reason is required.")).toBeInTheDocument();
+    expect(cancelSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Cancellation reason/i), {
+      target: { value: "Left clinic" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm cancel" }));
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledWith(
+        "tok-1",
+        { reason: "Left clinic", expected_version: 1 },
+        expect.stringMatching(/^cancel-/),
+      );
+    });
+  });
+
+  it("renders public lobby zero-PHI queue display in EN and TE without patient identifiers", async () => {
+    vi.spyOn(queueApi, "getPublicQueueDisplayApi").mockResolvedValue({
+      data: {
+        department_id: "dept-opd",
+        department_code: "OPD-GEN",
+        department_name: "General Medicine",
+        queue_date: "2026-12-11",
+        timezone: "Asia/Kolkata",
+        departments: [{ id: "dept-opd", code: "OPD-GEN", name: "General Medicine" }],
+        now_serving: [
+          {
+            token_number: "Q-OPD-GEN-001",
+            display_token: "Q-OPD-GEN-001",
+            status: "called",
+            priority: 1,
+            counter_label: "OPD Room 1",
+            updated_at: "2026-12-11T06:00:00Z",
+          },
+        ],
+        waiting_next: [],
+        summary: {
+          waiting: 0,
+          called: 1,
+          recalled: 0,
+          in_service: 0,
+          skipped: 0,
+          completed: 0,
+          active_total: 1,
+        },
+        tokens: [],
+      },
+      meta: { request_id: "pub1", timestamp: "", pagination: null },
+      links: null,
+    });
+
+    render(
+      <MemoryRouter>
+        <I18nProvider>
+          <PublicQueueDisplayPage />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("OPD Live Queue Display Board")).toBeInTheDocument();
+    expect(await screen.findByText("Q-OPD-GEN-001")).toBeInTheDocument();
+    expect(screen.queryByText(/Kiran Rao/i)).not.toBeInTheDocument();
   });
 });

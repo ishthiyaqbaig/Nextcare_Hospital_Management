@@ -7,6 +7,7 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from redis.exceptions import RedisError
@@ -341,9 +342,14 @@ def check_in_appointment(
     role_code, _ = _caller_role_and_dept(request)
 
     raw_counter = validated_data.get("counter_label", "")
-    request_sha256 = compute_request_sha256(
-        {"appointment_id": str(appt_uuid), "counter_label": raw_counter}
-    )
+    raw_priority = validated_data.get("priority")
+    hash_payload: dict[str, Any] = {
+        "appointment_id": str(appt_uuid),
+        "counter_label": raw_counter,
+    }
+    if raw_priority is not None:
+        hash_payload["priority"] = raw_priority
+    request_sha256 = compute_request_sha256(hash_payload)
     lease = acquire_idempotency_lease(
         scope=f"FR-APT:check_in:{appt_uuid}",
         actor_user=actor_user,
@@ -404,13 +410,18 @@ def check_in_appointment(
             encounter = ensure_encounter(appt.id, actor_user=actor_user)
 
             # Allocate unique IST QueueToken inside the exact same transaction
+            resolved_priority = (
+                raw_priority
+                if raw_priority is not None
+                else (2 if appt.visit_type == "urgent" else 3)
+            )
             token = allocate_queue_token(
                 department=appt.department,
                 patient=appt.patient,
                 doctor=appt.doctor,
                 appointment=appt,
                 encounter=encounter,
-                priority=2 if appt.visit_type == "urgent" else 3,
+                priority=resolved_priority,
                 counter_label=counter_label,
                 created_by=actor_user,
             )
@@ -545,6 +556,7 @@ def create_queue_token_record(
     role_code, _ = _caller_role_and_dept(request)
 
     raw_counter = validated_data.get("counter_label", "")
+    raw_priority = validated_data.get("priority")
     # Validate allowlisted counter before committing/replaying bad payloads
     dept_preview = Department.objects.filter(
         id=validated_data["department_id"], is_active=True
@@ -572,7 +584,7 @@ def create_queue_token_record(
                 if validated_data.get("appointment_id")
                 else None
             ),
-            "priority": validated_data.get("priority", 3),
+            "priority": raw_priority if raw_priority is not None else 3,
             "counter_label": raw_counter,
         }
     )
@@ -685,13 +697,22 @@ def create_queue_token_record(
                 doctor=doctor,
             )
 
+            resolved_priority = (
+                raw_priority
+                if raw_priority is not None
+                else (
+                    2
+                    if appointment is not None and appointment.visit_type == VisitType.URGENT
+                    else 3
+                )
+            )
             token = allocate_queue_token(
                 department=department,
                 patient=patient,
                 doctor=doctor,
                 appointment=appointment,
                 encounter=encounter,
-                priority=validated_data.get("priority", 3),
+                priority=resolved_priority,
                 counter_label=counter_label,
                 created_by=actor_user,
             )
@@ -877,6 +898,10 @@ def list_queue_tokens_queryset(request):
     if doc_raw:
         queryset = queryset.filter(doctor_id=_parse_uuid_or_404(doc_raw, "Doctor"))
 
+    pat_raw = (request.query_params.get("patient_id") or "").strip()
+    if pat_raw:
+        queryset = queryset.filter(patient_id=_parse_uuid_or_404(pat_raw, "Patient"))
+
     date_raw = (request.query_params.get("queue_date") or "").strip()
     if date_raw:
         parsed_date = parse_date(date_raw)
@@ -890,10 +915,27 @@ def list_queue_tokens_queryset(request):
             raise ValidationError({"status": [f"Unsupported status '{status_raw}'."]})
         queryset = queryset.filter(status=status_raw)
 
+    active_only_raw = (request.query_params.get("active_only") or "").strip().lower()
+    if active_only_raw in ("1", "true", "yes"):
+        queryset = queryset.filter(status__in=ACTIVE_QUEUE_TOKEN_STATUSES)
+
+    search_raw = (request.query_params.get("search") or "").strip()
+    if search_raw:
+        queryset = queryset.filter(
+            Q(token_number__icontains=search_raw)
+            | Q(patient__uhid__icontains=search_raw)
+            | Q(patient__first_name__icontains=search_raw)
+            | Q(patient__last_name__icontains=search_raw)
+        )
+
     ordering = parse_ordering_param(
-        request, allowed=QUEUE_ALLOWED_ORDERINGS, default="sequence_number"
+        request, allowed=QUEUE_ALLOWED_ORDERINGS, default="priority"
     )
-    return queryset.order_by(ordering, "id")
+    if ordering == "priority":
+        return queryset.order_by("priority", "sequence_number", "id")
+    if ordering == "sequence_number":
+        return queryset.order_by("sequence_number", "id")
+    return queryset.order_by(ordering, "priority", "sequence_number", "id")
 
 
 def get_queue_token_or_404(request, token_id_raw: str) -> QueueToken:
@@ -1290,6 +1332,28 @@ def transition_queue_token(
         )
         raise PermissionDenied("Only authorized clinicians (R-03) may perform this action.")
 
+    if action == "cancel":
+        ws_slug = (
+            actor_grant.workspace.slug
+            if actor_grant is not None and getattr(actor_grant, "workspace_id", None)
+            else ""
+        )
+        if role_code != "R-05" or ws_slug != "reception":
+            record_audit_event(
+                request=request,
+                actor_user=actor_user,
+                actor_role_code=role_code,
+                action="auth.permission_denied",
+                module_code="FR-QUE",
+                resource_type="QueueToken",
+                resource_id=token_uuid,
+                outcome=AuditOutcome.DENIED,
+                reason=f"role_or_workspace_forbidden_queue_cancel:{role_code}:{ws_slug}",
+            )
+            raise PermissionDenied(
+                "Only authorized Reception staff (R-05) may cancel queue tokens."
+            )
+
     if action in ("start", "complete"):
         token_ref = (
             QueueToken.objects.filter(id=token_uuid)
@@ -1331,6 +1395,18 @@ def transition_queue_token(
             QueueTokenStatus.CALLED,
             QueueTokenStatus.RECALLED,
         ),
+        "cancel": (
+            QueueTokenStatus.WAITING,
+            QueueTokenStatus.CALLED,
+            QueueTokenStatus.RECALLED,
+            QueueTokenStatus.SKIPPED,
+        ),
+        "priority": (
+            QueueTokenStatus.WAITING,
+            QueueTokenStatus.CALLED,
+            QueueTokenStatus.RECALLED,
+            QueueTokenStatus.SKIPPED,
+        ),
         "start": (QueueTokenStatus.CALLED, QueueTokenStatus.RECALLED),
         "complete": (QueueTokenStatus.IN_SERVICE,),
     }
@@ -1338,6 +1414,7 @@ def transition_queue_token(
         "call": QueueTokenStatus.CALLED,
         "recall": QueueTokenStatus.RECALLED,
         "skip": QueueTokenStatus.SKIPPED,
+        "cancel": QueueTokenStatus.CANCELLED,
         "start": QueueTokenStatus.IN_SERVICE,
         "complete": QueueTokenStatus.COMPLETED,
     }
@@ -1345,6 +1422,8 @@ def transition_queue_token(
         "call": "queue.token.called",
         "recall": "queue.token.recalled",
         "skip": "queue.token.skipped",
+        "cancel": "queue.token.cancelled",
+        "priority": "queue.token.priority_updated",
         "start": "queue.token.started",
         "complete": "queue.token.completed",
     }
@@ -1434,6 +1513,21 @@ def transition_queue_token(
                     raise ValidationError({"reason": ["Skip reason cannot be blank."]})
                 token.skip_reason = reason_clean
 
+            if action == "cancel":
+                reason_clean = (validated_data.get("reason") or "").strip()
+                if not reason_clean:
+                    raise ValidationError(
+                        {"reason": ["Cancellation reason cannot be blank."]}
+                    )
+                token.cancel_reason = reason_clean
+                token.cancelled_by = actor_user
+                token.cancelled_at = now
+
+            before_priority = token.priority
+            if action == "priority":
+                new_priority = int(validated_data["priority"])
+                token.priority = new_priority
+
             outbox_events: list[dict[str, Any]] = []
             if action == "start":
                 if token.encounter_id is not None:
@@ -1512,9 +1606,24 @@ def transition_queue_token(
                     )
 
             before_status = token.status
-            token.status = target_status_map[action]
+            token.status = target_status_map.get(action, token.status)
             token.version += 1
             token.save()
+
+            before_snapshot = {
+                "status": before_status,
+                "priority": before_priority,
+                "version": token.version - 1,
+            }
+            after_snapshot = {
+                "status": token.status,
+                "priority": token.priority,
+                "version": token.version,
+                "display_token": token.display_token,
+                "counter_label": token.counter_label,
+            }
+            if action == "cancel":
+                after_snapshot["cancel_reason"] = token.cancel_reason
 
             record_audit_event(
                 request=request,
@@ -1525,13 +1634,8 @@ def transition_queue_token(
                 resource_type="QueueToken",
                 resource_id=token.id,
                 outcome=AuditOutcome.SUCCESS,
-                before_snapshot={"status": before_status, "version": token.version - 1},
-                after_snapshot={
-                    "status": token.status,
-                    "version": token.version,
-                    "display_token": token.display_token,
-                    "counter_label": token.counter_label,
-                },
+                before_snapshot=before_snapshot,
+                after_snapshot=after_snapshot,
                 reason=validated_data.get("reason", ""),
             )
 
@@ -1575,6 +1679,154 @@ def transition_queue_token(
     return _queue_token_queryset().get(id=token.id)
 
 
+def cancel_queue_token_record(
+    request,
+    token_id_raw: str,
+    validated_data: dict[str, Any],
+    *,
+    raw_idempotency_key: str | None = None,
+) -> QueueActionResult:
+    """Cancel a non-clinical queue token (`R-05` only) with optional Idempotency-Key."""
+    if not raw_idempotency_key:
+        token = transition_queue_token(
+            request,
+            token_id_raw,
+            action="cancel",
+            validated_data=validated_data,
+        )
+        return QueueActionResult(status_code=200, payload=QueueTokenSerializer(token).data)
+
+    idempotency_key = validate_idempotency_key(raw_idempotency_key)
+    token_uuid = _parse_uuid_or_404(token_id_raw, "QueueToken")
+    actor_user = request.user
+    reason_clean = (validated_data.get("reason") or "").strip()
+    if not reason_clean:
+        raise ValidationError({"reason": ["Cancellation reason cannot be blank."]})
+    request_sha256 = compute_request_sha256(
+        {
+            "token_id": str(token_uuid),
+            "reason": reason_clean,
+            "expected_version": validated_data.get("expected_version"),
+        }
+    )
+    lease = acquire_idempotency_lease(
+        scope=f"FR-QUE:cancel:{token_uuid}",
+        actor_user=actor_user,
+        idempotency_key=idempotency_key,
+        request_sha256=request_sha256,
+    )
+    if lease.outcome == "replay":
+        return QueueActionResult(status_code=200, payload=lease.cached_body or {})
+
+    try:
+        token = transition_queue_token(
+            request,
+            str(token_uuid),
+            action="cancel",
+            validated_data=validated_data,
+        )
+        payload = QueueTokenSerializer(token).data
+        complete_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            response_status=200,
+            response_body=payload,
+        )
+        return QueueActionResult(status_code=200, payload=payload)
+    except Exception as exc:
+        err_code = getattr(exc, "code", None) or exc.__class__.__name__
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code=str(err_code),
+        )
+        raise
+
+
+def list_queue_departments(request) -> list[dict[str, Any]]:
+    """Return active clinical departments and their allowlisted queue counters."""
+    role_code, grant_dept_id = _caller_role_and_dept(request)
+    qs = Department.objects.filter(is_active=True, is_clinical=True).order_by("name")
+    if role_code == "R-03":
+        if grant_dept_id is None:
+            return []
+        qs = qs.filter(id=grant_dept_id)
+    return [
+        {
+            "id": str(dept.id),
+            "code": dept.code,
+            "name": dept.name,
+            "allows_appointments": dept.allows_appointments,
+            "approved_counters": sorted(get_approved_counters_for_department(str(dept.id))),
+        }
+        for dept in qs
+    ]
+
+
+def _build_display_projection(
+    *,
+    department: Department,
+    queue_date,
+    include_token_ids: bool,
+) -> tuple[list[dict[str, Any]], list[str], dict[str, int]]:
+    approved_counters = get_approved_counters_for_department(str(department.id))
+    rows = (
+        QueueToken.objects.filter(
+            department=department,
+            queue_date=queue_date,
+            status__in=DISPLAY_ALLOWED_STATUSES,
+        )
+        .only("id", "token_number", "status", "priority", "counter_label", "updated_at")
+        .order_by("priority", "sequence_number")
+    )
+
+    tokens_projection = []
+    for row in rows:
+        safe_counter = (
+            row.counter_label
+            if (row.counter_label in approved_counters and is_valid_counter_label(row.counter_label))
+            else ""
+        )
+        entry: dict[str, Any] = {
+            "token_number": row.token_number,
+            "display_token": row.token_number,
+            "status": row.status,
+            "priority": row.priority,
+            "counter_label": safe_counter,
+            "updated_at": row.updated_at.isoformat(),
+        }
+        if include_token_ids:
+            entry["id"] = str(row.id)
+        tokens_projection.append(entry)
+
+    counts_by_status = {
+        status_val: 0
+        for status_val in (
+            QueueTokenStatus.WAITING,
+            QueueTokenStatus.CALLED,
+            QueueTokenStatus.RECALLED,
+            QueueTokenStatus.IN_SERVICE,
+            QueueTokenStatus.SKIPPED,
+        )
+    }
+    for row in tokens_projection:
+        if row["status"] in counts_by_status:
+            counts_by_status[row["status"]] += 1
+
+    completed_today = QueueToken.objects.filter(
+        department=department,
+        queue_date=queue_date,
+        status=QueueTokenStatus.COMPLETED,
+    ).count()
+
+    summary = {
+        **counts_by_status,
+        "completed": completed_today,
+        "active_total": len(tokens_projection),
+    }
+    return tokens_projection, sorted(approved_counters), summary
+
+
 def get_queue_display_board(request, *, department_id_raw: str | None = None) -> dict[str, Any]:
     """Return zero-PHI queue display board for an authorized clinical department."""
     role_code, grant_dept_id = _caller_role_and_dept(request)
@@ -1609,35 +1861,11 @@ def get_queue_display_board(request, *, department_id_raw: str | None = None) ->
     if queue_date is None:
         raise ValidationError({"queue_date": ["queue_date must be YYYY-MM-DD."]})
 
-    approved_counters = get_approved_counters_for_department(str(department.id))
-    rows = (
-        QueueToken.objects.filter(
-            department=department,
-            queue_date=queue_date,
-            status__in=DISPLAY_ALLOWED_STATUSES,
-        )
-        .only("id", "token_number", "status", "priority", "counter_label", "updated_at")
-        .order_by("priority", "sequence_number")
+    tokens_projection, approved_counters, summary = _build_display_projection(
+        department=department,
+        queue_date=queue_date,
+        include_token_ids=True,
     )
-
-    tokens_projection = []
-    for row in rows:
-        safe_counter = (
-            row.counter_label
-            if (row.counter_label in approved_counters and is_valid_counter_label(row.counter_label))
-            else ""
-        )
-        tokens_projection.append(
-            {
-                "id": str(row.id),
-                "token_number": row.token_number,
-                "display_token": row.token_number,
-                "status": row.status,
-                "priority": row.priority,
-                "counter_label": safe_counter,
-                "updated_at": row.updated_at.isoformat(),
-            }
-        )
 
     return {
         "department_id": str(department.id),
@@ -1645,5 +1873,73 @@ def get_queue_display_board(request, *, department_id_raw: str | None = None) ->
         "department_name": department.name,
         "queue_date": queue_date.isoformat(),
         "timezone": "Asia/Kolkata",
+        "approved_counters": approved_counters,
+        "summary": summary,
+        "tokens": tokens_projection,
+    }
+
+
+def get_public_queue_display_board(
+    request, *, department_id_raw: str | None = None
+) -> dict[str, Any]:
+    """Return strictly zero-PHI public lobby display board for today's IST OPD queues."""
+    public_depts = list(
+        Department.objects.filter(
+            is_active=True, is_clinical=True, allows_appointments=True
+        ).order_by("name")
+    )
+    if not public_depts:
+        raise NextCareApiError(
+            code="RESOURCE_NOT_FOUND",
+            message="No public clinical queue departments are configured.",
+            status_code=404,
+        )
+
+    raw_dept = (
+        department_id_raw or request.query_params.get("department_id") or ""
+    ).strip()
+    if raw_dept:
+        dept_uuid = _parse_uuid_or_404(raw_dept, "Department")
+        department = next((d for d in public_depts if d.id == dept_uuid), None)
+        if department is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Department was not found for public queue display.",
+                status_code=404,
+            )
+    else:
+        department = public_depts[0]
+
+    today_ist = timezone.now().astimezone(IST_ZONE).date()
+    tokens_projection, _, summary = _build_display_projection(
+        department=department,
+        queue_date=today_ist,
+        include_token_ids=False,
+    )
+
+    now_serving = [
+        item
+        for item in tokens_projection
+        if item["status"]
+        in (QueueTokenStatus.CALLED, QueueTokenStatus.RECALLED, QueueTokenStatus.IN_SERVICE)
+    ]
+    waiting_next = [
+        item
+        for item in tokens_projection
+        if item["status"] in (QueueTokenStatus.WAITING, QueueTokenStatus.SKIPPED)
+    ]
+
+    return {
+        "department_id": str(department.id),
+        "department_code": department.code,
+        "department_name": department.name,
+        "queue_date": today_ist.isoformat(),
+        "timezone": "Asia/Kolkata",
+        "departments": [
+            {"id": str(d.id), "code": d.code, "name": d.name} for d in public_depts
+        ],
+        "now_serving": now_serving,
+        "waiting_next": waiting_next,
+        "summary": summary,
         "tokens": tokens_projection,
     }
