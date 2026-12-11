@@ -91,6 +91,10 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "BedAllocation": "bed_allocation",
     "ipd_admission": "ipd_admission",
     "Admission": "ipd_admission",
+    "nursing_care_plan": "nursing_care_plan",
+    "mar_entry": "mar_entry",
+    "shift_handover": "shift_handover",
+    "senior_nursing_approval": "senior_nursing_approval",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -130,6 +134,10 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "bed.status_changed": frozenset({"bed"}),
     "bed.allocation_changed": frozenset({"bed_allocation"}),
     "ipd.admission_changed": frozenset({"ipd_admission"}),
+    "nursing.care_plan.updated": frozenset({"nursing_care_plan"}),
+    "nursing.mar.updated": frozenset({"mar_entry"}),
+    "nursing.handover.updated": frozenset({"shift_handover"}),
+    "nursing.senior_approval.updated": frozenset({"senior_nursing_approval"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -200,6 +208,14 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     "ipd_admission": frozenset(
         {"admitted", "transfer_pending", "discharge_initiated", "discharged", "cancelled"}
     ),
+    "nursing_care_plan": frozenset({"active", "under_review", "completed", "discontinued"}),
+    "mar_entry": frozenset(
+        {"scheduled", "administered", "missed", "refused", "held", "exception_pending"}
+    ),
+    "shift_handover": frozenset(
+        {"draft", "submitted", "acknowledged", "senior_approved", "rejected"}
+    ),
+    "senior_nursing_approval": frozenset({"pending", "approved", "rejected", "cancelled"}),
 }
 
 
