@@ -430,9 +430,9 @@ def test_bed_models_non_deletable_and_db_constraints():
             hospital=env["hospital"],
             bed=env["bed_2"],
             patient=env["patient"],
-            allocation_status=BedAllocationStatus.RESERVED,
+            allocation_status=BedAllocationStatus.ACTIVE,
             allocated_by=env["nurse_user"],
-            reserved_at=timezone.now(),
+            allocated_at=timezone.now(),
             created_by=env["nurse_user"],
         )
 

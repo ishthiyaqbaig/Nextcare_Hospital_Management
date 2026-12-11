@@ -23,7 +23,7 @@ from apps.common.idempotency import (
     validate_idempotency_key,
 )
 from apps.common.realtime import emit_workspace_event, validate_realtime_envelope
-from apps.iam.models import ScopeType, WorkspaceGrant
+from apps.iam.models import PermissionAction, ScopeType, WorkspaceGrant
 from apps.iam.services import active_grants_for_user, has_scoped_permission
 from apps.integration.models import IntegrationOutbox
 from apps.integration.services import schedule_outbox_dispatch
@@ -382,7 +382,19 @@ def get_occupancy_board(
     clean_only: bool = False,
     search: str | None = None,
 ) -> dict[str, Any]:
-    ctx = resolve_bed_actor_context(request, audit_resource_type="Bed")
+    ward_uuid: uuid.UUID | None = None
+    target_ward: Ward | None = None
+    if ward_id_raw:
+        ward_uuid = _parse_uuid_or_404(ward_id_raw, "Ward")
+        target_ward = Ward.objects.filter(id=ward_uuid).first()
+
+    ctx = resolve_bed_actor_context(
+        request,
+        required_permissions=[("FR-BED", "bed", PermissionAction.VIEW)],
+        target_department_id=target_ward.department_id if target_ward else None,
+        audit_resource_type="Ward" if target_ward else "Bed",
+        audit_resource_id=target_ward.id if target_ward else None,
+    )
 
     ward_qs = Ward.objects.filter(hospital=ctx.hospital).select_related("department")
     room_qs = Room.objects.filter(hospital=ctx.hospital).select_related("ward")
@@ -393,8 +405,7 @@ def get_occupancy_board(
         room_qs = room_qs.filter(ward__department_id=ctx.department_id)
         bed_qs = bed_qs.filter(ward__department_id=ctx.department_id)
 
-    if ward_id_raw:
-        ward_uuid = _parse_uuid_or_404(ward_id_raw, "Ward")
+    if ward_uuid is not None:
         ward_qs = ward_qs.filter(id=ward_uuid)
         room_qs = room_qs.filter(ward_id=ward_uuid)
         bed_qs = bed_qs.filter(ward_id=ward_uuid)
