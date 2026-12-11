@@ -3961,6 +3961,1021 @@ paths:
                 items:
                   $ref: '#/components/schemas/BloodRequestOutput'
           description: ''
+  /api/v1/emergency/reconciliations/{reconciliation_id}/decide/:
+    post:
+      operationId: api_v1_emergency_reconciliations_decide_create
+      description: Approve or reject temporary-to-permanent patient merge (segregated
+        duty enforced).
+      summary: Approve or reject ER temporary-to-permanent merge (distinct approver
+        required)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: reconciliation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyReconciliationDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyReconciliationDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyReconciliationDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyReconciliationRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/stat-orders/{order_id}/cancel/:
+    post:
+      operationId: api_v1_emergency_stat_orders_cancel_create
+      description: Cancel an ER STAT order with mandatory audit reason.
+      summary: Cancel ER STAT order
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyStatOrderCancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyStatOrderCancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyStatOrderCancelRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyStatOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/:
+    get:
+      operationId: api_v1_emergency_visits_list
+      description: List ER worklist or register a new Emergency & Casualty visit (`FR-ER`).
+      summary: List Emergency & Casualty visits / worklist with search & triage filters
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: is_mlc
+        schema:
+          type: boolean
+      - in: query
+        name: is_temporary_identity
+        schema:
+          type: boolean
+      - in: query
+        name: reconciliation_status
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: triage_category
+        schema:
+          type: string
+      tags:
+      - Emergency
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmergencyVisit'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_emergency_visits_create
+      description: List ER worklist or register a new Emergency & Casualty visit (`FR-ER`).
+      summary: Register ER visit (permanent or temporary unidentified patient)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyVisitRegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyVisitRegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyVisitRegisterRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyVisitDetail'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyVisitDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/:
+    get:
+      operationId: api_v1_emergency_visits_retrieve
+      description: Retrieve complete Emergency visit state, triage history, orders,
+        and reconciliation.
+      summary: Get Emergency visit detail
+      parameters:
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyVisitDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/assessments/:
+    get:
+      operationId: api_v1_emergency_visits_assessments_list
+      description: List or record ER clinical assessments & treatment synced to canonical
+        EMR.
+      summary: List ER clinical assessments
+      parameters:
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmergencyClinicalAssessment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_emergency_visits_assessments_create
+      description: List or record ER clinical assessments & treatment synced to canonical
+        EMR.
+      summary: Record ER clinical assessment and treatment
+      parameters:
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyClinicalAssessmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyClinicalAssessmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyClinicalAssessmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyClinicalAssessment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/billing-exceptions/:
+    get:
+      operationId: api_v1_emergency_visits_billing_exceptions_list
+      description: List or approve emergency billing exceptions permitting urgent
+        STAT care without advance billing.
+      summary: List ER billing exceptions for a visit
+      parameters:
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmergencyBillingException'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_emergency_visits_billing_exceptions_create
+      description: List or approve emergency billing exceptions permitting urgent
+        STAT care without advance billing.
+      summary: Approve emergency billing exception for urgent ER STAT workflow
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyBillingExceptionCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyBillingExceptionCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyBillingExceptionCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyBillingException'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyBillingException'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/disposition/:
+    post:
+      operationId: api_v1_emergency_visits_disposition_create
+      description: 'Complete ER disposition: admit to IPD, refer internal/external,
+        discharge, LAMA, absconded, expired.'
+      summary: Execute final ER visit disposition (IPD admission, referral, or discharge)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyDispositionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyDispositionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyDispositionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyVisitDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/observation-bed/:
+    post:
+      operationId: api_v1_emergency_visits_observation_bed_create
+      description: Assign clean ER holding / observation trolley bed (`FR-BED` contract).
+      summary: Allocate clean ER observation bed to emergency visit
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyObservationBedAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyObservationBedAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyObservationBedAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyVisitDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/reconcile/:
+    post:
+      operationId: api_v1_emergency_visits_reconcile_create
+      description: Initiate temporary ER identity reconciliation (promote in-place
+        or request merge).
+      summary: Initiate temporary-to-permanent patient reconciliation
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyReconcileRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyReconcileRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyReconcileRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyReconciliationRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyReconciliationRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/stat-orders/:
+    get:
+      operationId: api_v1_emergency_visits_stat_orders_list
+      description: List or place ER STAT laboratory, radiology, medication, or procedure
+        orders.
+      summary: List ER STAT orders for a visit
+      parameters:
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmergencyStatOrder'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_emergency_visits_stat_orders_create
+      description: List or place ER STAT laboratory, radiology, medication, or procedure
+        orders.
+      summary: Place STAT emergency Lab / Radiology / Medication / Procedure order
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyStatOrderCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyStatOrderCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyStatOrderCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyStatOrder'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyStatOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/emergency/visits/{visit_id}/triage/:
+    post:
+      operationId: api_v1_emergency_visits_triage_create
+      description: Record ER triage / re-triage with configurable priority & linked
+        NursingAssessment.
+      summary: Record ER triage or re-triage vitals and priority
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Emergency
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyTriageCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyTriageCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyTriageCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyTriage'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyTriage'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/emr/encounters/{encounter_id}/diagnoses/:
     get:
       operationId: api_v1_emr_encounters_diagnoses_list
@@ -17404,6 +18419,14 @@ components:
         * `new` - New Consultation
         * `follow_up` - Follow-up
         * `urgent` - Urgent
+    ApproveRejectDecisionEnum:
+      enum:
+      - approve
+      - reject
+      type: string
+      description: |-
+        * `approve` - approve
+        * `reject` - reject
     AuditEventRead:
       type: object
       description: PHI-safe, redacted read serializer for Administration Audit Trail
@@ -19335,6 +20358,187 @@ components:
       - full_name
       - id
       - username
+    EmergencyBillingException:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        exception_number:
+          type: string
+          maxLength: 40
+        emergency_visit_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        exception_type:
+          $ref: '#/components/schemas/ErBillingExceptionTypeEnum'
+        status:
+          $ref: '#/components/schemas/ErBillingExceptionStatusEnum'
+        clinical_urgency_reason:
+          type: string
+        notes:
+          type: string
+        charge_amount_deferred:
+          type: boolean
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_by_name:
+          type: string
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+        settled_by_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        settled_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - approved_by_id
+      - approved_by_name
+      - clinical_urgency_reason
+      - emergency_visit_id
+      - encounter_id
+      - exception_number
+      - id
+      - patient_id
+      - settled_by_id
+    EmergencyBillingExceptionCreateRequest:
+      type: object
+      properties:
+        exception_type:
+          allOf:
+          - $ref: '#/components/schemas/ErBillingExceptionTypeEnum'
+          default: deferred_emergency_care
+        clinical_urgency_reason:
+          type: string
+          minLength: 1
+        notes:
+          type: string
+          default: ''
+      required:
+      - clinical_urgency_reason
+    EmergencyClinicalAssessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        emergency_visit_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        clinician_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        clinician_name:
+          type: string
+          nullable: true
+          readOnly: true
+        recorded_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        recorded_by_name:
+          type: string
+          readOnly: true
+        assessment_summary:
+          type: string
+        primary_survey_notes:
+          type: string
+        treatment_given:
+          type: string
+        provisional_diagnosis_text:
+          type: string
+          maxLength: 300
+        escalation_required:
+          type: boolean
+        escalation_note:
+          type: string
+        clinical_note_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        clinical_diagnosis_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        recorded_at:
+          type: string
+          format: date-time
+      required:
+      - assessment_summary
+      - clinical_diagnosis_id
+      - clinical_note_id
+      - clinician_id
+      - clinician_name
+      - department_id
+      - emergency_visit_id
+      - encounter_id
+      - id
+      - patient_id
+      - recorded_by_id
+      - recorded_by_name
+    EmergencyClinicalAssessmentCreateRequest:
+      type: object
+      properties:
+        assessment_summary:
+          type: string
+          minLength: 1
+        primary_survey_notes:
+          type: string
+          default: ''
+        treatment_given:
+          type: string
+          default: ''
+        provisional_diagnosis_text:
+          type: string
+          default: ''
+          maxLength: 300
+        escalation_required:
+          type: boolean
+          default: false
+        escalation_note:
+          type: string
+          default: ''
+        sync_to_emr:
+          type: boolean
+          default: true
+      required:
+      - assessment_summary
     EmergencyContactInputRequest:
       type: object
       properties:
@@ -19384,6 +20588,1110 @@ components:
       required:
       - contact_name
       - id
+    EmergencyDispositionRequest:
+      type: object
+      properties:
+        disposition_type:
+          $ref: '#/components/schemas/ErDispositionTypeEnum'
+        notes:
+          type: string
+          default: ''
+        destination:
+          type: string
+          default: ''
+          maxLength: 200
+        target_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        target_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_category:
+          type: string
+          minLength: 1
+          default: medical
+          maxLength: 24
+        bed_id:
+          type: string
+          format: uuid
+          nullable: true
+        bed_exception_approved:
+          type: boolean
+          default: false
+        bed_exception_reason:
+          type: string
+          default: ''
+        provisional_diagnosis:
+          type: string
+          default: ''
+          maxLength: 300
+        clinical_summary:
+          type: string
+          default: ''
+        isolation_required:
+          type: boolean
+          default: false
+      required:
+      - disposition_type
+    EmergencyObservationBedAssignRequest:
+      type: object
+      properties:
+        bed_id:
+          type: string
+          format: uuid
+        isolation_precaution:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+      required:
+      - bed_id
+    EmergencyReconcileRequestRequest:
+      type: object
+      properties:
+        mode:
+          $ref: '#/components/schemas/ErReconciliationModeEnum'
+        verification_method:
+          type: string
+          minLength: 1
+          maxLength: 80
+        verification_evidence:
+          type: string
+          minLength: 1
+        target_patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        first_name:
+          type: string
+          default: ''
+          maxLength: 100
+        middle_name:
+          type: string
+          default: ''
+          maxLength: 100
+        last_name:
+          type: string
+          default: ''
+          maxLength: 100
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        approximate_age:
+          type: integer
+          maximum: 130
+          minimum: 0
+          nullable: true
+        sex:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SexEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        phone:
+          type: string
+          default: ''
+          maxLength: 20
+      required:
+      - mode
+      - verification_evidence
+      - verification_method
+    EmergencyReconciliationDecisionRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/ApproveRejectDecisionEnum'
+        notes:
+          type: string
+          default: ''
+      required:
+      - decision
+    EmergencyReconciliationRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        reconciliation_number:
+          type: string
+          maxLength: 40
+        emergency_visit_id:
+          type: string
+          format: uuid
+          readOnly: true
+        temporary_patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        target_patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        mode:
+          $ref: '#/components/schemas/ErReconciliationModeEnum'
+        status:
+          $ref: '#/components/schemas/ErReconciliationDecisionStatusEnum'
+        identity_merge_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        verification_method:
+          type: string
+          maxLength: 80
+        verification_evidence:
+          type: string
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        requested_by_name:
+          type: string
+          readOnly: true
+        requested_at:
+          type: string
+          format: date-time
+        approved_by_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        approved_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        rejection_reason:
+          type: string
+        repointed_records_summary: {}
+      required:
+      - approved_by_id
+      - approved_by_name
+      - emergency_visit_id
+      - id
+      - identity_merge_id
+      - mode
+      - reconciliation_number
+      - requested_by_id
+      - requested_by_name
+      - target_patient_id
+      - temporary_patient_id
+      - verification_evidence
+      - verification_method
+    EmergencyStatMedItemRequest:
+      type: object
+      properties:
+        medicine_id:
+          type: string
+          format: uuid
+          nullable: true
+        non_formulary_medicine_name:
+          type: string
+          default: ''
+          maxLength: 180
+        non_formulary_brand_name:
+          type: string
+          default: ''
+          maxLength: 180
+        non_formulary_reason:
+          type: string
+          default: ''
+        strength:
+          type: string
+          default: ''
+          maxLength: 80
+        dosage_form:
+          allOf:
+          - $ref: '#/components/schemas/MedicineDosageFormEnum'
+          default: injection
+        dose:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,3})?$
+        dose_unit:
+          type: string
+          minLength: 1
+          maxLength: 30
+        route:
+          type: string
+          minLength: 1
+          maxLength: 40
+        frequency:
+          type: string
+          minLength: 1
+          maxLength: 60
+        duration:
+          type: integer
+          maximum: 365
+          minimum: 1
+          default: 1
+        duration_unit:
+          allOf:
+          - $ref: '#/components/schemas/PrescriptionDurationUnitEnum'
+          default: days
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          default: '1.00'
+        instructions:
+          type: string
+          default: ''
+      required:
+      - dose
+      - dose_unit
+      - frequency
+      - route
+    EmergencyStatOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        stat_order_number:
+          type: string
+          maxLength: 40
+        emergency_visit_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        order_type:
+          $ref: '#/components/schemas/ErStatOrderTypeEnum'
+        status:
+          $ref: '#/components/schemas/InpatientOrderStatusEnum'
+        priority:
+          type: string
+          maxLength: 16
+        clinical_indication:
+          type: string
+        instructions:
+          type: string
+        service_code:
+          type: string
+          maxLength: 60
+        billing_exception_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        billing_bypass_applied:
+          type: boolean
+        billing_charge_status:
+          type: string
+          maxLength: 40
+        lab_order_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        imaging_order_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        prescription_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        ordered_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        ordered_by_name:
+          type: string
+          readOnly: true
+        ordered_at:
+          type: string
+          format: date-time
+        cancelled_by_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancellation_reason:
+          type: string
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      required:
+      - billing_exception_id
+      - cancelled_by_id
+      - clinical_indication
+      - department_id
+      - emergency_visit_id
+      - encounter_id
+      - id
+      - imaging_order_id
+      - lab_order_id
+      - order_type
+      - ordered_by_id
+      - ordered_by_name
+      - patient_id
+      - prescription_id
+      - stat_order_number
+    EmergencyStatOrderCancelRequest:
+      type: object
+      properties:
+        cancellation_reason:
+          type: string
+          minLength: 1
+      required:
+      - cancellation_reason
+    EmergencyStatOrderCreateRequest:
+      type: object
+      properties:
+        order_type:
+          $ref: '#/components/schemas/ErStatOrderTypeEnum'
+        clinical_indication:
+          type: string
+          minLength: 1
+        instructions:
+          type: string
+          default: ''
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        billing_exception_id:
+          type: string
+          format: uuid
+          nullable: true
+        billing_exception_reason:
+          type: string
+          default: ''
+        billing_exception_type:
+          allOf:
+          - $ref: '#/components/schemas/ErBillingExceptionTypeEnum'
+          default: deferred_emergency_care
+        lab_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        test_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        package_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        radiology_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        procedure_id:
+          type: string
+          format: uuid
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyStatMedItemRequest'
+      required:
+      - clinical_indication
+      - order_type
+    EmergencyTriage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        triage_number:
+          type: string
+          maxLength: 40
+        emergency_visit_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        triage_category:
+          $ref: '#/components/schemas/ErTriageCategoryEnum'
+        priority_score:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_retriage:
+          type: boolean
+        policy_source:
+          type: string
+          maxLength: 80
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        pulse_bpm:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        gcs_score:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+        blood_glucose_mg_dl:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        airway_status:
+          type: string
+          maxLength: 120
+        breathing_status:
+          type: string
+          maxLength: 120
+        circulation_status:
+          type: string
+          maxLength: 120
+        presenting_complaints:
+          type: string
+        clinical_notes:
+          type: string
+        escalation_flag:
+          type: boolean
+        escalation_reason:
+          type: string
+        nursing_assessment_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        triaged_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        triaged_by_name:
+          type: string
+          readOnly: true
+        triaged_at:
+          type: string
+          format: date-time
+      required:
+      - department_id
+      - emergency_visit_id
+      - encounter_id
+      - id
+      - nursing_assessment_id
+      - patient_id
+      - priority_score
+      - triage_category
+      - triage_number
+      - triaged_by_id
+      - triaged_by_name
+    EmergencyTriageCreateRequest:
+      type: object
+      properties:
+        triage_category:
+          $ref: '#/components/schemas/ErTriageCategoryEnum'
+        priority_score:
+          type: integer
+          maximum: 5
+          minimum: 1
+          nullable: true
+        is_retriage:
+          type: boolean
+          default: false
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        pulse_bpm:
+          type: integer
+          maximum: 300
+          minimum: 10
+          nullable: true
+        respiratory_rate:
+          type: integer
+          maximum: 80
+          minimum: 1
+          nullable: true
+        systolic_bp_mmhg:
+          type: integer
+          maximum: 300
+          minimum: 30
+          nullable: true
+        diastolic_bp_mmhg:
+          type: integer
+          maximum: 220
+          minimum: 20
+          nullable: true
+        spo2_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        gcs_score:
+          type: integer
+          maximum: 15
+          minimum: 3
+          nullable: true
+        pain_score:
+          type: integer
+          maximum: 10
+          minimum: 0
+          nullable: true
+        blood_glucose_mg_dl:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        airway_status:
+          type: string
+          default: ''
+          maxLength: 120
+        breathing_status:
+          type: string
+          default: ''
+          maxLength: 120
+        circulation_status:
+          type: string
+          default: ''
+          maxLength: 120
+        presenting_complaints:
+          type: string
+          default: ''
+        clinical_notes:
+          type: string
+          default: ''
+        escalation_flag:
+          type: boolean
+          default: false
+        escalation_reason:
+          type: string
+          default: ''
+      required:
+      - triage_category
+    EmergencyVisit:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        visit_number:
+          type: string
+          maxLength: 40
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        patient_type:
+          type: string
+          readOnly: true
+        identity_status:
+          type: string
+          readOnly: true
+        temporary_patient_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_number:
+          type: string
+          readOnly: true
+        attending_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        attending_doctor_name:
+          type: string
+          nullable: true
+          readOnly: true
+        triage_nurse_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        is_temporary_identity:
+          type: boolean
+        reconciliation_status:
+          $ref: '#/components/schemas/ErReconciliationStatusEnum'
+        identity_merge_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        reconciled_at:
+          type: string
+          format: date-time
+          nullable: true
+        arrival_mode:
+          $ref: '#/components/schemas/ErArrivalModeEnum'
+        arrived_at:
+          type: string
+          format: date-time
+        chief_complaint:
+          type: string
+          maxLength: 300
+        unknown_patient_descriptor:
+          type: string
+          maxLength: 240
+        brought_by_name:
+          type: string
+          maxLength: 160
+        is_mlc:
+          type: boolean
+        mlc_reference:
+          type: string
+          maxLength: 80
+        current_triage_category:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ErTriageCategoryEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        current_priority_score:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        triage_escalated:
+          type: boolean
+        triage_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/ErVisitStatusEnum'
+        observation_bed_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        observation_bed_code:
+          type: string
+          nullable: true
+          readOnly: true
+        observation_bed_allocation_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        disposition_type:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ErDispositionTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        disposition_notes:
+          type: string
+        disposition_destination:
+          type: string
+          maxLength: 200
+        disposition_decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        admitted_admission_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        opd_referral_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admitted_admission_id
+      - attending_doctor_id
+      - attending_doctor_name
+      - chief_complaint
+      - created_at
+      - department_code
+      - department_id
+      - department_name
+      - encounter_id
+      - encounter_number
+      - id
+      - identity_merge_id
+      - identity_status
+      - observation_bed_allocation_id
+      - observation_bed_code
+      - observation_bed_id
+      - opd_referral_id
+      - patient_id
+      - patient_name
+      - patient_type
+      - patient_uhid
+      - temporary_patient_id
+      - triage_nurse_id
+      - updated_at
+      - visit_number
+    EmergencyVisitDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        visit_number:
+          type: string
+          maxLength: 40
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        patient_type:
+          type: string
+          readOnly: true
+        identity_status:
+          type: string
+          readOnly: true
+        temporary_patient_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter_number:
+          type: string
+          readOnly: true
+        attending_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        attending_doctor_name:
+          type: string
+          nullable: true
+          readOnly: true
+        triage_nurse_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        is_temporary_identity:
+          type: boolean
+        reconciliation_status:
+          $ref: '#/components/schemas/ErReconciliationStatusEnum'
+        identity_merge_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        reconciled_at:
+          type: string
+          format: date-time
+          nullable: true
+        arrival_mode:
+          $ref: '#/components/schemas/ErArrivalModeEnum'
+        arrived_at:
+          type: string
+          format: date-time
+        chief_complaint:
+          type: string
+          maxLength: 300
+        unknown_patient_descriptor:
+          type: string
+          maxLength: 240
+        brought_by_name:
+          type: string
+          maxLength: 160
+        is_mlc:
+          type: boolean
+        mlc_reference:
+          type: string
+          maxLength: 80
+        current_triage_category:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ErTriageCategoryEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        current_priority_score:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        triage_escalated:
+          type: boolean
+        triage_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/ErVisitStatusEnum'
+        observation_bed_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        observation_bed_code:
+          type: string
+          nullable: true
+          readOnly: true
+        observation_bed_allocation_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        disposition_type:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ErDispositionTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        disposition_notes:
+          type: string
+        disposition_destination:
+          type: string
+          maxLength: 200
+        disposition_decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        admitted_admission_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        opd_referral_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        triages:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyTriage'
+          readOnly: true
+        assessments:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyClinicalAssessment'
+          readOnly: true
+        billing_exceptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyBillingException'
+          readOnly: true
+        stat_orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyStatOrder'
+          readOnly: true
+        reconciliation_records:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyReconciliationRecord'
+          readOnly: true
+      required:
+      - admitted_admission_id
+      - assessments
+      - attending_doctor_id
+      - attending_doctor_name
+      - billing_exceptions
+      - chief_complaint
+      - created_at
+      - department_code
+      - department_id
+      - department_name
+      - encounter_id
+      - encounter_number
+      - id
+      - identity_merge_id
+      - identity_status
+      - observation_bed_allocation_id
+      - observation_bed_code
+      - observation_bed_id
+      - opd_referral_id
+      - patient_id
+      - patient_name
+      - patient_type
+      - patient_uhid
+      - reconciliation_records
+      - stat_orders
+      - temporary_patient_id
+      - triage_nurse_id
+      - triages
+      - updated_at
+      - visit_number
+    EmergencyVisitRegisterRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        temporary_patient:
+          allOf:
+          - $ref: '#/components/schemas/TemporaryErPatientInputRequest'
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        attending_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        arrival_mode:
+          allOf:
+          - $ref: '#/components/schemas/ErArrivalModeEnum'
+          default: walk_in
+        chief_complaint:
+          type: string
+          minLength: 1
+          maxLength: 300
+        brought_by_name:
+          type: string
+          default: ''
+          maxLength: 160
+        brought_by_contact:
+          type: string
+          default: ''
+          maxLength: 30
+        is_mlc:
+          type: boolean
+          default: false
+        mlc_reference:
+          type: string
+          default: ''
+          maxLength: 80
+        initial_triage:
+          allOf:
+          - $ref: '#/components/schemas/EmergencyTriageCreateRequest'
+          nullable: true
+        billing_exception_reason:
+          type: string
+          default: ''
+        billing_exception_type:
+          allOf:
+          - $ref: '#/components/schemas/ErBillingExceptionTypeEnum'
+          default: deferred_emergency_care
+      required:
+      - chief_complaint
     EmrAllergyStatusEnum:
       enum:
       - active
@@ -19637,6 +21945,146 @@ components:
       description: |-
         * `intake` - Fluid Intake
         * `output` - Fluid Output
+    ErArrivalModeEnum:
+      enum:
+      - walk_in
+      - ambulance
+      - police_escort
+      - referred
+      - brought_unconscious
+      - other
+      type: string
+      description: |-
+        * `walk_in` - Walk-In
+        * `ambulance` - Ambulance
+        * `police_escort` - Police Escort / MLC
+        * `referred` - Referred from Outside Facility
+        * `brought_unconscious` - Brought Unconscious / Unknown
+        * `other` - Other
+    ErBillingExceptionStatusEnum:
+      enum:
+      - active
+      - converted_to_charges
+      - settled
+      - revoked
+      type: string
+      description: |-
+        * `active` - Active
+        * `converted_to_charges` - Converted to Billing Charges
+        * `settled` - Settled
+        * `revoked` - Revoked
+    ErBillingExceptionTypeEnum:
+      enum:
+      - deferred_emergency_care
+      - unidentified_patient_hold
+      - emergency_stat_waiver_review
+      - post_stabilization_settlement
+      type: string
+      description: |-
+        * `deferred_emergency_care` - Deferred Advance Payment (Urgent Care)
+        * `unidentified_patient_hold` - Unidentified Temporary Identity Billing Hold
+        * `emergency_stat_waiver_review` - Emergency STAT Waiver / Concession Review
+        * `post_stabilization_settlement` - Post-Stabilization Billing Settlement
+    ErDispositionTypeEnum:
+      enum:
+      - admit_ipd
+      - refer_internal_opd
+      - refer_external
+      - discharge_home
+      - lama
+      - absconded
+      - expired
+      type: string
+      description: |-
+        * `admit_ipd` - Admit to IPD
+        * `refer_internal_opd` - Refer to Internal Specialist / OPD
+        * `refer_external` - Refer to External Facility
+        * `discharge_home` - Discharge Home
+        * `lama` - Left Against Medical Advice (LAMA)
+        * `absconded` - Absconded
+        * `expired` - Expired
+    ErReconciliationDecisionStatusEnum:
+      enum:
+      - pending_approval
+      - executed
+      - rejected
+      type: string
+      description: |-
+        * `pending_approval` - Pending Verification Approval
+        * `executed` - Executed
+        * `rejected` - Rejected
+    ErReconciliationModeEnum:
+      enum:
+      - promote_new_permanent
+      - merge_into_existing
+      type: string
+      description: |-
+        * `promote_new_permanent` - Promote Temporary Record to New Permanent Patient
+        * `merge_into_existing` - Verify & Merge Temporary Record into Existing Patient
+    ErReconciliationStatusEnum:
+      enum:
+      - not_required
+      - pending_reconciliation
+      - pending_merge_approval
+      - reconciled_promoted
+      - reconciled_merged
+      type: string
+      description: |-
+        * `not_required` - Permanent Identity Confirmed at Registration
+        * `pending_reconciliation` - Temporary Identity — Pending Reconciliation
+        * `pending_merge_approval` - Merge Requested — Pending Verification
+        * `reconciled_promoted` - Reconciled — Promoted to Permanent UHID
+        * `reconciled_merged` - Reconciled — Merged into Permanent UHID
+    ErStatOrderTypeEnum:
+      enum:
+      - laboratory
+      - radiology
+      - medication
+      - procedure
+      type: string
+      description: |-
+        * `laboratory` - STAT Laboratory Order
+        * `radiology` - STAT Radiology Order
+        * `medication` - STAT Medication Prescription
+        * `procedure` - STAT Emergency Procedure
+    ErTriageCategoryEnum:
+      enum:
+      - red
+      - orange
+      - yellow
+      - green
+      - black
+      type: string
+      description: |-
+        * `red` - Red — Resuscitation / Immediate
+        * `orange` - Orange — Very Urgent
+        * `yellow` - Yellow — Urgent
+        * `green` - Green — Standard
+        * `black` - Black — Expectant / Deceased
+    ErVisitStatusEnum:
+      enum:
+      - registered
+      - triaged
+      - in_treatment
+      - under_observation
+      - admitted_to_ipd
+      - referred_out
+      - discharged
+      - lama
+      - expired
+      - absconded
+      type: string
+      description: |-
+        * `registered` - Registered
+        * `triaged` - Triaged
+        * `in_treatment` - In Treatment
+        * `under_observation` - Under Observation
+        * `admitted_to_ipd` - Admitted to IPD
+        * `referred_out` - Referred Out
+        * `discharged` - Discharged
+        * `lama` - Left Against Medical Advice (LAMA)
+        * `expired` - Expired
+        * `absconded` - Absconded
     EscalationLevelEnum:
       enum:
       - routine
@@ -22713,6 +25161,12 @@ components:
       - bil.charge_reconciliation_required
       - bil.invoice_finalized
       - emr.allergy_changed
+      - er.disposition_completed
+      - er.reconciled
+      - er.reconciliation_requested
+      - er.registered
+      - er.stat_order_created
+      - er.triage_critical
       - iam.grant_changed
       - ipd.admitted
       - ipd.discharge_initiated
@@ -22753,6 +25207,12 @@ components:
         * `bil.charge_reconciliation_required` - bil.charge_reconciliation_required
         * `bil.invoice_finalized` - bil.invoice_finalized
         * `emr.allergy_changed` - emr.allergy_changed
+        * `er.disposition_completed` - er.disposition_completed
+        * `er.reconciled` - er.reconciled
+        * `er.reconciliation_requested` - er.reconciliation_requested
+        * `er.registered` - er.registered
+        * `er.stat_order_created` - er.stat_order_created
+        * `er.triage_critical` - er.triage_critical
         * `iam.grant_changed` - iam.grant_changed
         * `ipd.admitted` - ipd.admitted
         * `ipd.discharge_initiated` - ipd.discharge_initiated
@@ -27513,19 +29973,11 @@ components:
       - request_type
       - target_resource_id
       - target_resource_type
-    SeniorApprovalDecisionDecisionEnum:
-      enum:
-      - approve
-      - reject
-      type: string
-      description: |-
-        * `approve` - approve
-        * `reject` - reject
     SeniorApprovalDecisionRequest:
       type: object
       properties:
         decision:
-          $ref: '#/components/schemas/SeniorApprovalDecisionDecisionEnum'
+          $ref: '#/components/schemas/ApproveRejectDecisionEnum'
         review_decision_note:
           type: string
           minLength: 1
@@ -28001,6 +30453,38 @@ components:
       - service_id
       - tariff_id
       - unit_price
+    TemporaryErPatientInputRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          default: ''
+          maxLength: 100
+        last_name:
+          type: string
+          default: ''
+          maxLength: 100
+        approximate_age:
+          type: integer
+          maximum: 130
+          minimum: 0
+          nullable: true
+        sex:
+          allOf:
+          - $ref: '#/components/schemas/SexEnum'
+          default: unspecified
+        preferred_language:
+          allOf:
+          - $ref: '#/components/schemas/PreferredLanguageEnum'
+          default: en
+        phone:
+          type: string
+          default: ''
+          maxLength: 20
+        unknown_patient_descriptor:
+          type: string
+          default: ''
+          maxLength: 240
     UrgencyEnum:
       enum:
       - routine

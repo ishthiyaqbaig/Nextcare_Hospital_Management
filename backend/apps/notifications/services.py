@@ -71,6 +71,12 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "nur.senior_approval_requested",
         "nur.senior_approval_decided",
         "nur.shift_handover",
+        "er.registered",
+        "er.triage_critical",
+        "er.stat_order_created",
+        "er.reconciliation_requested",
+        "er.reconciled",
+        "er.disposition_completed",
     }
 )
 
