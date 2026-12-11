@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.throttling import SimpleRateThrottle
@@ -34,6 +35,7 @@ class RequestCallback(APIView):
     authentication_classes = []
     throttle_classes = [CallbackThrottle]
 
+    @extend_schema(request=CallbackForm, responses={201: dict}, tags=["Appointments"])
     def post(self, request):
         form = CallbackForm(data=request.data)
         form.is_valid(raise_exception=True)
@@ -47,10 +49,16 @@ class ReceptionCallbacks(APIView):
     allowed_role_codes = ("R-05",)
     permission_map = {"GET": [("FR-APT", "appointment", "view")], "POST": [("FR-APT", "appointment", "create")]}
 
+    @extend_schema(responses={200: dict}, tags=["Appointments"])
     def get(self, request):
         pending = PhoneBookingRequest.objects.filter(handled=False).select_related("doctor__user").order_by("created_at", "pk")
         return paginate_queryset(pending, request, CallbackForm)
 
+    @extend_schema(
+        request=inline_serializer("HandleCallback", fields={"id": serializers.IntegerField(min_value=1)}),
+        responses={200: dict},
+        tags=["Appointments"],
+    )
     def post(self, request):
         key = serializers.IntegerField(min_value=1).run_validation(request.data.get("id"))
         PhoneBookingRequest.objects.filter(pk=key).update(handled=True)

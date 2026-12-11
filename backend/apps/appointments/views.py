@@ -266,6 +266,7 @@ class PublicDoctorDirectoryView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @extend_schema(summary="List publicly bookable doctors", responses={200: dict}, tags=["Appointments"])
     def get(self, request):
         queryset = DoctorProfile.objects.filter(is_available_for_booking=True).select_related("user", "department", "specialization")
         return paginate_queryset(queryset, request, PublicDoctorDirectorySerializer)
