@@ -140,6 +140,7 @@ def _setup_bed_env():
     _seed_bed_sequences()
 
     hospital = fx["hospital"]
+    fixture_admin = fx["rec_grant"].approved_by
     now = timezone.now()
 
     emer_dept, _ = Department.objects.get_or_create(
@@ -209,13 +210,13 @@ def _setup_bed_env():
             role=role_obj,
             department=dept,
             is_active=True,
-            defaults={"valid_from": now},
+            defaults={"valid_from": now, "assigned_by": fixture_admin},
         )
         grant, _ = WorkspaceGrant.objects.get_or_create(
             user_role=ur,
             workspace=ws,
             revoked_at__isnull=True,
-            defaults={"valid_from": now},
+            defaults={"valid_from": now, "approved_by": fixture_admin},
         )
         return user, grant
 
@@ -299,6 +300,7 @@ def _setup_bed_env():
     )
 
     patient_2 = Patient.objects.create(
+        hospital=hospital,
         uhid=f"NC-2026-99{uuid.uuid4().hex[:4].upper()}",
         first_name="Sita",
         last_name="Devi",
@@ -324,7 +326,7 @@ def _setup_bed_env():
         user_role=fx["rec_grant"].user_role,
         workspace=ipd_ws,
         revoked_at__isnull=True,
-        defaults={"valid_from": now},
+        defaults={"valid_from": now, "approved_by": fixture_admin},
     )
     _attach_session(rec_client, fx["rec_user"], fx["rec_grant"])
 
@@ -785,6 +787,7 @@ def test_concurrent_bed_allocation_prevents_double_allocation():
     for idx in range(2):
         extra_patients.append(
             Patient.objects.create(
+                hospital=env["hospital"],
                 uhid=f"NC-2026-CC{idx}{uuid.uuid4().hex[:3].upper()}",
                 first_name=f"Concurrent{idx}",
                 last_name="Patient",
@@ -1003,7 +1006,8 @@ def test_housekeeping_integration_inbox_and_opd_admission_handoff():
 
 
 @pytest.mark.django_db
-def test_seed_demo_provisions_fr_bed_idempotently():
+def test_seed_demo_provisions_fr_bed_idempotently(settings):
+    settings.DEBUG = True
     call_command("seed_demo")
     first_bed_count = Bed.objects.count()
     first_ward_count = Ward.objects.count()
