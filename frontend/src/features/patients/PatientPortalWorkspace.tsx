@@ -27,16 +27,19 @@ import { useI18n, type UiLanguage } from "@/lib/i18n/translations";
 
 import {
   downloadPatientInvoicePdf,
+  downloadPatientLabReportPdf,
   downloadPatientPaymentPdf,
   downloadPatientPrescriptionPdf,
   getPatientPortalOverview,
   listPatientPortalAppointments,
   listPatientPortalInvoices,
+  listPatientPortalLabReports,
   listPatientPortalPayments,
   listPatientPortalPrescriptions,
   listPatientPortalQueueStatus,
   type PatientPortalAppointment,
   type PatientPortalInvoice,
+  type PatientPortalLabReport,
   type PatientPortalOverview,
   type PatientPortalPayment,
   type PatientPortalPrescription,
@@ -102,7 +105,7 @@ const TEXT = {
     publicSiteLink: "Visit Public Hospital Website",
     unavailableNoticeTitle: "Services Handled at Hospital Counters",
     unavailableNoticeBody:
-      "Online appointment booking, online payments, laboratory/radiology downloads, and inpatient records are handled through hospital counters until enabled for online access.",
+      "Online appointment booking, online payments, radiology downloads, and inpatient records are handled through hospital counters until enabled for online access. Released laboratory reports are available above.",
     notRecorded: "Not recorded",
   },
   te: {
@@ -163,7 +166,7 @@ const TEXT = {
     publicSiteLink: "ఆసుపత్రి పబ్లిక్ వెబ్‌సైట్ చూడండి",
     unavailableNoticeTitle: "ఆసుపత్రి కౌంటర్లలో అందించే సేవలు",
     unavailableNoticeBody:
-      "ఆన్‌లైన్ అపాయింట్‌మెంట్ బుకింగ్, ఆన్‌లైన్ చెల్లింపులు మరియు ల్యాబ్ నివేదికలు ప్రస్తుతం ఆసుపత్రి కౌంటర్ల ద్వారా నిర్వహించబడుతున్నాయి.",
+      "ఆన్‌లైన్ అపాయింట్‌మెంట్ బుకింగ్, ఆన్‌లైన్ చెల్లింపులు, రేడియాలజీ డౌన్‌లోడ్‌లు మరియు ఇన్‌పేషెంట్ రికార్డులు ప్రస్తుతం ఆసుపత్రి కౌంటర్ల ద్వారా నిర్వహించబడుతున్నాయి. విడుదలైన ల్యాబ్ నివేదికలు పై విభాగంలో అందుబాటులో ఉన్నాయి.",
     notRecorded: "నమోదు కాలేదు",
   },
 };
@@ -198,6 +201,7 @@ export function PatientPortalWorkspace({
   const [appointments, setAppointments] = useState<PatientPortalAppointment[] | null>(null);
   const [queueTokens, setQueueTokens] = useState<PatientPortalQueueToken[] | null>(null);
   const [prescriptions, setPrescriptions] = useState<PatientPortalPrescription[] | null>(null);
+  const [labReports, setLabReports] = useState<PatientPortalLabReport[] | null>(null);
   const [prescriptionPage, setPrescriptionPage] = useState(1);
   const [prescriptionCount, setPrescriptionCount] = useState(0);
   const [prescriptionLoading, setPrescriptionLoading] = useState(false);
@@ -212,11 +216,12 @@ export function PatientPortalWorkspace({
     setLoading(true);
     setError(null);
     try {
-      const [ov, appts, qTokens, rxs, invs, pays] = await Promise.all([
+      const [ov, appts, qTokens, rxs, labs, invs, pays] = await Promise.all([
         getPatientPortalOverview(),
         listPatientPortalAppointments(1),
         listPatientPortalQueueStatus(1),
         listPatientPortalPrescriptions(1),
+        listPatientPortalLabReports(1),
         listPatientPortalInvoices(1),
         listPatientPortalPayments(1),
       ]);
@@ -224,6 +229,7 @@ export function PatientPortalWorkspace({
       setAppointments(appts.items);
       setQueueTokens(qTokens.items);
       setPrescriptions(rxs.items);
+      setLabReports(labs.items);
       setPrescriptionPage(1);
       setPrescriptionCount(rxs.totalCount);
       setInvoices(invs.items);
@@ -669,6 +675,69 @@ export function PatientPortalWorkspace({
               <span className="text-sm">{prescriptionPage} / {Math.ceil(prescriptionCount / 25)}</span>
               <Button variant="secondary" disabled={loading || prescriptionLoading || prescriptionPage * 25 >= prescriptionCount}
                 onClick={() => void loadPrescriptionPage(prescriptionPage + 1)}>{lang === "te" ? "తదుపరి" : "Next"}</Button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {activeTab === "Laboratory Reports" && (
+        <Card className="space-y-4 p-6">
+          <h2 className="text-lg font-bold text-ink flex items-center gap-2">
+            <FileText className="h-5 w-5 text-primary" aria-hidden="true" />
+            Laboratory Reports
+          </h2>
+          {loading ? (
+            <LoadingState message={t.loading} />
+          ) : !labReports || labReports.length === 0 ? (
+            <EmptyState title="Laboratory Reports" description="No released laboratory reports are available." />
+          ) : (
+            <div className="space-y-4">
+              {labReports.map((report) => (
+                <div key={report.id} className="rounded-xl border border-line bg-canvas p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-mono text-sm font-bold text-ink">{report.report_number}</div>
+                      <div className="text-xs text-muted">
+                        Order {report.order_number}{report.release_date_ist ? ` â€¢ Released ${report.release_date_ist}` : ""}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge label={report.status} tone="ok" />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={downloadingId === report.id}
+                        onClick={() => void handleDownloadPdf(report.id, `${report.report_number}.pdf`, () => downloadPatientLabReportPdf(report.id, true))}
+                      >
+                        <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                        {downloadingId === report.id ? t.downloading : t.downloadPdf}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-line uppercase text-muted">
+                        <tr>
+                          <th className="py-2 pr-3">Investigation</th>
+                          <th className="py-2 pr-3">Result</th>
+                          <th className="py-2 pr-3">Reference range</th>
+                          <th className="py-2">Flag</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {report.results.map((result) => (
+                          <tr key={result.result_id}>
+                            <td className="py-2 pr-3 font-medium text-ink">{result.test_name}</td>
+                            <td className="py-2 pr-3">{result.result_value}{result.unit ? ` ${result.unit}` : ""}</td>
+                            <td className="py-2 pr-3">{Object.values(result.reference_range || {}).filter((value) => value !== null && value !== "").join(" â€“ ") || "â€”"}</td>
+                            <td className="py-2">{result.abnormal_flag ? <StatusBadge label={result.abnormal_flag} tone={result.is_critical ? "error" : "warn"} /> : "â€”"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </Card>

@@ -354,6 +354,16 @@ class EmrIntegrationFeedSerializer(serializers.Serializer):
     items = serializers.ListField(child=serializers.DictField())
 
 
+class EmrLaboratoryReportSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    report_number = serializers.CharField()
+    order_number = serializers.CharField()
+    encounter_id = serializers.UUIDField(allow_null=True)
+    status = serializers.CharField()
+    released_at = serializers.DateTimeField()
+    results = serializers.ListField(child=serializers.DictField())
+
+
 class EmrTimelineEncounterSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     encounter_number = serializers.CharField()
@@ -390,3 +400,4 @@ class EmrPatientTimelineSerializer(serializers.Serializer):
     nursing_integration = EmrIntegrationFeedSerializer()
     prescription_integration = EmrIntegrationFeedSerializer()
     radiology_integration = EmrIntegrationFeedSerializer()
+    laboratory_integration = EmrIntegrationFeedSerializer()

@@ -89,6 +89,30 @@ export interface PatientPortalPrescription {
   items: PatientPortalPrescriptionItem[];
 }
 
+export interface PatientPortalLabResult {
+  result_id: string;
+  test_code: string;
+  test_name: string;
+  result_value: string;
+  numeric_value: string | null;
+  unit: string;
+  reference_range: Record<string, unknown>;
+  abnormal_flag: string;
+  is_critical: boolean;
+  entered_at: string;
+}
+
+export interface PatientPortalLabReport {
+  id: string;
+  report_number: string;
+  order_number: string;
+  encounter_id: string | null;
+  status: string;
+  released_at: string;
+  release_date_ist: string | null;
+  results: PatientPortalLabResult[];
+}
+
 export interface PatientPortalInvoiceItem {
   id: string;
   line_number: number;
@@ -201,6 +225,10 @@ export function listPatientPortalPrescriptions(page = 1) {
   return listPaginated<PatientPortalPrescription>("/patient/prescriptions/", page);
 }
 
+export function listPatientPortalLabReports(page = 1) {
+  return listPaginated<PatientPortalLabReport>("/patient/lab-reports/", page);
+}
+
 export function listPatientPortalInvoices(page = 1) {
   return listPaginated<PatientPortalInvoice>("/patient/invoices/", page);
 }
@@ -211,6 +239,10 @@ export function listPatientPortalPayments(page = 1) {
 
 export function downloadPatientPrescriptionPdf(prescriptionId: string, download = true) {
   return downloadProtectedPdf(`/patient/prescriptions/${prescriptionId}/pdf/`, download);
+}
+
+export function downloadPatientLabReportPdf(reportId: string, download = true) {
+  return downloadProtectedPdf(`/patient/lab-reports/${reportId}/pdf/`, download);
 }
 
 export function downloadPatientInvoicePdf(invoiceId: string, download = true) {
