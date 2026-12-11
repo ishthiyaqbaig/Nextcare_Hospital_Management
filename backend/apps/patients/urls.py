@@ -2,8 +2,16 @@ from django.urls import path
 
 from .views import (
     PatientCollectionView,
+    PatientConsentCollectionView,
+    PatientConsentWithdrawView,
     PatientDetailView,
     PatientDuplicateCandidatesView,
+    PatientEmergencyContactCollectionView,
+    PatientEmergencyContactDetailView,
+    PatientGuardianCollectionView,
+    PatientGuardianDetailView,
+    PatientIdentifierCollectionView,
+    PatientIdentifierDetailView,
 )
 
 urlpatterns = [
@@ -17,5 +25,45 @@ urlpatterns = [
         "<str:patient_id>/",
         PatientDetailView.as_view(),
         name="patients-detail",
+    ),
+    path(
+        "<str:patient_id>/guardians/",
+        PatientGuardianCollectionView.as_view(),
+        name="patients-guardians-collection",
+    ),
+    path(
+        "<str:patient_id>/guardians/<str:guardian_id>/",
+        PatientGuardianDetailView.as_view(),
+        name="patients-guardians-detail",
+    ),
+    path(
+        "<str:patient_id>/emergency-contacts/",
+        PatientEmergencyContactCollectionView.as_view(),
+        name="patients-emergency-contacts-collection",
+    ),
+    path(
+        "<str:patient_id>/emergency-contacts/<str:contact_id>/",
+        PatientEmergencyContactDetailView.as_view(),
+        name="patients-emergency-contacts-detail",
+    ),
+    path(
+        "<str:patient_id>/identifiers/",
+        PatientIdentifierCollectionView.as_view(),
+        name="patients-identifiers-collection",
+    ),
+    path(
+        "<str:patient_id>/identifiers/<str:identifier_id>/",
+        PatientIdentifierDetailView.as_view(),
+        name="patients-identifiers-detail",
+    ),
+    path(
+        "<str:patient_id>/consents/",
+        PatientConsentCollectionView.as_view(),
+        name="patients-consents-collection",
+    ),
+    path(
+        "<str:patient_id>/consents/<str:consent_id>/withdraw/",
+        PatientConsentWithdrawView.as_view(),
+        name="patients-consents-withdraw",
     ),
 ]

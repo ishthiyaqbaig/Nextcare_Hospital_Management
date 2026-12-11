@@ -3,10 +3,18 @@ import { apiRequest, type ApiSuccessEnvelope } from "@/lib/api/client";
 import type {
   AppointmentBookingPayload,
   AppointmentCancelPayload,
+  AppointmentHistoryResponse,
   AppointmentItem,
+  AppointmentReminderResponse,
   AppointmentReschedulePayload,
   DoctorAvailabilityResponse,
+  DoctorProfileCreatePayload,
   DoctorProfileItem,
+  DoctorProfileUpdatePayload,
+  DoctorScheduleCreatePayload,
+  DoctorScheduleSummary,
+  DoctorScheduleUpdatePayload,
+  EligibleStaffUser,
 } from "./types";
 import type { AppointmentCheckInResponse } from "@/features/queue/types";
 
@@ -24,6 +32,7 @@ export async function listAppointmentDoctorsApi(params: {
   search?: string;
   department_id?: string;
   available_only?: boolean;
+  include_inactive_schedules?: boolean;
   page?: number;
   page_size?: number;
 } = {}): Promise<{ items: DoctorProfileItem[]; totalCount: number }> {
@@ -33,6 +42,9 @@ export async function listAppointmentDoctorsApi(params: {
   if (params.available_only !== undefined) {
     query.set("available_only", String(params.available_only));
   }
+  if (params.include_inactive_schedules !== undefined) {
+    query.set("include_inactive_schedules", String(params.include_inactive_schedules));
+  }
   if (params.page) query.set("page", String(params.page));
   if (params.page_size) query.set("page_size", String(params.page_size));
   const qs = query.toString();
@@ -40,6 +52,79 @@ export async function listAppointmentDoctorsApi(params: {
     qs ? `/appointments/doctors/?${qs}` : "/appointments/doctors/",
   );
   return { items: res.data, totalCount: extractTotalCount(res) };
+}
+
+export async function listEligibleDoctorStaffApi(
+  search = "",
+): Promise<EligibleStaffUser[]> {
+  const qs = search.trim()
+    ? `?search=${encodeURIComponent(search.trim())}&page_size=100`
+    : "?page_size=100";
+  const res = await apiRequest<EligibleStaffUser[]>(
+    `/appointments/doctors/eligible-staff/${qs}`,
+  );
+  return res.data;
+}
+
+export async function createDoctorProfileApi(
+  payload: DoctorProfileCreatePayload,
+  idempotencyKey: string,
+): Promise<ApiSuccessEnvelope<DoctorProfileItem>> {
+  return apiRequest<DoctorProfileItem>("/appointments/doctors/", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateDoctorProfileApi(
+  doctorId: string,
+  payload: DoctorProfileUpdatePayload,
+): Promise<ApiSuccessEnvelope<DoctorProfileItem>> {
+  return apiRequest<DoctorProfileItem>(
+    `/appointments/doctors/${encodeURIComponent(doctorId)}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function listDoctorSchedulesApi(
+  doctorId: string,
+): Promise<DoctorScheduleSummary[]> {
+  const res = await apiRequest<DoctorScheduleSummary[]>(
+    `/appointments/doctors/${encodeURIComponent(doctorId)}/schedules/?page_size=100`,
+  );
+  return res.data;
+}
+
+export async function createDoctorScheduleApi(
+  doctorId: string,
+  payload: DoctorScheduleCreatePayload,
+  idempotencyKey: string,
+): Promise<ApiSuccessEnvelope<DoctorScheduleSummary>> {
+  return apiRequest<DoctorScheduleSummary>(
+    `/appointments/doctors/${encodeURIComponent(doctorId)}/schedules/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function updateDoctorScheduleApi(
+  scheduleId: string,
+  payload: DoctorScheduleUpdatePayload,
+): Promise<ApiSuccessEnvelope<DoctorScheduleSummary>> {
+  return apiRequest<DoctorScheduleSummary>(
+    `/appointments/schedules/${encodeURIComponent(scheduleId)}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export async function getDoctorAvailabilityApi(params: {
@@ -146,6 +231,74 @@ export async function checkInAppointmentApi(
       headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(payload),
     },
+  );
+}
+
+export async function approveAppointmentApi(
+  appointmentId: string,
+  payload: { remarks?: string } = {},
+  idempotencyKey: string,
+): Promise<ApiSuccessEnvelope<AppointmentItem>> {
+  return apiRequest<AppointmentItem>(
+    `/appointments/${encodeURIComponent(appointmentId)}/approve/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function rejectAppointmentApi(
+  appointmentId: string,
+  payload: { reason: string },
+  idempotencyKey: string,
+): Promise<ApiSuccessEnvelope<AppointmentItem>> {
+  return apiRequest<AppointmentItem>(
+    `/appointments/${encodeURIComponent(appointmentId)}/reject/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function markAppointmentNoShowApi(
+  appointmentId: string,
+  payload: { reason?: string } = {},
+  idempotencyKey: string,
+): Promise<ApiSuccessEnvelope<AppointmentItem>> {
+  return apiRequest<AppointmentItem>(
+    `/appointments/${encodeURIComponent(appointmentId)}/no-show/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function queueAppointmentReminderApi(
+  appointmentId: string,
+  payload: { channel?: "in_app"; note?: string } = {},
+  idempotencyKey: string,
+): Promise<ApiSuccessEnvelope<AppointmentReminderResponse>> {
+  return apiRequest<AppointmentReminderResponse>(
+    `/appointments/${encodeURIComponent(appointmentId)}/remind/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function getAppointmentHistoryApi(
+  appointmentId: string,
+): Promise<ApiSuccessEnvelope<AppointmentHistoryResponse>> {
+  return apiRequest<AppointmentHistoryResponse>(
+    `/appointments/${encodeURIComponent(appointmentId)}/history/`,
   );
 }
 

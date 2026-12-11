@@ -2,7 +2,7 @@ name: NextCare CI
 
 on:
   pull_request:
-    branches: [main, "integration/sprint-*"]
+    branches: [main, next_implementations]
   push:
     branches: [main]
 
@@ -13,8 +13,8 @@ jobs:
   register-and-docs:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Validate 44-module register and docs links
@@ -58,8 +58,8 @@ jobs:
       CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/2
       CHANNEL_LAYERS_URL: redis://127.0.0.1:6379/3
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -80,8 +80,8 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: npm

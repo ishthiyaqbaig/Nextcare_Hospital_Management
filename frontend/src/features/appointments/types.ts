@@ -50,6 +50,7 @@ export interface DoctorAvailabilityResponse {
 export type AppointmentStatus =
   | "requested"
   | "confirmed"
+  | "rejected"
   | "checked_in"
   | "waiting"
   | "in_consultation"
@@ -85,12 +86,89 @@ export interface AppointmentItem {
   status: AppointmentStatus;
   remarks: string;
   booked_by_id: string | null;
+  approved_by_id?: string | null;
+  approved_at?: string | null;
+  rejected_by_id?: string | null;
+  rejected_at?: string | null;
+  reject_reason?: string;
   cancelled_by_id: string | null;
   cancelled_at: string | null;
   cancel_reason: string;
   version: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface EligibleStaffUser {
+  id: string;
+  username: string;
+  full_name: string;
+}
+
+export interface DoctorProfileCreatePayload {
+  user_id: string;
+  registration_number: string;
+  department_id: string;
+  specialization_id?: string | null;
+  consultation_duration_minutes?: number;
+  consultation_room_label?: string;
+  default_service_code?: string;
+  is_available_for_booking?: boolean;
+}
+
+export interface DoctorProfileUpdatePayload {
+  registration_number?: string;
+  department_id?: string;
+  specialization_id?: string | null;
+  consultation_duration_minutes?: number;
+  consultation_room_label?: string;
+  default_service_code?: string;
+  is_available_for_booking?: boolean;
+}
+
+export interface DoctorScheduleCreatePayload {
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  slot_duration_minutes?: number;
+  effective_from: string;
+  effective_to?: string | null;
+  is_active?: boolean;
+}
+
+export interface DoctorScheduleUpdatePayload {
+  weekday?: number;
+  start_time?: string;
+  end_time?: string;
+  slot_duration_minutes?: number;
+  effective_from?: string;
+  effective_to?: string | null;
+  is_active?: boolean;
+}
+
+export interface AppointmentHistoryEvent {
+  id: string;
+  action: string;
+  outcome: string;
+  actor_role_code: string;
+  occurred_at: string;
+  reason: string;
+  before_snapshot: Record<string, unknown> | null;
+  after_snapshot: Record<string, unknown> | null;
+}
+
+export interface AppointmentHistoryResponse {
+  appointment: AppointmentItem;
+  events: AppointmentHistoryEvent[];
+}
+
+export interface AppointmentReminderResponse {
+  appointment_id: string;
+  appointment_number: string;
+  queued: boolean;
+  channel: string;
+  outbox_event_type: string;
+  template_code: string;
 }
 
 export interface AppointmentBookingPayload {

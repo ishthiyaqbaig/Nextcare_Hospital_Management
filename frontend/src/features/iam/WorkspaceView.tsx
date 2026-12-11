@@ -7,8 +7,13 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
+import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { CssdWorkspace } from "@/features/cssd/CssdWorkspace";
+import { HousekeepingWorkspace } from "@/features/housekeeping/HousekeepingWorkspace";
+import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
@@ -41,6 +46,7 @@ const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "pharmacy",
   "billing",
   "finance",
+  "hrms",
   "patient",
   "radiology",
 ]);
@@ -166,6 +172,24 @@ export function WorkspaceView({
           roleCode={authorizedGrant.role_code}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "hrms" && safeActiveTab === "Attendance" ? (
+        <AttendanceWorkspace
+          roleCode={authorizedGrant.role_code}
+          language={language}
+        />
+      ) : portal.slug === "hrms" ? (
+        <HrWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "facilities" && safeActiveTab === "Assets" ? (
+        <AssetWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
+        <HousekeepingWorkspace portal={portal} />
+      ) : portal.slug === "facilities" && safeActiveTab === "CSSD" ? (
+        <CssdWorkspace portal={portal} />
       ) : portal.slug === "radiology" ? (
         <RadiologyWorkspace activeTab={safeActiveTab} />
       ) : portal.slug === "patient" ? (

@@ -92,6 +92,21 @@ class MergeStatus(models.TextChoices):
     REVERSED = "reversed", "Reversed"
 
 
+class ReferralSourceType(models.TextChoices):
+    SELF = "self", "Self / Walk-in"
+    DOCTOR = "doctor", "Referring Doctor"
+    CLINIC_HOSPITAL = "clinic_hospital", "Referring Clinic / Hospital"
+    OUTREACH_CAMP = "outreach_camp", "Rural / Health Camp"
+    GOVERNMENT_SCHEME = "government_scheme", "Government Scheme / Programme"
+    OTHER = "other", "Other"
+
+
+class IdentifierVerificationSource(models.TextChoices):
+    NONE = "none", "Unverified"
+    MANUAL_STAFF_SIGHTING = "manual_staff_sighting", "Manual Staff Sighting"
+    EXTERNAL_ABDM = "external_abdm", "External ABDM Verification"
+
+
 class Patient(NonDeletableModelMixin):
     """Canonical permanent patient identity across all hospital encounters (`FR-PAT`)."""
 
@@ -145,6 +160,17 @@ class Patient(NonDeletableModelMixin):
         choices=RegistrationSource.choices,
         default=RegistrationSource.COUNTER,
     )
+    is_assisted_registration = models.BooleanField(default=False)
+    shared_phone_belongs_to = models.CharField(max_length=80, null=True, blank=True)
+    referral_source_type = models.CharField(
+        max_length=40,
+        choices=ReferralSourceType.choices,
+        null=True,
+        blank=True,
+    )
+    referring_party_name = models.CharField(max_length=160, null=True, blank=True)
+    referring_contact = models.CharField(max_length=20, null=True, blank=True)
+    referral_notes = models.TextField(null=True, blank=True)
     portal_user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -250,10 +276,16 @@ class PatientIdentifier(NonDeletableModelMixin):
     identifier_value = models.CharField(max_length=100)
     issuing_authority = models.CharField(max_length=100, null=True, blank=True)
     is_verified = models.BooleanField(default=False)
+    verification_source = models.CharField(
+        max_length=40,
+        choices=IdentifierVerificationSource.choices,
+        default=IdentifierVerificationSource.NONE,
+    )
     verified_by_id = models.UUIDField(null=True, blank=True)
     verified_at = models.DateTimeField(null=True, blank=True)
     valid_from = models.DateField(null=True, blank=True)
     valid_to = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -263,7 +295,7 @@ class PatientIdentifier(NonDeletableModelMixin):
                 F("identifier_type"),
                 Coalesce("issuing_authority", Value("")),
                 F("identifier_value"),
-                condition=~Q(identifier_value=""),
+                condition=~Q(identifier_value="") & Q(is_active=True),
                 name="uq_pat_identifier_active",
             )
         ]

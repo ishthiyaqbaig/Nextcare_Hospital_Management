@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Calendar, CheckCircle2, Clock, RefreshCw, XCircle } from "lucide-react";
+import {
+  Bell,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  History,
+  RefreshCw,
+  UserX,
+  XCircle,
+} from "lucide-react";
 
 import { DataTable } from "@/components/shared/DataTable";
 import { FormField, SearchInput } from "@/components/shared/FormControls";
@@ -13,16 +22,23 @@ import { listPatientsApi } from "@/features/patients/api";
 import type { PatientSummary, PreferredLanguage } from "@/features/patients/types";
 
 import {
+  approveAppointmentApi,
   bookAppointmentApi,
   cancelAppointmentApi,
   checkInAppointmentApi,
   createAppointmentIdempotencyKey,
+  getAppointmentHistoryApi,
   getDoctorAvailabilityApi,
   listAppointmentDoctorsApi,
   listAppointmentsApi,
+  markAppointmentNoShowApi,
+  queueAppointmentReminderApi,
+  rejectAppointmentApi,
   rescheduleAppointmentApi,
 } from "./api";
+import { DoctorScheduleManager } from "./DoctorScheduleManager";
 import type {
+  AppointmentHistoryResponse,
   AppointmentItem,
   AppointmentStatus,
   AvailabilitySlot,
@@ -52,10 +68,19 @@ const LABELS = {
     listHeading: "Scheduled & active appointments",
     searchAppts: "Search appointment number, UHID, patient or doctor",
     statusFilter: "Status",
+    approveAction: "Approve",
+    rejectAction: "Reject",
     rescheduleAction: "Reschedule",
     cancelAction: "Cancel",
     checkInAction: "Check in",
-    b3Boundary: "Check-in atomically allocates one Encounter and Queue Token.",
+    noShowAction: "No-show",
+    remindAction: "Remind",
+    historyAction: "History",
+    tabBooking: "Booking & Queue",
+    tabPending: "Pending Patient Requests",
+    tabSchedules: "Doctors & Schedules",
+    b3Boundary:
+      "Pending patient requests require reception approval before check-in. Check-in atomically allocates one Encounter and Queue Token.",
   },
   te: {
     heading: "అపాయింట్‌మెంట్ నిర్వహణ (Appointment Management)",
@@ -77,10 +102,19 @@ const LABELS = {
     listHeading: "అపాయింట్‌మెంట్ల జాబితా",
     searchAppts: "అపాయింట్‌మెంట్ నంబర్, UHID లేదా పేరు వెతకండి",
     statusFilter: "స్థితి (Status)",
+    approveAction: "ఆమోదించు",
+    rejectAction: "తిరస్కరించు",
     rescheduleAction: "సమయం మార్చు",
     cancelAction: "రద్దు చేయి",
     checkInAction: "చెక్-ఇన్",
-    b3Boundary: "చెక్-ఇన్ ద్వారా ఒకేసారి Encounter మరియు క్యూ టోకెన్ జారీ అవుతుంది.",
+    noShowAction: "రాని రోగి",
+    remindAction: "రిమైండర్",
+    historyAction: "చరిత్ర",
+    tabBooking: "బుకింగ్ & క్యూ",
+    tabPending: "పెండింగ్ అభ్యర్థనలు",
+    tabSchedules: "వైద్యులు & షెడ్యూల్స్",
+    b3Boundary:
+      "రోగుల అభ్యర్థనలు చెక్-ఇన్‌కు ముందు రిసెప్షన్ ఆమోదం పొందాలి. చెక్-ఇన్ ద్వారా Encounter మరియు క్యూ టోకెన్ జారీ అవుతుంది.",
   },
 };
 
@@ -112,6 +146,7 @@ function statusTone(status: AppointmentStatus): "ok" | "warn" | "error" | "neutr
     case "in_consultation":
       return "warn";
     case "cancelled":
+    case "rejected":
     case "no_show":
       return "error";
     default:
@@ -173,10 +208,19 @@ export function AppointmentsWorkspace({
   const [cancelReason, setCancelReason] = useState("");
   const [submittingCancel, setSubmittingCancel] = useState(false);
 
+  const [subTab, setSubTab] = useState<"booking" | "pending" | "schedules">("booking");
+  const [rejectTarget, setRejectTarget] = useState<AppointmentItem | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [submittingReject, setSubmittingReject] = useState(false);
+  const [historyData, setHistoryData] = useState<AppointmentHistoryResponse | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
   const bookIdempRef = useRef<{ fp: string; key: string } | null>(null);
   const checkInIdempRef = useRef<{ fp: string; key: string } | null>(null);
   const rescheduleIdempRef = useRef<{ fp: string; key: string } | null>(null);
   const cancelIdempRef = useRef<{ fp: string; key: string } | null>(null);
+  const approveIdempRef = useRef<{ fp: string; key: string } | null>(null);
+  const rejectIdempRef = useRef<{ fp: string; key: string } | null>(null);
 
   const selectedDoctor = useMemo(
     () => doctors.find((d) => d.id === selectedDoctorId) || null,
@@ -501,6 +545,113 @@ export function AppointmentsWorkspace({
     }
   };
 
+  const handleApprove = async (appt: AppointmentItem) => {
+    setError(null);
+    setNotice(null);
+    if (!approveIdempRef.current || approveIdempRef.current.fp !== appt.id) {
+      approveIdempRef.current = { fp: appt.id, key: createAppointmentIdempotencyKey("approve") };
+    }
+    try {
+      const res = await approveAppointmentApi(appt.id, {}, approveIdempRef.current.key);
+      approveIdempRef.current = null;
+      setNotice(`Appointment ${res.data.appointment_number} approved and confirmed.`);
+      await Promise.all([
+        selectedDoctorId ? loadAvailability(selectedDoctorId, bookingDate) : Promise.resolve(),
+        loadAppointments(),
+      ]);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
+  };
+
+  const openReject = (appt: AppointmentItem) => {
+    setRescheduleTarget(null);
+    setCancelTarget(null);
+    setRejectTarget(appt);
+    setRejectReason("");
+    setError(null);
+    setNotice(null);
+  };
+
+  const handleConfirmReject = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    const trimmed = rejectReason.trim();
+    if (!trimmed) {
+      setError("Rejection reason is required.");
+      return;
+    }
+    const fp = `${rejectTarget.id}:${trimmed}`;
+    if (!rejectIdempRef.current || rejectIdempRef.current.fp !== fp) {
+      rejectIdempRef.current = { fp, key: createAppointmentIdempotencyKey("reject") };
+    }
+    setSubmittingReject(true);
+    setError(null);
+    try {
+      const res = await rejectAppointmentApi(
+        rejectTarget.id,
+        { reason: trimmed },
+        rejectIdempRef.current.key,
+      );
+      rejectIdempRef.current = null;
+      setRejectTarget(null);
+      setRejectReason("");
+      setNotice(`Appointment request ${res.data.appointment_number} rejected.`);
+      await loadAppointments();
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSubmittingReject(false);
+    }
+  };
+
+  const handleNoShow = async (appt: AppointmentItem) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await markAppointmentNoShowApi(
+        appt.id,
+        {},
+        createAppointmentIdempotencyKey("noshow"),
+      );
+      setNotice(`Appointment ${res.data.appointment_number} marked as no-show and slot released.`);
+      await Promise.all([
+        selectedDoctorId ? loadAvailability(selectedDoctorId, bookingDate) : Promise.resolve(),
+        loadAppointments(),
+      ]);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
+  };
+
+  const handleRemind = async (appt: AppointmentItem) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await queueAppointmentReminderApi(
+        appt.id,
+        { channel: "in_app" },
+        createAppointmentIdempotencyKey("remind"),
+      );
+      setNotice(`Reminder queued via ${res.data.outbox_event_type} for ${res.data.appointment_number}.`);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
+  };
+
+  const handleOpenHistory = async (appt: AppointmentItem) => {
+    setError(null);
+    setLoadingHistory(true);
+    try {
+      const res = await getAppointmentHistoryApi(appt.id);
+      setHistoryData(res.data);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
   if (loadingInit) {
     return <LoadingState message="Loading doctor profiles and appointment directory..." />;
   }
@@ -517,6 +668,41 @@ export function AppointmentsWorkspace({
         </div>
         <p className="text-sm text-muted">{t.subtitle}</p>
         <p className="text-xs text-muted">{t.b3Boundary}</p>
+        <div className="flex flex-wrap gap-2 pt-2">
+          <Button
+            type="button"
+            variant={subTab === "booking" ? "default" : "secondary"}
+            onClick={() => {
+              setSubTab("booking");
+              setApptStatusFilter("");
+              setPage(1);
+            }}
+          >
+            {t.tabBooking}
+          </Button>
+          {!readOnly && (
+            <>
+              <Button
+                type="button"
+                variant={subTab === "pending" ? "default" : "secondary"}
+                onClick={() => {
+                  setSubTab("pending");
+                  setApptStatusFilter("requested");
+                  setPage(1);
+                }}
+              >
+                {t.tabPending}
+              </Button>
+              <Button
+                type="button"
+                variant={subTab === "schedules" ? "default" : "secondary"}
+                onClick={() => setSubTab("schedules")}
+              >
+                {t.tabSchedules}
+              </Button>
+            </>
+          )}
+        </div>
       </Card>
 
       {error && <ErrorState message={error} />}
@@ -531,7 +717,19 @@ export function AppointmentsWorkspace({
         </Card>
       )}
 
-      {!readOnly && (
+      {!readOnly && subTab === "schedules" && (
+        <DoctorScheduleManager
+          language={language}
+          onChanged={() => {
+            void loadDoctorsAndInitialPatients();
+            if (selectedDoctorId && bookingDate) {
+              void loadAvailability(selectedDoctorId, bookingDate);
+            }
+          }}
+        />
+      )}
+
+      {!readOnly && subTab === "booking" && (
         <Card className="space-y-4">
           <h3 className="text-base font-semibold text-ink">{t.bookSection}</h3>
           <form onSubmit={(e) => void handleBookSubmit(e)} className="space-y-4">
@@ -853,6 +1051,92 @@ export function AppointmentsWorkspace({
         </Card>
       )}
 
+      {rejectTarget && (
+        <Card className="space-y-4 border-amber-300">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-semibold text-ink">
+              Reject {rejectTarget.appointment_number} ({rejectTarget.patient_name})
+            </h3>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setRejectTarget(null)}
+            >
+              Close
+            </Button>
+          </div>
+          <form onSubmit={(e) => void handleConfirmReject(e)} className="space-y-3">
+            <FormField id="reject-reason-input" label="Rejection reason" required>
+              <input
+                id="reject-reason-input"
+                type="text"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Reason for rejecting request"
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+              />
+            </FormField>
+            <div className="flex justify-end gap-2">
+              <Button type="submit" disabled={submittingReject}>
+                {submittingReject ? "Rejecting..." : "Confirm reject"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {historyData && (
+        <Card className="space-y-3 border-primary/40">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-semibold text-ink">
+              History — {historyData.appointment.appointment_number} (
+              {historyData.appointment.patient_name})
+            </h3>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setHistoryData(null)}
+            >
+              Close
+            </Button>
+          </div>
+          <div className="text-xs text-muted">
+            Current status: <strong>{historyData.appointment.status}</strong> • Source:{" "}
+            {historyData.appointment.booking_source}
+            {historyData.appointment.reject_reason
+              ? ` • Reject reason: ${historyData.appointment.reject_reason}`
+              : ""}
+            {historyData.appointment.cancel_reason
+              ? ` • Cancel reason: ${historyData.appointment.cancel_reason}`
+              : ""}
+          </div>
+          {historyData.events.length === 0 ? (
+            <p className="text-sm text-muted">No recorded lifecycle events yet.</p>
+          ) : (
+            <ul className="space-y-2 text-xs">
+              {historyData.events.map((ev) => (
+                <li
+                  key={ev.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2"
+                >
+                  <div>
+                    <span className="font-mono font-semibold text-ink">{ev.action}</span>
+                    {ev.actor_role_code ? ` (${ev.actor_role_code})` : ""}
+                    {ev.reason ? ` — ${ev.reason}` : ""}
+                  </div>
+                  <span className="text-muted">
+                    {new Date(ev.occurred_at).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {subTab !== "schedules" && (
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-ink">
@@ -906,8 +1190,9 @@ export function AppointmentsWorkspace({
               className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
             >
               <option value="">All statuses</option>
-              <option value="confirmed">Confirmed</option>
               <option value="requested">Requested</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="rejected">Rejected</option>
               <option value="cancelled">Cancelled</option>
               <option value="completed">Completed</option>
               <option value="no_show">No show</option>
@@ -984,34 +1269,75 @@ export function AppointmentsWorkspace({
               {
                 key: "actions",
                 header: "Actions",
-                render: (r) =>
-                  !readOnly && (r.status === "confirmed" || r.status === "requested") ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        onClick={() => void handleCheckIn(r)}
-                      >
-                        {t.checkInAction}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => openReschedule(r)}
-                      >
-                        {t.rescheduleAction}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => openCancel(r)}
-                      >
-                        <XCircle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                        {t.cancelAction}
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-muted">—</span>
-                  ),
+                render: (r) => (
+                  <div className="flex flex-wrap gap-2">
+                    {!readOnly && r.status === "requested" && (
+                      <>
+                        <Button type="button" onClick={() => void handleApprove(r)}>
+                          {t.approveAction}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => openReject(r)}
+                        >
+                          {t.rejectAction}
+                        </Button>
+                      </>
+                    )}
+                    {!readOnly && r.status === "confirmed" && (
+                      <>
+                        <Button type="button" onClick={() => void handleCheckIn(r)}>
+                          {t.checkInAction}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => void handleNoShow(r)}
+                        >
+                          <UserX className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                          {t.noShowAction}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => void handleRemind(r)}
+                        >
+                          <Bell className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                          {t.remindAction}
+                        </Button>
+                      </>
+                    )}
+                    {!readOnly && (r.status === "confirmed" || r.status === "requested") && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => openReschedule(r)}
+                        >
+                          {t.rescheduleAction}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => openCancel(r)}
+                        >
+                          <XCircle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                          {t.cancelAction}
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={loadingHistory}
+                      onClick={() => void handleOpenHistory(r)}
+                    >
+                      <History className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                      {t.historyAction}
+                    </Button>
+                  </div>
+                ),
               },
             ]}
           />
@@ -1039,6 +1365,7 @@ export function AppointmentsWorkspace({
           </div>
         )}
       </Card>
+      )}
     </div>
   );
 }

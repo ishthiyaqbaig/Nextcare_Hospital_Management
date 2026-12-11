@@ -1,7 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.appointments.models import Appointment, QueueToken
+from apps.appointments.models import Appointment, QueueToken, VisitType
 from apps.billing.models import Invoice, InvoiceItem
 from apps.common.pdf import format_ist_datetime
 from apps.laboratory.models import LabReport
@@ -74,7 +74,11 @@ class PatientPortalAppointmentSerializer(serializers.ModelSerializer):
             "start_at_ist",
             "end_at_ist",
             "visit_type",
+            "booking_source",
             "status",
+            "remarks",
+            "reject_reason",
+            "cancel_reason",
             "department_name",
             "doctor_name",
             "consultation_room_label",
@@ -90,6 +94,26 @@ class PatientPortalAppointmentSerializer(serializers.ModelSerializer):
 
     def get_end_at_ist(self, obj: Appointment) -> str:
         return format_ist_datetime(obj.end_at)
+
+
+class PatientPortalAppointmentRequestSerializer(serializers.Serializer):
+    doctor_id = serializers.UUIDField()
+    department_id = serializers.UUIDField(required=False, allow_null=True)
+    start_at = serializers.DateTimeField()
+    end_at = serializers.DateTimeField(required=False, allow_null=True)
+    visit_type = serializers.ChoiceField(
+        choices=VisitType.choices, required=False, default=VisitType.NEW
+    )
+    remarks = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default=""
+    )
+
+    def validate_remarks(self, value: str) -> str:
+        return (value or "").strip()
+
+
+class PatientPortalAppointmentCancelSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, allow_blank=False, trim_whitespace=True)
 
 
 class PatientPortalQueueSerializer(serializers.ModelSerializer):

@@ -34,10 +34,44 @@ export interface PatientPortalAppointment {
   start_at_ist: string;
   end_at_ist: string;
   visit_type: string;
+  booking_source?: string;
   status: string;
+  remarks?: string;
+  reject_reason?: string;
+  cancel_reason?: string;
   department_name: string;
   doctor_name: string;
   consultation_room_label: string;
+}
+
+export interface PatientPortalDoctorOption {
+  id: string;
+  display_name: string;
+  department_id: string;
+  department_name: string;
+  specialization_name: string | null;
+  consultation_duration_minutes: number;
+  consultation_room_label: string | null;
+}
+
+export interface PatientPortalAvailabilitySlot {
+  schedule_id: string;
+  start_at: string;
+  end_at: string;
+  start_ist: string;
+  end_ist: string;
+  status: "available" | "booked" | "blocked";
+  remaining_capacity: number;
+}
+
+export interface PatientPortalAvailability {
+  doctor_id: string;
+  doctor_name: string;
+  department_id: string;
+  department_name: string;
+  date_ist: string;
+  timezone: string;
+  slots: PatientPortalAvailabilitySlot[];
 }
 
 export interface PatientPortalQueueToken {
@@ -215,6 +249,63 @@ export async function getPatientPortalMe(): Promise<PatientPortalProfile> {
 
 export function listPatientPortalAppointments(page = 1) {
   return listPaginated<PatientPortalAppointment>("/patient/appointments/", page);
+}
+
+export function listPatientPortalDoctors(page = 1) {
+  return listPaginated<PatientPortalDoctorOption>("/patient/doctors/", page);
+}
+
+export async function getPatientPortalAvailability(
+  doctorId: string,
+  dateIst: string,
+): Promise<PatientPortalAvailability> {
+  const sp = new URLSearchParams({ doctor_id: doctorId, date: dateIst });
+  const res = await apiRequest<PatientPortalAvailability>(
+    `/patient/availability/?${sp.toString()}`,
+  );
+  return res.data;
+}
+
+export async function requestPatientPortalAppointment(
+  payload: {
+    doctor_id: string;
+    department_id?: string;
+    start_at: string;
+    end_at?: string;
+    visit_type: "new" | "follow_up" | "urgent";
+    remarks?: string;
+  },
+  idempotencyKey: string,
+): Promise<PatientPortalAppointment> {
+  const res = await apiRequest<PatientPortalAppointment>("/patient/appointments/", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function cancelPatientPortalAppointment(
+  appointmentId: string,
+  reason: string,
+  idempotencyKey: string,
+): Promise<PatientPortalAppointment> {
+  const res = await apiRequest<PatientPortalAppointment>(
+    `/patient/appointments/${encodeURIComponent(appointmentId)}/cancel/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  return res.data;
+}
+
+export function createPatientAppointmentIdempotencyKey(action: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `pat-${action}-${crypto.randomUUID()}`;
+  }
+  return `pat-${action}-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
 export function listPatientPortalQueueStatus(page = 1) {
