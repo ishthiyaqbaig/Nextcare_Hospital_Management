@@ -15,6 +15,7 @@ import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import type { PreferredLanguage } from "@/features/patients/types";
 import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
+import { InventoryWorkspace } from "@/features/inventory/InventoryWorkspace";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { useAuth } from "./authContextHelpers";
@@ -90,6 +91,8 @@ export function WorkspaceView({
         <BillingWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "finance" ? (
         <FinanceWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "supply-chain" && safeActiveTab !== "Purchase orders" ? (
+        <InventoryWorkspace activeTab={safeActiveTab} />
       ) : portal.slug === "doctor" &&
         (safeActiveTab === "Overview" ||
           safeActiveTab === "Consultations" ||

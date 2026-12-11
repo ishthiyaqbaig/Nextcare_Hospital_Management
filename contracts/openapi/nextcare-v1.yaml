@@ -230,8 +230,696 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/inventory/stores/:
+    get:
+      operationId: api_v1_inventory_stores_list
+      summary: List inventory stores
+      description: >-
+        Lists stores in the supply-chain workspace. R-13 assigned-store scoping
+        remains unresolved; the current API applies its configured role and
+        hospital-scope permissions and does not enforce store-level access.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: search
+        in: query
+        description: Case-insensitive search across store code, name, and location description.
+        schema:
+          type: string
+      - name: active_only
+        in: query
+        description: Filter by active state.
+        schema:
+          type: boolean
+      - name: ordering
+        in: query
+        description: Store ordering field.
+        schema:
+          type: string
+          enum: [store_code, -store_code, name, -name]
+          default: store_code
+      responses:
+        '200':
+          description: Paginated stores.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+    post:
+      operationId: api_v1_inventory_stores_create
+      summary: Create an inventory store
+      description: Creates and audits a store master record.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreCreateRequest'
+      responses:
+        '201':
+          description: Store created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+  /api/v1/inventory/stores/{store_id}/:
+    parameters:
+    - name: store_id
+      in: path
+      required: true
+      description: Store UUID.
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: api_v1_inventory_stores_retrieve
+      summary: Retrieve an inventory store
+      description: >-
+        Retrieves one store. R-13 assigned-store scoping remains unresolved;
+        store-level access is not enforced by this API.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Store record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    patch:
+      operationId: api_v1_inventory_stores_partial_update
+      summary: Update inventory store fields
+      description: Updates and audits the supplied store fields. Empty patches are rejected.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorePatchRequest'
+      responses:
+        '200':
+          description: Store updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /api/v1/inventory/items/:
+    get:
+      operationId: api_v1_inventory_items_list
+      summary: List inventory items
+      description: >-
+        Lists item master records in the supply-chain workspace. R-13
+        assigned-store scoping remains unresolved; the current API applies its
+        configured role and hospital-scope permissions and does not enforce
+        store-level access.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: search
+        in: query
+        description: Case-insensitive search across item code, name, and category.
+        schema:
+          type: string
+      - name: active_only
+        in: query
+        description: Filter by active state.
+        schema:
+          type: boolean
+      - name: ordering
+        in: query
+        description: Item ordering field.
+        schema:
+          type: string
+          enum: [item_code, -item_code, item_name, -item_name]
+          default: item_code
+      responses:
+        '200':
+          description: Paginated items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItemListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+    post:
+      operationId: api_v1_inventory_items_create
+      summary: Create an inventory item
+      description: Creates and audits an item master record.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryItemCreateRequest'
+      responses:
+        '201':
+          description: Item created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+  /api/v1/inventory/items/{item_id}/:
+    parameters:
+    - name: item_id
+      in: path
+      required: true
+      description: Inventory item UUID.
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: api_v1_inventory_items_retrieve
+      summary: Retrieve an inventory item
+      description: Retrieves one item master record.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Item record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItemResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    patch:
+      operationId: api_v1_inventory_items_partial_update
+      summary: Update inventory item fields
+      description: Updates and audits the supplied item fields. Empty patches are rejected.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryItemPatchRequest'
+      responses:
+        '200':
+          description: Item updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /api/v1/inventory/batches/:
+    get:
+      operationId: api_v1_inventory_batches_list
+      summary: List recorded stock batches
+      description: >-
+        Lists recorded stock batches for read-only visibility. This operation
+        does not create batches or change quantities or status. R-13
+        assigned-store scoping remains unresolved; store-level access is not
+        enforced by this API.
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: item_id
+        in: query
+        description: Filter by inventory item UUID.
+        schema:
+          type: string
+          format: uuid
+      - name: store_id
+        in: query
+        description: Filter by store UUID.
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        description: Filter by batch status.
+        schema:
+          type: string
+          enum: [available, quarantined, expired, blocked]
+      responses:
+        '200':
+          description: Paginated read-only batch records.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockBatchListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: One-based page number.
+      schema:
+        type: integer
+        minimum: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: Number of records per page (maximum 100; default 20).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+  responses:
+    AuthenticationError:
+      description: Authentication credentials are missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    PermissionError:
+      description: The active workspace grant or permission is insufficient.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    NotFoundError:
+      description: The requested store or item was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
   schemas:
+    Store:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        store_code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        location_description:
+          type: string
+          nullable: true
+          maxLength: 200
+        store_type:
+          type: string
+          enum: [pharmacy, general, central, department]
+        is_active:
+          type: boolean
+          default: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required: [id, store_code, name, store_type, is_active, created_at]
+    StoreCreateRequest:
+      type: object
+      properties:
+        store_code:
+          type: string
+          maxLength: 30
+          description: Trimmed and normalized to uppercase by the API.
+        name:
+          type: string
+          maxLength: 120
+        location_description:
+          type: string
+          nullable: true
+          maxLength: 200
+        store_type:
+          type: string
+          enum: [pharmacy, general, central, department]
+        is_active:
+          type: boolean
+          default: true
+      required: [store_code, name, store_type]
+    StorePatchRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        location_description:
+          type: string
+          nullable: true
+          maxLength: 200
+        store_type:
+          type: string
+          enum: [pharmacy, general, central, department]
+        is_active:
+          type: boolean
+    InventoryItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        item_code:
+          type: string
+          maxLength: 60
+        item_name:
+          type: string
+          maxLength: 180
+        category:
+          type: string
+          maxLength: 60
+        unit_of_measure:
+          type: string
+          maxLength: 30
+        reorder_level:
+          type: string
+          pattern: '^\d{1,9}(\.\d{1,3})?$'
+          example: '2.500'
+        is_batch_tracked:
+          type: boolean
+          default: false
+        is_expiry_tracked:
+          type: boolean
+          default: false
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - id
+      - item_code
+      - item_name
+      - category
+      - unit_of_measure
+      - reorder_level
+      - is_batch_tracked
+      - is_expiry_tracked
+      - is_active
+    InventoryItemCreateRequest:
+      type: object
+      properties:
+        item_code:
+          type: string
+          maxLength: 60
+          description: Trimmed and normalized to uppercase by the API.
+        item_name:
+          type: string
+          maxLength: 180
+        category:
+          type: string
+          maxLength: 60
+        unit_of_measure:
+          type: string
+          maxLength: 30
+        reorder_level:
+          type: string
+          pattern: '^\d{1,9}(\.\d{1,3})?$'
+          example: '2.500'
+        is_batch_tracked:
+          type: boolean
+          default: false
+        is_expiry_tracked:
+          type: boolean
+          default: false
+        is_active:
+          type: boolean
+          default: true
+      required: [item_code, item_name, category, unit_of_measure, reorder_level]
+    InventoryItemPatchRequest:
+      type: object
+      minProperties: 1
+      properties:
+        item_name:
+          type: string
+          maxLength: 180
+        category:
+          type: string
+          maxLength: 60
+        unit_of_measure:
+          type: string
+          maxLength: 30
+        reorder_level:
+          type: string
+          pattern: '^\d{1,9}(\.\d{1,3})?$'
+          example: '2.500'
+        is_batch_tracked:
+          type: boolean
+        is_expiry_tracked:
+          type: boolean
+        is_active:
+          type: boolean
+    StockBatch:
+      type: object
+      readOnly: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        inventory_item_id:
+          type: string
+          format: uuid
+        item_code:
+          type: string
+        item_name:
+          type: string
+        store_id:
+          type: string
+          format: uuid
+        store_code:
+          type: string
+        store_name:
+          type: string
+        batch_number:
+          type: string
+          nullable: true
+          maxLength: 80
+        received_at:
+          type: string
+          format: date-time
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        unit_cost:
+          type: string
+          pattern: '^\d{1,12}(\.\d{1,2})?$'
+        quantity_on_hand:
+          type: string
+          pattern: '^\d{1,9}(\.\d{1,3})?$'
+        status:
+          type: string
+          enum: [available, quarantined, expired, blocked]
+      required:
+      - id
+      - inventory_item_id
+      - item_code
+      - item_name
+      - store_id
+      - store_code
+      - store_name
+      - received_at
+      - unit_cost
+      - quantity_on_hand
+      - status
+    ApiMeta:
+      type: object
+      properties:
+        request_id:
+          type: string
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        pagination:
+          allOf:
+          - $ref: '#/components/schemas/PaginationMeta'
+          nullable: true
+      required: [request_id, timestamp, pagination]
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        page_size:
+          type: integer
+          nullable: true
+        count:
+          type: integer
+        total_pages:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+      required: [page, page_size, count, total_pages, next, previous]
+    StoreResponse:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/Store'
+        meta:
+          $ref: '#/components/schemas/ApiMeta'
+        links:
+          type: object
+          nullable: true
+          additionalProperties: true
+      required: [data, meta, links]
+    StoreListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Store'
+        meta:
+          $ref: '#/components/schemas/ApiMeta'
+        links:
+          type: object
+          nullable: true
+          additionalProperties: true
+      required: [data, meta, links]
+    InventoryItemResponse:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/InventoryItem'
+        meta:
+          $ref: '#/components/schemas/ApiMeta'
+        links:
+          type: object
+          nullable: true
+          additionalProperties: true
+      required: [data, meta, links]
+    InventoryItemListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryItem'
+        meta:
+          $ref: '#/components/schemas/ApiMeta'
+        links:
+          type: object
+          nullable: true
+          additionalProperties: true
+      required: [data, meta, links]
+    StockBatchListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockBatch'
+        meta:
+          $ref: '#/components/schemas/ApiMeta'
+        links:
+          type: object
+          nullable: true
+          additionalProperties: true
+      required: [data, meta, links]
+    ApiErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              nullable: true
+            request_id:
+              type: string
+              nullable: true
+            retryable:
+              type: boolean
+            field_errors:
+              nullable: true
+          required: [code, message, details, request_id, retryable, field_errors]
+      required: [error]
     LoginRequestRequest:
       type: object
       properties:

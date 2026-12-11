@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "apps.integration",
     "apps.billing",
     "apps.payments",
+    "apps.inventory",
     # NextCare clinical HMS apps (Developer B)
     "apps.patients",
     "apps.appointments",
