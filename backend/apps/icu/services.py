@@ -283,37 +283,48 @@ def _try_notify_icu_event(
     priority: str = NotificationPriority.NORMAL,
     action_path: str = "/icu",
 ) -> None:
-    grants = WorkspaceGrant.objects.select_related("user_role", "user_role__role").filter(
-        workspace__slug=workspace_slug,
-        revoked_at__isnull=True,
-        user__is_active=True,
-    )
-    if department_id is not None:
-        grants = grants.filter(
-            Q(user_role__department_id=department_id)
-            | Q(user_role__role__code__in=["R-01", "R-02"])
+    try:
+        grants = WorkspaceGrant.objects.select_related(
+            "user_role", "user_role__role", "user_role__user"
+        ).filter(
+            workspace__slug=workspace_slug,
+            revoked_at__isnull=True,
+            user_role__is_active=True,
+            user_role__user__is_active=True,
         )
-    recipient_ids = list(grants.values_list("user_id", flat=True).distinct()[:50])
+        if department_id is not None:
+            grants = grants.filter(
+                Q(user_role__department_id=department_id)
+                | Q(user_role__role__code__in=["R-01", "R-02"])
+            )
+        recipient_ids = list(
+            grants.values_list("user_role__user_id", flat=True).distinct()[:50]
+        )
+    except Exception:
+        logger.exception("ICU notification recipient resolution failed for event_type=%s", event_type)
+        return
+
     for uid in recipient_ids:
         try:
-            Notification.objects.get_or_create(
-                recipient_user_id=uid,
-                event_key=event_key[:180],
-                defaults={
-                    "event_type": event_type,
-                    "module_code": "FR-ICU",
-                    "resource_type": resource_type,
-                    "resource_id": resource_id,
-                    "workspace_slug": workspace_slug,
-                    "department_id": department_id,
-                    "title": title[:160],
-                    "message": message[:400],
-                    "priority": priority,
-                    "action_path": action_path[:200],
-                    "correlation_id": correlation_id,
-                    "created_by": created_by,
-                },
-            )
+            with transaction.atomic():
+                Notification.objects.get_or_create(
+                    recipient_user_id=uid,
+                    event_key=event_key[:180],
+                    defaults={
+                        "event_type": event_type,
+                        "module_code": "FR-ICU",
+                        "resource_type": resource_type,
+                        "resource_id": resource_id,
+                        "workspace_slug": workspace_slug,
+                        "department_id": department_id,
+                        "title": title[:160],
+                        "message": message[:400],
+                        "priority": priority,
+                        "action_path": action_path[:200],
+                        "correlation_id": correlation_id,
+                        "created_by": created_by,
+                    },
+                )
         except Exception:
             logger.exception("ICU notification write failed for recipient_id=%s", uid)
 
