@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "apps.emergency.apps.EmergencyConfig",
     "apps.operation_theatre.apps.OperationTheatreConfig",
     "apps.icu.apps.IcuConfig",
+    "apps.maternity.apps.MaternityConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -285,6 +286,24 @@ SPECTACULAR_SETTINGS = {
         "RescheduleRequestStatusEnum": "apps.patients.models.RescheduleRequestStatus",
         "PortalFeedbackCategoryEnum": "apps.patients.models.PortalFeedbackCategory",
         "IoCategoryEnum": "apps.nursing.models.IoCategory",
+        "MaternityRiskCategoryEnum": "apps.maternity.models.MaternityRiskCategory",
+        "MaternityEpisodeStatusEnum": "apps.maternity.models.MaternityEpisodeStatus",
+        "MaternityEpisodeTransitionStatusEnum": (
+            ("antenatal_admitted", "antenatal_admitted"),
+            ("in_labour", "in_labour"),
+            ("delivered_postnatal", "delivered_postnatal"),
+        ),
+        "MaternalRhStatusEnum": "apps.maternity.models.MaternalRhStatus",
+        "LabourOnsetTypeEnum": "apps.maternity.models.LabourOnsetType",
+        "DeliveryModeEnum": "apps.maternity.models.DeliveryMode",
+        "MaternalDeliveryOutcomeEnum": "apps.maternity.models.MaternalDeliveryOutcome",
+        "NewbornDeliveryOutcomeEnum": "apps.maternity.models.NewbornDeliveryOutcome",
+        "NewbornCareStatusEnum": "apps.maternity.models.NewbornCareStatus",
+        "NewbornFeedingMethodEnum": "apps.maternity.models.NewbornFeedingMethod",
+        "PostnatalSubjectTypeEnum": "apps.maternity.models.PostnatalSubjectType",
+        "MaternityBloodIndicationEnum": "apps.maternity.models.MaternityBloodIndication",
+        "BloodGroupEnum": "apps.patients.models.BloodGroup",
+        "BloodRequestPriorityEnum": (("routine", "routine"), ("urgent", "urgent")),
     },
 }
 

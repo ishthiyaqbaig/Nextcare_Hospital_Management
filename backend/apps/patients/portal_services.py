@@ -31,7 +31,10 @@ from apps.emr.models import NoteStatus
 from apps.iam.models import AccountState, IdentityType, PermissionAction, User
 from apps.iam.services import active_grants_for_user, has_scoped_permission
 from apps.ipd.models import Admission, AdmissionStatus, DischargeSummary
-from apps.notifications.services import try_notify_scoped_recipients
+from apps.notifications.services import (
+    create_notifications_for_users,
+    try_notify_scoped_recipients,
+)
 from apps.opd.models import Encounter, EncounterStatus, OpdFollowUpPlan
 from apps.payments.models import Payment, Refund
 from apps.payments.services import request_refund
@@ -1130,6 +1133,49 @@ def decide_appointment_reschedule_request(
             outcome=AuditOutcome.SUCCESS,
             after_snapshot={"status": resched_req.status, "appointment_id": str(resched_req.appointment_id)},
         )
+        recipients = [
+            u
+            for u in {
+                resched_req.patient.portal_user_id: resched_req.patient.portal_user,
+                resched_req.requested_by_id: resched_req.requested_by,
+            }.values()
+            if u is not None
+        ]
+        if recipients:
+            ev_type = (
+                "APPOINTMENT_RESCHEDULE_APPROVED"
+                if decision == "approve"
+                else "APPOINTMENT_RESCHEDULE_REJECTED"
+            )
+            title = (
+                f"Reschedule Approved ({resched_req.request_number})"
+                if decision == "approve"
+                else f"Reschedule Rejected ({resched_req.request_number})"
+            )
+            msg = (
+                f"Your reschedule request {resched_req.request_number} was approved."
+                if decision == "approve"
+                else f"Your reschedule request {resched_req.request_number} was rejected. {remarks}".strip()
+            )
+            try:
+                with transaction.atomic():
+                    create_notifications_for_users(
+                        recipient_users=recipients,
+                        event_type=ev_type,
+                        event_key=f"por-resched-decide-{resched_req.id}-{decision}",
+                        title=title,
+                        message=msg,
+                        resource_type="PatientAppointmentRescheduleRequest",
+                        resource_id=resched_req.id,
+                        module_code="FR-POR",
+                        workspace_slug="patient",
+                        department_id=resched_req.requested_department_id,
+                        action_path="/portal/patient",
+                        correlation_id=getattr(request, "request_id", None),
+                        created_by=request.user,
+                    )
+            except Exception:
+                pass
         return 200, {"request_id": str(resched_req.id)}
 
     _, body, replayed = execute_idempotent_operation(
@@ -1284,7 +1330,7 @@ def get_portal_consultations(*, patient: Patient) -> dict[str, Any]:
     encounters = (
         Encounter.objects.select_related("department", "doctor", "doctor__user")
         .filter(patient=patient, status=EncounterStatus.COMPLETED)
-        .prefetch_related("diagnoses", "clinical_notes", "prescriptions")
+        .prefetch_related("clinical_diagnoses", "clinical_notes", "prescriptions")
         .order_by("-completed_at", "-created_at")[:50]
     )
     for enc in encounters:

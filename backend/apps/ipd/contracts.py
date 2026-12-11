@@ -410,7 +410,7 @@ def admit_patient_from_emergency_contract(
     return adm
 
 
-def admit_patient_to_icu_contract(
+def _admit_patient_from_specialty_contract(
     *,
     request,
     hospital,
@@ -418,6 +418,10 @@ def admit_patient_to_icu_contract(
     target_department,
     attending_doctor,
     admission_source: str,
+    admission_category: str,
+    specialty_label: str,
+    audit_action: str,
+    event_key_prefix: str,
     provisional_diagnosis: str,
     chief_complaint: str = "",
     clinical_summary: str = "",
@@ -431,7 +435,7 @@ def admit_patient_to_icu_contract(
     actor_role_code: str,
     correlation_id: uuid.UUID,
 ) -> Admission:
-    """Create canonical IPD Admission with AdmissionCategory.ICU inside caller's transaction."""
+    """Create canonical IPD Admission for a clinical specialty inside caller's transaction."""
     from django.core.exceptions import PermissionDenied
     from rest_framework.exceptions import ValidationError
 
@@ -448,7 +452,6 @@ def admit_patient_to_icu_contract(
     )
 
     from .models import (
-        AdmissionCategory,
         AdmissionSource,
         AdmissionTeamMember,
         AdmissionTeamRole,
@@ -464,7 +467,7 @@ def admit_patient_to_icu_contract(
     if not target_department.is_active or not target_department.is_clinical:
         raise NextCareApiError(
             code="INVALID_DEPARTMENT",
-            message="Target ICU department must be active and clinical.",
+            message=f"Target {specialty_label} department must be active and clinical.",
             status_code=400,
         )
     if (
@@ -504,12 +507,12 @@ def admit_patient_to_icu_contract(
         if not bed_exception_approved or not bed_exception_reason.strip():
             raise NextCareApiError(
                 code="BED_REQUIRED_FOR_ADMISSION",
-                message="Valid ICU bed_id is required unless an approved bed exception reason is supplied.",
+                message=f"Valid {specialty_label} bed_id is required unless an approved bed exception reason is supplied.",
                 status_code=409,
             )
         if actor_role_code not in ("R-01", "R-03"):
             raise PermissionDenied(
-                "Only R-01 or R-03 may approve an ICU admission without bed allocation."
+                f"Only R-01 or R-03 may approve a {specialty_label} admission without bed allocation."
             )
     else:
         if bed_exception_approved:
@@ -522,7 +525,7 @@ def admit_patient_to_icu_contract(
         if preview_bed is None:
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND",
-                message="Selected ICU bed was not found.",
+                message=f"Selected {specialty_label} bed was not found.",
                 status_code=404,
             )
 
@@ -537,7 +540,7 @@ def admit_patient_to_icu_contract(
         encounter=encounter,
         er_referral_reference=er_referral_reference,
         admission_source=admission_source,
-        admission_category=AdmissionCategory.ICU,
+        admission_category=admission_category,
         department=target_department,
         admitting_doctor=attending_doctor,
         attending_doctor=attending_doctor,
@@ -564,7 +567,7 @@ def admit_patient_to_icu_contract(
             encounter=encounter,
             actor_user=actor_user,
             isolation_precaution=bool(isolation_required),
-            notes=f"ICU Admission {adm_num}",
+            notes=f"{specialty_label} Admission {adm_num}",
             correlation_id=correlation_id,
         )
         adm.current_bed = bed_obj
@@ -580,7 +583,7 @@ def admit_patient_to_icu_contract(
         is_active=True,
         assigned_at=now,
         assigned_by=actor_user,
-        notes=f"ICU admission primary doctor ({adm_num})",
+        notes=f"{specialty_label} admission primary doctor ({adm_num})",
     )
     _emit_ipd_admission_outbox(
         event_action="admitted",
@@ -593,7 +596,7 @@ def admit_patient_to_icu_contract(
         request=request,
         actor_user=actor_user,
         actor_role_code=actor_role_code,
-        action="ipd.admitted_to_icu",
+        action=audit_action,
         module_code="FR-IPD",
         resource_type="Admission",
         resource_id=adm.id,
@@ -608,9 +611,9 @@ def admit_patient_to_icu_contract(
     _try_notify_ipd_event(
         workspace_slug="ipd",
         event_type="ipd.admitted",
-        event_key=f"ipd-icu-admit-{adm.id}",
-        title=f"ICU Admission {adm.admission_number}",
-        message=f"Patient admitted to ICU under {target_department.name}.",
+        event_key=f"{event_key_prefix}-{adm.id}",
+        title=f"{specialty_label} Admission {adm.admission_number}",
+        message=f"Patient admitted to {specialty_label} under {target_department.name}.",
         admission_id=adm.id,
         department_id=target_department.id,
         correlation_id=correlation_id,
@@ -630,6 +633,104 @@ def admit_patient_to_icu_contract(
         )
     )
     return adm
+
+
+def admit_patient_to_icu_contract(
+    *,
+    request,
+    hospital,
+    patient,
+    target_department,
+    attending_doctor,
+    admission_source: str,
+    provisional_diagnosis: str,
+    chief_complaint: str = "",
+    clinical_summary: str = "",
+    encounter=None,
+    er_referral_reference: str = "",
+    bed_id: uuid.UUID | None = None,
+    bed_exception_approved: bool = False,
+    bed_exception_reason: str = "",
+    isolation_required: bool = False,
+    actor_user,
+    actor_role_code: str,
+    correlation_id: uuid.UUID,
+) -> Admission:
+    """Create canonical IPD Admission with AdmissionCategory.ICU inside caller's transaction."""
+    from .models import AdmissionCategory
+
+    return _admit_patient_from_specialty_contract(
+        request=request,
+        hospital=hospital,
+        patient=patient,
+        target_department=target_department,
+        attending_doctor=attending_doctor,
+        admission_source=admission_source,
+        admission_category=AdmissionCategory.ICU,
+        specialty_label="ICU",
+        audit_action="ipd.admitted_to_icu",
+        event_key_prefix="ipd-icu-admit",
+        provisional_diagnosis=provisional_diagnosis,
+        chief_complaint=chief_complaint,
+        clinical_summary=clinical_summary,
+        encounter=encounter,
+        er_referral_reference=er_referral_reference,
+        bed_id=bed_id,
+        bed_exception_approved=bed_exception_approved,
+        bed_exception_reason=bed_exception_reason,
+        isolation_required=isolation_required,
+        actor_user=actor_user,
+        actor_role_code=actor_role_code,
+        correlation_id=correlation_id,
+    )
+
+
+def admit_patient_to_maternity_contract(
+    *,
+    request,
+    hospital,
+    patient,
+    target_department,
+    attending_doctor,
+    admission_source: str,
+    provisional_diagnosis: str,
+    chief_complaint: str = "",
+    clinical_summary: str = "",
+    encounter=None,
+    bed_id: uuid.UUID | None = None,
+    bed_exception_approved: bool = False,
+    bed_exception_reason: str = "",
+    isolation_required: bool = False,
+    actor_user,
+    actor_role_code: str,
+    correlation_id: uuid.UUID,
+) -> Admission:
+    """Create canonical IPD Admission with AdmissionCategory.MATERNITY inside caller's transaction."""
+    from .models import AdmissionCategory
+
+    return _admit_patient_from_specialty_contract(
+        request=request,
+        hospital=hospital,
+        patient=patient,
+        target_department=target_department,
+        attending_doctor=attending_doctor,
+        admission_source=admission_source,
+        admission_category=AdmissionCategory.MATERNITY,
+        specialty_label="Maternity",
+        audit_action="ipd.admitted_to_maternity",
+        event_key_prefix="ipd-mat-admit",
+        provisional_diagnosis=provisional_diagnosis,
+        chief_complaint=chief_complaint,
+        clinical_summary=clinical_summary,
+        encounter=encounter,
+        bed_id=bed_id,
+        bed_exception_approved=bed_exception_approved,
+        bed_exception_reason=bed_exception_reason,
+        isolation_required=isolation_required,
+        actor_user=actor_user,
+        actor_role_code=actor_role_code,
+        correlation_id=correlation_id,
+    )
 
 
 def sync_admission_bed_from_icu_contract(
@@ -701,24 +802,28 @@ def sync_admission_bed_from_icu_contract(
     return admission
 
 
-def complete_ipd_discharge_from_icu_contract(
+def _complete_ipd_discharge_from_specialty_contract(
     *,
     request,
     admission: Admission,
     discharge_type: str,
     final_diagnosis: str,
     hospital_course: str,
+    source_module: str,
+    specialty_label: str,
+    audit_action: str,
+    event_key_prefix: str,
     procedures_performed: str = "",
     discharge_medications_note: str = "",
     follow_up_instructions: str = "",
     follow_up_date=None,
-    condition_at_discharge: str = "Critical / Discharged",
+    condition_at_discharge: str = "Stable / Discharged",
     discharge_notes: str = "",
     actor_user,
     actor_role_code: str,
     correlation_id: uuid.UUID,
 ) -> Admission:
-    """Finalize IPD discharge, release ICU bed into cleaning, and create DischargeSummary + EMR note."""
+    """Finalize IPD discharge, release bed into cleaning, and create DischargeSummary + EMR note."""
     from django.apps import apps as django_apps
 
     from apps.administration.services import allocate_sequence_number
@@ -754,7 +859,7 @@ def complete_ipd_discharge_from_icu_contract(
             bed_id=admission.current_bed_id,
             allocation_id=admission.active_bed_allocation_id,
             actor_user=actor_user,
-            reason=f"ICU/IPD Discharge {admission.admission_number} ({discharge_type})",
+            reason=f"{specialty_label}/IPD Discharge {admission.admission_number} ({discharge_type})",
             correlation_id=correlation_id,
         )
 
@@ -785,7 +890,7 @@ def complete_ipd_discharge_from_icu_contract(
             clinical_note=emr_note,
             version_number=1,
             content={
-                "source": "FR-ICU",
+                "source": source_module,
                 "admission_number": admission.admission_number,
                 "summary_number": dsum_num,
                 "discharge_type": discharge_type,
@@ -854,9 +959,9 @@ def complete_ipd_discharge_from_icu_contract(
         _try_notify_ipd_event(
             workspace_slug=target_ws,
             event_type="ipd.discharged",
-            event_key=f"ipd-icu-disch-{admission.id}-{target_ws}",
-            title=f"ICU Patient discharged ({admission.admission_number})",
-            message=f"Admission {admission.admission_number} discharged from ICU ({dsum.discharge_type}); summary {dsum.summary_number} finalized.",
+            event_key=f"{event_key_prefix}-{admission.id}-{target_ws}",
+            title=f"{specialty_label} Patient discharged ({admission.admission_number})",
+            message=f"Admission {admission.admission_number} discharged from {specialty_label} ({dsum.discharge_type}); summary {dsum.summary_number} finalized.",
             admission_id=admission.id,
             department_id=admission.department_id,
             correlation_id=correlation_id,
@@ -866,7 +971,7 @@ def complete_ipd_discharge_from_icu_contract(
         request=request,
         actor_user=actor_user,
         actor_role_code=actor_role_code,
-        action="ipd.discharged_from_icu",
+        action=audit_action,
         module_code="FR-IPD",
         resource_type="Admission",
         resource_id=admission.id,
@@ -891,3 +996,83 @@ def complete_ipd_discharge_from_icu_contract(
         )
     )
     return admission
+
+
+def complete_ipd_discharge_from_icu_contract(
+    *,
+    request,
+    admission: Admission,
+    discharge_type: str,
+    final_diagnosis: str,
+    hospital_course: str,
+    procedures_performed: str = "",
+    discharge_medications_note: str = "",
+    follow_up_instructions: str = "",
+    follow_up_date=None,
+    condition_at_discharge: str = "Critical / Discharged",
+    discharge_notes: str = "",
+    actor_user,
+    actor_role_code: str,
+    correlation_id: uuid.UUID,
+) -> Admission:
+    """Finalize IPD discharge from ICU, release ICU bed into cleaning, and create DischargeSummary + EMR note."""
+    return _complete_ipd_discharge_from_specialty_contract(
+        request=request,
+        admission=admission,
+        discharge_type=discharge_type,
+        final_diagnosis=final_diagnosis,
+        hospital_course=hospital_course,
+        source_module="FR-ICU",
+        specialty_label="ICU",
+        audit_action="ipd.discharged_from_icu",
+        event_key_prefix="ipd-icu-disch",
+        procedures_performed=procedures_performed,
+        discharge_medications_note=discharge_medications_note,
+        follow_up_instructions=follow_up_instructions,
+        follow_up_date=follow_up_date,
+        condition_at_discharge=condition_at_discharge,
+        discharge_notes=discharge_notes,
+        actor_user=actor_user,
+        actor_role_code=actor_role_code,
+        correlation_id=correlation_id,
+    )
+
+
+def complete_ipd_discharge_from_maternity_contract(
+    *,
+    request,
+    admission: Admission,
+    discharge_type: str,
+    final_diagnosis: str,
+    hospital_course: str,
+    procedures_performed: str = "",
+    discharge_medications_note: str = "",
+    follow_up_instructions: str = "",
+    follow_up_date=None,
+    condition_at_discharge: str = "Stable / Postnatal Discharged",
+    discharge_notes: str = "",
+    actor_user,
+    actor_role_code: str,
+    correlation_id: uuid.UUID,
+) -> Admission:
+    """Finalize IPD discharge from Maternity, release bed into cleaning, and create DischargeSummary + EMR note."""
+    return _complete_ipd_discharge_from_specialty_contract(
+        request=request,
+        admission=admission,
+        discharge_type=discharge_type,
+        final_diagnosis=final_diagnosis,
+        hospital_course=hospital_course,
+        source_module="FR-MAT",
+        specialty_label="Maternity",
+        audit_action="ipd.discharged_from_maternity",
+        event_key_prefix="ipd-mat-disch",
+        procedures_performed=procedures_performed,
+        discharge_medications_note=discharge_medications_note,
+        follow_up_instructions=follow_up_instructions,
+        follow_up_date=follow_up_date,
+        condition_at_discharge=condition_at_discharge,
+        discharge_notes=discharge_notes,
+        actor_user=actor_user,
+        actor_role_code=actor_role_code,
+        correlation_id=correlation_id,
+    )
