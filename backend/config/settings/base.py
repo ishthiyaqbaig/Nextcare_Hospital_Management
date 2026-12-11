@@ -60,6 +60,8 @@ INSTALLED_APPS = [
     "apps.payroll",
     # NextCare Asset & Equipment Management (FR-AST)
     "apps.assets",
+    # NextCare Dietary & Kitchen Management (FR-DIE)
+    "apps.dietary",
     # NextCare Ambulance Management (FR-AMB)
     "apps.ambulance",
 ]
@@ -287,6 +289,14 @@ SPECTACULAR_SETTINGS = {
         "AstContractStatusEnum": "apps.assets.models.ContractStatus",
         "AstVerificationOutcomeEnum": "apps.assets.models.VerificationOutcome",
         "AstDisposalMethodEnum": "apps.assets.models.DisposalMethod",
+        "DieOrderPriorityEnum": "apps.dietary.models.DietOrderPriority",
+        "DieOrderStatusEnum": "apps.dietary.models.DietOrderStatus",
+        "DieMealSlotEnum": "apps.dietary.models.MealSlot",
+        "DieMealScheduleStatusEnum": "apps.dietary.models.MealScheduleStatus",
+        "DieKitchenBatchStatusEnum": "apps.dietary.models.KitchenBatchStatus",
+        "DieQualityInspectionResultEnum": "apps.dietary.models.QualityInspectionResult",
+        "DieMealAllocationStatusEnum": "apps.dietary.models.MealAllocationStatus",
+        "DieWastageReasonEnum": "apps.dietary.models.WastageReason",
         "AmbAmbulanceStatusEnum": "apps.ambulance.models.AmbulanceStatus",
         "AmbDriverDutyStatusEnum": "apps.ambulance.models.DriverDutyStatus",
         "AmbRequestSourceEnum": "apps.ambulance.models.RequestSource",
