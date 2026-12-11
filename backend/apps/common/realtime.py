@@ -95,6 +95,12 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "mar_entry": "mar_entry",
     "shift_handover": "shift_handover",
     "senior_nursing_approval": "senior_nursing_approval",
+    "emergency_visit": "emergency_visit",
+    "EmergencyVisit": "emergency_visit",
+    "emergency_triage": "emergency_triage",
+    "EmergencyTriage": "emergency_triage",
+    "emergency_stat_order": "emergency_stat_order",
+    "EmergencyStatOrder": "emergency_stat_order",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -138,6 +144,9 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "nursing.mar.updated": frozenset({"mar_entry"}),
     "nursing.handover.updated": frozenset({"shift_handover"}),
     "nursing.senior_approval.updated": frozenset({"senior_nursing_approval"}),
+    "er.visit.updated": frozenset({"emergency_visit"}),
+    "er.triage.recorded": frozenset({"emergency_triage"}),
+    "er.stat_order.updated": frozenset({"emergency_stat_order"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -216,6 +225,22 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
         {"draft", "submitted", "acknowledged", "senior_approved", "rejected"}
     ),
     "senior_nursing_approval": frozenset({"pending", "approved", "rejected", "cancelled"}),
+    "emergency_visit": frozenset(
+        {
+            "registered",
+            "triaged",
+            "in_treatment",
+            "under_observation",
+            "admitted_to_ipd",
+            "referred_out",
+            "discharged",
+            "lama",
+            "expired",
+            "absconded",
+        }
+    ),
+    "emergency_triage": frozenset({"red", "orange", "yellow", "green", "black"}),
+    "emergency_stat_order": frozenset({"ordered", "in_progress", "completed", "cancelled"}),
 }
 
 

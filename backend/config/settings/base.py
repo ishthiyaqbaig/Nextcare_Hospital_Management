@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.opd",
     "apps.beds.apps.BedsConfig",
     "apps.ipd.apps.IpdConfig",
+    "apps.emergency.apps.EmergencyConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -216,6 +217,17 @@ SPECTACULAR_SETTINGS = {
         "MarAdministrationStatusEnum": "apps.nursing.models.MarAdministrationStatus",
         "ShiftHandoverStatusEnum": "apps.nursing.models.ShiftHandoverStatus",
         "SeniorApprovalStatusEnum": "apps.nursing.models.SeniorApprovalStatus",
+        "ErArrivalModeEnum": "apps.emergency.models.ErArrivalMode",
+        "ErTriageCategoryEnum": "apps.emergency.models.ErTriageCategory",
+        "ErVisitStatusEnum": "apps.emergency.models.ErVisitStatus",
+        "ErReconciliationStatusEnum": "apps.emergency.models.ErReconciliationStatus",
+        "ErReconciliationModeEnum": "apps.emergency.models.ErReconciliationMode",
+        "ErReconciliationDecisionStatusEnum": "apps.emergency.models.ErReconciliationDecisionStatus",
+        "ErStatOrderTypeEnum": "apps.emergency.models.ErStatOrderType",
+        "ErBillingExceptionTypeEnum": "apps.emergency.models.ErBillingExceptionType",
+        "ErBillingExceptionStatusEnum": "apps.emergency.models.ErBillingExceptionStatus",
+        "ErDispositionTypeEnum": "apps.emergency.models.ErDispositionType",
+        "ApproveRejectDecisionEnum": (("approve", "approve"), ("reject", "reject")),
     },
 }
 

@@ -218,3 +218,193 @@ def consume_insurance_preauth_updated_event(*, payload: dict[str, Any]) -> dict[
             "admission_id": str(adm.id),
             "insurance_preauth_status": adm.insurance_preauth_status,
         }
+
+
+def admit_patient_from_emergency_contract(
+    *,
+    request,
+    hospital,
+    patient,
+    encounter,
+    target_department,
+    attending_doctor,
+    admission_category: str,
+    provisional_diagnosis: str,
+    chief_complaint: str = "",
+    clinical_summary: str = "",
+    er_referral_reference: str,
+    bed_id: uuid.UUID | None = None,
+    bed_exception_approved: bool = False,
+    bed_exception_reason: str = "",
+    isolation_required: bool = False,
+    actor_user,
+    actor_role_code: str,
+    correlation_id: uuid.UUID,
+) -> Admission:
+    """Create canonical IPD Admission from an ER visit inside caller's atomic transaction."""
+    from django.core.exceptions import PermissionDenied
+    from rest_framework.exceptions import ValidationError
+
+    from apps.administration.services import allocate_sequence_number
+    from apps.audit.models import AuditOutcome
+    from apps.beds.contracts import allocate_bed_for_admission
+    from apps.beds.models import Bed
+    from apps.common.audit import record_audit_event
+
+    from .models import (
+        AdmissionCategory,
+        AdmissionSource,
+        AdmissionTeamMember,
+        AdmissionTeamRole,
+    )
+    from .services import _safe_emit_ipd_realtime, _try_notify_ipd_event
+
+    if admission_category not in AdmissionCategory.values:
+        raise ValidationError({"admission_category": ["Unsupported admission_category."]})
+    if not target_department.is_active or not target_department.is_clinical:
+        raise NextCareApiError(
+            code="INVALID_DEPARTMENT",
+            message="Target IPD department must be active and clinical.",
+            status_code=400,
+        )
+    if (
+        Admission.objects.select_for_update(of=("self",))
+        .filter(patient=patient, status__in=list(ACTIVE_ADMISSION_STATUSES))
+        .exists()
+    ):
+        raise NextCareApiError(
+            code="DUPLICATE_ACTIVE_ADMISSION",
+            message=f"Patient {patient.uhid} already has an active inpatient admission.",
+            status_code=409,
+        )
+
+    if bed_id is None:
+        if not bed_exception_approved or not bed_exception_reason.strip():
+            raise NextCareApiError(
+                code="BED_REQUIRED_FOR_ADMISSION",
+                message="Valid bed_id is required unless an approved bed exception reason is supplied.",
+                status_code=409,
+            )
+        if actor_role_code not in ("R-01", "R-03"):
+            raise PermissionDenied(
+                "Only R-01 or R-03 may approve an admission without bed allocation."
+            )
+    else:
+        if bed_exception_approved:
+            raise ValidationError(
+                {"bed_exception_approved": ["Cannot set bed exception when bed_id is provided."]}
+            )
+        preview_bed = Bed.objects.select_related("ward").filter(
+            id=bed_id, hospital=hospital
+        ).first()
+        if preview_bed is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Selected IPD bed was not found.",
+                status_code=404,
+            )
+        if preview_bed.ward.department_id != target_department.id:
+            raise NextCareApiError(
+                code="BED_DEPARTMENT_MISMATCH",
+                message="Selected bed must belong to the target IPD department ward.",
+                status_code=409,
+            )
+
+    now = timezone.now()
+    adm_num, _, _ = allocate_sequence_number(
+        "IPD_ADMISSION", default_prefix="IPD", default_padding=6
+    )
+    adm = Admission(
+        id=uuid.uuid4(),
+        admission_number=adm_num,
+        hospital=hospital,
+        patient=patient,
+        encounter=encounter,
+        er_referral_reference=er_referral_reference,
+        admission_source=AdmissionSource.EMERGENCY_REFERRAL,
+        admission_category=admission_category,
+        department=target_department,
+        admitting_doctor=attending_doctor,
+        attending_doctor=attending_doctor,
+        bed_exception_approved=bool(bed_exception_approved),
+        bed_exception_reason=bed_exception_reason.strip() if bed_exception_approved else "",
+        bed_exception_approved_by=actor_user if bed_exception_approved else None,
+        insurance_payer_category="SELF_PAY",
+        insurance_preauth_status=InsurancePreauthStatus.NOT_APPLICABLE,
+        provisional_diagnosis=provisional_diagnosis.strip()[:300],
+        chief_complaint=chief_complaint.strip(),
+        clinical_summary=clinical_summary.strip(),
+        isolation_required=bool(isolation_required),
+        status=AdmissionStatus.ADMITTED,
+        admitted_at=now,
+        created_by=actor_user,
+        updated_by=actor_user,
+    )
+    if bed_id is not None:
+        bed_obj, alloc_obj = allocate_bed_for_admission(
+            hospital_id=hospital.id,
+            bed_id=bed_id,
+            patient=patient,
+            admission_id=adm.id,
+            encounter=encounter,
+            actor_user=actor_user,
+            isolation_precaution=bool(isolation_required),
+            notes=f"ER Admission {adm_num} ({er_referral_reference})",
+            correlation_id=correlation_id,
+        )
+        adm.current_bed = bed_obj
+        adm.active_bed_allocation = alloc_obj
+
+    adm.save()
+    AdmissionTeamMember.objects.create(
+        admission=adm,
+        role_in_team=AdmissionTeamRole.PRIMARY_DOCTOR,
+        doctor_profile=attending_doctor,
+        user=attending_doctor.user,
+        is_primary=True,
+        is_active=True,
+        assigned_at=now,
+        assigned_by=actor_user,
+        notes=f"ER disposition admission ({er_referral_reference})",
+    )
+    record_audit_event(
+        request=request,
+        actor_user=actor_user,
+        actor_role_code=actor_role_code,
+        action="ipd.admitted_from_er",
+        module_code="FR-IPD",
+        resource_type="Admission",
+        resource_id=adm.id,
+        outcome=AuditOutcome.SUCCESS,
+        after_snapshot={
+            "patient_id": str(patient.id),
+            "admission_number": adm.admission_number,
+            "er_referral_reference": er_referral_reference,
+            "bed_id": str(adm.current_bed_id) if adm.current_bed_id else None,
+        },
+    )
+    _try_notify_ipd_event(
+        workspace_slug="ipd",
+        event_type="ipd.admitted",
+        event_key=f"ipd-er-admit-{adm.id}",
+        title=f"ER Admission {adm.admission_number}",
+        message=f"Emergency patient admitted to {target_department.name}.",
+        admission_id=adm.id,
+        department_id=target_department.id,
+        correlation_id=correlation_id,
+        created_by=actor_user,
+    )
+    transaction.on_commit(
+        lambda a_id=adm.id, a_ver=adm.version, a_st=adm.status, d_id=target_department.id: (
+            _safe_emit_ipd_realtime(
+                workspace_slug="ipd",
+                admission_id=a_id,
+                version=a_ver,
+                status_value=a_st,
+                department_id=d_id,
+                correlation_id=correlation_id,
+                occurred_at=now,
+            )
+        )
+    )
+    return adm
