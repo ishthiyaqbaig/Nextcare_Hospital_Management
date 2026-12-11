@@ -19,7 +19,7 @@ describe("canonical application routing", () => {
     history.replaceState({}, "", "/");
     unauthenticatedApi();
     render(<App />);
-    expect((await screen.findAllByText(/lakshmi kishore/i)).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: /exceptional care/i })).toBeInTheDocument();
   });
 
   it("keeps the internal workspace gateway on its explicit route", async () => {
@@ -43,6 +43,6 @@ describe("canonical application routing", () => {
     history.replaceState({}, "", "/public");
     unauthenticatedApi();
     render(<App />);
-    expect((await screen.findAllByText(/lakshmi kishore/i)).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: /exceptional care/i })).toBeInTheDocument();
   });
 });

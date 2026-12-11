@@ -6,12 +6,12 @@ import { useAuth } from "@/features/iam/authContextHelpers";
 import { PortalGateway } from "@/features/iam/PortalGateway";
 import { PortalLogin } from "@/features/iam/PortalLogin";
 import { WorkspaceView } from "@/features/iam/WorkspaceView";
-import { PublicWebsitePage } from "@/features/public/PublicWebsitePage";
 import { apiRequest } from "@/lib/api/client";
 import { I18nProvider, useI18n } from "@/lib/i18n/translations";
 import { ThemeProvider, useTheme } from "@/lib/theme/ThemeProvider";
 
 import { PhoneBooking } from "./PhoneBooking";
+import { PublicCare } from "./PublicCare";
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await apiRequest<T>(path, init)).data;
@@ -47,8 +47,10 @@ export function App() {
         <BrowserRouter>
           <AuthProvider>
             <Routes>
-              <Route path="/" element={<PublicWebsitePage />} />
-              <Route path="/public" element={<Navigate to="/" replace />} />
+              <Route path="/" element={<PublicCare />} />
+              <Route path="/public" element={<PublicCare />} />
+              <Route path="/login" element={<Navigate to="/gateway" replace />} />
+              <Route path="/staff-login" element={<Navigate to="/gateway" replace />} />
               <Route path="/*" element={<ShellRoutes />} />
             </Routes>
           </AuthProvider>
