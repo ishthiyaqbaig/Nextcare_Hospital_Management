@@ -1,0 +1,51 @@
+from django.urls import path
+
+from .views import (
+    AmbulanceCategoryListCreateView,
+    AmbulanceDriverListCreateView,
+    AmbulanceFleetDetailView,
+    AmbulanceFleetListCreateView,
+    AmbulanceOverviewView,
+    ComplianceDocumentListCreateView,
+    DispatchListCreateView,
+    EmergencyRequestCancelView,
+    EmergencyRequestListCreateView,
+    EquipmentAssignmentListCreateView,
+    FuelExpenseListCreateView,
+    LocationUpdateListCreateView,
+    MaintenanceLogListCreateView,
+    MaintenanceReturnToServiceView,
+    PatientTransportListCreateView,
+    TripListView,
+    TripsCsvExportView,
+    TripTransitionView,
+)
+
+urlpatterns = [
+    path("overview/", AmbulanceOverviewView.as_view(), name="amb-overview"),
+    path("categories/", AmbulanceCategoryListCreateView.as_view(), name="amb-categories"),
+    path("fleet/", AmbulanceFleetListCreateView.as_view(), name="amb-fleet"),
+    path("fleet/<uuid:ambulance_id>/", AmbulanceFleetDetailView.as_view(), name="amb-fleet-detail"),
+    path("drivers/", AmbulanceDriverListCreateView.as_view(), name="amb-drivers"),
+    path("requests/", EmergencyRequestListCreateView.as_view(), name="amb-requests"),
+    path(
+        "requests/<uuid:request_id>/cancel/",
+        EmergencyRequestCancelView.as_view(),
+        name="amb-request-cancel",
+    ),
+    path("dispatches/", DispatchListCreateView.as_view(), name="amb-dispatches"),
+    path("trips/", TripListView.as_view(), name="amb-trips"),
+    path("trips/<uuid:trip_id>/transition/", TripTransitionView.as_view(), name="amb-trip-transition"),
+    path("trips/export.csv", TripsCsvExportView.as_view(), name="amb-trips-csv"),
+    path("locations/", LocationUpdateListCreateView.as_view(), name="amb-locations"),
+    path("transports/", PatientTransportListCreateView.as_view(), name="amb-transports"),
+    path("equipment/", EquipmentAssignmentListCreateView.as_view(), name="amb-equipment"),
+    path("expenses/", FuelExpenseListCreateView.as_view(), name="amb-expenses"),
+    path("maintenance/", MaintenanceLogListCreateView.as_view(), name="amb-maintenance"),
+    path(
+        "maintenance/<uuid:log_id>/return-to-service/",
+        MaintenanceReturnToServiceView.as_view(),
+        name="amb-maintenance-rts",
+    ),
+    path("compliance/", ComplianceDocumentListCreateView.as_view(), name="amb-compliance"),
+]

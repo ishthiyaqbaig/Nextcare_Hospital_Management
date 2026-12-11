@@ -731,6 +731,652 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/ambulance/categories/:
+    get:
+      operationId: api_v1_ambulance_categories_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceCategory'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_categories_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmbulanceCategoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AmbulanceCategoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AmbulanceCategoryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceCategory'
+          description: ''
+  /api/v1/ambulance/compliance/:
+    get:
+      operationId: api_v1_ambulance_compliance_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceComplianceDocument'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_compliance_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmbulanceComplianceDocumentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AmbulanceComplianceDocumentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AmbulanceComplianceDocumentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceComplianceDocument'
+          description: ''
+  /api/v1/ambulance/dispatches/:
+    get:
+      operationId: api_v1_ambulance_dispatches_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceDispatch'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_dispatches_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DispatchCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DispatchCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DispatchCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceDispatch'
+          description: ''
+  /api/v1/ambulance/drivers/:
+    get:
+      operationId: api_v1_ambulance_drivers_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceDriverProfile'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_drivers_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmbulanceDriverProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AmbulanceDriverProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AmbulanceDriverProfileRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceDriverProfile'
+          description: ''
+  /api/v1/ambulance/equipment/:
+    get:
+      operationId: api_v1_ambulance_equipment_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceEquipmentAssignment'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_equipment_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmbulanceEquipmentAssignmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AmbulanceEquipmentAssignmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AmbulanceEquipmentAssignmentRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceEquipmentAssignment'
+          description: ''
+  /api/v1/ambulance/expenses/:
+    get:
+      operationId: api_v1_ambulance_expenses_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FuelExpenseRecord'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_expenses_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FuelExpenseRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FuelExpenseRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FuelExpenseRecordRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FuelExpenseRecord'
+          description: ''
+  /api/v1/ambulance/fleet/:
+    get:
+      operationId: api_v1_ambulance_fleet_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceVehicle'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_fleet_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmbulanceVehicleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AmbulanceVehicleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AmbulanceVehicleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceVehicle'
+          description: ''
+  /api/v1/ambulance/fleet/{ambulance_id}/:
+    get:
+      operationId: api_v1_ambulance_fleet_retrieve
+      parameters:
+      - in: path
+        name: ambulance_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceVehicle'
+          description: ''
+    patch:
+      operationId: api_v1_ambulance_fleet_partial_update
+      parameters:
+      - in: path
+        name: ambulance_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAmbulanceVehicleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAmbulanceVehicleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAmbulanceVehicleRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceVehicle'
+          description: ''
+  /api/v1/ambulance/locations/:
+    get:
+      operationId: api_v1_ambulance_locations_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceLocationUpdate'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_locations_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmbulanceLocationUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AmbulanceLocationUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AmbulanceLocationUpdateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceLocationUpdate'
+          description: ''
+  /api/v1/ambulance/maintenance/:
+    get:
+      operationId: api_v1_ambulance_maintenance_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceMaintenanceLog'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_maintenance_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmbulanceMaintenanceLogRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AmbulanceMaintenanceLogRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AmbulanceMaintenanceLogRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceMaintenanceLog'
+          description: ''
+  /api/v1/ambulance/maintenance/{log_id}/return-to-service/:
+    post:
+      operationId: api_v1_ambulance_maintenance_return_to_service_create
+      parameters:
+      - in: path
+        name: log_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceMaintenanceLog'
+          description: ''
+  /api/v1/ambulance/overview/:
+    get:
+      operationId: api_v1_ambulance_overview_retrieve
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ambulance/requests/:
+    get:
+      operationId: api_v1_ambulance_requests_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmergencyTransportRequest'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_requests_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyTransportRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyTransportRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyTransportRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyTransportRequest'
+          description: ''
+  /api/v1/ambulance/requests/{request_id}/cancel/:
+    post:
+      operationId: api_v1_ambulance_requests_cancel_create
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyRequestCancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmergencyRequestCancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmergencyRequestCancelRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyTransportRequest'
+          description: ''
+  /api/v1/ambulance/transports/:
+    get:
+      operationId: api_v1_ambulance_transports_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientTransportRecord'
+          description: ''
+    post:
+      operationId: api_v1_ambulance_transports_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientTransportRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientTransportRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientTransportRecordRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientTransportRecord'
+          description: ''
+  /api/v1/ambulance/trips/:
+    get:
+      operationId: api_v1_ambulance_trips_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AmbulanceTrip'
+          description: ''
+  /api/v1/ambulance/trips/{trip_id}/transition/:
+    post:
+      operationId: api_v1_ambulance_trips_transition_create
+      parameters:
+      - in: path
+        name: trip_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripTransitionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TripTransitionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TripTransitionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbulanceTrip'
+          description: ''
+  /api/v1/ambulance/trips/export.csv:
+    get:
+      operationId: api_v1_ambulance_trips_export.csv_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+          description: ''
   /api/v1/appointments/:
     get:
       operationId: api_v1_appointments_list
@@ -5561,34 +6207,6 @@ paths:
                 $ref: '#/components/schemas/LinenDamageLossRecord'
           description: ''
   /api/v1/housekeeping/linen/distributions/:
-  /api/v1/pharmacy/queue/:
-    get:
-      operationId: pharmacy_queue_list
-      summary: List finalized prescriptions for pharmacy review
-      description: R-06 pharmacy workspace and FR-RX prescription view permission required. The queue is hospital-scoped and excludes drafts, cancellations, and prescriptions past their validity date.
-      tags: [Pharmacy]
-      security:
-      - cookieAuth: []
-      parameters:
-      - {name: search, in: query, schema: {type: string}}
-      - {name: page, in: query, schema: {type: integer, minimum: 1}}
-      - {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
-      responses:
-        '200':
-          description: Paginated NextCare success envelope
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Prescription'
-                  meta: {type: object}
-                  links: {type: object}
-        '403': {description: Pharmacy access denied}
-  /api/v1/prescriptions/:
     get:
       operationId: api_v1_housekeeping_linen_distributions_list
       summary: List clean linen distributions
@@ -13868,6 +14486,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/SalaryStructureComponent'
           description: ''
+  /api/v1/pharmacy/queue/:
+    get:
+      operationId: api_v1_pharmacy_queue_list
+      summary: List finalized prescriptions for pharmacy review
+      parameters:
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Pharmacy
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Prescription'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/prescriptions/:
     get:
       operationId: api_v1_prescriptions_list
@@ -15572,6 +16219,989 @@ components:
         * `low` - Low
         * `high` - High
         * `critical` - Critical
+    AmbAmbulanceStatusEnum:
+      enum:
+      - available
+      - on_duty
+      - dispatched
+      - on_trip
+      - under_maintenance
+      - unavailable
+      - inactive
+      type: string
+      description: |-
+        * `available` - Available
+        * `on_duty` - On Duty
+        * `dispatched` - Dispatched
+        * `on_trip` - On Active Trip
+        * `under_maintenance` - Under Maintenance
+        * `unavailable` - Unavailable
+        * `inactive` - Inactive
+    AmbComplianceDocStatusEnum:
+      enum:
+      - valid
+      - expiring_soon
+      - expired
+      - renewed
+      type: string
+      description: |-
+        * `valid` - Valid
+        * `expiring_soon` - Expiring Soon
+        * `expired` - Expired
+        * `renewed` - Renewed
+    AmbComplianceDocTypeEnum:
+      enum:
+      - registration
+      - insurance
+      - fitness
+      - permit
+      - pollution
+      - other
+      type: string
+      description: |-
+        * `registration` - Vehicle Registration
+        * `insurance` - Insurance
+        * `fitness` - Fitness Certificate
+        * `permit` - Permit
+        * `pollution` - Pollution Certificate
+        * `other` - Other Operational Document
+    AmbDispatchStatusEnum:
+      enum:
+      - dispatched
+      - active
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `dispatched` - Dispatched
+        * `active` - Active
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    AmbDriverDutyStatusEnum:
+      enum:
+      - available
+      - assigned
+      - on_trip
+      - off_duty
+      - suspended
+      type: string
+      description: |-
+        * `available` - Available
+        * `assigned` - Assigned
+        * `on_trip` - On Trip
+        * `off_duty` - Off Duty
+        * `suspended` - Suspended
+    AmbEmergencyRequestStatusEnum:
+      enum:
+      - new
+      - pending
+      - accepted
+      - ambulance_assigned
+      - dispatched
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `new` - New
+        * `pending` - Pending
+        * `accepted` - Accepted
+        * `ambulance_assigned` - Ambulance Assigned
+        * `dispatched` - Dispatched
+        * `in_progress` - In Progress
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    AmbEquipmentInspectionStatusEnum:
+      enum:
+      - ok
+      - needs_service
+      - missing
+      - damaged
+      type: string
+      description: |-
+        * `ok` - Serviceable / OK
+        * `needs_service` - Needs Service
+        * `missing` - Missing
+        * `damaged` - Damaged
+    AmbExpenseTypeEnum:
+      enum:
+      - fuel
+      - toll
+      - repair
+      - cleaning
+      - other
+      type: string
+      description: |-
+        * `fuel` - Fuel
+        * `toll` - Toll
+        * `repair` - Minor Repair
+        * `cleaning` - Sanitization / Cleaning
+        * `other` - Other Operational Expense
+    AmbMaintenanceStatusEnum:
+      enum:
+      - scheduled
+      - in_progress
+      - pending_inspection
+      - completed
+      - unavailable
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `in_progress` - In Progress
+        * `pending_inspection` - Pending Inspection
+        * `completed` - Completed
+        * `unavailable` - Unavailable
+    AmbMaintenanceTypeEnum:
+      enum:
+      - preventive
+      - corrective
+      - inspection
+      type: string
+      description: |-
+        * `preventive` - Preventive Maintenance
+        * `corrective` - Corrective Maintenance
+        * `inspection` - Vehicle Inspection
+    AmbRequestPriorityEnum:
+      enum:
+      - critical
+      - high
+      - medium
+      - low
+      type: string
+      description: |-
+        * `critical` - Critical
+        * `high` - High
+        * `medium` - Medium
+        * `low` - Low
+    AmbRequestSourceEnum:
+      enum:
+      - emergency_dept
+      - hospital_dept
+      - patient_attendant
+      - external
+      - staff
+      type: string
+      description: |-
+        * `emergency_dept` - Hospital Emergency Department
+        * `hospital_dept` - Hospital Department
+        * `patient_attendant` - Patient / Attendant
+        * `external` - External Emergency Request
+        * `staff` - Authorized Hospital Personnel
+    AmbTransportReasonEnum:
+      enum:
+      - emergency_admission
+      - inter_hospital_transfer
+      - discharge_transport
+      - diagnostic_transport
+      type: string
+      description: |-
+        * `emergency_admission` - Emergency Admission
+        * `inter_hospital_transfer` - Inter-Hospital Transfer
+        * `discharge_transport` - Patient Discharge Transportation
+        * `diagnostic_transport` - Diagnostic Transportation
+    AmbTripStatusEnum:
+      enum:
+      - scheduled
+      - en_route_pickup
+      - at_pickup
+      - in_transit
+      - arrived_destination
+      - completed
+      - interrupted
+      - cancelled
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `en_route_pickup` - En Route to Pickup
+        * `at_pickup` - At Pickup
+        * `in_transit` - In Transit
+        * `arrived_destination` - Arrived at Destination
+        * `completed` - Completed
+        * `interrupted` - Interrupted
+        * `cancelled` - Cancelled
+    AmbulanceCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        requires_paramedic:
+          type: boolean
+        min_staff_count:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+      - updated_at
+    AmbulanceCategoryRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+        requires_paramedic:
+          type: boolean
+        min_staff_count:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    AmbulanceComplianceDocument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        ambulance:
+          type: string
+          format: uuid
+        ambulance_code:
+          type: string
+          readOnly: true
+        document_type:
+          $ref: '#/components/schemas/AmbComplianceDocTypeEnum'
+        document_number:
+          type: string
+          maxLength: 100
+        issuing_authority:
+          type: string
+          maxLength: 140
+        issue_date:
+          type: string
+          format: date
+          nullable: true
+        expiry_date:
+          type: string
+          format: date
+        is_mandatory:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AmbComplianceDocStatusEnum'
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance
+      - ambulance_code
+      - created_at
+      - document_number
+      - expiry_date
+      - id
+      - updated_at
+    AmbulanceComplianceDocumentRequest:
+      type: object
+      properties:
+        ambulance:
+          type: string
+          format: uuid
+        document_type:
+          $ref: '#/components/schemas/AmbComplianceDocTypeEnum'
+        document_number:
+          type: string
+          minLength: 1
+          maxLength: 100
+        issuing_authority:
+          type: string
+          maxLength: 140
+        issue_date:
+          type: string
+          format: date
+          nullable: true
+        expiry_date:
+          type: string
+          format: date
+        is_mandatory:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AmbComplianceDocStatusEnum'
+        remarks:
+          type: string
+      required:
+      - ambulance
+      - document_number
+      - expiry_date
+    AmbulanceDispatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        dispatch_number:
+          type: string
+          maxLength: 40
+        emergency_request:
+          type: string
+          format: uuid
+        request_number:
+          type: string
+          readOnly: true
+        ambulance:
+          type: string
+          format: uuid
+        ambulance_code:
+          type: string
+          readOnly: true
+        driver:
+          type: string
+          format: uuid
+        driver_employee_code:
+          type: string
+          readOnly: true
+        supporting_staff:
+          type: array
+          items:
+            type: string
+            format: uuid
+        dispatched_at:
+          type: string
+          format: date-time
+        priority:
+          $ref: '#/components/schemas/AmbRequestPriorityEnum'
+        notes:
+          type: string
+        status:
+          $ref: '#/components/schemas/AmbDispatchStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance
+      - ambulance_code
+      - created_at
+      - dispatch_number
+      - driver
+      - driver_employee_code
+      - emergency_request
+      - id
+      - request_number
+    AmbulanceDriverProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        employee:
+          type: string
+          format: uuid
+        employee_code:
+          type: string
+          readOnly: true
+        driver_name:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        employment_status:
+          type: string
+          readOnly: true
+        licence_number:
+          type: string
+          maxLength: 60
+        licence_category:
+          type: string
+          maxLength: 40
+        licence_issue_date:
+          type: string
+          format: date
+          nullable: true
+        licence_expiry_date:
+          type: string
+          format: date
+        duty_status:
+          $ref: '#/components/schemas/AmbDriverDutyStatusEnum'
+        assigned_ambulance:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+        notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - driver_name
+      - employee
+      - employee_code
+      - employment_status
+      - id
+      - licence_expiry_date
+      - licence_number
+      - phone
+      - updated_at
+    AmbulanceDriverProfileRequest:
+      type: object
+      properties:
+        employee:
+          type: string
+          format: uuid
+        licence_number:
+          type: string
+          minLength: 1
+          maxLength: 60
+        licence_category:
+          type: string
+          maxLength: 40
+        licence_issue_date:
+          type: string
+          format: date
+          nullable: true
+        licence_expiry_date:
+          type: string
+          format: date
+        duty_status:
+          $ref: '#/components/schemas/AmbDriverDutyStatusEnum'
+        assigned_ambulance:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+        notes:
+          type: string
+      required:
+      - employee
+      - licence_expiry_date
+      - licence_number
+    AmbulanceEquipmentAssignment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        ambulance:
+          type: string
+          format: uuid
+        ambulance_code:
+          type: string
+          readOnly: true
+        equipment_asset:
+          type: string
+          format: uuid
+        asset_code:
+          type: string
+          readOnly: true
+        asset_name:
+          type: string
+          readOnly: true
+        assigned_at:
+          type: string
+          format: date-time
+          readOnly: true
+        inspection_status:
+          $ref: '#/components/schemas/AmbEquipmentInspectionStatusEnum'
+        last_inspected_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_active:
+          type: boolean
+        notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance
+      - ambulance_code
+      - asset_code
+      - asset_name
+      - assigned_at
+      - created_at
+      - equipment_asset
+      - id
+      - updated_at
+    AmbulanceEquipmentAssignmentRequest:
+      type: object
+      properties:
+        ambulance:
+          type: string
+          format: uuid
+        equipment_asset:
+          type: string
+          format: uuid
+        inspection_status:
+          $ref: '#/components/schemas/AmbEquipmentInspectionStatusEnum'
+        last_inspected_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_active:
+          type: boolean
+        notes:
+          type: string
+      required:
+      - ambulance
+      - equipment_asset
+    AmbulanceLocationUpdate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        ambulance:
+          type: string
+          format: uuid
+        ambulance_code:
+          type: string
+          readOnly: true
+        trip:
+          type: string
+          format: uuid
+          nullable: true
+        location_label:
+          type: string
+          maxLength: 240
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        recorded_at:
+          type: string
+          format: date-time
+          readOnly: true
+        notes:
+          type: string
+      required:
+      - ambulance
+      - ambulance_code
+      - id
+      - location_label
+      - recorded_at
+    AmbulanceLocationUpdateRequest:
+      type: object
+      properties:
+        ambulance:
+          type: string
+          format: uuid
+        trip:
+          type: string
+          format: uuid
+          nullable: true
+        location_label:
+          type: string
+          minLength: 1
+          maxLength: 240
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        notes:
+          type: string
+      required:
+      - ambulance
+      - location_label
+    AmbulanceMaintenanceLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        ambulance:
+          type: string
+          format: uuid
+        ambulance_code:
+          type: string
+          readOnly: true
+        work_order:
+          type: string
+          format: uuid
+          nullable: true
+        maintenance_type:
+          $ref: '#/components/schemas/AmbMaintenanceTypeEnum'
+        status:
+          $ref: '#/components/schemas/AmbMaintenanceStatusEnum'
+        service_date:
+          type: string
+          format: date
+        next_service_date:
+          type: string
+          format: date
+          nullable: true
+        provider_name:
+          type: string
+          maxLength: 140
+        cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        downtime_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+        description:
+          type: string
+        return_to_service_approved:
+          type: boolean
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance
+      - ambulance_code
+      - approved_at
+      - created_at
+      - id
+      - return_to_service_approved
+      - updated_at
+    AmbulanceMaintenanceLogRequest:
+      type: object
+      properties:
+        ambulance:
+          type: string
+          format: uuid
+        work_order:
+          type: string
+          format: uuid
+          nullable: true
+        maintenance_type:
+          $ref: '#/components/schemas/AmbMaintenanceTypeEnum'
+        status:
+          $ref: '#/components/schemas/AmbMaintenanceStatusEnum'
+        service_date:
+          type: string
+          format: date
+        next_service_date:
+          type: string
+          format: date
+          nullable: true
+        provider_name:
+          type: string
+          maxLength: 140
+        cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        downtime_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+        description:
+          type: string
+      required:
+      - ambulance
+    AmbulanceTrip:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        trip_number:
+          type: string
+          maxLength: 40
+        dispatch:
+          type: string
+          format: uuid
+        dispatch_number:
+          type: string
+          readOnly: true
+        ambulance:
+          type: string
+          format: uuid
+        ambulance_code:
+          type: string
+          readOnly: true
+        driver:
+          type: string
+          format: uuid
+        driver_employee_code:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          nullable: true
+        pickup_location:
+          type: string
+          maxLength: 240
+        destination:
+          type: string
+          maxLength: 240
+        status:
+          $ref: '#/components/schemas/AmbTripStatusEnum'
+        dispatched_at:
+          type: string
+          format: date-time
+        pickup_at:
+          type: string
+          format: date-time
+          nullable: true
+        arrived_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        start_odometer:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        end_odometer:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        distance_km:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        cancellation_reason:
+          type: string
+        interruption_reason:
+          type: string
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance
+      - ambulance_code
+      - created_at
+      - destination
+      - dispatch
+      - dispatch_number
+      - driver
+      - driver_employee_code
+      - id
+      - pickup_location
+      - trip_number
+      - updated_at
+    AmbulanceVehicle:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        ambulance_code:
+          type: string
+          readOnly: true
+        registration_number:
+          type: string
+          maxLength: 40
+        asset:
+          type: string
+          format: uuid
+          nullable: true
+        asset_code:
+          type: string
+          readOnly: true
+          default: ''
+        category:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+          readOnly: true
+        make:
+          type: string
+          maxLength: 100
+        model_name:
+          type: string
+          maxLength: 100
+        vehicle_type:
+          type: string
+          maxLength: 80
+        manufacturing_year:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        registration_date:
+          type: string
+          format: date
+          nullable: true
+        capacity:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/AmbAmbulanceStatusEnum'
+        last_known_location:
+          type: string
+          maxLength: 200
+        last_location_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        current_odometer:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        is_active:
+          type: boolean
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance_code
+      - asset_code
+      - category
+      - category_name
+      - created_at
+      - id
+      - last_location_at
+      - registration_number
+      - updated_at
+    AmbulanceVehicleRequest:
+      type: object
+      properties:
+        registration_number:
+          type: string
+          minLength: 1
+          maxLength: 40
+        asset:
+          type: string
+          format: uuid
+          nullable: true
+        category:
+          type: string
+          format: uuid
+        make:
+          type: string
+          maxLength: 100
+        model_name:
+          type: string
+          maxLength: 100
+        vehicle_type:
+          type: string
+          maxLength: 80
+        manufacturing_year:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        registration_date:
+          type: string
+          format: date
+          nullable: true
+        capacity:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/AmbAmbulanceStatusEnum'
+        last_known_location:
+          type: string
+          maxLength: 200
+        current_odometer:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        is_active:
+          type: boolean
+        remarks:
+          type: string
+      required:
+      - category
+      - registration_number
     AppointmentApproveRequestRequest:
       type: object
       properties:
@@ -19645,6 +21275,34 @@ components:
       required:
       - code
       - name
+    DispatchCreateRequest:
+      type: object
+      properties:
+        emergency_request_id:
+          type: string
+          format: uuid
+        ambulance_id:
+          type: string
+          format: uuid
+        driver_id:
+          type: string
+          format: uuid
+        supporting_staff_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        notes:
+          type: string
+          default: ''
+        start_odometer:
+          type: integer
+          minimum: 0
+          nullable: true
+      required:
+      - ambulance_id
+      - driver_id
+      - emergency_request_id
     DoctorProfile:
       type: object
       properties:
@@ -19997,6 +21655,142 @@ components:
       required:
       - contact_name
       - id
+    EmergencyRequestCancelRequest:
+      type: object
+      properties:
+        cancellation_reason:
+          type: string
+          minLength: 1
+      required:
+      - cancellation_reason
+    EmergencyTransportRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_number:
+          type: string
+          readOnly: true
+        source:
+          $ref: '#/components/schemas/AmbRequestSourceEnum'
+        patient:
+          type: string
+          format: uuid
+          nullable: true
+        patient_name:
+          type: string
+          maxLength: 160
+        contact_person:
+          type: string
+          maxLength: 160
+        contact_number:
+          type: string
+          maxLength: 30
+        pickup_location:
+          type: string
+          maxLength: 240
+        destination:
+          type: string
+          maxLength: 240
+        emergency_description:
+          type: string
+        priority:
+          $ref: '#/components/schemas/AmbRequestPriorityEnum'
+        required_category:
+          type: string
+          format: uuid
+          nullable: true
+        category_name:
+          type: string
+          readOnly: true
+          default: ''
+        required_medical_support:
+          type: string
+          maxLength: 200
+        requested_at:
+          type: string
+          format: date-time
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AmbEmergencyRequestStatusEnum'
+          readOnly: true
+        cancellation_reason:
+          type: string
+          readOnly: true
+        cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - cancellation_reason
+      - cancelled_at
+      - category_name
+      - contact_number
+      - contact_person
+      - created_at
+      - destination
+      - id
+      - pickup_location
+      - request_number
+      - requested_at
+      - status
+      - updated_at
+    EmergencyTransportRequestRequest:
+      type: object
+      properties:
+        source:
+          $ref: '#/components/schemas/AmbRequestSourceEnum'
+        patient:
+          type: string
+          format: uuid
+          nullable: true
+        patient_name:
+          type: string
+          maxLength: 160
+        contact_person:
+          type: string
+          minLength: 1
+          maxLength: 160
+        contact_number:
+          type: string
+          minLength: 1
+          maxLength: 30
+        pickup_location:
+          type: string
+          minLength: 1
+          maxLength: 240
+        destination:
+          type: string
+          minLength: 1
+          maxLength: 240
+        emergency_description:
+          type: string
+        priority:
+          $ref: '#/components/schemas/AmbRequestPriorityEnum'
+        required_category:
+          type: string
+          format: uuid
+          nullable: true
+        required_medical_support:
+          type: string
+          maxLength: 200
+      required:
+      - contact_number
+      - contact_person
+      - destination
+      - pickup_location
     EmployeeCompensation:
       type: object
       properties:
@@ -21478,6 +23272,99 @@ components:
         * `draft` - Draft
         * `in_progress` - In Progress
         * `completed` - Completed
+    FuelExpenseRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        ambulance:
+          type: string
+          format: uuid
+        ambulance_code:
+          type: string
+          readOnly: true
+        trip:
+          type: string
+          format: uuid
+          nullable: true
+        expense_type:
+          $ref: '#/components/schemas/AmbExpenseTypeEnum'
+        expense_date:
+          type: string
+          format: date
+        fuel_liters:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        odometer_reading:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        finance_reference:
+          type: string
+          maxLength: 80
+        remarks:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance
+      - ambulance_code
+      - amount
+      - created_at
+      - id
+      - updated_at
+    FuelExpenseRecordRequest:
+      type: object
+      properties:
+        ambulance:
+          type: string
+          format: uuid
+        trip:
+          type: string
+          format: uuid
+          nullable: true
+        expense_type:
+          $ref: '#/components/schemas/AmbExpenseTypeEnum'
+        expense_date:
+          type: string
+          format: date
+        fuel_liters:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        odometer_reading:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        finance_reference:
+          type: string
+          maxLength: 80
+        remarks:
+          type: string
+      required:
+      - ambulance
+      - amount
     GuardianInputRequest:
       type: object
       properties:
@@ -25136,6 +27023,12 @@ components:
     NotificationMarkAllReadRequestEventTypeEnum:
       enum:
       - adm.master_changed
+      - amb.dispatched
+      - amb.document_expiry
+      - amb.maintenance_due
+      - amb.request_created
+      - amb.trip_cancelled
+      - amb.trip_completed
       - apt.cancelled
       - apt.confirmed
       - apt.rejected
@@ -25164,6 +27057,12 @@ components:
       type: string
       description: |-
         * `adm.master_changed` - adm.master_changed
+        * `amb.dispatched` - amb.dispatched
+        * `amb.document_expiry` - amb.document_expiry
+        * `amb.maintenance_due` - amb.maintenance_due
+        * `amb.request_created` - amb.request_created
+        * `amb.trip_cancelled` - amb.trip_cancelled
+        * `amb.trip_completed` - amb.trip_completed
         * `apt.cancelled` - apt.cancelled
         * `apt.confirmed` - apt.confirmed
         * `apt.rejected` - apt.rejected
@@ -25846,6 +27745,55 @@ components:
       - queue_token_status
       - uhid
       - updated_at
+    PatchedAmbulanceVehicleRequest:
+      type: object
+      properties:
+        registration_number:
+          type: string
+          minLength: 1
+          maxLength: 40
+        asset:
+          type: string
+          format: uuid
+          nullable: true
+        category:
+          type: string
+          format: uuid
+        make:
+          type: string
+          maxLength: 100
+        model_name:
+          type: string
+          maxLength: 100
+        vehicle_type:
+          type: string
+          maxLength: 80
+        manufacturing_year:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        registration_date:
+          type: string
+          format: date
+          nullable: true
+        capacity:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/AmbAmbulanceStatusEnum'
+        last_known_location:
+          type: string
+          maxLength: 200
+        current_odometer:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        is_active:
+          type: boolean
+        remarks:
+          type: string
     PatchedDepartmentPatchRequest:
       type: object
       properties:
@@ -27742,6 +29690,140 @@ components:
       - sex
       - uhid
       - village
+    PatientTransportRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        transport_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+        emergency_request:
+          type: string
+          format: uuid
+          nullable: true
+        trip:
+          type: string
+          format: uuid
+          nullable: true
+        transport_reason:
+          $ref: '#/components/schemas/AmbTransportReasonEnum'
+        admission_reference:
+          type: string
+          maxLength: 80
+        pickup_location:
+          type: string
+          maxLength: 240
+        destination:
+          type: string
+          maxLength: 240
+        referring_department:
+          type: string
+          format: uuid
+          nullable: true
+        receiving_department:
+          type: string
+          format: uuid
+          nullable: true
+        receiving_facility:
+          type: string
+          maxLength: 160
+        transport_at:
+          type: string
+          format: date-time
+        ambulance:
+          type: string
+          format: uuid
+          nullable: true
+        ambulance_code:
+          type: string
+          readOnly: true
+          default: ''
+        transfer_notes:
+          type: string
+        handover_confirmed:
+          type: boolean
+        handover_confirmed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ambulance_code
+      - created_at
+      - destination
+      - handover_confirmed_at
+      - id
+      - patient
+      - pickup_location
+      - transport_number
+      - updated_at
+    PatientTransportRecordRequest:
+      type: object
+      properties:
+        patient:
+          type: string
+          format: uuid
+        emergency_request:
+          type: string
+          format: uuid
+          nullable: true
+        trip:
+          type: string
+          format: uuid
+          nullable: true
+        transport_reason:
+          $ref: '#/components/schemas/AmbTransportReasonEnum'
+        admission_reference:
+          type: string
+          maxLength: 80
+        pickup_location:
+          type: string
+          minLength: 1
+          maxLength: 240
+        destination:
+          type: string
+          minLength: 1
+          maxLength: 240
+        referring_department:
+          type: string
+          format: uuid
+          nullable: true
+        receiving_department:
+          type: string
+          format: uuid
+          nullable: true
+        receiving_facility:
+          type: string
+          maxLength: 160
+        transport_at:
+          type: string
+          format: date-time
+        ambulance:
+          type: string
+          format: uuid
+          nullable: true
+        transfer_notes:
+          type: string
+        handover_confirmed:
+          type: boolean
+      required:
+      - destination
+      - patient
+      - pickup_location
     PatientTypeEnum:
       enum:
       - regular
@@ -31192,6 +33274,28 @@ components:
       - service_id
       - tariff_id
       - unit_price
+    TripTransitionRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          minLength: 1
+        start_odometer:
+          type: integer
+          minimum: 0
+          nullable: true
+        end_odometer:
+          type: integer
+          minimum: 0
+          nullable: true
+        reason:
+          type: string
+          default: ''
+        remarks:
+          type: string
+          default: ''
+      required:
+      - status
     VerificationSourceEnum:
       enum:
       - none
