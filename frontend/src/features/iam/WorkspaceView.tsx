@@ -23,6 +23,7 @@ import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { IpdBedsWorkspace } from "@/features/beds/IpdBedsWorkspace";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -38,6 +39,7 @@ const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "reception",
   "doctor",
   "nursing",
+  "ipd",
   "pharmacy",
   "billing",
   "finance",
@@ -168,6 +170,14 @@ export function WorkspaceView({
         />
       ) : portal.slug === "radiology" ? (
         <RadiologyWorkspace activeTab={safeActiveTab} />
+      ) : portal.slug === "ipd" ? (
+        <IpdBedsWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+          roleCode={authorizedGrant.role_code}
+          language={language}
+          onNavigateTab={setActiveTab}
+        />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}

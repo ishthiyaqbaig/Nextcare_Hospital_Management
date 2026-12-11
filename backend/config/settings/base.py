@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "apps.patients",
     "apps.appointments",
     "apps.opd",
+    "apps.beds.apps.BedsConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)

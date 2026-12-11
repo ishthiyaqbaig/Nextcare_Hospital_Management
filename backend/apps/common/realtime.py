@@ -85,6 +85,10 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "ClinicalDiagnosis": "clinical_diagnosis",
     "clinical_note": "clinical_note",
     "ClinicalNote": "clinical_note",
+    "bed": "bed",
+    "Bed": "bed",
+    "bed_allocation": "bed_allocation",
+    "BedAllocation": "bed_allocation",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -121,6 +125,8 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "emr.clinical_note.recorded": frozenset({"clinical_note"}),
     "emr.clinical_note.finalized": frozenset({"clinical_note"}),
     "emr.clinical_note.amended": frozenset({"clinical_note"}),
+    "bed.status_changed": frozenset({"bed"}),
+    "bed.allocation_changed": frozenset({"bed_allocation"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -174,6 +180,20 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     "patient_allergy": frozenset({"active", "inactive", "unverified"}),
     "clinical_diagnosis": frozenset({"active", "resolved", "cancelled"}),
     "clinical_note": frozenset({"draft", "final", "amended", "superseded"}),
+    "bed": frozenset(
+        {
+            "available",
+            "reserved",
+            "occupied",
+            "cleaning_required",
+            "cleaning_in_progress",
+            "isolation_blocked",
+            "out_of_service",
+        }
+    ),
+    "bed_allocation": frozenset(
+        {"reserved", "active", "transferred_out", "released", "cancelled"}
+    ),
 }
 
 

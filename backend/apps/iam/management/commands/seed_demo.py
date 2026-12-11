@@ -90,6 +90,8 @@ class Command(BaseCommand):
             ("OPD_REFERRAL", "REF"),
             ("OPD_ADMISSION_REC", "ADMREC"),
             ("OPD_CERTIFICATE", "CERT"),
+            ("BED_ALLOCATION", "BED"),
+            ("BED_TRANSFER", "TRF"),
             ("LAB_ORDER", "LAB"),
             ("RAD_ORDER", "RAD"),
             ("RAD_REPORT", "RADR"),
@@ -249,6 +251,14 @@ class Command(BaseCommand):
             ("FR-PAY", "refund", PermissionAction.UPDATE),
             ("FR-PAY", "refund", PermissionAction.APPROVE),
             ("FR-PAY", "refund", PermissionAction.REJECT),
+            ("FR-BED", "ward", PermissionAction.VIEW),
+            ("FR-BED", "ward", PermissionAction.CONFIGURE),
+            ("FR-BED", "bed", PermissionAction.VIEW),
+            ("FR-BED", "bed", PermissionAction.CONFIGURE),
+            ("FR-BED", "bed", PermissionAction.ALLOCATE),
+            ("FR-BED", "bed", PermissionAction.TRANSFER),
+            ("FR-BED", "bed", PermissionAction.RELEASE),
+            ("FR-BED", "bed", PermissionAction.UPDATE),
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
@@ -405,6 +415,32 @@ class Command(BaseCommand):
             ("R-15", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-PAY", "refund", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-SYS", "audit", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            # FR-BED: Ward & Bed Management
+            ("R-01", ("FR-BED", "ward", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BED", "ward", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BED", "bed", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BED", "bed", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BED", "bed", PermissionAction.ALLOCATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BED", "bed", PermissionAction.TRANSFER), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BED", "bed", PermissionAction.RELEASE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BED", "bed", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-BED", "ward", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-BED", "bed", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-03", ("FR-BED", "ward", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-BED", "bed", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-BED", "bed", PermissionAction.ALLOCATE), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-BED", "bed", PermissionAction.TRANSFER), ScopeType.DEPARTMENT),
+            ("R-03", ("FR-BED", "bed", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-BED", "ward", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-BED", "bed", PermissionAction.VIEW), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-BED", "bed", PermissionAction.ALLOCATE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-BED", "bed", PermissionAction.TRANSFER), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-BED", "bed", PermissionAction.RELEASE), ScopeType.DEPARTMENT),
+            ("R-04", ("FR-BED", "bed", PermissionAction.UPDATE), ScopeType.DEPARTMENT),
+            ("R-05", ("FR-BED", "ward", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-BED", "bed", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-BED", "bed", PermissionAction.ALLOCATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-BED", "bed", PermissionAction.TRANSFER), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(
@@ -540,7 +576,7 @@ class Command(BaseCommand):
             is_active=True,
         )
         staff_accounts = [
-            (admin_user, "R-01", None, ["administration"]),
+            (admin_user, "R-01", None, ["administration", "ipd"]),
             (
                 _ensure_user(
                     username="demo.reception",
@@ -552,13 +588,13 @@ class Command(BaseCommand):
                 ),
                 "R-05",
                 departments["REC"],
-                ["reception"],
+                ["reception", "ipd"],
             ),
             (
                 demo_doctor_user,
                 "R-03",
                 departments["OPD-GEN"],
-                ["doctor", "emergency"],
+                ["doctor", "emergency", "ipd"],
             ),
             (
                 _ensure_user(
@@ -571,7 +607,7 @@ class Command(BaseCommand):
                 ),
                 "R-04",
                 departments["OPD-GEN"],
-                ["nursing"],
+                ["nursing", "ipd"],
             ),
             (
                 _ensure_user(
@@ -777,6 +813,110 @@ class Command(BaseCommand):
                 defaults={
                     **med_spec,
                     "is_active": True,
+                    "created_by": admin_user,
+                    "updated_by": admin_user,
+                },
+            )
+
+        # 12. Synthetic Demo Wards, Rooms & Beds (FR-BED)
+        from apps.beds.models import (
+            Bed,
+            BedStatus,
+            BedType,
+            Room,
+            RoomType,
+            Ward,
+            WardGenderPolicy,
+            WardType,
+        )
+
+        ward_gen, _ = Ward.objects.get_or_create(
+            hospital=hospital,
+            code="WARD-GEN",
+            defaults={
+                "department": departments["OPD-GEN"],
+                "name": "General Medicine Ward",
+                "ward_type": WardType.GENERAL,
+                "floor_label": "Floor 2",
+                "gender_policy": WardGenderPolicy.ANY,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
+        ward_emer, _ = Ward.objects.get_or_create(
+            hospital=hospital,
+            code="WARD-ER",
+            defaults={
+                "department": departments["EMER"],
+                "name": "Emergency Observation Ward",
+                "ward_type": WardType.EMERGENCY,
+                "floor_label": "Ground Floor",
+                "gender_policy": WardGenderPolicy.ANY,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
+        room_gen_a, _ = Room.objects.get_or_create(
+            ward=ward_gen,
+            room_number="201-A",
+            defaults={
+                "hospital": hospital,
+                "room_type": RoomType.GENERAL_BAY,
+                "floor_label": "Floor 2",
+                "bed_capacity": 4,
+                "is_isolation_room": False,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
+        room_gen_iso, _ = Room.objects.get_or_create(
+            ward=ward_gen,
+            room_number="202-ISO",
+            defaults={
+                "hospital": hospital,
+                "room_type": RoomType.ISOLATION_NEGATIVE,
+                "floor_label": "Floor 2",
+                "bed_capacity": 1,
+                "is_isolation_room": True,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
+        room_er_obs, _ = Room.objects.get_or_create(
+            ward=ward_emer,
+            room_number="ER-OBS-1",
+            defaults={
+                "hospital": hospital,
+                "room_type": RoomType.OBSERVATION_ER,
+                "floor_label": "Ground Floor",
+                "bed_capacity": 2,
+                "is_isolation_room": False,
+                "is_active": True,
+                "created_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
+        for ward_obj, room_obj, bed_code, bed_label, bed_type, is_iso in [
+            (ward_gen, room_gen_a, "BED-GEN-01", "Gen Bay Bed 1", BedType.STANDARD, False),
+            (ward_gen, room_gen_a, "BED-GEN-02", "Gen Bay Bed 2", BedType.STANDARD, False),
+            (ward_gen, room_gen_iso, "BED-ISO-01", "Isolation Bed 1", BedType.ELECTRIC, True),
+            (ward_emer, room_er_obs, "BED-ER-01", "ER Observation 1", BedType.ER_TROLLEY, False),
+        ]:
+            Bed.objects.get_or_create(
+                hospital=hospital,
+                bed_code=bed_code,
+                defaults={
+                    "ward": ward_obj,
+                    "room": room_obj,
+                    "bed_label": bed_label,
+                    "bed_type": bed_type,
+                    "status": BedStatus.AVAILABLE,
+                    "is_clean": True,
+                    "is_isolation_bed": is_iso,
                     "created_by": admin_user,
                     "updated_by": admin_user,
                 },

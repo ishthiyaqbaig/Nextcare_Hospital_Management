@@ -2265,6 +2265,1072 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/beds/:
+    get:
+      operationId: api_v1_beds_list
+      description: List or configure beds.
+      summary: List beds with active allocation summary
+      tags:
+      - Beds
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Bed'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_beds_create
+      description: List or configure beds.
+      summary: Configure new bed in a ward room (R-01 Admin)
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BedCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BedCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BedCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/{bed_id}/:
+    patch:
+      operationId: api_v1_beds_partial_update
+      description: Update bed master metadata (R-01 Admin).
+      summary: Update bed configuration
+      parameters:
+      - in: path
+        name: bed_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBedPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBedPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBedPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/{bed_id}/allocate/:
+    post:
+      operationId: api_v1_beds_allocate_create
+      description: Allocate a clean available bed (or confirm matching reservation)
+        exclusively to one patient.
+      summary: Allocate clean available bed exclusively to patient
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: bed_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BedAssignRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BedAssignRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BedAssignRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BedAllocation'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BedAllocation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/{bed_id}/cancel-reservation/:
+    post:
+      operationId: api_v1_beds_cancel_reservation_create
+      description: Cancel an active bed reservation and return bed to available.
+      summary: Cancel bed reservation
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: bed_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BedReleaseRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BedReleaseRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BedReleaseRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/{bed_id}/release/:
+    post:
+      operationId: api_v1_beds_release_create
+      description: Release occupied bed into cleaning_required (unclean) state.
+      summary: Release occupied bed and emit cleaning request (FR-BED -> FR-HSK)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: bed_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BedReleaseRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BedReleaseRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BedReleaseRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/{bed_id}/reserve/:
+    post:
+      operationId: api_v1_beds_reserve_create
+      description: Reserve an available clean bed for an upcoming patient.
+      summary: Reserve clean available bed for a patient
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: bed_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BedAssignRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BedAssignRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BedAssignRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BedAllocation'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BedAllocation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/{bed_id}/status/:
+    post:
+      operationId: api_v1_beds_status_create
+      description: Controlled cleaning, isolation, and maintenance status transitions.
+      summary: Transition bed cleaning, isolation, or maintenance status
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: bed_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BedStatusTransitionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BedStatusTransitionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BedStatusTransitionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/{bed_id}/transfer/:
+    post:
+      operationId: api_v1_beds_transfer_create
+      description: Atomically transfer an occupied bed allocation to another clean
+        available bed.
+      summary: Atomically transfer patient bed to another clean bed
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: bed_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BedTransferRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BedTransferRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BedTransferRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BedAllocation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/admission-handoffs/:
+    get:
+      operationId: api_v1_beds_admission_handoffs_retrieve
+      description: List pending OPD admission recommendations awaiting bed allocation.
+      summary: List OPD admission recommendations awaiting bed allocation (FR-BED
+        / FR-OPD)
+      tags:
+      - Beds
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/history/:
+    get:
+      operationId: api_v1_beds_history_list
+      description: List immutable bed allocation/transfer/cleaning event history.
+      summary: List bed allocation, transfer, and status transition history
+      parameters:
+      - in: query
+        name: bed_id
+        schema:
+          type: string
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      tags:
+      - Beds
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BedTransferHistory'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/occupancy/:
+    get:
+      operationId: api_v1_beds_occupancy_retrieve
+      description: Ward/Room/Bed occupancy board (`GET /api/v1/beds/occupancy/`).
+      summary: Get ward, room, and bed occupancy overview (FR-BED)
+      parameters:
+      - in: query
+        name: clean_only
+        schema:
+          type: boolean
+      - in: query
+        name: isolation_only
+        schema:
+          type: boolean
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: ward_id
+        schema:
+          type: string
+      tags:
+      - Beds
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BedOccupancyBoard'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/rooms/:
+    get:
+      operationId: api_v1_beds_rooms_list
+      description: List or configure rooms within wards.
+      summary: List rooms
+      parameters:
+      - in: query
+        name: ward_id
+        schema:
+          type: string
+      tags:
+      - Beds
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Room'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_beds_rooms_create
+      description: List or configure rooms within wards.
+      summary: Create room within ward (R-01 Admin)
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RoomCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RoomCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Room'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/rooms/{room_id}/:
+    patch:
+      operationId: api_v1_beds_rooms_partial_update
+      description: Update room configuration (R-01 Admin).
+      summary: Update room configuration
+      parameters:
+      - in: path
+        name: room_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRoomPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRoomPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRoomPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Room'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/wards/:
+    get:
+      operationId: api_v1_beds_wards_list
+      description: List or configure hospital wards.
+      summary: List wards
+      tags:
+      - Beds
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Ward'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_beds_wards_create
+      description: List or configure hospital wards.
+      summary: Configure new ward (R-01 Admin)
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WardCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WardCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WardCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ward'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/beds/wards/{ward_id}/:
+    patch:
+      operationId: api_v1_beds_wards_partial_update
+      description: Update ward configuration (R-01 Admin).
+      summary: Update ward configuration
+      parameters:
+      - in: path
+        name: ward_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Beds
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWardPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWardPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWardPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ward'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/billing/charges/:
     get:
       operationId: api_v1_billing_charges_list
@@ -13115,6 +14181,24 @@ components:
         * `low` - Low
         * `high` - High
         * `critical` - Critical
+    ActionEnum:
+      enum:
+      - request_cleaning
+      - start_cleaning
+      - complete_cleaning
+      - set_isolation
+      - clear_isolation
+      - set_maintenance
+      - clear_maintenance
+      type: string
+      description: |-
+        * `request_cleaning` - Request Cleaning
+        * `start_cleaning` - Start Cleaning
+        * `complete_cleaning` - Complete Cleaning
+        * `set_isolation` - Place Isolation Hold
+        * `clear_isolation` - Clear Isolation Hold
+        * `set_maintenance` - Place Under Maintenance
+        * `clear_maintenance` - Clear Maintenance
     AdmissionTypeEnum:
       enum:
       - elective
@@ -13127,6 +14211,20 @@ components:
         * `urgent` - Urgent
         * `emergency` - Emergency
         * `day_care` - Day Care
+    AllocationStatusEnum:
+      enum:
+      - reserved
+      - active
+      - transferred_out
+      - released
+      - cancelled
+      type: string
+      description: |-
+        * `reserved` - Reserved
+        * `active` - Active
+        * `transferred_out` - Transferred Out
+        * `released` - Released
+        * `cancelled` - Cancelled
     AppointmentApproveRequestRequest:
       type: object
       properties:
@@ -13503,6 +14601,558 @@ components:
       - outcome
       - resource_id
       - resource_type
+    Bed:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        ward_id:
+          type: string
+          format: uuid
+          readOnly: true
+        ward_code:
+          type: string
+          readOnly: true
+        ward_name:
+          type: string
+          readOnly: true
+        ward_type:
+          type: string
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        room_id:
+          type: string
+          format: uuid
+          readOnly: true
+        room_number:
+          type: string
+          readOnly: true
+        room_type:
+          type: string
+          readOnly: true
+        bed_code:
+          type: string
+          maxLength: 40
+        bed_label:
+          type: string
+          maxLength: 80
+        bed_type:
+          $ref: '#/components/schemas/BedTypeEnum'
+        status:
+          $ref: '#/components/schemas/BedStatusEnum'
+        is_clean:
+          type: boolean
+        is_isolation_bed:
+          type: boolean
+        status_reason:
+          type: string
+          maxLength: 300
+        last_cleaned_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_cleaned_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        daily_charge_service_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        daily_charge_service_code:
+          type: string
+          nullable: true
+          readOnly: true
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        is_active:
+          type: boolean
+        active_allocation:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - active_allocation
+      - bed_code
+      - bed_label
+      - created_at
+      - daily_charge_service_code
+      - daily_charge_service_id
+      - department_id
+      - department_name
+      - hospital_id
+      - id
+      - last_cleaned_by_name
+      - room_id
+      - room_number
+      - room_type
+      - updated_at
+      - ward_code
+      - ward_id
+      - ward_name
+      - ward_type
+    BedAllocation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        allocation_number:
+          type: string
+          maxLength: 40
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        bed_id:
+          type: string
+          format: uuid
+          readOnly: true
+        bed_code:
+          type: string
+          readOnly: true
+        ward_name:
+          type: string
+          readOnly: true
+        room_number:
+          type: string
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission_recommendation_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        source_context:
+          $ref: '#/components/schemas/SourceContextEnum'
+        allocation_status:
+          $ref: '#/components/schemas/AllocationStatusEnum'
+        reserved_at:
+          type: string
+          format: date-time
+          nullable: true
+        allocated_at:
+          type: string
+          format: date-time
+          nullable: true
+        released_at:
+          type: string
+          format: date-time
+          nullable: true
+        expected_discharge_at:
+          type: string
+          format: date-time
+          nullable: true
+        isolation_precaution:
+          type: boolean
+        notes:
+          type: string
+        release_reason:
+          type: string
+          maxLength: 300
+        cancel_reason:
+          type: string
+          maxLength: 300
+        allocated_by_name:
+          type: string
+          readOnly: true
+        released_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission_recommendation_id
+      - allocated_by_name
+      - allocation_number
+      - bed_code
+      - bed_id
+      - created_at
+      - encounter_id
+      - hospital_id
+      - id
+      - patient_id
+      - patient_name
+      - patient_uhid
+      - released_by_name
+      - room_number
+      - updated_at
+      - ward_name
+    BedAssignRequestRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_recommendation_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_context:
+          allOf:
+          - $ref: '#/components/schemas/SourceContextEnum'
+          default: ipd_admission
+        expected_discharge_at:
+          type: string
+          format: date-time
+          nullable: true
+        isolation_precaution:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - patient_id
+    BedCreateRequest:
+      type: object
+      properties:
+        room_id:
+          type: string
+          format: uuid
+        bed_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        bed_label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        bed_type:
+          allOf:
+          - $ref: '#/components/schemas/BedTypeEnum'
+          default: standard
+        is_isolation_bed:
+          type: boolean
+          default: false
+        daily_charge_service_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - bed_code
+      - bed_label
+      - room_id
+    BedOccupancyBoard:
+      type: object
+      properties:
+        summary:
+          $ref: '#/components/schemas/BedOccupancySummary'
+        wards:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ward'
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Room'
+        beds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bed'
+      required:
+      - beds
+      - rooms
+      - summary
+      - wards
+    BedOccupancySummary:
+      type: object
+      properties:
+        total_beds:
+          type: integer
+        available:
+          type: integer
+        reserved:
+          type: integer
+        occupied:
+          type: integer
+        cleaning_required:
+          type: integer
+        cleaning_in_progress:
+          type: integer
+        isolation_blocked:
+          type: integer
+        out_of_service:
+          type: integer
+        occupancy_percent:
+          type: number
+          format: double
+        valid_statuses:
+          type: array
+          items:
+            type: string
+          default:
+          - available
+          - reserved
+          - occupied
+          - cleaning_required
+          - cleaning_in_progress
+          - isolation_blocked
+          - out_of_service
+      required:
+      - available
+      - cleaning_in_progress
+      - cleaning_required
+      - isolation_blocked
+      - occupancy_percent
+      - occupied
+      - out_of_service
+      - reserved
+      - total_beds
+    BedReleaseRequestRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - reason
+    BedStatusEnum:
+      enum:
+      - available
+      - reserved
+      - occupied
+      - cleaning_required
+      - cleaning_in_progress
+      - isolation_blocked
+      - out_of_service
+      type: string
+      description: |-
+        * `available` - Available (Clean)
+        * `reserved` - Reserved
+        * `occupied` - Occupied
+        * `cleaning_required` - Cleaning Required
+        * `cleaning_in_progress` - Cleaning In Progress
+        * `isolation_blocked` - Isolation Hold
+        * `out_of_service` - Out of Service / Maintenance
+    BedStatusTransitionRequest:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+        reason:
+          type: string
+          default: ''
+          maxLength: 300
+        expected_version:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - action
+    BedTransferHistory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        transfer_number:
+          type: string
+          maxLength: 40
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        patient_uhid:
+          type: string
+          nullable: true
+          readOnly: true
+        patient_name:
+          type: string
+          nullable: true
+          readOnly: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        from_allocation_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        to_allocation_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        from_bed_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        from_bed_code:
+          type: string
+          nullable: true
+          readOnly: true
+        to_bed_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        to_bed_code:
+          type: string
+          nullable: true
+          readOnly: true
+        event_type:
+          $ref: '#/components/schemas/BedTransferHistoryEventTypeEnum'
+        from_status:
+          type: string
+          maxLength: 28
+        to_status:
+          type: string
+          maxLength: 28
+        reason:
+          type: string
+          maxLength: 300
+        performed_by_name:
+          type: string
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+      required:
+      - event_type
+      - from_allocation_id
+      - from_bed_code
+      - from_bed_id
+      - id
+      - patient_id
+      - patient_name
+      - patient_uhid
+      - performed_by_name
+      - to_allocation_id
+      - to_bed_code
+      - to_bed_id
+      - transfer_number
+    BedTransferHistoryEventTypeEnum:
+      enum:
+      - reserved
+      - allocated
+      - transferred
+      - released
+      - reservation_cancelled
+      - cleaning_requested
+      - cleaning_started
+      - cleaning_completed
+      - isolation_set
+      - isolation_cleared
+      - maintenance_set
+      - maintenance_cleared
+      type: string
+      description: |-
+        * `reserved` - Reserved
+        * `allocated` - Allocated
+        * `transferred` - Transferred
+        * `released` - Released
+        * `reservation_cancelled` - Reservation Cancelled
+        * `cleaning_requested` - Cleaning Requested
+        * `cleaning_started` - Cleaning Started
+        * `cleaning_completed` - Cleaning Completed
+        * `isolation_set` - Isolation Hold Placed
+        * `isolation_cleared` - Isolation Hold Cleared
+        * `maintenance_set` - Marked Out of Service
+        * `maintenance_cleared` - Returned From Maintenance
+    BedTransferRequestRequest:
+      type: object
+      properties:
+        to_bed_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+        isolation_precaution:
+          type: boolean
+          nullable: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - reason
+      - to_bed_id
+    BedTypeEnum:
+      enum:
+      - standard
+      - electric
+      - icu_ventilator
+      - pediatric
+      - maternity
+      - er_trolley
+      type: string
+      description: |-
+        * `standard` - Standard Ward Bed
+        * `electric` - Electric Motorized Bed
+        * `icu_ventilator` - ICU / Ventilator Bed
+        * `pediatric` - Pediatric Cot / Bed
+        * `maternity` - Maternity / Delivery Bed
+        * `er_trolley` - ER Observation Bed / Trolley
     BillingCharge:
       type: object
       properties:
@@ -14897,66 +16547,20 @@ components:
         * `draft` - Draft
         * `in_progress` - In Progress
         * `completed` - Completed
-    EventTypeEnum:
+    GenderPolicyEnum:
       enum:
-      - adm.master_changed
-      - apt.cancelled
-      - apt.confirmed
-      - apt.rejected
-      - apt.requested
-      - apt.rescheduled
-      - bil.charge_ready
-      - bil.charge_reconciliation_required
-      - bil.invoice_finalized
-      - emr.allergy_changed
-      - iam.grant_changed
-      - lab.order_created
-      - lab.report_released
-      - lab.result_critical
-      - nur.completed
-      - opd.admission_recommended
-      - opd.completed
-      - opd.referral
-      - pat.registered
-      - pay.payment_recorded
-      - pay.refund_approved
-      - pay.refund_completed
-      - pay.refund_rejected
-      - pay.refund_requested
-      - que.called
-      - que.checked_in
-      - rx.finalized
-      - sys.processing_failure
+      - any
+      - male
+      - female
+      - pediatric
+      - maternity
       type: string
       description: |-
-        * `adm.master_changed` - adm.master_changed
-        * `apt.cancelled` - apt.cancelled
-        * `apt.confirmed` - apt.confirmed
-        * `apt.rejected` - apt.rejected
-        * `apt.requested` - apt.requested
-        * `apt.rescheduled` - apt.rescheduled
-        * `bil.charge_ready` - bil.charge_ready
-        * `bil.charge_reconciliation_required` - bil.charge_reconciliation_required
-        * `bil.invoice_finalized` - bil.invoice_finalized
-        * `emr.allergy_changed` - emr.allergy_changed
-        * `iam.grant_changed` - iam.grant_changed
-        * `lab.order_created` - lab.order_created
-        * `lab.report_released` - lab.report_released
-        * `lab.result_critical` - lab.result_critical
-        * `nur.completed` - nur.completed
-        * `opd.admission_recommended` - opd.admission_recommended
-        * `opd.completed` - opd.completed
-        * `opd.referral` - opd.referral
-        * `pat.registered` - pat.registered
-        * `pay.payment_recorded` - pay.payment_recorded
-        * `pay.refund_approved` - pay.refund_approved
-        * `pay.refund_completed` - pay.refund_completed
-        * `pay.refund_rejected` - pay.refund_rejected
-        * `pay.refund_requested` - pay.refund_requested
-        * `que.called` - que.called
-        * `que.checked_in` - que.checked_in
-        * `rx.finalized` - rx.finalized
-        * `sys.processing_failure` - sys.processing_failure
+        * `any` - Any / Mixed
+        * `male` - Male Only
+        * `female` - Female Only
+        * `pediatric` - Pediatric
+        * `maternity` - Maternity
     GuardianInputRequest:
       type: object
       properties:
@@ -17317,12 +18921,78 @@ components:
       - resource_type
       - title
       - workspace_slug
+    NotificationMarkAllReadRequestEventTypeEnum:
+      enum:
+      - adm.master_changed
+      - apt.cancelled
+      - apt.confirmed
+      - apt.rejected
+      - apt.requested
+      - apt.rescheduled
+      - bed.allocated
+      - bed.cleaning_requested
+      - bed.released
+      - bil.charge_ready
+      - bil.charge_reconciliation_required
+      - bil.invoice_finalized
+      - emr.allergy_changed
+      - iam.grant_changed
+      - lab.order_created
+      - lab.report_released
+      - lab.result_critical
+      - nur.completed
+      - opd.admission_recommended
+      - opd.completed
+      - opd.referral
+      - pat.registered
+      - pay.payment_recorded
+      - pay.refund_approved
+      - pay.refund_completed
+      - pay.refund_rejected
+      - pay.refund_requested
+      - que.called
+      - que.checked_in
+      - rx.finalized
+      - sys.processing_failure
+      type: string
+      description: |-
+        * `adm.master_changed` - adm.master_changed
+        * `apt.cancelled` - apt.cancelled
+        * `apt.confirmed` - apt.confirmed
+        * `apt.rejected` - apt.rejected
+        * `apt.requested` - apt.requested
+        * `apt.rescheduled` - apt.rescheduled
+        * `bed.allocated` - bed.allocated
+        * `bed.cleaning_requested` - bed.cleaning_requested
+        * `bed.released` - bed.released
+        * `bil.charge_ready` - bil.charge_ready
+        * `bil.charge_reconciliation_required` - bil.charge_reconciliation_required
+        * `bil.invoice_finalized` - bil.invoice_finalized
+        * `emr.allergy_changed` - emr.allergy_changed
+        * `iam.grant_changed` - iam.grant_changed
+        * `lab.order_created` - lab.order_created
+        * `lab.report_released` - lab.report_released
+        * `lab.result_critical` - lab.result_critical
+        * `nur.completed` - nur.completed
+        * `opd.admission_recommended` - opd.admission_recommended
+        * `opd.completed` - opd.completed
+        * `opd.referral` - opd.referral
+        * `pat.registered` - pat.registered
+        * `pay.payment_recorded` - pay.payment_recorded
+        * `pay.refund_approved` - pay.refund_approved
+        * `pay.refund_completed` - pay.refund_completed
+        * `pay.refund_rejected` - pay.refund_rejected
+        * `pay.refund_requested` - pay.refund_requested
+        * `que.called` - que.called
+        * `que.checked_in` - que.checked_in
+        * `rx.finalized` - rx.finalized
+        * `sys.processing_failure` - sys.processing_failure
     NotificationMarkAllReadRequestRequest:
       type: object
       properties:
         event_type:
           oneOf:
-          - $ref: '#/components/schemas/EventTypeEnum'
+          - $ref: '#/components/schemas/NotificationMarkAllReadRequestEventTypeEnum'
           - $ref: '#/components/schemas/BlankEnum'
     NotificationMarkAllReadResponse:
       type: object
@@ -18490,6 +20160,23 @@ components:
       required:
       - departments
       - doctors
+    PatchedBedPatchRequest:
+      type: object
+      properties:
+        bed_label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        bed_type:
+          $ref: '#/components/schemas/BedTypeEnum'
+        is_isolation_bed:
+          type: boolean
+        daily_charge_service_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
     PatchedDepartmentPatchRequest:
       type: object
       properties:
@@ -18986,6 +20673,22 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    PatchedRoomPatchRequest:
+      type: object
+      properties:
+        room_type:
+          $ref: '#/components/schemas/RoomTypeEnum'
+        floor_label:
+          type: string
+          maxLength: 40
+        bed_capacity:
+          type: integer
+          maximum: 100
+          minimum: 1
+        is_isolation_room:
+          type: boolean
+        is_active:
+          type: boolean
     PatchedServiceCatalogPatchRequest:
       type: object
       properties:
@@ -19020,6 +20723,22 @@ components:
           type: string
           format: date-time
           nullable: true
+        is_active:
+          type: boolean
+    PatchedWardPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 140
+        ward_type:
+          $ref: '#/components/schemas/WardTypeEnum'
+        floor_label:
+          type: string
+          maxLength: 40
+        gender_policy:
+          $ref: '#/components/schemas/GenderPolicyEnum'
         is_active:
           type: boolean
     PatientAllergy:
@@ -21549,6 +23268,110 @@ components:
       - id
       - is_active
       - name
+    Room:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        ward_id:
+          type: string
+          format: uuid
+          readOnly: true
+        ward_code:
+          type: string
+          readOnly: true
+        ward_name:
+          type: string
+          readOnly: true
+        room_number:
+          type: string
+          maxLength: 40
+        room_type:
+          $ref: '#/components/schemas/RoomTypeEnum'
+        floor_label:
+          type: string
+          maxLength: 40
+        bed_capacity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        is_isolation_room:
+          type: boolean
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - hospital_id
+      - id
+      - room_number
+      - updated_at
+      - ward_code
+      - ward_id
+      - ward_name
+    RoomCreateRequest:
+      type: object
+      properties:
+        ward_id:
+          type: string
+          format: uuid
+        room_number:
+          type: string
+          minLength: 1
+          maxLength: 40
+        room_type:
+          allOf:
+          - $ref: '#/components/schemas/RoomTypeEnum'
+          default: general_bay
+        floor_label:
+          type: string
+          default: ''
+          maxLength: 40
+        bed_capacity:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 1
+        is_isolation_room:
+          type: boolean
+          default: false
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - room_number
+      - ward_id
+    RoomTypeEnum:
+      enum:
+      - general_bay
+      - semi_private
+      - private_suite
+      - icu_bay
+      - isolation_negative
+      - isolation_standard
+      - observation_er
+      type: string
+      description: |-
+        * `general_bay` - General Ward Bay
+        * `semi_private` - Semi-Private Room
+        * `private_suite` - Private Room / Suite
+        * `icu_bay` - ICU Bay
+        * `isolation_negative` - Negative Pressure Isolation Room
+        * `isolation_standard` - Standard Isolation Room
+        * `observation_er` - Emergency Observation Bay
     ScheduleRequest:
       type: object
       properties:
@@ -21639,6 +23462,18 @@ components:
         * `female` - Female
         * `other` - Other
         * `unspecified` - Unspecified
+    SourceContextEnum:
+      enum:
+      - ipd_admission
+      - opd_recommendation
+      - emergency
+      - direct_transfer
+      type: string
+      description: |-
+        * `ipd_admission` - IPD Admission
+        * `opd_recommendation` - OPD Admission Recommendation
+        * `emergency` - Emergency / Casualty
+        * `direct_transfer` - Intra-Hospital Transfer
     Specialization:
       type: object
       properties:
@@ -21803,6 +23638,115 @@ components:
         * `none` - Unverified
         * `manual_staff_sighting` - Manual Staff Sighting
         * `external_abdm` - External ABDM Verification
+    Ward:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        code:
+          type: string
+          maxLength: 32
+        name:
+          type: string
+          maxLength: 140
+        ward_type:
+          $ref: '#/components/schemas/WardTypeEnum'
+        floor_label:
+          type: string
+          maxLength: 40
+        gender_policy:
+          $ref: '#/components/schemas/GenderPolicyEnum'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - department_code
+      - department_id
+      - department_name
+      - hospital_id
+      - id
+      - name
+      - updated_at
+    WardCreateRequest:
+      type: object
+      properties:
+        department_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          type: string
+          minLength: 1
+          maxLength: 140
+        ward_type:
+          allOf:
+          - $ref: '#/components/schemas/WardTypeEnum'
+          default: general
+        floor_label:
+          type: string
+          default: ''
+          maxLength: 40
+        gender_policy:
+          allOf:
+          - $ref: '#/components/schemas/GenderPolicyEnum'
+          default: any
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - code
+      - department_id
+      - name
+    WardTypeEnum:
+      enum:
+      - general
+      - semi_private
+      - private
+      - icu
+      - nicu_picu
+      - maternity
+      - emergency
+      - isolation
+      - day_care
+      type: string
+      description: |-
+        * `general` - General Ward
+        * `semi_private` - Semi-Private
+        * `private` - Private
+        * `icu` - ICU
+        * `nicu_picu` - NICU / PICU
+        * `maternity` - Maternity
+        * `emergency` - Emergency / Observation
+        * `isolation` - Isolation
+        * `day_care` - Day Care
     WorkspaceGrantSummary:
       type: object
       properties:
