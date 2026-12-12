@@ -133,7 +133,7 @@ describe("QueueWorkspace (FR-QUE)", () => {
 
     // Zero-PHI display board shows token & counter only (no patient name or UHID)
     const board = await screen.findByLabelText("Zero-PHI Queue Display Board");
-    expect(within(board).getByText("Q-OPD-GEN-001")).toBeInTheDocument();
+    expect(await within(board).findByText("Q-OPD-GEN-001")).toBeInTheDocument();
     expect(within(board).getByText("OPD Room 1")).toBeInTheDocument();
     expect(within(board).queryByText(/Kiran Rao/i)).not.toBeInTheDocument();
     expect(within(board).queryByText(/NC-2026-001001/i)).not.toBeInTheDocument();
