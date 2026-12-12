@@ -9,8 +9,9 @@ from rest_framework.views import APIView
 
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
-from apps.iam.models import PermissionAction
+from apps.iam.models import Permission, PermissionAction
 from apps.iam.permissions import check_portal_permission
+from apps.iam.services import has_scoped_permission
 from apps.patients.models import Patient
 
 from .models import (
@@ -110,6 +111,33 @@ class MortuaryDashboardView(APIView):
 
     def get(self, request):
         return api_success(dashboard_data(request, request.query_params), request=request)
+
+
+class MortuaryAccessView(APIView):
+    """Return the active grant's effective FR-MOR permissions for UI navigation."""
+
+    permission_classes = [MortuaryPortalPermission]
+    required_permissions = [("FR-MOR", "records", PermissionAction.VIEW)]
+    allowed_role_codes = MORTUARY_ROLE_CODES
+    audit_resource_type = "MortuaryAccess"
+
+    def get(self, request):
+        grant = getattr(request, "active_grant", None)
+        permissions = []
+        for permission in Permission.objects.filter(module_code="FR-MOR").order_by(
+            "resource_code", "action"
+        ):
+            if has_scoped_permission(
+                user=request.user,
+                grant=grant,
+                module_code=permission.module_code,
+                resource_code=permission.resource_code,
+                action=permission.action,
+            ):
+                permissions.append(
+                    {"resource": permission.resource_code, "action": permission.action}
+                )
+        return api_success({"permissions": permissions}, request=request)
 
 
 class MortuaryRecordCollectionView(APIView):

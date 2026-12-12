@@ -20,18 +20,10 @@ import {
   type PreservationInspection,
   type ReleaseRequest,
   type StorageUnit,
+  type MortuaryPermission,
 } from "./api";
 
 type Panel = "Dashboard" | "Registration" | "Records" | "Storage" | "Inspections" | "Releases" | "Transfers" | "Reports" | "Audit";
-
-const panelsByRole: Record<string, Panel[]> = {
-  "R-01": ["Dashboard", "Registration", "Records", "Storage", "Inspections", "Releases", "Transfers", "Reports", "Audit"],
-  "R-02": ["Dashboard", "Registration", "Records", "Storage", "Inspections", "Releases", "Transfers", "Reports", "Audit"],
-  "R-03": ["Dashboard", "Records"],
-  "R-04": ["Dashboard", "Registration", "Records", "Storage", "Inspections", "Releases", "Transfers", "Reports"],
-  "R-13": ["Dashboard", "Records", "Storage", "Inspections", "Reports"],
-  "R-15": ["Dashboard", "Records", "Releases", "Transfers", "Reports", "Audit"],
-};
 
 function localDateTimeValue() {
   const now = new Date();
@@ -48,7 +40,7 @@ function Metric({ label, value, tone = "plain" }: { label: string; value: number
   return <Card className="space-y-1"><p className="text-xs uppercase tracking-wide text-muted">{label}</p><p className={`text-2xl font-bold ${tone === "warn" && value ? "text-danger" : "text-ink"}`}>{value}</p></Card>;
 }
 
-export function MortuaryWorkspace({ roleCode = "" }: { roleCode?: string }) {
+export function MortuaryWorkspace({ permissions }: { permissions: MortuaryPermission[] }) {
   const [panel, setPanel] = useState<Panel>("Dashboard");
   const [dashboard, setDashboard] = useState<MortuaryDashboard | null>(null);
   const [records, setRecords] = useState<MortuaryRecord[]>([]);
@@ -66,15 +58,51 @@ export function MortuaryWorkspace({ roleCode = "" }: { roleCode?: string }) {
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const isApprover = roleCode === "R-02";
-  const canRegister = ["R-01", "R-02", "R-04"].includes(roleCode);
-  const canAllocate = ["R-01", "R-02", "R-04", "R-13"].includes(roleCode);
-  const canViewStorage = ["R-01", "R-02", "R-04", "R-13", "R-15"].includes(roleCode);
-  const canViewRelease = ["R-01", "R-02", "R-04", "R-15"].includes(roleCode);
-  const canViewInspection = ["R-01", "R-02", "R-04", "R-13"].includes(roleCode);
-  const contactsAllowed = ["R-01", "R-02", "R-04"].includes(roleCode);
-  const canHandoverRelease = ["R-01", "R-02", "R-04"].includes(roleCode);
-  const visiblePanels = panelsByRole[roleCode] ?? [];
+  const hasPermission = (resource: string, action: string) =>
+    permissions.some((permission) => permission.resource === resource && permission.action === action);
+  const isApprover = hasPermission("release", "approve");
+  const canRegister = hasPermission("records", "create");
+  const canReviewExternalDeath = hasPermission("death_verification", "approve");
+  const canUpdateIdentification = hasPermission("identification", "update");
+  const canAllocate = hasPermission("storage_allocation", "allocate");
+  const canViewStorage = hasPermission("storage_unit", "view");
+  const canAccessStorage = canViewStorage || hasPermission("storage_unit", "configure") || canAllocate;
+  const canConfigureStorage = hasPermission("storage_unit", "configure");
+  const canViewRelease = hasPermission("release", "view");
+  const canAccessRelease = canViewRelease || hasPermission("release", "create") || isApprover || hasPermission("release", "release");
+  const canViewInspection = hasPermission("inspection", "view");
+  const canAccessInspection = canViewInspection || hasPermission("inspection", "create");
+  const canViewContacts = hasPermission("contact", "view");
+  const contactsAllowed = hasPermission("contact", "view") || hasPermission("contact", "create");
+  const canCreateContacts = hasPermission("contact", "create");
+  const canApproveContacts = hasPermission("contact", "approve");
+  const canHandoverRelease = hasPermission("release", "release");
+  const canViewTransfers = hasPermission("transfer", "view");
+  const canCreateTransfers = hasPermission("transfer", "create");
+  const canCompleteTransfers = hasPermission("transfer", "transfer");
+  const canAccessTransfers = canViewTransfers || canCreateTransfers || canCompleteTransfers;
+  const canViewBelongings = hasPermission("belongings", "view");
+  const canViewDocuments = hasPermission("document", "view");
+  const canAccessDocuments = canViewDocuments || hasPermission("document", "create");
+  const canReviewDocuments = hasPermission("document", "update");
+  const canDispose = hasPermission("disposal", "release");
+  const canCreateBelongings = hasPermission("belongings", "create");
+  const canUpdateBelongings = hasPermission("belongings", "update");
+  const canCreateDocuments = hasPermission("document", "create");
+  const canCreateInspections = hasPermission("inspection", "create");
+  const canRequestRelease = hasPermission("release", "create");
+  const canViewReports = hasPermission("reports", "view");
+  const canViewAudit = hasPermission("audit", "view");
+  const visiblePanels: Panel[] = [
+    ...(hasPermission("records", "view") ? ["Dashboard" as const, "Records" as const] : []),
+    ...(canRegister ? ["Registration" as const] : []),
+    ...(canAccessStorage ? ["Storage" as const] : []),
+    ...(canAccessInspection ? ["Inspections" as const] : []),
+    ...(canAccessRelease ? ["Releases" as const] : []),
+    ...(canAccessTransfers || hasPermission("disposal", "release") ? ["Transfers" as const] : []),
+    ...(canViewReports ? ["Reports" as const] : []),
+    ...(canViewAudit ? ["Audit" as const] : []),
+  ];
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -210,6 +238,7 @@ export function MortuaryWorkspace({ roleCode = "" }: { roleCode?: string }) {
 
   async function verifyExternalDeclaration(record: MortuaryRecord, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!window.confirm(`Confirm the clinical death declaration review for ${record.mortuary_number}?`)) return;
     const formNode = event.currentTarget;
     const form = new FormData(formNode);
     const deathAt = String(form.get("deathAt") ?? "");
@@ -313,18 +342,18 @@ export function MortuaryWorkspace({ roleCode = "" }: { roleCode?: string }) {
           <label className="flex-1 text-sm font-medium">Search mortuary number, name, or tag<input className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
           <Button type="button" variant="secondary" onClick={() => void refresh()}>Search</Button>
         </Card>
-        {records.length === 0 ? <EmptyState title="No mortuary records" description="New admissions will appear after they are registered." /> : <Card className="overflow-x-auto p-0"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-canvas text-xs uppercase text-muted"><tr><th className="p-3">Mortuary ID</th><th className="p-3">Deceased</th><th className="p-3">Tag / identity</th><th className="p-3">Storage</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead><tbody>{records.map((record) => <tr key={record.id} className="border-t border-line"><td className="p-3"><button className="font-semibold text-primary underline" onClick={() => setSelectedId(record.id)}>{record.mortuary_number}</button></td><td className="p-3">{record.patient_name_snapshot || record.external_identity_name || "Unidentified"}</td><td className="p-3">{record.identification_tag}<br /><span className="text-xs text-muted">{record.identification_status}</span></td><td className="p-3">{record.active_storage_code || "Unallocated"}</td><td className="p-3"><StatusBadge label={record.status.replaceAll("_", " ")} tone={record.status === "in_storage" ? "ok" : "warn"} /></td><td className="p-3">{record.identification_status !== "identified" && canRegister && <Button type="button" variant="secondary" onClick={() => void updateIdentification(record)}>Verify identity</Button>}</td></tr>)}</tbody></table></Card>}
-        {selectedRecord && <RecordDetails record={selectedRecord} roleCode={roleCode} canManageContacts={contactsAllowed} canApproveContacts={isApprover} onAddContact={addContact} onDecideContact={decideContact} onRequestRelease={requestRelease} onVerifyExternal={verifyExternalDeclaration} onRefresh={refresh} />}
+        {records.length === 0 ? <EmptyState title="No mortuary records" description="New admissions will appear after they are registered." /> : <Card className="overflow-x-auto p-0"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-canvas text-xs uppercase text-muted"><tr><th className="p-3">Mortuary ID</th><th className="p-3">Deceased</th><th className="p-3">Tag / identity</th><th className="p-3">Storage</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead><tbody>{records.map((record) => <tr key={record.id} className="border-t border-line"><td className="p-3"><button className="font-semibold text-primary underline" onClick={() => setSelectedId(record.id)}>{record.mortuary_number}</button></td><td className="p-3">{record.patient_name_snapshot || record.external_identity_name || "Unidentified"}</td><td className="p-3">{record.identification_tag}<br /><span className="text-xs text-muted">{record.identification_status}</span></td><td className="p-3">{record.active_storage_code || "Unallocated"}</td><td className="p-3"><StatusBadge label={record.status.replaceAll("_", " ")} tone={record.status === "in_storage" ? "ok" : "warn"} /></td><td className="p-3">{record.identification_status !== "identified" && canUpdateIdentification && <Button type="button" variant="secondary" onClick={() => void updateIdentification(record)}>Verify identity</Button>}</td></tr>)}</tbody></table></Card>}
+        {selectedRecord && <RecordDetails record={selectedRecord} canManageContacts={contactsAllowed} canViewContacts={canViewContacts} canCreateContacts={canCreateContacts} canApproveContacts={canApproveContacts} canReviewExternalDeath={canReviewExternalDeath} canViewBelongings={canViewBelongings} canCreateBelongings={canCreateBelongings} canUpdateBelongings={canUpdateBelongings} canViewTransfer={canViewTransfers} canCreateTransfer={canCreateTransfers} canCompleteTransfer={canCompleteTransfers} canViewDocuments={canViewDocuments} canAccessDocuments={canAccessDocuments} canCreateDocuments={canCreateDocuments} canReviewDocuments={canReviewDocuments} canDispose={canDispose} canRequestRelease={canRequestRelease} onAddContact={addContact} onDecideContact={decideContact} onRequestRelease={requestRelease} onVerifyExternal={verifyExternalDeclaration} onRefresh={refresh} />}
       </div>}
 
       {panel === "Storage" && <div className="space-y-4">
         {canAllocate && <Card className="space-y-3"><h3 className="font-semibold">Allocate or reassign storage</h3><form onSubmit={allocate} className="grid gap-3 sm:grid-cols-3"><SelectField id="record" label="Mortuary record" options={records.map((item) => [item.id, `${item.mortuary_number} · ${item.patient_name_snapshot || item.external_identity_name}`])} /><SelectField id="unit" label="Available storage" options={units.filter((unit) => ["available", "occupied"].includes(unit.status) && unit.occupied_count < unit.capacity).map((unit) => [unit.id, `${unit.code} · ${unit.room || unit.name} (${unit.occupied_count}/${unit.capacity})`])} /><div className="self-end"><Button disabled={saving}>Allocate storage</Button></div></form></Card>}
-        {roleCode === "R-01" || roleCode === "R-02" || roleCode === "R-13" ? <Card><h3 className="mb-3 font-semibold">Configure storage unit</h3><form onSubmit={addStorageUnit} className="grid gap-3 sm:grid-cols-5"><Field id="code" name="code" label="Unit code" required /><Field id="name" name="name" label="Unit name" required /><Field id="room" name="room" label="Room" /><Field id="capacity" name="capacity" label="Capacity" type="number" required defaultValue="1" /><div className="self-end"><Button disabled={saving}>Add unit</Button></div></form></Card> : null}
+        {canConfigureStorage && <Card><h3 className="mb-3 font-semibold">Configure storage unit</h3><form onSubmit={addStorageUnit} className="grid gap-3 sm:grid-cols-5"><Field id="code" name="code" label="Unit code" required /><Field id="name" name="name" label="Unit name" required /><Field id="room" name="room" label="Room" /><Field id="capacity" name="capacity" label="Capacity" type="number" required defaultValue="1" /><div className="self-end"><Button disabled={saving}>Add unit</Button></div></form></Card>}
         {units.length === 0 ? <EmptyState title="No storage units configured" description="An authorized facilities manager can register rooms and compartments here." /> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{units.map((unit) => <Card key={unit.id} className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{unit.code} · {unit.name}</h3><p className="text-sm text-muted">{unit.room || "Room not set"} · {unit.occupied_count}/{unit.capacity} occupied</p></div><StatusBadge label={unit.status.replaceAll("_", " ")} tone={unit.status === "available" ? "ok" : unit.status === "maintenance" ? "error" : "warn"} /></Card>)}</div>}
       </div>}
 
       {panel === "Inspections" && <div className="space-y-4">
-        <Card><div className="mb-4 flex gap-3"><AlertTriangle className="h-5 w-5 text-amber-600" /><div><h3 className="font-semibold">Preservation monitoring</h3><p className="text-sm text-muted">Readings are manual. No sensor integration is connected; the API rejects sensor-origin readings.</p></div></div><form onSubmit={addInspection} className="grid gap-3 md:grid-cols-3"><SelectField id="record" label="Record" options={records.map((item) => [item.id, item.mortuary_number])} /><SelectField id="unit" label="Storage unit" options={units.map((unit) => [unit.id, unit.code])} /><Field id="inspectedAt" label="Inspection time" type="datetime-local" required defaultValue={localDateTimeValue()} /><Field id="condition" label="Storage condition" required /><Field id="equipment" label="Equipment status" required /><SelectField id="result" label="Result" options={[["normal", "Normal"], ["alert", "Alert"], ["failed", "Failed"]]} /><Field id="temperature" label="Temperature °C (manual)" type="number" /><Field id="humidity" label="Humidity % (manual)" type="number" /><Field id="observations" label="Observations" /><Field id="correctiveAction" label="Corrective action (required for alert)" /><div className="md:col-span-3"><Button disabled={saving}>Save inspection</Button></div></form></Card>
+        {canCreateInspections && <Card><div className="mb-4 flex gap-3"><AlertTriangle className="h-5 w-5 text-amber-600" /><div><h3 className="font-semibold">Preservation monitoring</h3><p className="text-sm text-muted">Readings are manual. No sensor integration is connected; the API rejects sensor-origin readings.</p></div></div><form onSubmit={addInspection} className="grid gap-3 md:grid-cols-3"><SelectField id="record" label="Record" options={records.map((item) => [item.id, item.mortuary_number])} /><SelectField id="unit" label="Storage unit" options={units.map((unit) => [unit.id, unit.code])} /><Field id="inspectedAt" label="Inspection time" type="datetime-local" required defaultValue={localDateTimeValue()} /><Field id="condition" label="Storage condition" required /><Field id="equipment" label="Equipment status" required /><SelectField id="result" label="Result" options={[["normal", "Normal"], ["alert", "Alert"], ["failed", "Failed"]]} /><Field id="temperature" label="Temperature °C (manual)" type="number" /><Field id="humidity" label="Humidity % (manual)" type="number" /><Field id="observations" label="Observations" /><Field id="correctiveAction" label="Corrective action (required for alert)" /><div className="md:col-span-3"><Button disabled={saving}>Save inspection</Button></div></form></Card>}
         {inspections.length === 0 ? <EmptyState title="No inspections recorded" description="Manual preservation checks will be listed here." /> : <div className="space-y-2">{inspections.slice(0, 20).map((inspection) => <Card key={inspection.id} className="flex flex-wrap items-center justify-between gap-2"><div><strong>{inspection.result.toUpperCase()}</strong> · {inspection.condition}<p className="text-xs text-muted">{new Date(inspection.inspected_at).toLocaleString()} · {inspection.equipment_status}</p></div><StatusBadge label={inspection.result} tone={inspection.result === "normal" ? "ok" : "error"} /></Card>)}</div>}
       </div>}
 
@@ -332,7 +361,7 @@ export function MortuaryWorkspace({ roleCode = "" }: { roleCode?: string }) {
         {canViewRelease ? releases.length === 0 ? <EmptyState title="No release requests" description="Release requests and completed handovers will appear here." /> : releases.map((release) => <Card key={release.id} className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{release.mortuary_number} · {release.recipient_name}</h3><p className="text-sm text-muted">Requested {new Date(release.requested_at).toLocaleString()}</p><StatusBadge label={release.status} tone={release.status === "completed" ? "ok" : "warn"} /></div>{isApprover && <div className="flex flex-wrap gap-2">{release.status === "pending" && <><Button variant="secondary" onClick={() => void decideRelease(release, "hold")}>Hold</Button><Button onClick={() => void decideRelease(release, "approve")}>Approve</Button></>}{release.status === "approved" && canHandoverRelease && <Button onClick={() => void completeHandover(release)}><ShieldCheck className="mr-2 h-4 w-4" />Confirm handover</Button>}</div>}</Card>) : <EmptyState title="Release access restricted" description="Your role does not include release workflow access." />}
       </div>}
 
-      {panel === "Transfers" && <div className="space-y-4"><Card><h3 className="font-semibold">Transfers and disposal</h3><p className="mt-2 text-sm text-muted">Initiate and complete authorized transfers from a selected record. Transfer completion requires a verified transfer authorization, current identification and MRD clearance. Disposal is restricted to approvers and requires a verified disposal authorization.</p><Button variant="secondary" onClick={() => setPanel("Records")}>Open a mortuary record</Button></Card>{selectedRecord && <RecordDetails record={selectedRecord} roleCode={roleCode} canManageContacts={false} canApproveContacts={false} onAddContact={addContact} onDecideContact={decideContact} onRequestRelease={requestRelease} onVerifyExternal={verifyExternalDeclaration} onRefresh={refresh} />}</div>}
+      {panel === "Transfers" && <div className="space-y-4"><Card><h3 className="font-semibold">Transfers and disposal</h3><p className="mt-2 text-sm text-muted">Initiate and complete authorized transfers from a selected record. Transfer completion requires a verified transfer authorization, current identification and MRD clearance. Disposal is restricted to approvers and requires a verified disposal authorization.</p><Button variant="secondary" onClick={() => setPanel("Records")}>Open a mortuary record</Button></Card>{selectedRecord && <RecordDetails record={selectedRecord} canManageContacts={false} canViewContacts={false} canCreateContacts={false} canApproveContacts={false} canReviewExternalDeath={canReviewExternalDeath} canViewBelongings={canViewBelongings} canCreateBelongings={canCreateBelongings} canUpdateBelongings={canUpdateBelongings} canViewTransfer={canViewTransfers} canCreateTransfer={canCreateTransfers} canCompleteTransfer={canCompleteTransfers} canViewDocuments={canViewDocuments} canAccessDocuments={canAccessDocuments} canCreateDocuments={canCreateDocuments} canReviewDocuments={canReviewDocuments} canDispose={canDispose} canRequestRelease={canRequestRelease} onAddContact={addContact} onDecideContact={decideContact} onRequestRelease={requestRelease} onVerifyExternal={verifyExternalDeclaration} onRefresh={refresh} />}</div>}
       {panel === "Reports" && <Card className="space-y-3"><h3 className="text-lg font-semibold">Mortuary register export</h3><p className="text-sm text-muted">Download current register rows from the live backend database. Date and status filters are also available on the API report endpoint.</p><Button onClick={() => void exportReport()}><ArrowDownToLine className="mr-2 h-4 w-4" />Download CSV register</Button></Card>}
       {panel === "Audit" && <AuditPanel />}
     </div>
@@ -347,11 +376,49 @@ function SelectField({ id, label, options }: { id: string; label: string; option
   return <label htmlFor={id} className="block space-y-1 text-sm font-medium">{label}<select id={id} name={id} required className="w-full rounded-md border border-line bg-canvas px-3 py-2"><option value="">Select…</option>{options.map(([value, title]) => <option value={value} key={value}>{title}</option>)}</select></label>;
 }
 
-function RecordDetails({ record, roleCode, canManageContacts, canApproveContacts, onAddContact, onDecideContact, onRequestRelease, onVerifyExternal, onRefresh }: {
+function RecordDetails({
+  record,
+  canManageContacts,
+  canViewContacts,
+  canCreateContacts,
+  canApproveContacts,
+  canReviewExternalDeath,
+  canViewBelongings,
+  canCreateBelongings,
+  canUpdateBelongings,
+  canViewTransfer,
+  canCreateTransfer,
+  canCompleteTransfer,
+  canViewDocuments,
+  canAccessDocuments,
+  canCreateDocuments,
+  canReviewDocuments,
+  canDispose,
+  canRequestRelease,
+  onAddContact,
+  onDecideContact,
+  onRequestRelease,
+  onVerifyExternal,
+  onRefresh,
+}: {
   record: MortuaryRecord;
-  roleCode: string;
   canManageContacts: boolean;
+  canViewContacts: boolean;
+  canCreateContacts: boolean;
   canApproveContacts: boolean;
+  canReviewExternalDeath: boolean;
+  canViewBelongings: boolean;
+  canCreateBelongings: boolean;
+  canUpdateBelongings: boolean;
+  canViewTransfer: boolean;
+  canCreateTransfer: boolean;
+  canCompleteTransfer: boolean;
+  canViewDocuments: boolean;
+  canAccessDocuments: boolean;
+  canCreateDocuments: boolean;
+  canReviewDocuments: boolean;
+  canDispose: boolean;
+  canRequestRelease: boolean;
   onAddContact: (event: FormEvent<HTMLFormElement>) => void;
   onDecideContact: (contactId: string) => void;
   onRequestRelease: (event: FormEvent<HTMLFormElement>) => void;
@@ -367,24 +434,18 @@ function RecordDetails({ record, roleCode, canManageContacts, canApproveContacts
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [belongings, setBelongings] = useState<Belonging[]>([]);
   const [detailError, setDetailError] = useState("");
-  const isApprover = roleCode === "R-02";
-  const canHandleCustody = ["R-01", "R-02", "R-04"].includes(roleCode);
-  const canViewTransfer = ["R-01", "R-02", "R-04", "R-13", "R-15"].includes(roleCode);
-  const canCompleteTransfer = ["R-01", "R-02", "R-04", "R-13"].includes(roleCode);
-  const canViewDocuments = ["R-01", "R-02", "R-04"].includes(roleCode);
-
   const loadDetail = useCallback(async () => {
     const [contactResult, documentResult, transferResult, belongingsResult] = await Promise.allSettled([
-      canManageContacts ? apiRequest<Contact[]>(`/mortuary/records/${record.id}/contacts/`) : Promise.resolve({ data: [] } as { data: Contact[] }),
+      canViewContacts ? apiRequest<Contact[]>(`/mortuary/records/${record.id}/contacts/`) : Promise.resolve({ data: [] } as { data: Contact[] }),
       canViewDocuments ? apiRequest<DocumentRef[]>(`/mortuary/records/${record.id}/documents/`) : Promise.resolve({ data: [] } as { data: DocumentRef[] }),
       canViewTransfer ? apiRequest<Transfer[]>(`/mortuary/records/${record.id}/transfers/`) : Promise.resolve({ data: [] } as { data: Transfer[] }),
-      canHandleCustody ? apiRequest<Belonging[]>(`/mortuary/records/${record.id}/belongings/`) : Promise.resolve({ data: [] } as { data: Belonging[] }),
+      canViewBelongings ? apiRequest<Belonging[]>(`/mortuary/records/${record.id}/belongings/`) : Promise.resolve({ data: [] } as { data: Belonging[] }),
     ]);
     if (contactResult.status === "fulfilled") setContacts(contactResult.value.data);
     if (documentResult.status === "fulfilled") setDocuments(documentResult.value.data);
     if (transferResult.status === "fulfilled") setTransfers(transferResult.value.data);
     if (belongingsResult.status === "fulfilled") setBelongings(belongingsResult.value.data);
-  }, [canHandleCustody, canManageContacts, canViewDocuments, canViewTransfer, record.id]);
+  }, [canViewContacts, canViewBelongings, canViewDocuments, canViewTransfer, record.id]);
 
   useEffect(() => { void loadDetail(); }, [loadDetail]);
 
@@ -446,7 +507,7 @@ function RecordDetails({ record, roleCode, canManageContacts, canApproveContacts
   return <Card className="space-y-4 border-primary/30">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{record.mortuary_number}</h3><p className="text-sm text-muted">{record.patient_name_snapshot || record.external_identity_name || "Unidentified person"} · {record.identification_tag}</p></div><StatusBadge label={record.mrd_clearance?.is_cleared ? "MRD cleared" : "MRD clearance pending"} tone={record.mrd_clearance?.is_cleared ? "ok" : "warn"} /></div>
     <div className="grid gap-2 text-sm sm:grid-cols-3"><p>Admission: {record.status.replaceAll("_", " ")}</p><p>Identification: {record.identification_status}</p><p>Storage: {record.active_storage_code || "Not allocated"}</p><p>Case classification: {record.case_status.replaceAll("_", " ")}</p><p>Received: {new Date(record.received_at).toLocaleString()}</p></div>
-    {record.patient === null && roleCode === "R-03" && <form className="grid gap-3 rounded-lg border border-primary/30 p-3 sm:grid-cols-2" onSubmit={(event) => onVerifyExternal(record, event)}>
+    {record.patient === null && canReviewExternalDeath && <form className="grid gap-3 rounded-lg border border-primary/30 p-3 sm:grid-cols-2" onSubmit={(event) => onVerifyExternal(record, event)}>
       <h4 className="font-semibold sm:col-span-2">Medical Officer review of external death declaration</h4>
       <SelectField id="verificationStatus" label="Review decision" options={[["verified", "Verified"], ["rejected", "Rejected"], ["additional_documentation", "Additional documentation required"]]} />
       <Field id="deathAt" label="Date and time of death" type="datetime-local" required defaultValue={localDateTimeValue()} />
@@ -457,11 +518,11 @@ function RecordDetails({ record, roleCode, canManageContacts, canApproveContacts
       <div className="sm:col-span-2"><Button>Record clinical review</Button></div>
     </form>}
     {detailError && <ErrorState title="Record action failed" message={detailError} />}
-    {canManageContacts && <div className="space-y-3"><h4 className="font-semibold">Family and authorized contacts</h4><div className="space-y-2">{contacts.length ? contacts.map((contact) => <div key={contact.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3 text-sm"><p>{contact.full_name} · {contact.relationship || "Relationship not set"} · {contact.authorization_status}</p>{canApproveContacts && contact.authorization_status === "pending" && <Button type="button" variant="secondary" onClick={() => onDecideContact(contact.id)}>Verify authorization</Button>}</div>) : <p className="text-sm text-muted">No contacts registered.</p>}</div><form className="grid gap-2 sm:grid-cols-2" onSubmit={onAddContact}><p className="font-semibold sm:col-span-2">Register a contact (pending authorization)</p><Field id="contactName" name="name" label="Full name" required /><Field id="contactRelationship" name="relationship" label="Relationship" /><Field id="contactPhone" name="phone" label="Phone" /><Field id="contactIdentityRef" name="identityRef" label="ID document reference" /><Field id="contactAddress" name="address" label="Address" /><div className="self-end"><Button>Add contact</Button></div></form>{contacts.some((item) => item.authorization_status === "authorized") && <form className="grid gap-2 sm:grid-cols-3" onSubmit={onRequestRelease}><p className="font-semibold sm:col-span-3">Submit body release request</p><SelectField id="recipient" label="Authorized recipient" options={contacts.filter((item) => item.authorization_status === "authorized").map((item) => [item.id, item.full_name])} /><Field id="recipientIdentityRef" name="identityRef" label="Presented identity reference" required /><div className="self-end"><Button>Request release</Button></div></form>}</div>}
-    {canViewDocuments && <section className="space-y-3"><h4 className="font-semibold">Document references and clearance</h4><p className="text-xs text-muted">Binary uploads and signed downloads remain unavailable until the secure DocumentFile service is integrated. Add an existing secure file UUID; do not paste public file URLs.</p>{documents.map((document) => <div className="flex flex-wrap justify-between gap-2 border-b border-line py-2 text-sm" key={document.id}><span>{document.document_type} · {document.reference_number || "No reference"}</span><span>{document.verification_status}{isApprover && document.verification_status === "pending" && <Button className="ml-2" type="button" variant="secondary" onClick={() => void postAction(`/mortuary/documents/${document.id}/decision/`, { verification_status: "verified", remarks: "Reference checked against the secure source." }, "Confirm this supporting document was verified?")}>Verify</Button>}</span></div>)}<form onSubmit={addDocument} className="grid gap-2 sm:grid-cols-2"><SelectField id="documentType" label="Document type" options={[["death_declaration", "Death declaration"], ["identity_verification", "Identity verification"], ["release_authorization", "Release authorization"], ["transfer_authorization", "Transfer authorization"], ["disposal_authorization", "Disposal authorization"], ["authority_clearance", "Authority clearance"], ["other", "Other"]]} /><Field id="referenceNumber" label="Reference number" required /><Field id="fileId" label="Secure file UUID" required /><Field id="authority" label="Issuing authority" /><div className="sm:col-span-2"><Button>Add document reference</Button></div></form></section>}
-    {canHandleCustody && <section className="space-y-3"><h4 className="font-semibold">Personal belongings custody</h4>{belongings.map((item) => <div className="flex flex-wrap justify-between gap-2 border-b border-line py-2 text-sm" key={item.id}><span>{item.description} × {item.quantity} {item.handed_over_at ? `· handed to ${item.handed_to_name}` : "· in secure custody"}</span>{!item.handed_over_at && <Button type="button" variant="secondary" onClick={() => void handoverBelonging(item)}>Record handover</Button>}</div>)}<form onSubmit={addBelonging} className="grid gap-2 sm:grid-cols-2"><Field id="belongingDescription" name="description" label="Item description" required /><Field id="belongingQuantity" name="quantity" label="Quantity" type="number" required defaultValue="1" /><Field id="belongingCondition" name="condition" label="Condition" /><Field id="belongingStorage" name="storageRef" label="Secure storage reference" /><div className="sm:col-span-2"><Button>Register belongings</Button></div></form></section>}
-    {canViewTransfer && <section className="space-y-3"><h4 className="font-semibold">Authorized transfers</h4>{transfers.map((transfer) => <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm" key={transfer.id}><span>{transfer.transfer_reference} · {transfer.destination} · {transfer.status}</span>{canCompleteTransfer && transfer.status === "pending" && <Button type="button" onClick={() => void postAction(`/mortuary/transfers/${transfer.id}/complete/`, { handover_acknowledgement: `Handover acknowledged at ${new Date().toLocaleString()}.` }, `Confirm transfer ${transfer.transfer_reference} to ${transfer.destination}?`)}>Complete handover</Button>}</div>)}{canManageContacts && <form onSubmit={createTransfer} className="grid gap-2 sm:grid-cols-2"><Field id="transferDestination" name="destination" label="Destination" required /><Field id="transferAuth" name="transferAuth" label="Authorization reference" required /><Field id="transferAuthority" name="receivingAuthority" label="Receiving authority" /><Field id="transferReason" name="reason" label="Reason" required /><div className="sm:col-span-2"><Button>Create transfer request</Button></div></form>}</section>}
-    {isApprover && <section className="border-t border-line pt-3"><h4 className="font-semibold">Restricted closeout</h4><p className="my-2 text-xs text-muted">Release, transfer, or disposal is blocked until required identity, documentation, and clinical/legal clearances are verified.</p><Button type="button" variant="danger" onClick={() => void disposeRecord()}>Record authorized disposal</Button></section>}
+    {canManageContacts && <div className="space-y-3"><h4 className="font-semibold">Family and authorized contacts</h4><div className="space-y-2">{contacts.length ? contacts.map((contact) => <div key={contact.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3 text-sm"><p>{contact.full_name} · {contact.relationship || "Relationship not set"} · {contact.authorization_status}</p>{canApproveContacts && contact.authorization_status === "pending" && <Button type="button" variant="secondary" onClick={() => onDecideContact(contact.id)}>Verify authorization</Button>}</div>) : <p className="text-sm text-muted">No contacts registered.</p>}</div>{canCreateContacts && <form className="grid gap-2 sm:grid-cols-2" onSubmit={onAddContact}><p className="font-semibold sm:col-span-2">Register a contact (pending authorization)</p><Field id="contactName" name="name" label="Full name" required /><Field id="contactRelationship" name="relationship" label="Relationship" /><Field id="contactPhone" name="phone" label="Phone" /><Field id="contactIdentityRef" name="identityRef" label="ID document reference" /><Field id="contactAddress" name="address" label="Address" /><div className="self-end"><Button>Add contact</Button></div></form>}{canRequestRelease && contacts.some((item) => item.authorization_status === "authorized") && <form className="grid gap-2 sm:grid-cols-3" onSubmit={onRequestRelease}><p className="font-semibold sm:col-span-3">Submit body release request</p><SelectField id="recipient" label="Authorized recipient" options={contacts.filter((item) => item.authorization_status === "authorized").map((item) => [item.id, item.full_name])} /><Field id="recipientIdentityRef" name="identityRef" label="Presented identity reference" required /><div className="self-end"><Button>Request release</Button></div></form>}</div>}
+    {canAccessDocuments && <section className="space-y-3"><h4 className="font-semibold">Document references and clearance</h4><p className="text-xs text-muted">Binary uploads and signed downloads remain unavailable until the secure DocumentFile service is integrated. Add an existing secure file UUID; do not paste public file URLs.</p>{documents.map((document) => <div className="flex flex-wrap justify-between gap-2 border-b border-line py-2 text-sm" key={document.id}><span>{document.document_type} · {document.reference_number || "No reference"}</span><span>{document.verification_status}{canReviewDocuments && document.verification_status === "pending" && <Button className="ml-2" type="button" variant="secondary" onClick={() => void postAction(`/mortuary/documents/${document.id}/decision/`, { verification_status: "verified", remarks: "Reference checked against the secure source." }, "Confirm this supporting document was verified?")}>Verify</Button>}</span></div>)}{canCreateDocuments && <form onSubmit={addDocument} className="grid gap-2 sm:grid-cols-2"><SelectField id="documentType" label="Document type" options={[["death_declaration", "Death declaration"], ["identity_verification", "Identity verification"], ["release_authorization", "Release authorization"], ["transfer_authorization", "Transfer authorization"], ["disposal_authorization", "Disposal authorization"], ["authority_clearance", "Authority clearance"], ["other", "Other"]]} /><Field id="referenceNumber" label="Reference number" required /><Field id="fileId" label="Secure file UUID" required /><Field id="authority" label="Issuing authority" /><div className="sm:col-span-2"><Button>Add document reference</Button></div></form>}</section>}
+    {(canViewBelongings || canCreateBelongings || canUpdateBelongings) && <section className="space-y-3"><h4 className="font-semibold">Personal belongings custody</h4>{belongings.map((item) => <div className="flex flex-wrap justify-between gap-2 border-b border-line py-2 text-sm" key={item.id}><span>{item.description} × {item.quantity} {item.handed_over_at ? `· handed to ${item.handed_to_name}` : "· in secure custody"}</span>{canUpdateBelongings && !item.handed_over_at && <Button type="button" variant="secondary" onClick={() => void handoverBelonging(item)}>Record handover</Button>}</div>)}{canCreateBelongings && <form onSubmit={addBelonging} className="grid gap-2 sm:grid-cols-2"><Field id="belongingDescription" name="description" label="Item description" required /><Field id="belongingQuantity" name="quantity" label="Quantity" type="number" required defaultValue="1" /><Field id="belongingCondition" name="condition" label="Condition" /><Field id="belongingStorage" name="storageRef" label="Secure storage reference" /><div className="sm:col-span-2"><Button>Register belongings</Button></div></form>}</section>}
+    {(canViewTransfer || canCreateTransfer || canCompleteTransfer) && <section className="space-y-3"><h4 className="font-semibold">Authorized transfers</h4>{transfers.map((transfer) => <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm" key={transfer.id}><span>{transfer.transfer_reference} · {transfer.destination} · {transfer.status}</span>{canCompleteTransfer && transfer.status === "pending" && <Button type="button" onClick={() => void postAction(`/mortuary/transfers/${transfer.id}/complete/`, { handover_acknowledgement: `Handover acknowledged at ${new Date().toLocaleString()}.` }, `Confirm transfer ${transfer.transfer_reference} to ${transfer.destination}?`)}>Complete handover</Button>}</div>)}{canCreateTransfer && <form onSubmit={createTransfer} className="grid gap-2 sm:grid-cols-2"><Field id="transferDestination" name="destination" label="Destination" required /><Field id="transferAuth" name="transferAuth" label="Authorization reference" required /><Field id="transferAuthority" name="receivingAuthority" label="Receiving authority" /><Field id="transferReason" name="reason" label="Reason" required /><div className="sm:col-span-2"><Button>Create transfer request</Button></div></form>}</section>}
+    {canDispose && <section className="border-t border-line pt-3"><h4 className="font-semibold">Restricted closeout</h4><p className="my-2 text-xs text-muted">Release, transfer, or disposal is blocked until required identity, documentation, and clinical/legal clearances are verified.</p><Button type="button" variant="danger" onClick={() => void disposeRecord()}>Record authorized disposal</Button></section>}
   </Card>;
 }
 

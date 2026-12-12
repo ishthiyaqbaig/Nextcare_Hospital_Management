@@ -1,5 +1,13 @@
 import { apiRequest, type ApiSuccessEnvelope } from "@/lib/api/client";
 
+export type MortuaryPermission = {
+  resource: string;
+  action: string;
+};
+
+export const fetchMortuaryAccess = async (): Promise<MortuaryPermission[]> =>
+  (await apiRequest<{ permissions: MortuaryPermission[] }>("/mortuary/access/")).data.permissions;
+
 export type MortuaryDashboard = {
   total_records: number;
   current_admissions: number;

@@ -101,11 +101,12 @@ All routes are under `/api/v1/mortuary/`, require the existing session authentic
 
 | Route | Purpose |
 | --- | --- |
+| `GET access/` | Effective FR-MOR permissions for the active Facilities grant; drives permission-aware navigation and action controls |
 | `GET dashboard/` | Operational counts and filtered count |
 | `GET, POST records/` | Search/list and register mortuary records |
 | `GET records/{id}/` | Detail and MRD clearance summary |
 | `POST records/{id}/identification/` | Record identity status and verification actor/time |
-| `POST records/{id}/death-verification/` | R-03 external declaration verification; patient-linked records rejected |
+| `POST records/{id}/death-verification/` | Authorized external declaration verification; patient-linked records rejected |
 | `GET, POST storage-units/` | List/configure rooms and compartments |
 | `POST storage-units/{id}/status/` | Mark unit available, reserved, maintenance or unavailable |
 | `GET, POST records/{id}/storage/` | Allocation and reassignment history |

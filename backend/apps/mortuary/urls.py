@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    MortuaryAccessView,
     MortuaryAuditView,
     MortuaryBelongingsView,
     MortuaryCaseView,
@@ -29,6 +30,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("access/", MortuaryAccessView.as_view(), name="mortuary-access"),
     path("dashboard/", MortuaryDashboardView.as_view(), name="mortuary-dashboard"),
     path("patient-lookup/", MortuaryPatientLookupView.as_view(), name="mortuary-patient-lookup"),
     path("records/", MortuaryRecordCollectionView.as_view(), name="mortuary-records"),

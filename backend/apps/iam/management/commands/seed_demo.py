@@ -1318,7 +1318,7 @@ class Command(BaseCommand):
             is_active=True,
         )
         staff_accounts = [
-            (admin_user, "R-01", None, ["administration", "ipd", "emergency", "operation-theatre", "icu", "maternity", "medical-records"]),
+            (admin_user, "R-01", None, ["administration", "facilities", "ipd", "emergency", "operation-theatre", "icu", "maternity", "medical-records"]),
             (
                 _ensure_user(
                     username="demo.reception",
@@ -1336,7 +1336,7 @@ class Command(BaseCommand):
                 demo_doctor_user,
                 "R-03",
                 departments["OPD-GEN"],
-                ["doctor", "emergency", "ipd", "operation-theatre", "icu", "maternity"],
+                ["doctor", "facilities", "emergency", "ipd", "operation-theatre", "icu", "maternity"],
             ),
             (
                 _ensure_user(
@@ -1349,7 +1349,7 @@ class Command(BaseCommand):
                 ),
                 "R-04",
                 departments["OPD-GEN"],
-                ["nursing", "ipd", "emergency", "operation-theatre", "icu", "maternity"],
+                ["nursing", "facilities", "ipd", "emergency", "operation-theatre", "icu", "maternity"],
             ),
             (
                 _ensure_user(

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/shared/AppShell";
@@ -25,6 +25,7 @@ import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import { IpdBedsWorkspace } from "@/features/beds/IpdBedsWorkspace";
 import { MortuaryWorkspace } from "@/features/mortuary/MortuaryWorkspace";
+import { fetchMortuaryAccess, type MortuaryPermission } from "@/features/mortuary/api";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -56,9 +57,32 @@ export function WorkspaceView({
   const { slug } = useParams();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
+  const [mortuaryPermissions, setMortuaryPermissions] = useState<MortuaryPermission[]>([]);
+
+  useEffect(() => {
+    if (loading || !user || activeWorkspace?.slug !== "facilities") {
+      setMortuaryPermissions([]);
+      return;
+    }
+    let current = true;
+    void fetchMortuaryAccess()
+      .then((permissions) => {
+        if (current) setMortuaryPermissions(permissions);
+      })
+      .catch(() => {
+        if (current) setMortuaryPermissions([]);
+      });
+    return () => {
+      current = false;
+    };
+  }, [activeWorkspace?.slug, loading, user]);
+
   let portal = findPortalBySlug(slug);
   if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
     portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  }
+  if (portal?.slug === "facilities" && mortuaryPermissions.length > 0 && !portal.tabs.includes("Mortuary")) {
+    portal = { ...portal, tabs: [...portal.tabs, "Mortuary"] };
   }
   const [activeTab, setActiveTab] = useState("Overview");
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
@@ -187,7 +211,7 @@ export function WorkspaceView({
           onNavigateTab={setActiveTab}
         />
       ) : portal.slug === "facilities" && safeActiveTab === "Mortuary" ? (
-        <MortuaryWorkspace roleCode={authorizedGrant.role_code} />
+        <MortuaryWorkspace permissions={mortuaryPermissions} />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
