@@ -9532,6 +9532,2370 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/inventory/adjustments/:
+    get:
+      operationId: api_v1_inventory_adjustments_list
+      summary: List stock adjustment requests
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - pending_approval
+          - rejected
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockAdjustmentRequest'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_adjustments_create
+      summary: Request a dual-control stock adjustment
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockAdjustmentRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/adjustments/{adjustment_id}/approve/:
+    post:
+      operationId: api_v1_inventory_adjustments_approve
+      summary: Approve a pending stock adjustment (dual-control)
+      parameters:
+      - in: path
+        name: adjustment_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockAdjustmentRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/adjustments/{adjustment_id}/reject/:
+    post:
+      operationId: api_v1_inventory_adjustments_reject
+      summary: Reject a pending stock adjustment (dual-control)
+      parameters:
+      - in: path
+        name: adjustment_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockAdjustmentRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/alerts/:
+    get:
+      operationId: api_v1_inventory_alerts_retrieve
+      summary: Retrieve reorder, maximum-level, expiry, and quarantine alerts
+      parameters:
+      - in: query
+        name: expiry_window_days
+        schema:
+          type: integer
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/batches/:
+    get:
+      operationId: api_v1_inventory_batches_list
+      summary: List recorded stock batches
+      parameters:
+      - in: query
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - available
+          - blocked
+          - disposed
+          - expired
+          - quarantined
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockBatch'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/batches/{batch_id}/dispose/:
+    post:
+      operationId: api_v1_inventory_batches_dispose
+      summary: Dispose a quarantined, blocked, or expired stock batch
+      parameters:
+      - in: path
+        name: batch_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/batches/{batch_id}/quarantine/:
+    post:
+      operationId: api_v1_inventory_batches_quarantine
+      summary: Place a stock batch into quarantine
+      parameters:
+      - in: path
+        name: batch_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/batches/{batch_id}/release-quarantine/:
+    post:
+      operationId: api_v1_inventory_batches_release_quarantine
+      summary: Release a non-expired batch from quarantine back to available
+      parameters:
+      - in: path
+        name: batch_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BatchLifecycleActionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/categories/:
+    get:
+      operationId: api_v1_inventory_categories_list
+      summary: List inventory item categories
+      parameters:
+      - in: query
+        name: active_only
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryCategory'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_categories_create
+      summary: Create an inventory category
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryCategoryCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InventoryCategoryCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InventoryCategoryCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryCategory'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/consumptions/:
+    post:
+      operationId: api_v1_inventory_consumptions_create
+      summary: Record direct departmental stock consumption via FEFO or batch
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockIssueConsumeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockIssueConsumeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockIssueConsumeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/issues/:
+    post:
+      operationId: api_v1_inventory_issues_create
+      summary: Issue stock via FEFO or reservation/requisition
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockIssueConsumeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockIssueConsumeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockIssueConsumeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/items/:
+    get:
+      operationId: api_v1_inventory_items_list
+      summary: List inventory items
+      parameters:
+      - in: query
+        name: active_only
+        schema:
+          type: boolean
+      - in: query
+        name: ordering
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryItem'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_items_create
+      summary: Create an inventory item
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryItemCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InventoryItemCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InventoryItemCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItem'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/items/{item_id}/:
+    get:
+      operationId: api_v1_inventory_items_retrieve
+      summary: Retrieve an inventory item
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItem'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_inventory_items_partial_update
+      summary: Update inventory item fields
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedInventoryItemPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedInventoryItemPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedInventoryItemPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItem'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/movements/:
+    get:
+      operationId: api_v1_inventory_movements_list
+      summary: List immutable stock movement ledger entries
+      parameters:
+      - in: query
+        name: batch_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: movement_type
+        schema:
+          type: string
+          enum:
+          - adjustment_gain
+          - adjustment_loss
+          - consumption
+          - disposal
+          - issue
+          - opening_stock
+          - quarantine
+          - quarantine_release
+          - receipt
+          - reservation
+          - reservation_release
+          - return_in
+          - transfer_in
+          - transfer_out
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockMovement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/opening-stock/:
+    post:
+      operationId: api_v1_inventory_opening_stock_create
+      summary: Record opening stock balance into a store batch ledger
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockReceiptCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockReceiptCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockReceiptCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/receipts/:
+    post:
+      operationId: api_v1_inventory_receipts_create
+      summary: Record a store stock receipt and ledger movement
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockReceiptCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockReceiptCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockReceiptCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/reconciliation/:
+    get:
+      operationId: api_v1_inventory_reconciliation_retrieve
+      summary: Verify 1:1 reconciliation between stock batch balances and immutable
+        movement sums
+      parameters:
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/requests/:
+    get:
+      operationId: api_v1_inventory_requests_list
+      summary: List departmental stock requisitions
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - cancelled
+          - issued
+          - partially_issued
+          - rejected
+          - submitted
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DepartmentIssueRequest'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_requests_create
+      summary: Submit a departmental stock requisition
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentIssueRequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DepartmentIssueRequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DepartmentIssueRequestCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentIssueRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/requests/{issue_request_id}/reject/:
+    post:
+      operationId: api_v1_inventory_requests_reject
+      summary: Reject a submitted departmental requisition
+      parameters:
+      - in: path
+        name: issue_request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentIssueRequestRejectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DepartmentIssueRequestRejectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DepartmentIssueRequestRejectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentIssueRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/reservations/:
+    get:
+      operationId: api_v1_inventory_reservations_list
+      summary: List stock reservations
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - expired
+          - fulfilled
+          - partially_fulfilled
+          - released
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockReservation'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_reservations_create
+      summary: Create FEFO or batch-specific stock reservation
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockReservationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockReservationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockReservationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/reservations/{reservation_id}/release/:
+    post:
+      operationId: api_v1_inventory_reservations_release
+      summary: Release an active stock reservation
+      parameters:
+      - in: path
+        name: reservation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockReservationReleaseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockReservationReleaseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockReservationReleaseRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/returns/:
+    get:
+      operationId: api_v1_inventory_returns_list
+      summary: List stock returns
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockReturn'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_returns_create
+      summary: Record stock return with restock, quarantine, or disposal
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockReturnCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockReturnCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockReturnCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/store-assignments/{assignment_id}/revoke/:
+    post:
+      operationId: api_v1_inventory_store_assignments_revoke
+      summary: Revoke an operator's inventory store assignment
+      parameters:
+      - in: path
+        name: assignment_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreUserAssignment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/stores/:
+    get:
+      operationId: api_v1_inventory_stores_list
+      summary: List inventory stores
+      parameters:
+      - in: query
+        name: active_only
+        schema:
+          type: boolean
+      - in: query
+        name: ordering
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Store'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_stores_create
+      summary: Create an inventory store
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StoreCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StoreCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Store'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/stores/{store_id}/:
+    get:
+      operationId: api_v1_inventory_stores_retrieve
+      summary: Retrieve an inventory store
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Store'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_inventory_stores_partial_update
+      summary: Update inventory store fields
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedStorePatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedStorePatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedStorePatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Store'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/stores/{store_id}/assignments/:
+    get:
+      operationId: api_v1_inventory_store_assignments_list
+      summary: List operator assignments for an inventory store
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StoreUserAssignment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_store_assignments_create
+      summary: Assign an operator to an inventory store (admin/IT only)
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreUserAssignmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StoreUserAssignmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StoreUserAssignmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreUserAssignment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/transfers/:
+    get:
+      operationId: api_v1_inventory_transfers_list
+      summary: List inter-store stock transfers
+      parameters:
+      - in: query
+        name: destination_store_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: source_store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockTransfer'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_transfers_create
+      summary: Atomically transfer stock between two authorized stores
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockTransferCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StockTransferCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StockTransferCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/valuation/:
+    get:
+      operationId: api_v1_inventory_valuation_retrieve
+      summary: Retrieve Decimal INR stock valuation breakdown by store and category
+      parameters:
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/inventory/verifications/:
+    get:
+      operationId: api_v1_inventory_verifications_list
+      summary: List physical stock verification sheets
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Inventory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PhysicalVerificationCount'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_inventory_verifications_create
+      summary: Record physical verification counts and compute batch variances
+      tags:
+      - Inventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhysicalVerificationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhysicalVerificationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhysicalVerificationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhysicalVerificationCount'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/ipd/admissions/:
     get:
       operationId: api_v1_ipd_admissions_list
@@ -33667,6 +36031,13 @@ components:
       - outcome
       - resource_id
       - resource_type
+    BatchLifecycleActionRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
     Bed:
       type: object
       properties:
@@ -35678,6 +38049,128 @@ components:
       required:
       - code
       - name
+    DepartmentIssueRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_number:
+          type: string
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        requesting_department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        requested_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        issued_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/InvIssueRequestPriorityEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InvIssueRequestStatusEnum'
+          readOnly: true
+        justification:
+          type: string
+          readOnly: true
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        reviewed_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejection_reason:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - inventory_item_id
+      - issued_quantity
+      - justification
+      - priority
+      - rejection_reason
+      - request_number
+      - requested_by_id
+      - requested_quantity
+      - requesting_department_id
+      - reviewed_at
+      - reviewed_by_id
+      - status
+      - store_id
+      - updated_at
+    DepartmentIssueRequestCreateRequest:
+      type: object
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        requesting_department_id:
+          type: string
+          format: uuid
+        inventory_item_id:
+          type: string
+          format: uuid
+        requested_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/InvIssueRequestPriorityEnum'
+          default: normal
+        justification:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - inventory_item_id
+      - requested_quantity
+      - requesting_department_id
+      - store_id
+    DepartmentIssueRequestRejectRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 255
+      required:
+      - reason
     DischargeSummary:
       type: object
       properties:
@@ -43548,6 +46041,321 @@ components:
       - record_number
       - recorded_by_name
       - volume_ml
+    InvAdjustmentStatusEnum:
+      enum:
+      - pending_approval
+      - approved
+      - rejected
+      type: string
+      description: |-
+        * `pending_approval` - Pending Approval
+        * `approved` - Approved
+        * `rejected` - Rejected
+    InvAdjustmentTypeEnum:
+      enum:
+      - gain
+      - loss
+      - write_off
+      type: string
+      description: |-
+        * `gain` - Positive Adjustment
+        * `loss` - Negative Adjustment
+        * `write_off` - Damaged / Expiry Write-Off
+    InvIssueRequestPriorityEnum:
+      enum:
+      - normal
+      - urgent
+      type: string
+      description: |-
+        * `normal` - Normal
+        * `urgent` - Urgent
+    InvIssueRequestStatusEnum:
+      enum:
+      - submitted
+      - partially_issued
+      - issued
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `submitted` - Submitted
+        * `partially_issued` - Partially Issued
+        * `issued` - Issued
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    InvReservationStatusEnum:
+      enum:
+      - active
+      - partially_fulfilled
+      - fulfilled
+      - released
+      - expired
+      type: string
+      description: |-
+        * `active` - Active
+        * `partially_fulfilled` - Partially Fulfilled
+        * `fulfilled` - Fulfilled
+        * `released` - Released
+        * `expired` - Expired
+    InvReturnDispositionEnum:
+      enum:
+      - restock
+      - quarantine
+      - dispose
+      type: string
+      description: |-
+        * `restock` - Restock
+        * `quarantine` - Quarantine
+        * `dispose` - Dispose
+    InvReturnSourceEnum:
+      enum:
+      - department
+      - pharmacy
+      - ot
+      - ward
+      type: string
+      description: |-
+        * `department` - Department
+        * `pharmacy` - Pharmacy
+        * `ot` - Operation Theatre
+        * `ward` - Ward / Nursing
+    InvStockBatchStatusEnum:
+      enum:
+      - available
+      - quarantined
+      - expired
+      - blocked
+      - disposed
+      type: string
+      description: |-
+        * `available` - Available
+        * `quarantined` - Quarantined
+        * `expired` - Expired
+        * `blocked` - Blocked
+        * `disposed` - Disposed
+    InvStockMovementTypeEnum:
+      enum:
+      - opening_stock
+      - receipt
+      - reservation
+      - reservation_release
+      - issue
+      - consumption
+      - transfer_out
+      - transfer_in
+      - return_in
+      - quarantine
+      - quarantine_release
+      - disposal
+      - adjustment_gain
+      - adjustment_loss
+      type: string
+      description: |-
+        * `opening_stock` - Opening Stock
+        * `receipt` - Receipt
+        * `reservation` - Reservation
+        * `reservation_release` - Reservation Release
+        * `issue` - Issue
+        * `consumption` - Consumption
+        * `transfer_out` - Transfer Out
+        * `transfer_in` - Transfer In
+        * `return_in` - Return In
+        * `quarantine` - Quarantine
+        * `quarantine_release` - Quarantine Release
+        * `disposal` - Disposal
+        * `adjustment_gain` - Adjustment Gain
+        * `adjustment_loss` - Adjustment Loss
+    InvStoreTypeEnum:
+      enum:
+      - pharmacy
+      - general
+      - central
+      - department
+      type: string
+      description: |-
+        * `pharmacy` - Pharmacy
+        * `general` - General
+        * `central` - Central
+        * `department` - Department
+    InvVerificationStatusEnum:
+      enum:
+      - in_progress
+      - submitted
+      - completed
+      type: string
+      description: |-
+        * `in_progress` - In Progress
+        * `submitted` - Submitted
+        * `completed` - Completed
+    InventoryCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        default_is_batch_tracked:
+          type: boolean
+          readOnly: true
+        default_is_expiry_tracked:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - default_is_batch_tracked
+      - default_is_expiry_tracked
+      - description
+      - hospital_id
+      - id
+      - is_active
+      - name
+      - updated_at
+    InventoryCategoryCreateRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          default: ''
+          maxLength: 255
+        default_is_batch_tracked:
+          type: boolean
+          default: true
+        default_is_expiry_tracked:
+          type: boolean
+          default: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - code
+      - name
+    InventoryItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        item_code:
+          type: string
+          maxLength: 60
+        item_name:
+          type: string
+          maxLength: 180
+        category:
+          type: string
+          maxLength: 60
+        category_ref_id:
+          type: string
+          format: uuid
+          readOnly: true
+        unit_of_measure:
+          type: string
+          maxLength: 30
+        reorder_level:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        maximum_level:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        fefo_enabled:
+          type: boolean
+        is_batch_tracked:
+          type: boolean
+        is_expiry_tracked:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - category
+      - category_ref_id
+      - id
+      - item_code
+      - item_name
+      - reorder_level
+      - unit_of_measure
+    InventoryItemCreateRequest:
+      type: object
+      properties:
+        item_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        item_name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        category:
+          type: string
+          minLength: 1
+          maxLength: 60
+        category_ref_id:
+          type: string
+          format: uuid
+          nullable: true
+        unit_of_measure:
+          type: string
+          minLength: 1
+          maxLength: 30
+        reorder_level:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        maximum_level:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        fefo_enabled:
+          type: boolean
+        is_batch_tracked:
+          type: boolean
+        is_expiry_tracked:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - category
+      - item_code
+      - item_name
+      - reorder_level
+      - unit_of_measure
     InvoiceCancelRequest:
       type: object
       properties:
@@ -51571,6 +54379,42 @@ components:
           type: string
           default: ''
           maxLength: 300
+    PatchedInventoryItemPatchRequest:
+      type: object
+      properties:
+        item_name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        category:
+          type: string
+          minLength: 1
+          maxLength: 60
+        category_ref_id:
+          type: string
+          format: uuid
+          nullable: true
+        unit_of_measure:
+          type: string
+          minLength: 1
+          maxLength: 30
+        reorder_level:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        maximum_level:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        fefo_enabled:
+          type: boolean
+        is_batch_tracked:
+          type: boolean
+        is_expiry_tracked:
+          type: boolean
+        is_active:
+          type: boolean
     PatchedLabResultUpdateRequest:
       type: object
       properties:
@@ -52121,6 +54965,25 @@ components:
         tax_code:
           type: string
           maxLength: 40
+        is_active:
+          type: boolean
+    PatchedStorePatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        location_description:
+          type: string
+          nullable: true
+          maxLength: 200
+        store_type:
+          $ref: '#/components/schemas/InvStoreTypeEnum'
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
         is_active:
           type: boolean
     PatchedTariffPatchRequest:
@@ -54413,6 +57276,144 @@ components:
         * `sign_in` - Sign-In
         * `time_out` - Time-Out
         * `sign_out` - Sign-Out
+    PhysicalVerificationCount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        verification_number:
+          type: string
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InvVerificationStatusEnum'
+          readOnly: true
+        counted_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        notes:
+          type: string
+          readOnly: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhysicalVerificationLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - completed_at
+      - counted_by_id
+      - created_at
+      - id
+      - lines
+      - notes
+      - status
+      - store_id
+      - submitted_at
+      - updated_at
+      - verification_number
+    PhysicalVerificationCreateRequest:
+      type: object
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        notes:
+          type: string
+          default: ''
+          maxLength: 255
+        submit_immediately:
+          type: boolean
+          default: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhysicalVerificationLineInputRequest'
+      required:
+      - lines
+      - store_id
+    PhysicalVerificationLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        stock_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+        system_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        counted_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        variance_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        remarks:
+          type: string
+          readOnly: true
+      required:
+      - counted_quantity
+      - id
+      - inventory_item_id
+      - remarks
+      - stock_batch_id
+      - system_quantity
+      - variance_quantity
+    PhysicalVerificationLineInputRequest:
+      type: object
+      properties:
+        stock_batch_id:
+          type: string
+          format: uuid
+        counted_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        remarks:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - counted_quantity
+      - stock_batch_id
     PortalDelegationRelationshipEnum:
       enum:
       - parent
@@ -58771,6 +61772,979 @@ components:
         * `failed` - Failed Sterility / Biological Indicator
         * `recalled` - Recalled Batch
         * `expired` - Expired Sterility Shelf-Life
+    StockAdjustmentCreateRequest:
+      type: object
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        stock_batch_id:
+          type: string
+          format: uuid
+        verification_id:
+          type: string
+          format: uuid
+          nullable: true
+        adjustment_type:
+          $ref: '#/components/schemas/InvAdjustmentTypeEnum'
+        quantity_delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 255
+      required:
+      - adjustment_type
+      - quantity_delta
+      - reason
+      - stock_batch_id
+      - store_id
+    StockAdjustmentDecisionRequest:
+      type: object
+      properties:
+        decision_notes:
+          type: string
+          default: ''
+          maxLength: 255
+    StockAdjustmentRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        adjustment_number:
+          type: string
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        stock_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+        verification_id:
+          type: string
+          format: uuid
+          readOnly: true
+        adjustment_type:
+          allOf:
+          - $ref: '#/components/schemas/InvAdjustmentTypeEnum'
+          readOnly: true
+        quantity_delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InvAdjustmentStatusEnum'
+          readOnly: true
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decision_notes:
+          type: string
+          readOnly: true
+        applied_movement_id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - adjustment_number
+      - adjustment_type
+      - applied_movement_id
+      - approved_by_id
+      - created_at
+      - decided_at
+      - decision_notes
+      - id
+      - inventory_item_id
+      - quantity_delta
+      - reason
+      - requested_by_id
+      - status
+      - stock_batch_id
+      - store_id
+      - updated_at
+      - verification_id
+    StockBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        item_code:
+          type: string
+          readOnly: true
+        item_name:
+          type: string
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        store_code:
+          type: string
+          readOnly: true
+        store_name:
+          type: string
+          readOnly: true
+        batch_number:
+          type: string
+          readOnly: true
+          nullable: true
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expiry_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        quantity_on_hand:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        reserved_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        available_quantity:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InvStockBatchStatusEnum'
+          readOnly: true
+        vendor_reference:
+          type: string
+          readOnly: true
+        grn_reference:
+          type: string
+          readOnly: true
+        quarantine_reason:
+          type: string
+          readOnly: true
+        disposed_reason:
+          type: string
+          readOnly: true
+      required:
+      - available_quantity
+      - batch_number
+      - disposed_reason
+      - expiry_date
+      - grn_reference
+      - id
+      - inventory_item_id
+      - item_code
+      - item_name
+      - quantity_on_hand
+      - quarantine_reason
+      - received_at
+      - reserved_quantity
+      - status
+      - store_code
+      - store_id
+      - store_name
+      - unit_cost
+      - vendor_reference
+    StockIssueConsumeRequest:
+      type: object
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        inventory_item_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        stock_batch_id:
+          type: string
+          format: uuid
+          nullable: true
+        reservation_id:
+          type: string
+          format: uuid
+          nullable: true
+        issue_request_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_module:
+          type: string
+          minLength: 1
+          default: FR-INV
+          maxLength: 24
+        reference_type:
+          type: string
+          default: ''
+          maxLength: 60
+        reference_id:
+          type: string
+          format: uuid
+          nullable: true
+        reference_number:
+          type: string
+          default: ''
+          maxLength: 80
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - inventory_item_id
+      - quantity
+      - store_id
+    StockMovement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        movement_number:
+          type: string
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        counterparty_store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        stock_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+        movement_type:
+          allOf:
+          - $ref: '#/components/schemas/InvStockMovementTypeEnum'
+          readOnly: true
+        quantity_delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        reserved_delta:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        quantity_on_hand_after:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        reserved_quantity_after:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        total_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,14}(?:\.\d{0,2})?$
+          readOnly: true
+        source_module:
+          type: string
+          readOnly: true
+        reference_type:
+          type: string
+          readOnly: true
+        reference_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reference_number:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+        performed_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        correlation_id:
+          type: string
+          format: uuid
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - correlation_id
+      - counterparty_store_id
+      - created_at
+      - hospital_id
+      - id
+      - inventory_item_id
+      - movement_number
+      - movement_type
+      - occurred_at
+      - performed_by_id
+      - quantity_delta
+      - quantity_on_hand_after
+      - reason
+      - reference_id
+      - reference_number
+      - reference_type
+      - reserved_delta
+      - reserved_quantity_after
+      - source_module
+      - stock_batch_id
+      - store_id
+      - total_value
+      - unit_cost
+    StockReceiptCreateRequest:
+      type: object
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        inventory_item_id:
+          type: string
+          format: uuid
+        batch_number:
+          type: string
+          nullable: true
+          maxLength: 80
+        received_at:
+          type: string
+          format: date-time
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        vendor_reference:
+          type: string
+          default: ''
+          maxLength: 80
+        grn_reference:
+          type: string
+          default: ''
+          maxLength: 80
+        reference_number:
+          type: string
+          default: ''
+          maxLength: 80
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - inventory_item_id
+      - quantity
+      - store_id
+      - unit_cost
+    StockReservation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        reservation_number:
+          type: string
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        stock_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        source_module:
+          type: string
+          readOnly: true
+        reference_type:
+          type: string
+          readOnly: true
+        reference_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reference_number:
+          type: string
+          readOnly: true
+        reserved_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        fulfilled_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        released_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        remaining_quantity:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InvReservationStatusEnum'
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        reserved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        released_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department_id
+      - expires_at
+      - fulfilled_quantity
+      - id
+      - inventory_item_id
+      - notes
+      - reference_id
+      - reference_number
+      - reference_type
+      - released_at
+      - released_quantity
+      - remaining_quantity
+      - reservation_number
+      - reserved_by_id
+      - reserved_quantity
+      - source_module
+      - status
+      - stock_batch_id
+      - store_id
+    StockReservationCreateRequest:
+      type: object
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        inventory_item_id:
+          type: string
+          format: uuid
+        stock_batch_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        source_module:
+          type: string
+          minLength: 1
+          default: FR-INV
+          maxLength: 24
+        reference_type:
+          type: string
+          default: ''
+          maxLength: 60
+        reference_id:
+          type: string
+          format: uuid
+          nullable: true
+        reference_number:
+          type: string
+          default: ''
+          maxLength: 80
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - inventory_item_id
+      - quantity
+      - store_id
+    StockReservationReleaseRequest:
+      type: object
+      properties:
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
+    StockReturn:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        return_number:
+          type: string
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        stock_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+        return_source:
+          allOf:
+          - $ref: '#/components/schemas/InvReturnSourceEnum'
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        disposition:
+          allOf:
+          - $ref: '#/components/schemas/InvReturnDispositionEnum'
+          readOnly: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        reference_number:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+        original_movement_id:
+          type: string
+          format: uuid
+          readOnly: true
+        returned_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department_id
+      - disposition
+      - id
+      - inventory_item_id
+      - original_movement_id
+      - quantity
+      - reason
+      - reference_number
+      - return_number
+      - return_source
+      - returned_by_id
+      - stock_batch_id
+      - store_id
+      - unit_cost
+    StockReturnCreateRequest:
+      type: object
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        stock_batch_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        return_source:
+          allOf:
+          - $ref: '#/components/schemas/InvReturnSourceEnum'
+          default: department
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        disposition:
+          allOf:
+          - $ref: '#/components/schemas/InvReturnDispositionEnum'
+          default: restock
+        original_movement_id:
+          type: string
+          format: uuid
+          nullable: true
+        reference_number:
+          type: string
+          default: ''
+          maxLength: 80
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - quantity
+      - stock_batch_id
+      - store_id
+    StockTransfer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        transfer_number:
+          type: string
+          readOnly: true
+        source_store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        destination_store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+        source_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+        destination_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        performed_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - destination_batch_id
+      - destination_store_id
+      - id
+      - inventory_item_id
+      - notes
+      - performed_by_id
+      - quantity
+      - source_batch_id
+      - source_store_id
+      - transfer_number
+      - unit_cost
+    StockTransferCreateRequest:
+      type: object
+      properties:
+        source_store_id:
+          type: string
+          format: uuid
+        destination_store_id:
+          type: string
+          format: uuid
+        inventory_item_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        stock_batch_id:
+          type: string
+          format: uuid
+          nullable: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - destination_store_id
+      - inventory_item_id
+      - quantity
+      - source_store_id
+    Store:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        store_code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        location_description:
+          type: string
+          nullable: true
+          maxLength: 200
+        store_type:
+          $ref: '#/components/schemas/InvStoreTypeEnum'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department_id
+      - hospital_id
+      - id
+      - name
+      - store_code
+      - store_type
+      - updated_at
+    StoreCreateRequest:
+      type: object
+      properties:
+        store_code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        location_description:
+          type: string
+          nullable: true
+          maxLength: 200
+        store_type:
+          $ref: '#/components/schemas/InvStoreTypeEnum'
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - name
+      - store_code
+      - store_type
+    StoreUserAssignment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        store_id:
+          type: string
+          format: uuid
+          readOnly: true
+        store_code:
+          type: string
+          readOnly: true
+        user_id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        can_view:
+          type: boolean
+          readOnly: true
+        can_transact:
+          type: boolean
+          readOnly: true
+        can_approve_adjustment:
+          type: boolean
+          readOnly: true
+        assigned_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        assigned_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+      required:
+      - assigned_at
+      - assigned_by_id
+      - can_approve_adjustment
+      - can_transact
+      - can_view
+      - id
+      - is_active
+      - notes
+      - revoked_at
+      - store_code
+      - store_id
+      - user_id
+      - username
+    StoreUserAssignmentCreateRequest:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        can_view:
+          type: boolean
+          default: true
+        can_transact:
+          type: boolean
+          default: true
+        can_approve_adjustment:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - user_id
     Tariff:
       type: object
       properties:
