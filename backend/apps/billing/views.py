@@ -18,11 +18,14 @@ from apps.common.queries import paginate_queryset, parse_ordering_param
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 from apps.iam.permissions import PortalPermission, check_portal_permission
+from apps.integration.models import IntegrationInbox
 
+from .access import rejected_inbox_for_hospital, request_hospital_id
 from .models import (
     BillingChargeRequest,
     BillingChargeStatus,
     Invoice,
+    InvoiceItem,
     InvoiceStatus,
     InvoiceType,
 )
@@ -36,10 +39,13 @@ from .serializers import (
     InvoiceCreateSerializer,
     InvoiceDetailSerializer,
     InvoiceFinalizeSerializer,
+    InvoiceItemAddSerializer,
+    InvoiceItemSerializer,
     InvoiceListSerializer,
     RejectedInboxSerializer,
 )
 from .services import (
+    add_charge_to_draft_invoice,
     cancel_invoice,
     create_draft_invoice,
     create_manual_charge,
@@ -56,6 +62,47 @@ def _parse_uuid_query_param(raw_val: str | None, *, param_name: str) -> uuid.UUI
         return uuid.UUID(raw_val.strip())
     except ValueError as exc:
         raise ValidationError({param_name: f"Invalid UUID for query parameter '{param_name}'."}) from exc
+
+
+def _audit_billing_read(request, *, action, resource_type, resource_id=None):
+    """Audit financial-record reads without copying patient or monetary data."""
+    record_audit_event(
+        request=request,
+        actor_user=request.user,
+        action=action,
+        module_code="FR-BIL",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        outcome=AuditOutcome.SUCCESS,
+    )
+
+
+def _audit_billing_denial(request, *, resource_type, resource_id=None, reason):
+    record_audit_event(
+        request=request,
+        actor_user=request.user,
+        action="billing.resource_access_denied",
+        module_code="FR-BIL",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        outcome=AuditOutcome.DENIED,
+        reason=reason,
+    )
+
+
+def _billing_resource_not_found(request, *, resource_type, resource_id):
+    """Return indistinguishable 404s for absent and cross-hospital resources."""
+    _audit_billing_denial(
+        request,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        reason="resource_missing_or_outside_hospital_scope",
+    )
+    raise NextCareApiError(
+        code="RESOURCE_NOT_FOUND",
+        message="The requested billing resource was not found.",
+        status_code=404,
+    )
 
 
 class BillingChargeListCreateView(APIView):
@@ -81,7 +128,8 @@ class BillingChargeListCreateView(APIView):
         tags=["Billing"],
     )
     def get(self, request):
-        queryset = BillingChargeRequest.objects.all()
+        hospital_id = request_hospital_id(request)
+        queryset = BillingChargeRequest.objects.filter(hospital_id=hospital_id)
 
         status_param = (request.query_params.get("status") or "").strip()
         if status_param:
@@ -117,6 +165,11 @@ class BillingChargeListCreateView(APIView):
             allowed=("-performed_at", "performed_at", "-created_at", "created_at"),
             default="-performed_at",
         )
+        _audit_billing_read(
+            request,
+            action="billing.charge.listed",
+            resource_type="BillingChargeRequest",
+        )
         return paginate_queryset(
             queryset.order_by(ordering, "-created_at"),
             request,
@@ -139,6 +192,7 @@ class BillingChargeListCreateView(APIView):
         tags=["Billing"],
     )
     def post(self, request):
+        hospital_id = request_hospital_id(request)
         raw_payload = dict(request.data) if isinstance(request.data, dict) else request.data
 
         def _pre_replay_auth():
@@ -154,15 +208,25 @@ class BillingChargeListCreateView(APIView):
         def _work():
             serializer = BillingChargeCreateSerializer(data=raw_payload)
             serializer.is_valid(raise_exception=True)
-            charge = create_manual_charge(
-                validated_data=dict(serializer.validated_data),
-                actor_user=request.user,
-                request=request,
-            )
+            try:
+                charge = create_manual_charge(
+                    validated_data=dict(serializer.validated_data),
+                    actor_user=request.user,
+                    hospital_id=hospital_id,
+                    request=request,
+                )
+            except NextCareApiError as exc:
+                if exc.code in {"HOSPITAL_SCOPE_MISMATCH", "RESOURCE_NOT_FOUND"}:
+                    _audit_billing_denial(
+                        request,
+                        resource_type="BillingChargeRequest",
+                        reason="patient_or_charge_outside_hospital_scope_or_missing",
+                    )
+                raise
             return 201, BillingChargeSerializer(charge).data
 
         resp_status, body, is_replay = execute_idempotent_operation(
-            scope="billing.charges.create",
+            scope=f"billing.charges.create:{hospital_id}",
             actor_user=request.user,
             raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
             payload=raw_payload,
@@ -188,7 +252,10 @@ class BillingReconciliationRejectedListView(APIView):
         tags=["Billing"],
     )
     def get(self, request):
-        queryset = get_unresolved_rejected_inbox_queryset()
+        hospital_id = request_hospital_id(request)
+        queryset = rejected_inbox_for_hospital(
+            get_unresolved_rejected_inbox_queryset(), hospital_id
+        )
 
         consumer_name = (request.query_params.get("consumer_name") or "").strip()
         if consumer_name:
@@ -206,6 +273,11 @@ class BillingReconciliationRejectedListView(APIView):
             request,
             allowed=("-received_at", "received_at", "attempt_count", "-attempt_count"),
             default="-received_at",
+        )
+        _audit_billing_read(
+            request,
+            action="billing.reconciliation.queue_viewed",
+            resource_type="IntegrationInbox",
         )
         return paginate_queryset(
             queryset.order_by(ordering, "id"),
@@ -237,6 +309,7 @@ class BillingReconciliationReplayView(APIView):
         tags=["Billing"],
     )
     def post(self, request, inbox_id):
+        hospital_id = request_hospital_id(request)
         raw_payload = (
             dict(request.data)
             if isinstance(request.data, dict)
@@ -256,6 +329,12 @@ class BillingReconciliationReplayView(APIView):
             )
 
         def _work():
+            if not rejected_inbox_for_hospital(
+                IntegrationInbox.objects.filter(consumer_name="FR-BIL"), hospital_id
+            ).filter(id=inbox_id).exists():
+                _billing_resource_not_found(
+                    request, resource_type="IntegrationInbox", resource_id=inbox_id
+                )
             serializer = InboxReplayRequestSerializer(data=raw_payload)
             serializer.is_valid(raise_exception=True)
             replayed = replay_rejected_inbox_item(
@@ -269,7 +348,7 @@ class BillingReconciliationReplayView(APIView):
             return 200, InboxReplayResponseSerializer(replayed).data
 
         resp_status, body, _ = execute_idempotent_operation(
-            scope=f"billing.reconciliation.replay:{inbox_id}",
+            scope=f"billing.reconciliation.replay:{hospital_id}:{inbox_id}",
             actor_user=request.user,
             raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
             payload=raw_payload,
@@ -302,7 +381,8 @@ class BillingInvoiceListCreateView(APIView):
         tags=["Billing"],
     )
     def get(self, request):
-        queryset = Invoice.objects.all()
+        hospital_id = request_hospital_id(request)
+        queryset = Invoice.objects.filter(hospital_id=hospital_id)
 
         patient_uuid = _parse_uuid_query_param(
             request.query_params.get("patient_id"), param_name="patient_id"
@@ -349,6 +429,11 @@ class BillingInvoiceListCreateView(APIView):
             allowed=("-created_at", "created_at", "invoice_number", "-invoice_number"),
             default="-created_at",
         )
+        _audit_billing_read(
+            request,
+            action="billing.invoice.listed",
+            resource_type="Invoice",
+        )
         return paginate_queryset(
             queryset.order_by(ordering),
             request,
@@ -370,6 +455,7 @@ class BillingInvoiceListCreateView(APIView):
         tags=["Billing"],
     )
     def post(self, request):
+        hospital_id = request_hospital_id(request)
         raw_payload = dict(request.data) if isinstance(request.data, dict) else request.data
 
         def _pre_replay_auth():
@@ -386,19 +472,29 @@ class BillingInvoiceListCreateView(APIView):
             serializer = InvoiceCreateSerializer(data=raw_payload)
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
-            invoice = create_draft_invoice(
-                patient_id=data["patient_id"],
-                invoice_type=data["invoice_type"],
-                charge_request_ids=data["charge_request_ids"],
-                actor_user=request.user,
-                encounter_id=data.get("encounter_id"),
-                admission_id=data.get("admission_id"),
-                request=request,
-            )
+            try:
+                invoice = create_draft_invoice(
+                    patient_id=data["patient_id"],
+                    invoice_type=data["invoice_type"],
+                    charge_request_ids=data["charge_request_ids"],
+                    actor_user=request.user,
+                    hospital_id=hospital_id,
+                    encounter_id=data.get("encounter_id"),
+                    admission_id=data.get("admission_id"),
+                    request=request,
+                )
+            except NextCareApiError as exc:
+                if exc.code in {"HOSPITAL_SCOPE_MISMATCH", "RESOURCE_NOT_FOUND"}:
+                    _audit_billing_denial(
+                        request,
+                        resource_type="Invoice",
+                        reason="patient_or_charge_outside_hospital_scope_or_missing",
+                    )
+                raise
             return 201, InvoiceDetailSerializer(invoice).data
 
         resp_status, body, is_replay = execute_idempotent_operation(
-            scope="billing.invoices.create",
+            scope=f"billing.invoices.create:{hospital_id}",
             actor_user=request.user,
             raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
             payload=raw_payload,
@@ -424,19 +520,135 @@ class BillingInvoiceDetailView(APIView):
         tags=["Billing"],
     )
     def get(self, request, invoice_id):
+        hospital_id = request_hospital_id(request)
         invoice = (
-            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            Invoice.objects.select_related(
+                "hospital", "created_by", "finalized_by", "cancelled_by"
+            )
             .prefetch_related("items")
-            .filter(id=invoice_id)
+            .filter(id=invoice_id, hospital_id=hospital_id)
             .first()
         )
         if invoice is None:
-            raise NextCareApiError(
-                code="RESOURCE_NOT_FOUND",
-                message="Invoice was not found.",
-                status_code=404,
+            _billing_resource_not_found(
+                request, resource_type="Invoice", resource_id=invoice_id
             )
+        _audit_billing_read(
+            request,
+            action="billing.invoice.viewed",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+        )
         return api_success(InvoiceDetailSerializer(invoice).data, request=request)
+
+
+class BillingInvoiceItemListCreateView(APIView):
+    permission_classes = [PortalPermission]
+    permission_map = {
+        "GET": [("FR-BIL", "invoice", PermissionAction.VIEW)],
+        "POST": [("FR-BIL", "invoice", PermissionAction.UPDATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": ("billing", "finance", "management"),
+        "POST": ("billing",),
+    }
+    allowed_role_codes_map = {
+        "GET": ("R-10", "R-11", "R-15"),
+        "POST": ("R-10",),
+    }
+    audit_module_code = "FR-BIL"
+    audit_resource_type = "InvoiceItem"
+
+    @extend_schema(
+        operation_id="api_v1_billing_invoice_items_list",
+        summary="List invoice line items",
+        responses={200: InvoiceItemSerializer(many=True), 401: dict, 403: dict, 404: dict},
+        tags=["Billing"],
+    )
+    def get(self, request, invoice_id):
+        hospital_id = request_hospital_id(request)
+        if not Invoice.objects.filter(id=invoice_id, hospital_id=hospital_id).exists():
+            _billing_resource_not_found(
+                request, resource_type="Invoice", resource_id=invoice_id
+            )
+        items = InvoiceItem.objects.filter(
+            invoice_id=invoice_id, invoice__hospital_id=hospital_id
+        ).order_by("line_number")
+        _audit_billing_read(
+            request,
+            action="billing.invoice.items_viewed",
+            resource_type="Invoice",
+            resource_id=invoice_id,
+        )
+        return api_success(InvoiceItemSerializer(items, many=True).data, request=request)
+
+    @extend_schema(
+        operation_id="api_v1_billing_invoice_items_create",
+        summary="Add an approved pending charge to a draft invoice",
+        request=InvoiceItemAddSerializer,
+        responses={
+            201: InvoiceItemSerializer,
+            200: InvoiceItemSerializer,
+            400: dict,
+            401: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+        },
+        tags=["Billing"],
+    )
+    def post(self, request, invoice_id):
+        hospital_id = request_hospital_id(request)
+        if not Invoice.objects.filter(id=invoice_id, hospital_id=hospital_id).exists():
+            _billing_resource_not_found(
+                request, resource_type="Invoice", resource_id=invoice_id
+            )
+        raw_payload = dict(request.data) if isinstance(request.data, dict) else request.data
+
+        def _pre_replay_auth():
+            check_portal_permission(
+                request,
+                required_permissions=[("FR-BIL", "invoice", PermissionAction.UPDATE)],
+                allowed_workspaces=("billing",),
+                allowed_role_codes=("R-10",),
+                audit_module_code="FR-BIL",
+                audit_resource_type="InvoiceItem",
+            )
+
+        def _work():
+            serializer = InvoiceItemAddSerializer(data=raw_payload)
+            serializer.is_valid(raise_exception=True)
+            try:
+                item = add_charge_to_draft_invoice(
+                    invoice_id=invoice_id,
+                    charge_request_id=serializer.validated_data["charge_request_id"],
+                    actor_user=request.user,
+                    hospital_id=hospital_id,
+                    request=request,
+                )
+            except NextCareApiError as exc:
+                if exc.code == "RESOURCE_NOT_FOUND":
+                    _audit_billing_denial(
+                        request,
+                        resource_type="InvoiceItem",
+                        resource_id=invoice_id,
+                        reason="invoice_or_charge_outside_hospital_scope_or_missing",
+                    )
+                raise
+            return 201, InvoiceItemSerializer(item).data
+
+        status_code, body, replayed = execute_idempotent_operation(
+            scope=f"billing.invoice.items.create:{hospital_id}:{invoice_id}",
+            actor_user=request.user,
+            raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
+            payload=raw_payload,
+            work_fn=_work,
+            pre_replay_check=_pre_replay_auth,
+        )
+        if replayed and status_code == 201:
+            status_code = 200
+        return api_success(body, request=request, status=status_code)
 
 
 class BillingInvoiceFinalizeView(APIView):
@@ -462,6 +674,11 @@ class BillingInvoiceFinalizeView(APIView):
         tags=["Billing"],
     )
     def post(self, request, invoice_id):
+        hospital_id = request_hospital_id(request)
+        if not Invoice.objects.filter(id=invoice_id, hospital_id=hospital_id).exists():
+            _billing_resource_not_found(
+                request, resource_type="Invoice", resource_id=invoice_id
+            )
         raw_payload = (
             dict(request.data)
             if isinstance(request.data, dict)
@@ -484,12 +701,13 @@ class BillingInvoiceFinalizeView(APIView):
             invoice = finalize_invoice(
                 invoice_id=invoice_id,
                 actor_user=request.user,
+                hospital_id=hospital_id,
                 request=request,
             )
             return 200, InvoiceDetailSerializer(invoice).data
 
         resp_status, body, _ = execute_idempotent_operation(
-            scope=f"billing.invoices.finalize:{invoice_id}",
+            scope=f"billing.invoices.finalize:{hospital_id}:{invoice_id}",
             actor_user=request.user,
             raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
             payload=raw_payload,
@@ -521,6 +739,11 @@ class BillingInvoiceCancelView(APIView):
         tags=["Billing"],
     )
     def post(self, request, invoice_id):
+        hospital_id = request_hospital_id(request)
+        if not Invoice.objects.filter(id=invoice_id, hospital_id=hospital_id).exists():
+            _billing_resource_not_found(
+                request, resource_type="Invoice", resource_id=invoice_id
+            )
         raw_payload = (
             dict(request.data)
             if isinstance(request.data, dict)
@@ -544,12 +767,13 @@ class BillingInvoiceCancelView(APIView):
                 invoice_id=invoice_id,
                 cancel_reason=serializer.validated_data["cancel_reason"],
                 actor_user=request.user,
+                hospital_id=hospital_id,
                 request=request,
             )
             return 200, InvoiceDetailSerializer(invoice).data
 
         resp_status, body, _ = execute_idempotent_operation(
-            scope=f"billing.invoices.cancel:{invoice_id}",
+            scope=f"billing.invoices.cancel:{hospital_id}:{invoice_id}",
             actor_user=request.user,
             raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
             payload=raw_payload,
@@ -588,17 +812,18 @@ class BillingInvoicePdfView(APIView):
         tags=["Billing"],
     )
     def get(self, request, invoice_id):
+        hospital_id = request_hospital_id(request)
         invoice = (
-            Invoice.objects.select_related("created_by", "finalized_by", "cancelled_by")
+            Invoice.objects.select_related(
+                "hospital", "created_by", "finalized_by", "cancelled_by"
+            )
             .prefetch_related("items")
-            .filter(id=invoice_id)
+            .filter(id=invoice_id, hospital_id=hospital_id)
             .first()
         )
         if invoice is None:
-            raise NextCareApiError(
-                code="RESOURCE_NOT_FOUND",
-                message="Invoice was not found.",
-                status_code=404,
+            _billing_resource_not_found(
+                request, resource_type="Invoice", resource_id=invoice_id
             )
 
         pdf_bytes = render_invoice_pdf(invoice)

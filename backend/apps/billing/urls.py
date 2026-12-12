@@ -5,6 +5,7 @@ from .views import (
     BillingInvoiceCancelView,
     BillingInvoiceDetailView,
     BillingInvoiceFinalizeView,
+    BillingInvoiceItemListCreateView,
     BillingInvoiceListCreateView,
     BillingInvoicePdfView,
     BillingReconciliationRejectedListView,
@@ -28,6 +29,11 @@ urlpatterns = [
         "invoices/<uuid:invoice_id>/",
         BillingInvoiceDetailView.as_view(),
         name="billing-invoice-detail",
+    ),
+    path(
+        "invoices/<uuid:invoice_id>/items/",
+        BillingInvoiceItemListCreateView.as_view(),
+        name="billing-invoice-items",
     ),
     path(
         "invoices/<uuid:invoice_id>/finalize/",
