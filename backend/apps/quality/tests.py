@@ -223,10 +223,11 @@ def _setup_qlt_env():
         _grant_perm(r02, "FR-QLT", res, act, ScopeType.HOSPITAL)
 
     for res, act, sc in (
-        ("category", PermissionAction.VIEW, ScopeType.HOSPITAL),
-        ("grievance", PermissionAction.CREATE, ScopeType.HOSPITAL),
+        ("category", PermissionAction.VIEW, ScopeType.DEPARTMENT),
+        ("grievance", PermissionAction.CREATE, ScopeType.DEPARTMENT),
         ("grievance", PermissionAction.VIEW, ScopeType.DEPARTMENT),
-        ("incident", PermissionAction.CREATE, ScopeType.HOSPITAL),
+        ("grievance", PermissionAction.UPDATE, ScopeType.DEPARTMENT),
+        ("incident", PermissionAction.CREATE, ScopeType.DEPARTMENT),
         ("incident", PermissionAction.VIEW, ScopeType.DEPARTMENT),
         ("incident", PermissionAction.UPDATE, ScopeType.DEPARTMENT),
         ("infection_control", PermissionAction.CREATE, ScopeType.DEPARTMENT),
@@ -523,7 +524,7 @@ def test_qlt_grievance_portal_feedback_assignment_resolution_and_closure():
         hospital=env["hospital"],
         patient=p1,
         rating=2,
-        category=PortalFeedbackCategory.SERVICE_QUALITY,
+        category=PortalFeedbackCategory.GENERAL,
         comments="Long delay at registration desk.",
         submitted_by=env["pat_user"],
     )
@@ -707,6 +708,7 @@ def test_qlt_incidents_med_safety_severity_investigation_capa_and_closure():
         status=EncounterStatus.IN_PROGRESS,
         created_by=env["doc1_user"],
     )
+    now_ts = timezone.now()
     assess = NursingAssessment.objects.create(
         assessment_number="NUR-QLT-001",
         encounter=enc,
@@ -717,6 +719,8 @@ def test_qlt_incidents_med_safety_severity_investigation_capa_and_closure():
         recorded_by=env["nur1_user"],
         assessment_type=AssessmentType.OUTPATIENT_VITALS,
         status=NursingAssessmentStatus.COMPLETED,
+        completed_at=now_ts,
+        completed_by=env["nur1_user"],
     )
     rx = Prescription.objects.create(
         prescription_number="RX-QLT-001",
@@ -726,6 +730,8 @@ def test_qlt_incidents_med_safety_severity_investigation_capa_and_closure():
         department=env["opd_dept"],
         prescribed_by=env["doc1_user"],
         status=PrescriptionStatus.FINALIZED,
+        finalized_at=now_ts,
+        finalized_by=env["doc1_user"],
     )
     med_cat = QualityCategoryConfig.objects.get(
         hospital=env["hospital"], category_code="HIGH_ALERT_MED_ERROR"
@@ -1112,19 +1118,38 @@ def test_qlt_confidential_incident_isolation_rbac_and_merged_patient():
     assert unpaired_ext.status_code == 400, _err_ctx(unpaired_ext)
 
     # Department-scoped staff cannot create records in another department
-    assert (
-        nur1.post(
-            "/api/v1/quality/checklists/runs/",
-            {
-                "template_id": str(QualityAuditTemplate.objects.filter(hospital=env["hospital"]).first().id),
-                "department_id": str(env["cardio_dept"].id),
-                "responses": [{"item_code": "OT-01", "compliant": True}],
-            },
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"xdept-{uuid.uuid4()}",
-        ).status_code
-        == 403
+    ot_tpl = QualityAuditTemplate.objects.get(
+        hospital=env["hospital"], checklist_code="QLT_WHO_OT_SAFETY"
     )
+    xdept_checklist = nur1.post(
+        "/api/v1/quality/checklists/runs/",
+        {
+            "template_id": str(ot_tpl.id),
+            "department_id": str(env["cardio_dept"].id),
+            "responses": [
+                {"item_code": "OT-01", "compliant": True},
+                {"item_code": "OT-02", "compliant": True},
+                {"item_code": "OT-03", "compliant": True},
+                {"item_code": "OT-04", "compliant": True},
+            ],
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"xdept-{uuid.uuid4()}",
+    )
+    assert xdept_checklist.status_code == 403, _err_ctx(xdept_checklist)
+    xdept_inc = nur1.post(
+        "/api/v1/quality/incidents/",
+        {
+            "category_config_id": str(inc_cat.id),
+            "occurred_at": timezone.now().isoformat(),
+            "department_id": str(env["cardio_dept"].id),
+            "title": "Cross-dept incident attempt",
+            "description": "Department-scoped nurse must be blocked on cardio dept.",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"xdept-inc-{uuid.uuid4()}",
+    )
+    assert xdept_inc.status_code == 403, _err_ctx(xdept_inc)
 
     # Merged patient rejected (409)
     p2.identity_status = IdentityStatus.MERGED

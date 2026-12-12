@@ -863,6 +863,14 @@ def register_grievance(
             raise PermissionDenied("Patients may escalate only their own portal feedback.")
 
     links = _resolve_clinical_context_links(hospital=actor.hospital, data=data)
+    dept = links["department"]
+    if not actor.is_hospital_scoped:
+        if dept is not None and dept.id != actor.department_id:
+            raise PermissionDenied("Cannot report incident for another department.")
+        if dept is None and actor.department_id is not None:
+            dept = Department.objects.filter(
+                id=actor.department_id, hospital=actor.hospital, is_active=True
+            ).first()
     patient = links["patient"]
     encounter = links["encounter"]
     admission = links["admission"]
@@ -886,6 +894,13 @@ def register_grievance(
         if patient is not None and patient.id != own_patient.id:
             raise PermissionDenied("Patients may register complaints only for themselves.")
         patient = own_patient
+    elif not actor.is_hospital_scoped:
+        if dept is not None and dept.id != actor.department_id:
+            raise PermissionDenied("Cannot register grievance for another department.")
+        if dept is None and actor.department_id is not None:
+            dept = Department.objects.filter(
+                id=actor.department_id, hospital=actor.hospital, is_active=True
+            ).first()
 
     if actor.role_code == "R-14":
         source_ch = (
@@ -1367,6 +1382,14 @@ def report_incident(
         expected_domains=(QualityDomainType.INCIDENT, QualityDomainType.MEDICATION_SAFETY),
     )
     links = _resolve_clinical_context_links(hospital=actor.hospital, data=data)
+    dept = links["department"]
+    if not actor.is_hospital_scoped:
+        if dept is not None and dept.id != actor.department_id:
+            raise PermissionDenied("Cannot report incident for another department.")
+        if dept is None and actor.department_id is not None:
+            dept = Department.objects.filter(
+                id=actor.department_id, hospital=actor.hospital, is_active=True
+            ).first()
     severity = data.get("severity") or cat.default_severity
     is_med = bool(
         data.get("is_medication_related")
@@ -1402,7 +1425,7 @@ def report_incident(
             status=IncidentStatus.REPORTED,
             is_confidential=bool(data.get("is_confidential", True)),
             occurred_at=data["occurred_at"],
-            department=links["department"],
+            department=dept,
             patient=links["patient"],
             encounter=links["encounter"],
             admission=links["admission"],
@@ -1947,6 +1970,14 @@ def record_infection_control(
         expected_domains=(QualityDomainType.INFECTION_CONTROL,),
     )
     links = _resolve_clinical_context_links(hospital=actor.hospital, data=data)
+    dept = links["department"]
+    if not actor.is_hospital_scoped:
+        if dept is not None and dept.id != actor.department_id:
+            raise PermissionDenied("Cannot report incident for another department.")
+        if dept is None and actor.department_id is not None:
+            dept = Department.objects.filter(
+                id=actor.department_id, hospital=actor.hospital, is_active=True
+            ).first()
     dept = links["department"]
     if dept is None:
         raise NextCareApiError(
@@ -2698,6 +2729,14 @@ def submit_audit_run(
             code="RESOURCE_NOT_FOUND", message="Active quality audit template was not found.", status_code=404
         )
     links = _resolve_clinical_context_links(hospital=actor.hospital, data=data)
+    dept = links["department"]
+    if not actor.is_hospital_scoped:
+        if dept is not None and dept.id != actor.department_id:
+            raise PermissionDenied("Cannot report incident for another department.")
+        if dept is None and actor.department_id is not None:
+            dept = Department.objects.filter(
+                id=actor.department_id, hospital=actor.hospital, is_active=True
+            ).first()
     dept = links["department"]
     if dept is None:
         raise NextCareApiError(
