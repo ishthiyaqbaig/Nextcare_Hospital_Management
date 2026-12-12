@@ -43,8 +43,11 @@ from apps.medical_records.models import MedicalRecordIndex, MrdRecordSourceType
 from apps.opd.models import Encounter, EncounterStatus
 from apps.patients.models import (
     ConsentStatus,
+    IdentityStatus,
+    Patient,
     PatientConsent,
     PatientPortalDelegation,
+    PatientType,
     PortalDelegationRelationship,
     PortalDelegationStatus,
     PortalDelegationVerificationStatus,
@@ -1597,8 +1600,18 @@ def test_gov_concurrent_claim_settlement_and_seed_demo_idempotency(settings):
     assert GovSchemeSettlement.objects.filter(claim_id=claim_id).count() == 1
 
     # Simultaneous cross-module FR-INS vs FR-GOV claim race on same finalized invoice
+    race_patient = Patient.objects.create(
+        hospital=env["hospital"],
+        uhid=f"NC-2026-{uuid.uuid4().int % 900000 + 100000}",
+        patient_type=PatientType.REGULAR,
+        first_name="Suresh",
+        last_name="Reddy",
+        age_years_estimate=39,
+        preferred_language="en",
+        identity_status=IdentityStatus.UNVERIFIED,
+    )
     _, adm_race, inv_race, _, _ = _create_admission_and_invoice(
-        env, patient=env["patient_1"], net_amount=Decimal("2500.00")
+        env, patient=race_patient, net_amount=Decimal("2500.00")
     )
     race_ins = InsurerMaster.objects.create(
         hospital=env["hospital"],
@@ -1612,7 +1625,7 @@ def test_gov_concurrent_claim_settlement_and_seed_demo_idempotency(settings):
     race_pol = PatientInsurancePolicy.objects.create(
         policy_record_number="POL-RACE-01",
         hospital=env["hospital"],
-        patient=env["patient_1"],
+        patient=race_patient,
         insurer=race_ins,
         policy_number="RACE-991",
         valid_from=date.today() - timedelta(days=5),
@@ -1621,6 +1634,20 @@ def test_gov_concurrent_claim_settlement_and_seed_demo_idempotency(settings):
         created_by=env["gov_user"],
         updated_by=env["gov_user"],
     )
+    race_ben_res = env["rec_client"].post(
+        "/api/v1/government-schemes/beneficiaries/",
+        {
+            "patient_id": str(race_patient.id),
+            "scheme_info_id": scheme_id,
+            "beneficiary_scheme_id": "PMJAY-RACE-22",
+            "valid_from": (date.today() - timedelta(days=5)).isoformat(),
+            "valid_to": (date.today() + timedelta(days=90)).isoformat(),
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"gov-cc-rb-{uuid.uuid4()}",
+    )
+    assert race_ben_res.status_code == 201, _err_ctx(race_ben_res)
+    race_ben_id = _data(race_ben_res)["id"]
 
     def _cross_module_worker(target: str) -> int:
         try:
@@ -1630,7 +1657,7 @@ def test_gov_concurrent_claim_settlement_and_seed_demo_idempotency(settings):
                 resp = cli.post(
                     "/api/v1/insurance/claims/",
                     {
-                        "patient_id": str(env["patient_1"].id),
+                        "patient_id": str(race_patient.id),
                         "policy_id": str(race_pol.id),
                         "invoice_id": str(inv_race.id),
                         "admission_id": str(adm_race.id),
@@ -1644,8 +1671,8 @@ def test_gov_concurrent_claim_settlement_and_seed_demo_idempotency(settings):
                 resp = cli.post(
                     "/api/v1/government-schemes/claims/",
                     {
-                        "patient_id": str(env["patient_1"].id),
-                        "beneficiary_id": ben_id,
+                        "patient_id": str(race_patient.id),
+                        "beneficiary_id": race_ben_id,
                         "invoice_id": str(inv_race.id),
                         "admission_id": str(adm_race.id),
                         "claimed_amount": "2500.00",
