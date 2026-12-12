@@ -100,6 +100,12 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "ins.claim_settled",
         "gov.claim_submitted",
         "gov.claim_settled",
+        "qlt.grievance_assigned",
+        "qlt.incident_reported",
+        "qlt.incident_assigned",
+        "qlt.capa_assigned",
+        "qlt.infection_alert",
+        "qlt.incident_closed",
     }
 )
 
