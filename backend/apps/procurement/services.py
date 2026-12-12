@@ -999,14 +999,14 @@ def inspect_goods_receipt(*, request, receipt, lines_data, post_to_inventory: bo
     with _atomic_validated():
         locked_receipt = (
             GoodsReceipt.objects.select_for_update()
-            .select_related("purchase_order__supplier", "purchase_order__target_store", "target_store")
+            .select_related("purchase_order__supplier")
             .get(pk=receipt.pk)
         )
         receipt_lines = {
             str(line.id): line
-            for line in locked_receipt.lines.select_for_update().select_related(
-                "purchase_order_line__inventory_item"
-            )
+            for line in locked_receipt.lines.select_for_update()
+            .select_related("purchase_order_line")
+            .order_by("id")
         }
         selected = []
         selected_ids = set()
@@ -1105,13 +1105,13 @@ def post_goods_receipt_to_inventory(*, request, receipt: GoodsReceipt) -> GoodsR
     with _atomic_validated():
         locked_receipt = (
             GoodsReceipt.objects.select_for_update()
-            .select_related("purchase_order__supplier", "purchase_order__target_store", "target_store")
+            .select_related("purchase_order__supplier")
             .get(pk=receipt.pk)
         )
         lines = list(
-            locked_receipt.lines.select_for_update().select_related(
-                "purchase_order_line__inventory_item"
-            )
+            locked_receipt.lines.select_for_update()
+            .select_related("purchase_order_line")
+            .order_by("id")
         )
         store = locked_receipt.target_store or locked_receipt.purchase_order.target_store
         if store is None:
@@ -1165,7 +1165,9 @@ def create_purchase_return(*, request, data: dict[str, Any]) -> PurchaseReturn:
         )
         grn_lines = {
             str(ln.id): ln
-            for ln in receipt.lines.select_for_update().select_related("purchase_order_line")
+            for ln in receipt.lines.select_for_update()
+            .select_related("purchase_order_line")
+            .order_by("id")
         }
         seen: set[str] = set()
         ret_lines = []
@@ -1306,7 +1308,7 @@ def dispatch_purchase_return(
     with transaction.atomic():
         locked = (
             PurchaseReturn.objects.select_for_update()
-            .select_related("goods_receipt__target_store", "purchase_order__target_store")
+            .select_related("goods_receipt", "purchase_order", "supplier")
             .get(pk=purchase_return.pk)
         )
         if locked.status != PurchaseReturnStatus.DRAFT:
@@ -1319,9 +1321,9 @@ def dispatch_purchase_return(
         now = timezone.now()
         corr_id = getattr(request, "request_id", None) or uuid.uuid4()
         ret_lines = list(
-            locked.lines.select_for_update().select_related(
-                "goods_receipt_line__purchase_order_line"
-            )
+            locked.lines.select_for_update()
+            .select_related("goods_receipt_line__purchase_order_line")
+            .order_by("id")
         )
         accepted_lines = [
             ln for ln in ret_lines if ln.return_source == ReturnConditionSource.ACCEPTED

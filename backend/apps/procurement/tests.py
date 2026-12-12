@@ -1749,6 +1749,17 @@ def test_pro_accepted_inventory_returns_cumulative_grn_and_credit_reconciliation
         == 409
     )
 
+    # Inspect remaining GRN #2 line as rejected so all GRN lines on the PO are finalized before 3-way matching
+    insp2 = proc_c.post(
+        f"/api/v1/procurement/goods-receipts/{grn2_id}/inspect/",
+        {
+            "post_to_inventory": False,
+            "lines": [{"receipt_line_id": grn2_line_id, "result": "rejected"}],
+        },
+        format="json",
+    )
+    assert insp2.status_code == 200, insp2.content
+
     # 2. Inspect GRN #1 -> accept all 6 into FR-INV StockBatch (QOH=6.000)
     insp1 = proc_c.post(
         f"/api/v1/procurement/goods-receipts/{grn1_id}/inspect/",
