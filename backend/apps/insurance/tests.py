@@ -366,7 +366,7 @@ def _create_admission_and_invoice(
         patient_id=patient.id,
         encounter_id=enc.id,
         admission_id=adm.id,
-        invoice_type=InvoiceType.IPD,
+        invoice_type=InvoiceType.OTHER,
         gross_amount=net_amount,
         discount_amount=Decimal("0.00"),
         tax_amount=Decimal("0.00"),
@@ -451,13 +451,12 @@ def test_ins_models_non_deletable_constraints_and_serializers():
         updated_by=env["ins_user"],
     )
     pol = PatientInsurancePolicy.objects.create(
-        policy_system_number="POL-2026-000001",
+        policy_record_number="POL-2026-000001",
         hospital=env["hospital"],
         patient=env["patient_1"],
         insurer=insurer,
         tpa=tpa,
         policy_number="SH-88990011",
-        policy_holder_name="Kiran Rao",
         valid_from=date.today() - timedelta(days=30),
         valid_to=date.today() + timedelta(days=335),
         sum_insured=Decimal("500000.00"),
@@ -465,13 +464,14 @@ def test_ins_models_non_deletable_constraints_and_serializers():
         updated_by=env["ins_user"],
     )
     elg = InsuranceEligibilityRecord.objects.create(
-        check_number="ELG-2026-000001",
+        eligibility_number="ELG-2026-000001",
         hospital=env["hospital"],
         patient=env["patient_1"],
         policy=pol,
         verification_mode=EligibilityVerificationMode.MANUAL_CARD_SIGHTING,
         eligibility_status=EligibilityStatus.MANUAL_SIGHTING_RECORDED,
         is_coverage_approved=False,
+        checked_at=timezone.now(),
         checked_by=env["ins_user"],
     )
     pa = InsurancePreAuthorization.objects.create(
@@ -510,9 +510,11 @@ def test_ins_models_non_deletable_constraints_and_serializers():
         to_status=ClaimStatus.APPROVED,
         event_type="claim_approved",
         actor=env["ins_user"],
+        occurred_at=timezone.now(),
     )
     doc = InsuranceClaimDocument.objects.create(
         document_number="CLMDOC-2026-000001",
+        hospital=env["hospital"],
         claim=claim,
         patient=env["patient_1"],
         document_category=ClaimDocumentCategory.DISCHARGE_SUMMARY,
@@ -531,6 +533,7 @@ def test_ins_models_non_deletable_constraints_and_serializers():
         tds_deducted_amount=Decimal("200.00"),
         payment_reference="UTR-STAR-001",
         settlement_date=date.today(),
+        outbox_event_id=uuid.uuid4(),
         settled_by=env["ins_user"],
     )
     pay = Payment.objects.create(
@@ -540,9 +543,11 @@ def test_ins_models_non_deletable_constraints_and_serializers():
         patient_id=env["patient_1"].id,
         amount=Decimal("1000.00"),
         payment_method="cash",
-        balance_before=Decimal("5000.00"),
-        balance_after=Decimal("4000.00"),
-        received_by=env["ins_user"],
+        invoice_net_amount_snapshot=Decimal("5000.00"),
+        invoice_balance_before=Decimal("5000.00"),
+        invoice_balance_after=Decimal("4000.00"),
+        recorded_by=env["ins_user"],
+        paid_at=timezone.now(),
     )
     copay = InsuranceCopayTrace.objects.create(
         hospital=env["hospital"],
@@ -573,24 +578,24 @@ def test_ins_models_non_deletable_constraints_and_serializers():
     # DB constraint enforcement inside atomic savepoints
     with pytest.raises(IntegrityError), transaction.atomic():
         InsuranceEligibilityRecord.objects.create(
-            check_number="ELG-BAD-01",
+            eligibility_number="ELG-BAD-01",
             hospital=env["hospital"],
             patient=env["patient_1"],
             policy=pol,
             verification_mode=EligibilityVerificationMode.STAFF_DOCUMENTED,
             eligibility_status=EligibilityStatus.DOCUMENTED_UNVERIFIED,
             is_coverage_approved=True,
+            checked_at=timezone.now(),
             checked_by=env["ins_user"],
         )
 
     with pytest.raises(IntegrityError), transaction.atomic():
         PatientInsurancePolicy.objects.create(
-            policy_system_number="POL-BAD-DATE",
+            policy_record_number="POL-BAD-DATE",
             hospital=env["hospital"],
             patient=env["patient_1"],
             insurer=insurer,
             policy_number="SH-BAD-01",
-            policy_holder_name="Kiran Rao",
             valid_from=date.today(),
             valid_to=date.today() - timedelta(days=1),
             created_by=env["ins_user"],
@@ -1176,9 +1181,11 @@ def test_ins_rbac_patient_isolation_expired_policy_and_patient_mismatch():
         patient_id=env["patient_1"].id,
         amount=Decimal("4500.00"),
         payment_method="cash",
-        balance_before=Decimal("5000.00"),
-        balance_after=Decimal("500.00"),
-        received_by=env["bil_user"],
+        invoice_net_amount_snapshot=Decimal("5000.00"),
+        invoice_balance_before=Decimal("5000.00"),
+        invoice_balance_after=Decimal("500.00"),
+        recorded_by=env["bil_user"],
+        paid_at=timezone.now(),
     )
     assert (
         env["bil_client"]
