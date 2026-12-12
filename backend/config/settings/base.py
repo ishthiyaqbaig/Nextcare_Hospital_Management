@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.operation_theatre.apps.OperationTheatreConfig",
     "apps.icu.apps.IcuConfig",
     "apps.maternity.apps.MaternityConfig",
+    "apps.website.apps.WebsiteConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -304,6 +305,26 @@ SPECTACULAR_SETTINGS = {
         "MaternityBloodIndicationEnum": "apps.maternity.models.MaternityBloodIndication",
         "BloodGroupEnum": "apps.patients.models.BloodGroup",
         "BloodRequestPriorityEnum": (("routine", "routine"), ("urgent", "urgent")),
+        "WebsiteContentStatusEnum": "apps.website.models.WebsiteContentStatus",
+        "WebsiteSettingsStatusEnum": (
+            ("draft", "Draft"),
+            ("published", "Published"),
+        ),
+        "WebsitePageTypeEnum": "apps.website.models.WebsitePageType",
+        "WebsiteEnquiryTypeEnum": "apps.website.models.EnquiryType",
+        "WebsiteEnquiryStatusEnum": "apps.website.models.EnquiryStatus",
+        "WebsiteAppointmentRequestStatusEnum": "apps.website.models.PublicAppointmentRequestStatus",
+        "WebsiteAppointmentDecisionEnum": (
+            ("contacted", "Contacted"),
+            ("converted", "Converted"),
+            ("rejected", "Rejected"),
+            ("cancelled", "Cancelled"),
+        ),
+        "WebsitePublishActionEnum": (
+            ("publish", "publish"),
+            ("unpublish", "unpublish"),
+            ("archive", "archive"),
+        ),
     },
 }
 

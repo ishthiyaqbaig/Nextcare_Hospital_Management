@@ -134,6 +134,8 @@ class Command(BaseCommand):
             ("REFUND", "RFD"),
             ("RESCHEDULE_REQUEST", "RREQ"),
             ("PORTAL_FEEDBACK", "PFBK"),
+            ("WEBSITE_ENQUIRY", "WEQ"),
+            ("WEBSITE_APPT_REQUEST", "WAR"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
                 document_type=doc_type,
@@ -389,6 +391,20 @@ class Command(BaseCommand):
             ("FR-POR", "own_records", PermissionAction.VIEW),
             ("FR-POR", "delegation", PermissionAction.APPROVE),
             ("FR-POR", "portal_access", PermissionAction.APPROVE),
+            ("FR-WEB", "page", PermissionAction.VIEW),
+            ("FR-WEB", "page", PermissionAction.CREATE),
+            ("FR-WEB", "page", PermissionAction.UPDATE),
+            ("FR-WEB", "page", PermissionAction.APPROVE),
+            ("FR-WEB", "service", PermissionAction.VIEW),
+            ("FR-WEB", "service", PermissionAction.CREATE),
+            ("FR-WEB", "service", PermissionAction.UPDATE),
+            ("FR-WEB", "service", PermissionAction.APPROVE),
+            ("FR-WEB", "settings", PermissionAction.VIEW),
+            ("FR-WEB", "settings", PermissionAction.CONFIGURE),
+            ("FR-WEB", "enquiry", PermissionAction.VIEW),
+            ("FR-WEB", "enquiry", PermissionAction.UPDATE),
+            ("FR-WEB", "appointment_request", PermissionAction.VIEW),
+            ("FR-WEB", "appointment_request", PermissionAction.APPROVE),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
         perms: dict[tuple[str, str, str], Permission] = {}
@@ -881,6 +897,42 @@ class Command(BaseCommand):
             ("R-15", ("FR-MAT", "labour", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-MAT", "postnatal", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-MAT", "blood_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            # FR-WEB Hospital Website CMS & Public Triage
+            ("R-01", ("FR-WEB", "page", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "page", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "page", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "page", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "service", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "service", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "service", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "service", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "settings", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "settings", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "enquiry", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "enquiry", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "appointment_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-WEB", "appointment_request", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-WEB", "page", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-WEB", "page", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-WEB", "service", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-WEB", "service", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-WEB", "settings", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-WEB", "enquiry", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-WEB", "appointment_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-WEB", "enquiry", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-WEB", "enquiry", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-WEB", "appointment_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-WEB", "appointment_request", PermissionAction.APPROVE), ScopeType.HOSPITAL),
+            ("R-15", ("FR-WEB", "enquiry", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-WEB", "appointment_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "page", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "page", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "page", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "service", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "service", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "service", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "settings", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-16", ("FR-WEB", "settings", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(
@@ -1476,6 +1528,88 @@ class Command(BaseCommand):
                 "updated_by": admin_user,
             },
         )
+
+        from apps.website.models import (
+            WebsiteContentStatus,
+            WebsitePage,
+            WebsitePageType,
+            WebsiteSettings,
+        )
+
+        WebsiteSettings.objects.get_or_create(
+            hospital=hospital,
+            defaults={
+                "status": WebsiteContentStatus.PUBLISHED,
+                "consultation_hours_en": "Mon-Sat 08:00-20:00 IST (24x7 Emergency)",
+                "consultation_hours_te": "సోమ-శని 08:00-20:00 IST (24x7 అత్యవసర సేవలు)",
+                "copyright_text": hospital.hospital_name,
+                "public_enquiries_enabled": True,
+                "public_appointment_requests_enabled": True,
+                "published_at": now,
+                "published_by": admin_user,
+                "updated_by": admin_user,
+            },
+        )
+        for slug, page_type, title_en, title_te, summary_en, order_idx in [
+            (
+                "home",
+                WebsitePageType.LANDING,
+                "Hospital Home",
+                "ఆసుపత్రి హోమ్",
+                "Patient-first outpatient, inpatient, and emergency hospital care.",
+                1,
+            ),
+            (
+                "about",
+                WebsitePageType.ABOUT,
+                "About Hospital",
+                "ఆసుపత్రి గురించి",
+                "Coordinated multi-speciality healthcare for rural and urban families.",
+                2,
+            ),
+            (
+                "services",
+                WebsitePageType.SERVICES,
+                "Hospital Services",
+                "ఆసుపత్రి సేవలు",
+                "Outpatient consultations, nursing, pharmacy, laboratory, and inpatient care.",
+                3,
+            ),
+            (
+                "privacy",
+                WebsitePageType.PRIVACY,
+                "Privacy Policy",
+                "గోప్యతా విధానం",
+                "Patient health records are access-controlled and strictly isolated from public pages.",
+                4,
+            ),
+            (
+                "terms",
+                WebsitePageType.TERMS,
+                "Terms of Use",
+                "వినియోగ నిబంధనలు",
+                "Public website guidelines, callback consent terms, and hospital service policies.",
+                5,
+            ),
+        ]:
+            WebsitePage.objects.get_or_create(
+                hospital=hospital,
+                slug=slug,
+                defaults={
+                    "page_type": page_type,
+                    "title_en": title_en,
+                    "title_te": title_te,
+                    "summary_en": summary_en,
+                    "status": WebsiteContentStatus.PUBLISHED,
+                    "is_system_page": True,
+                    "show_in_nav": True,
+                    "display_order": order_idx,
+                    "published_at": now,
+                    "published_by": admin_user,
+                    "created_by": admin_user,
+                    "updated_by": admin_user,
+                },
+            )
 
         self.stdout.write(
             self.style.SUCCESS(

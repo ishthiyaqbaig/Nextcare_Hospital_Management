@@ -22138,6 +22138,1175 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImagingReport'
           description: ''
+  /api/v1/website/admin/appointment-requests/:
+    get:
+      operationId: api_v1_website_admin_appointment_requests_list
+      summary: List public website appointment requests for Reception triage (FR-WEB)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Website CMS
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminPublicAppointmentRequest'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/appointment-requests/{req_id}/decide/:
+    post:
+      operationId: api_v1_website_admin_appointment_requests_decide_create
+      summary: Triage or link a public website appointment request to a FR-APT booking
+        (FR-WEB)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: req_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAppointmentRequestDecideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdminAppointmentRequestDecideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminAppointmentRequestDecideRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPublicAppointmentRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/enquiries/:
+    get:
+      operationId: api_v1_website_admin_enquiries_list
+      summary: List public website enquiries for staff triage (FR-WEB)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Website CMS
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminPublicEnquiry'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/enquiries/{enquiry_id}/update/:
+    post:
+      operationId: api_v1_website_admin_enquiries_update_create
+      summary: Update or resolve a public website enquiry (FR-WEB)
+      parameters:
+      - in: path
+        name: enquiry_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminEnquiryUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdminEnquiryUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminEnquiryUpdateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPublicEnquiry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/pages/:
+    get:
+      operationId: api_v1_website_admin_pages_list
+      summary: List website CMS pages for staff management (FR-WEB)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Website CMS
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WebsitePage'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_website_admin_pages_create
+      summary: Create draft website CMS page (FR-WEB)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebsitePageCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WebsitePageCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WebsitePageCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsitePage'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsitePage'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/pages/{page_id}/:
+    patch:
+      operationId: api_v1_website_admin_pages_partial_update
+      summary: Update website CMS page content (FR-WEB)
+      parameters:
+      - in: path
+        name: page_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsitePageUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsitePageUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsitePageUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsitePage'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/pages/{page_id}/publish/:
+    post:
+      operationId: api_v1_website_admin_pages_publish_create
+      summary: Publish, unpublish, or archive website CMS page (FR-WEB)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: page_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebsitePublishActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WebsitePublishActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WebsitePublishActionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsitePage'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/services/:
+    get:
+      operationId: api_v1_website_admin_services_list
+      summary: List website service highlights for CMS management (FR-WEB)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Website CMS
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WebsiteServiceHighlight'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_website_admin_services_create
+      summary: Create draft website service highlight (FR-WEB)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebsiteServiceHighlightCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WebsiteServiceHighlightCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WebsiteServiceHighlightCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsiteServiceHighlight'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsiteServiceHighlight'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/services/{highlight_id}/:
+    patch:
+      operationId: api_v1_website_admin_services_partial_update
+      summary: Update website service highlight (FR-WEB)
+      parameters:
+      - in: path
+        name: highlight_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsiteServiceHighlightUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsiteServiceHighlightUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsiteServiceHighlightUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsiteServiceHighlight'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/services/{highlight_id}/publish/:
+    post:
+      operationId: api_v1_website_admin_services_publish_create
+      summary: Publish, unpublish, or archive website service highlight (FR-WEB)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: highlight_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebsitePublishActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WebsitePublishActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WebsitePublishActionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsiteServiceHighlight'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/admin/settings/:
+    get:
+      operationId: api_v1_website_admin_settings_retrieve
+      summary: Get website configuration settings with approved FR-ADM hospital contact
+        (FR-WEB)
+      tags:
+      - Website CMS
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsiteSettings'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_website_admin_settings_partial_update
+      summary: Update website configuration settings (FR-WEB)
+      tags:
+      - Website CMS
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsiteSettingsUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsiteSettingsUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWebsiteSettingsUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebsiteSettings'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/appointment-requests/:
+    post:
+      operationId: api_v1_website_public_appointment_requests_create
+      description: Submit an unauthenticated callback/appointment request awaiting
+        Reception confirmation.
+      summary: Submit public website appointment request (FR-WEB)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+      tags:
+      - Public Website
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicAppointmentRequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PublicAppointmentRequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PublicAppointmentRequestCreateRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicAppointmentRequestReceipt'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicAppointmentRequestReceipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/doctors/:
+    get:
+      operationId: api_v1_website_public_doctors_list
+      description: Read-only public doctor directory strictly limited to non-PHI booking
+        metadata.
+      summary: List active public bookable doctors (FR-WEB)
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: specialization_id
+        schema:
+          type: string
+      tags:
+      - Public Website
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PublicDoctor'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/doctors/{doctor_id}/availability/:
+    get:
+      operationId: api_v1_website_public_doctors_availability_retrieve
+      description: Non-PHI public slot availability reused from FR-APT schedule engine.
+      summary: Get public IST availability slots for a bookable doctor (FR-WEB)
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: path
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Public Website
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/enquiries/:
+    post:
+      operationId: api_v1_website_public_enquiries_create
+      description: Submit a public website enquiry/contact request (supports Idempotency-Key).
+      summary: Submit public hospital website enquiry (FR-WEB)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+      tags:
+      - Public Website
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicEnquiryCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PublicEnquiryCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PublicEnquiryCreateRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicEnquiryReceipt'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicEnquiryReceipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/overview/:
+    get:
+      operationId: api_v1_website_public_overview_retrieve
+      description: Public landing overview combining approved FR-ADM hospital contact
+        and published CMS data.
+      summary: Get public hospital website overview (FR-WEB)
+      tags:
+      - Public Website
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicOverview'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/pages/:
+    get:
+      operationId: api_v1_website_public_pages_list
+      description: List published public website CMS pages.
+      summary: List published public website pages (FR-WEB)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: page_type
+        schema:
+          type: string
+      tags:
+      - Public Website
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PublicWebsitePageSummary'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/pages/{slug}/:
+    get:
+      operationId: api_v1_website_public_pages_retrieve
+      description: Retrieve a single published public CMS page by slug (draft/archived
+        return 404).
+      summary: Get published public website page by slug (FR-WEB)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Public Website
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicWebsitePage'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/website/public/services/:
+    get:
+      operationId: api_v1_website_public_services_list
+      description: List published public hospital service highlights linked to active
+        FR-ADM masters.
+      summary: List published public hospital services (FR-WEB)
+      parameters:
+      - in: query
+        name: department_code
+        schema:
+          type: string
+      - in: query
+        name: featured_only
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Public Website
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PublicServiceHighlight'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
 components:
   schemas:
     AbnormalFlagEnum:
@@ -22152,24 +23321,203 @@ components:
         * `low` - Low
         * `high` - High
         * `critical` - Critical
-    ActionEnum:
-      enum:
-      - request_cleaning
-      - start_cleaning
-      - complete_cleaning
-      - set_isolation
-      - clear_isolation
-      - set_maintenance
-      - clear_maintenance
-      type: string
-      description: |-
-        * `request_cleaning` - Request Cleaning
-        * `start_cleaning` - Start Cleaning
-        * `complete_cleaning` - Complete Cleaning
-        * `set_isolation` - Place Isolation Hold
-        * `clear_isolation` - Clear Isolation Hold
-        * `set_maintenance` - Place Under Maintenance
-        * `clear_maintenance` - Clear Maintenance
+    AdminAppointmentRequestDecideRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/WebsiteAppointmentDecisionEnum'
+        handling_notes:
+          type: string
+          default: ''
+          maxLength: 300
+        converted_appointment_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - decision
+    AdminEnquiryUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/WebsiteEnquiryStatusEnum'
+        assigned_to_id:
+          type: string
+          format: uuid
+          nullable: true
+        resolution_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - status
+    AdminPublicAppointmentRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        doctor:
+          type: string
+          format: uuid
+          nullable: true
+        doctor_name:
+          type: string
+          readOnly: true
+        requester_name:
+          type: string
+          maxLength: 160
+        mobile_number:
+          type: string
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        preferred_language:
+          type: string
+          maxLength: 8
+        preferred_date:
+          type: string
+          format: date
+        preferred_slot_note:
+          type: string
+          maxLength: 120
+        visit_reason:
+          type: string
+          maxLength: 300
+        consent_to_contact:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/WebsiteAppointmentRequestStatusEnum'
+        handled_by:
+          type: string
+          format: uuid
+          nullable: true
+        handled_at:
+          type: string
+          format: date-time
+          nullable: true
+        handling_notes:
+          type: string
+          maxLength: 300
+        converted_appointment:
+          type: string
+          format: uuid
+          nullable: true
+        requested_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department
+      - department_name
+      - doctor_name
+      - hospital
+      - id
+      - mobile_number
+      - preferred_date
+      - request_number
+      - requester_name
+      - updated_at
+      - visit_reason
+    AdminPublicEnquiry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        enquiry_number:
+          type: string
+          maxLength: 40
+        hospital:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+          nullable: true
+        full_name:
+          type: string
+          maxLength: 160
+        mobile_number:
+          type: string
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        enquiry_type:
+          $ref: '#/components/schemas/WebsiteEnquiryTypeEnum'
+        subject:
+          type: string
+          maxLength: 200
+        message:
+          type: string
+        preferred_language:
+          type: string
+          maxLength: 8
+        status:
+          $ref: '#/components/schemas/WebsiteEnquiryStatusEnum'
+        assigned_to:
+          type: string
+          format: uuid
+          nullable: true
+        resolution_notes:
+          type: string
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        resolved_by:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - department_name
+      - enquiry_number
+      - full_name
+      - hospital
+      - id
+      - message
+      - mobile_number
+      - subject
+      - updated_at
     Admission:
       type: object
       properties:
@@ -23640,11 +24988,29 @@ components:
         * `cleaning_in_progress` - Cleaning In Progress
         * `isolation_blocked` - Isolation Hold
         * `out_of_service` - Out of Service / Maintenance
+    BedStatusTransitionActionEnum:
+      enum:
+      - request_cleaning
+      - start_cleaning
+      - complete_cleaning
+      - set_isolation
+      - clear_isolation
+      - set_maintenance
+      - clear_maintenance
+      type: string
+      description: |-
+        * `request_cleaning` - Request Cleaning
+        * `start_cleaning` - Start Cleaning
+        * `complete_cleaning` - Complete Cleaning
+        * `set_isolation` - Place Isolation Hold
+        * `clear_isolation` - Clear Isolation Hold
+        * `set_maintenance` - Place Under Maintenance
+        * `clear_maintenance` - Clear Maintenance
     BedStatusTransitionRequest:
       type: object
       properties:
         action:
-          $ref: '#/components/schemas/ActionEnum'
+          $ref: '#/components/schemas/BedStatusTransitionActionEnum'
         reason:
           type: string
           default: ''
@@ -36366,6 +37732,135 @@ components:
           $ref: '#/components/schemas/GenderPolicyEnum'
         is_active:
           type: boolean
+    PatchedWebsitePageUpdateRequest:
+      type: object
+      properties:
+        page_type:
+          $ref: '#/components/schemas/WebsitePageTypeEnum'
+        title_en:
+          type: string
+          minLength: 1
+          maxLength: 200
+        title_te:
+          type: string
+          maxLength: 200
+        summary_en:
+          type: string
+        summary_te:
+          type: string
+        hero_badge_en:
+          type: string
+          maxLength: 120
+        hero_badge_te:
+          type: string
+          maxLength: 120
+        hero_title_en:
+          type: string
+          maxLength: 220
+        hero_title_te:
+          type: string
+          maxLength: 220
+        hero_subtitle_en:
+          type: string
+        hero_subtitle_te:
+          type: string
+        body_sections:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        meta_title:
+          type: string
+          maxLength: 200
+        meta_description:
+          type: string
+          maxLength: 320
+        show_in_nav:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 999
+          minimum: 0
+    PatchedWebsiteServiceHighlightUpdateRequest:
+      type: object
+      properties:
+        service_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        title_en:
+          type: string
+          minLength: 1
+          maxLength: 180
+        title_te:
+          type: string
+          maxLength: 180
+        description_en:
+          type: string
+          minLength: 1
+        description_te:
+          type: string
+        category_label:
+          type: string
+          maxLength: 80
+        icon_key:
+          type: string
+          maxLength: 40
+        is_featured:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 999
+          minimum: 0
+    PatchedWebsiteSettingsUpdateRequest:
+      type: object
+      properties:
+        hero_primary_cta_label_en:
+          type: string
+          minLength: 1
+          maxLength: 80
+        hero_primary_cta_label_te:
+          type: string
+          maxLength: 80
+        hero_secondary_cta_label_en:
+          type: string
+          minLength: 1
+          maxLength: 80
+        hero_secondary_cta_label_te:
+          type: string
+          maxLength: 80
+        consultation_hours_en:
+          type: string
+          maxLength: 200
+        consultation_hours_te:
+          type: string
+          maxLength: 200
+        directions_note_en:
+          type: string
+        directions_note_te:
+          type: string
+        directions_url:
+          type: string
+          format: uri
+        emergency_banner_en:
+          type: string
+          maxLength: 220
+        emergency_banner_te:
+          type: string
+          maxLength: 220
+        copyright_text:
+          type: string
+          maxLength: 200
+        public_enquiries_enabled:
+          type: boolean
+        public_appointment_requests_enabled:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/WebsiteSettingsStatusEnum'
     PatientAllergy:
       type: object
       properties:
@@ -38879,6 +40374,530 @@ components:
         * `draft` - Draft
         * `finalized` - Finalized
         * `cancelled` - Cancelled
+    PublicAppointmentRequestCreateRequest:
+      type: object
+      properties:
+        requester_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        mobile_number:
+          type: string
+          minLength: 1
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          default: ''
+        preferred_language:
+          allOf:
+          - $ref: '#/components/schemas/PreferredLanguageEnum'
+          default: en
+        department_id:
+          type: string
+          format: uuid
+        doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        preferred_date:
+          type: string
+          format: date
+        preferred_slot_note:
+          type: string
+          default: ''
+          maxLength: 120
+        visit_reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+        consent_to_contact:
+          type: boolean
+      required:
+      - consent_to_contact
+      - department_id
+      - mobile_number
+      - preferred_date
+      - requester_name
+      - visit_reason
+    PublicAppointmentRequestReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_number:
+          type: string
+          maxLength: 40
+        department:
+          type: string
+          format: uuid
+        department_name:
+          type: string
+          readOnly: true
+        doctor:
+          type: string
+          format: uuid
+          nullable: true
+        doctor_name:
+          type: string
+          readOnly: true
+        preferred_date:
+          type: string
+          format: date
+        preferred_slot_note:
+          type: string
+          maxLength: 120
+        status:
+          $ref: '#/components/schemas/WebsiteAppointmentRequestStatusEnum'
+        requested_at:
+          type: string
+          format: date-time
+      required:
+      - department
+      - department_name
+      - doctor_name
+      - id
+      - preferred_date
+      - request_number
+    PublicDepartmentSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        allows_appointments:
+          type: boolean
+      required:
+      - allows_appointments
+      - code
+      - id
+      - name
+    PublicDoctor:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        display_name:
+          type: string
+          readOnly: true
+        registration_number:
+          type: string
+          maxLength: 80
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        specialization_name:
+          type: string
+          readOnly: true
+          nullable: true
+        consultation_duration_minutes:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        consultation_room_label:
+          type: string
+          nullable: true
+          maxLength: 40
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicDoctorSchedule'
+          readOnly: true
+      required:
+      - department_code
+      - department_id
+      - department_name
+      - display_name
+      - id
+      - registration_number
+      - schedules
+      - specialization_name
+    PublicDoctorSchedule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        weekday:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        slot_duration_minutes:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        department_name:
+          type: string
+          readOnly: true
+      required:
+      - department_name
+      - end_time
+      - id
+      - start_time
+      - weekday
+    PublicEnquiryCreateRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        mobile_number:
+          type: string
+          minLength: 1
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          default: ''
+        enquiry_type:
+          allOf:
+          - $ref: '#/components/schemas/WebsiteEnquiryTypeEnum'
+          default: general
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 200
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        preferred_language:
+          allOf:
+          - $ref: '#/components/schemas/PreferredLanguageEnum'
+          default: en
+      required:
+      - full_name
+      - message
+      - mobile_number
+      - subject
+    PublicEnquiryReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        enquiry_number:
+          type: string
+          maxLength: 40
+        enquiry_type:
+          $ref: '#/components/schemas/WebsiteEnquiryTypeEnum'
+        preferred_language:
+          type: string
+          maxLength: 8
+        status:
+          $ref: '#/components/schemas/WebsiteEnquiryStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - enquiry_number
+      - id
+    PublicHospitalContact:
+      type: object
+      properties:
+        hospital_code:
+          type: string
+        hospital_name:
+          type: string
+        registration_number:
+          type: string
+        address_line:
+          type: string
+        district:
+          type: string
+        state:
+          type: string
+        pin_code:
+          type: string
+        contact_number:
+          type: string
+        emergency_number:
+          type: string
+        email:
+          type: string
+          format: email
+        website:
+          type: string
+          format: uri
+        timezone_name:
+          type: string
+      required:
+      - address_line
+      - contact_number
+      - district
+      - email
+      - emergency_number
+      - hospital_code
+      - hospital_name
+      - pin_code
+      - registration_number
+      - state
+      - timezone_name
+      - website
+    PublicOverview:
+      type: object
+      properties:
+        hospital:
+          $ref: '#/components/schemas/PublicHospitalContact'
+        settings:
+          allOf:
+          - $ref: '#/components/schemas/PublicWebsiteSettings'
+          nullable: true
+        navigation_pages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicWebsitePageSummary'
+        featured_services:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicServiceHighlight'
+        clinical_departments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicDepartmentSummary'
+        available_doctors_count:
+          type: integer
+      required:
+      - available_doctors_count
+      - clinical_departments
+      - featured_services
+      - hospital
+      - navigation_pages
+      - settings
+    PublicServiceHighlight:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          maxLength: 80
+          pattern: ^[-a-zA-Z0-9_]+$
+        title_en:
+          type: string
+          maxLength: 180
+        title_te:
+          type: string
+          maxLength: 180
+        description_en:
+          type: string
+        description_te:
+          type: string
+        category_label:
+          type: string
+          maxLength: 80
+        icon_key:
+          type: string
+          maxLength: 40
+        is_featured:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        department_code:
+          type: string
+          readOnly: true
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+          nullable: true
+        service_code:
+          type: string
+          readOnly: true
+          nullable: true
+        service_category:
+          type: string
+          readOnly: true
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - department_code
+      - department_name
+      - description_en
+      - id
+      - service_category
+      - service_code
+      - slug
+      - title_en
+    PublicWebsitePage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          maxLength: 80
+          pattern: ^[-a-zA-Z0-9_]+$
+        page_type:
+          $ref: '#/components/schemas/WebsitePageTypeEnum'
+        title_en:
+          type: string
+          maxLength: 200
+        title_te:
+          type: string
+          maxLength: 200
+        summary_en:
+          type: string
+        summary_te:
+          type: string
+        hero_badge_en:
+          type: string
+          maxLength: 120
+        hero_badge_te:
+          type: string
+          maxLength: 120
+        hero_title_en:
+          type: string
+          maxLength: 220
+        hero_title_te:
+          type: string
+          maxLength: 220
+        hero_subtitle_en:
+          type: string
+        hero_subtitle_te:
+          type: string
+        body_sections: {}
+        meta_title:
+          type: string
+          maxLength: 200
+        meta_description:
+          type: string
+          maxLength: 320
+        show_in_nav:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - slug
+      - title_en
+    PublicWebsitePageSummary:
+      type: object
+      properties:
+        slug:
+          type: string
+          maxLength: 80
+          pattern: ^[-a-zA-Z0-9_]+$
+        page_type:
+          $ref: '#/components/schemas/WebsitePageTypeEnum'
+        title_en:
+          type: string
+          maxLength: 200
+        title_te:
+          type: string
+          maxLength: 200
+        summary_en:
+          type: string
+        summary_te:
+          type: string
+        show_in_nav:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - slug
+      - title_en
+    PublicWebsiteSettings:
+      type: object
+      properties:
+        hero_primary_cta_label_en:
+          type: string
+          maxLength: 80
+        hero_primary_cta_label_te:
+          type: string
+          maxLength: 80
+        hero_secondary_cta_label_en:
+          type: string
+          maxLength: 80
+        hero_secondary_cta_label_te:
+          type: string
+          maxLength: 80
+        consultation_hours_en:
+          type: string
+          maxLength: 200
+        consultation_hours_te:
+          type: string
+          maxLength: 200
+        directions_note_en:
+          type: string
+        directions_note_te:
+          type: string
+        directions_url:
+          type: string
+          format: uri
+          maxLength: 200
+        emergency_banner_en:
+          type: string
+          maxLength: 220
+        emergency_banner_te:
+          type: string
+          maxLength: 220
+        copyright_text:
+          type: string
+          maxLength: 200
+        public_enquiries_enabled:
+          type: boolean
+        public_appointment_requests_enabled:
+          type: boolean
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
     QueueDepartment:
       type: object
       properties:
@@ -40363,6 +42382,511 @@ components:
         * `emergency` - Emergency / Observation
         * `isolation` - Isolation
         * `day_care` - Day Care
+    WebsiteAppointmentDecisionEnum:
+      enum:
+      - contacted
+      - converted
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `contacted` - Contacted
+        * `converted` - Converted
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    WebsiteAppointmentRequestStatusEnum:
+      enum:
+      - pending_review
+      - contacted
+      - converted
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `pending_review` - Pending Reception Review
+        * `contacted` - Contacted
+        * `converted` - Converted to Appointment
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    WebsiteContentStatusEnum:
+      enum:
+      - draft
+      - published
+      - archived
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `published` - Published
+        * `archived` - Archived
+    WebsiteEnquiryStatusEnum:
+      enum:
+      - new
+      - in_progress
+      - resolved
+      - closed
+      - spam_rejected
+      type: string
+      description: |-
+        * `new` - New
+        * `in_progress` - In Progress
+        * `resolved` - Resolved
+        * `closed` - Closed
+        * `spam_rejected` - Rejected (Invalid/Spam)
+    WebsiteEnquiryTypeEnum:
+      enum:
+      - general
+      - service_info
+      - feedback
+      - directions
+      - corporate
+      type: string
+      description: |-
+        * `general` - General Enquiry
+        * `service_info` - Services & Departments
+        * `feedback` - Public Feedback
+        * `directions` - Location & Visiting Hours
+        * `corporate` - Corporate / TPA Enquiry
+    WebsitePage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          maxLength: 80
+          pattern: ^[-a-zA-Z0-9_]+$
+        page_type:
+          $ref: '#/components/schemas/WebsitePageTypeEnum'
+        title_en:
+          type: string
+          maxLength: 200
+        title_te:
+          type: string
+          maxLength: 200
+        summary_en:
+          type: string
+        summary_te:
+          type: string
+        hero_badge_en:
+          type: string
+          maxLength: 120
+        hero_badge_te:
+          type: string
+          maxLength: 120
+        hero_title_en:
+          type: string
+          maxLength: 220
+        hero_title_te:
+          type: string
+          maxLength: 220
+        hero_subtitle_en:
+          type: string
+        hero_subtitle_te:
+          type: string
+        body_sections: {}
+        meta_title:
+          type: string
+          maxLength: 200
+        meta_description:
+          type: string
+          maxLength: 320
+        status:
+          $ref: '#/components/schemas/WebsiteContentStatusEnum'
+        is_system_page:
+          type: boolean
+        show_in_nav:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        published_by:
+          type: string
+          format: uuid
+          nullable: true
+        published_by_username:
+          type: string
+          readOnly: true
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+        updated_by:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - hospital
+      - id
+      - published_by_username
+      - slug
+      - title_en
+      - updated_at
+    WebsitePageCreateRequest:
+      type: object
+      properties:
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: ^[-a-zA-Z0-9_]+$
+        page_type:
+          allOf:
+          - $ref: '#/components/schemas/WebsitePageTypeEnum'
+          default: custom
+        title_en:
+          type: string
+          minLength: 1
+          maxLength: 200
+        title_te:
+          type: string
+          default: ''
+          maxLength: 200
+        summary_en:
+          type: string
+          default: ''
+        summary_te:
+          type: string
+          default: ''
+        hero_badge_en:
+          type: string
+          default: ''
+          maxLength: 120
+        hero_badge_te:
+          type: string
+          default: ''
+          maxLength: 120
+        hero_title_en:
+          type: string
+          default: ''
+          maxLength: 220
+        hero_title_te:
+          type: string
+          default: ''
+          maxLength: 220
+        hero_subtitle_en:
+          type: string
+          default: ''
+        hero_subtitle_te:
+          type: string
+          default: ''
+        body_sections:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        meta_title:
+          type: string
+          default: ''
+          maxLength: 200
+        meta_description:
+          type: string
+          default: ''
+          maxLength: 320
+        show_in_nav:
+          type: boolean
+          default: true
+        display_order:
+          type: integer
+          maximum: 999
+          minimum: 0
+          default: 10
+      required:
+      - slug
+      - title_en
+    WebsitePageTypeEnum:
+      enum:
+      - landing
+      - about
+      - services
+      - privacy
+      - terms
+      - legal
+      - custom
+      type: string
+      description: |-
+        * `landing` - Landing
+        * `about` - About Hospital
+        * `services` - Services Overview
+        * `privacy` - Privacy Policy
+        * `terms` - Terms of Use
+        * `legal` - Legal / Notice
+        * `custom` - Custom Public Page
+    WebsitePublishActionEnum:
+      enum:
+      - publish
+      - unpublish
+      - archive
+      type: string
+      description: |-
+        * `publish` - publish
+        * `unpublish` - unpublish
+        * `archive` - archive
+    WebsitePublishActionRequest:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/WebsitePublishActionEnum'
+      required:
+      - action
+    WebsiteServiceHighlight:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          maxLength: 80
+          pattern: ^[-a-zA-Z0-9_]+$
+        service:
+          type: string
+          format: uuid
+          nullable: true
+        service_code:
+          type: string
+          readOnly: true
+          nullable: true
+        department:
+          type: string
+          format: uuid
+          nullable: true
+        department_code:
+          type: string
+          readOnly: true
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+          nullable: true
+        title_en:
+          type: string
+          maxLength: 180
+        title_te:
+          type: string
+          maxLength: 180
+        description_en:
+          type: string
+        description_te:
+          type: string
+        category_label:
+          type: string
+          maxLength: 80
+        icon_key:
+          type: string
+          maxLength: 40
+        is_featured:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/WebsiteContentStatusEnum'
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        published_by:
+          type: string
+          format: uuid
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+        updated_by:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - department_code
+      - department_name
+      - description_en
+      - hospital
+      - id
+      - service_code
+      - slug
+      - title_en
+      - updated_at
+    WebsiteServiceHighlightCreateRequest:
+      type: object
+      properties:
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: ^[-a-zA-Z0-9_]+$
+        service_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        title_en:
+          type: string
+          minLength: 1
+          maxLength: 180
+        title_te:
+          type: string
+          default: ''
+          maxLength: 180
+        description_en:
+          type: string
+          minLength: 1
+        description_te:
+          type: string
+          default: ''
+        category_label:
+          type: string
+          default: Clinical Care
+          maxLength: 80
+        icon_key:
+          type: string
+          default: stethoscope
+          maxLength: 40
+        is_featured:
+          type: boolean
+          default: true
+        display_order:
+          type: integer
+          maximum: 999
+          minimum: 0
+          default: 10
+      required:
+      - description_en
+      - slug
+      - title_en
+    WebsiteSettings:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+        hospital_contact:
+          allOf:
+          - $ref: '#/components/schemas/PublicHospitalContact'
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/WebsiteContentStatusEnum'
+        hero_primary_cta_label_en:
+          type: string
+          maxLength: 80
+        hero_primary_cta_label_te:
+          type: string
+          maxLength: 80
+        hero_secondary_cta_label_en:
+          type: string
+          maxLength: 80
+        hero_secondary_cta_label_te:
+          type: string
+          maxLength: 80
+        consultation_hours_en:
+          type: string
+          maxLength: 200
+        consultation_hours_te:
+          type: string
+          maxLength: 200
+        directions_note_en:
+          type: string
+        directions_note_te:
+          type: string
+        directions_url:
+          type: string
+          format: uri
+          maxLength: 200
+        emergency_banner_en:
+          type: string
+          maxLength: 220
+        emergency_banner_te:
+          type: string
+          maxLength: 220
+        copyright_text:
+          type: string
+          maxLength: 200
+        public_enquiries_enabled:
+          type: boolean
+        public_appointment_requests_enabled:
+          type: boolean
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        published_by:
+          type: string
+          format: uuid
+          nullable: true
+        updated_by:
+          type: string
+          format: uuid
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - hospital
+      - hospital_contact
+      - id
+      - updated_at
+    WebsiteSettingsStatusEnum:
+      enum:
+      - draft
+      - published
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `published` - Published
     WorkspaceGrantSummary:
       type: object
       properties:
