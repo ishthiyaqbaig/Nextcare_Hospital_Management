@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.insurance.apps.InsuranceConfig",
     "apps.government_schemes.apps.GovernmentSchemesConfig",
     "apps.quality.apps.QualityConfig",
+    "apps.reporting.apps.ReportingConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -428,6 +429,9 @@ SPECTACULAR_SETTINGS = {
         "QltCapaStatusEnum": "apps.quality.models.CapaStatus",
         "QltAuditChecklistStatusEnum": "apps.quality.models.AuditChecklistStatus",
         "QltPendingExternalModuleEnum": "apps.quality.models.PendingExternalModule",
+        "RptReportKeyEnum": "apps.reporting.models.ReportKey",
+        "RptExportFormatEnum": "apps.reporting.models.ReportFormat",
+        "RptSourceStatusEnum": "apps.reporting.models.ReportSourceStatus",
     },
 }
 
