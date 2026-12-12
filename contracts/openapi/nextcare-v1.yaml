@@ -10565,6 +10565,7 @@ paths:
           - reservation
           - reservation_release
           - return_in
+          - return_out
           - transfer_in
           - transfer_out
       - in: query
@@ -27617,6 +27618,2184 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/procurement/ap-handoffs/:
+    get:
+      operationId: api_v1_procurement_ap_handoffs_list
+      summary: List pending Finance AP handoff contracts
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/approval-policies/:
+    get:
+      operationId: api_v1_procurement_approval_policies_list
+      summary: List configurable procurement approval policies
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProcurementApprovalPolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_approval_policies_create
+      summary: Configure a pending procurement approval policy (requires separate
+        approver)
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcurementApprovalPolicyCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProcurementApprovalPolicyCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProcurementApprovalPolicyCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcurementApprovalPolicy'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/approval-policies/{policy_id}/approve/:
+    post:
+      operationId: api_v1_procurement_approval_policies_approve
+      summary: Approve a configured procurement policy under maker-checker separation
+      parameters:
+      - in: path
+        name: policy_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcurementApprovalPolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/goods-receipts/:
+    get:
+      operationId: api_v1_procurement_goods_receipts_list
+      summary: List procurement goods receipts
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: purchase_order_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsReceipt'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_goods_receipts_create
+      summary: Record goods receipt quantities awaiting inspection
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/goods-receipts/{receipt_id}/:
+    get:
+      operationId: api_v1_procurement_goods_receipts_retrieve
+      summary: Retrieve a goods receipt and inspection records
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/goods-receipts/{receipt_id}/inspect/:
+    post:
+      operationId: api_v1_procurement_goods_receipts_inspect_create
+      summary: Inspect GRN lines (pass, partial accept, quarantine, reject) and post
+        accepted items via FR-INV
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptInspectionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptInspectionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptInspectionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/goods-receipts/{receipt_id}/post-inventory/:
+    post:
+      operationId: api_v1_procurement_goods_receipts_post_inventory
+      summary: Post accepted GRN line quantities exactly once through INT-04C FR-INV
+        contract
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/orders/:
+    get:
+      operationId: api_v1_procurement_orders_list
+      summary: List purchase orders
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_orders_create
+      description: Creates a draft only; no supplier award or order approval is inferred.
+      summary: Create a draft purchase order
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/orders/{order_id}/:
+    get:
+      operationId: api_v1_procurement_orders_retrieve
+      summary: Retrieve a purchase order and its lines
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/orders/{order_id}/approve/:
+    post:
+      operationId: api_v1_procurement_orders_approve_create
+      summary: Approve a purchase order under approved policy & maker-checker rules
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/orders/{order_id}/cancel/:
+    post:
+      operationId: api_v1_procurement_orders_cancel
+      summary: Cancel an unreceived purchase order
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/orders/{order_id}/reject/:
+    post:
+      operationId: api_v1_procurement_orders_reject
+      summary: Reject a pending purchase order
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejectDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejectDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/orders/{order_id}/submit/:
+    post:
+      operationId: api_v1_procurement_orders_submit_create
+      summary: Submit a draft purchase order for approval
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/quotations/:
+    get:
+      operationId: api_v1_procurement_quotations_list
+      summary: List supplier quotations
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupplierQuotation'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_quotations_create
+      summary: Record a supplier quotation
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierQuotationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SupplierQuotationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SupplierQuotationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierQuotation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/quotations/{quotation_id}/select/:
+    post:
+      operationId: api_v1_procurement_quotations_select
+      summary: Manually mark a supplier quotation as selected after review
+      parameters:
+      - in: path
+        name: quotation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierQuotation'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/quotations/compare/{requisition_id}/:
+    get:
+      operationId: api_v1_procurement_quotations_compare_retrieve
+      description: Provides a side-by-side price comparison only; it does not select
+        or award a supplier.
+      summary: Compare quotation line prices for a requisition
+      parameters:
+      - in: path
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuotationComparison'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/reconciliation/:
+    get:
+      operationId: api_v1_procurement_reconciliation_retrieve
+      summary: Retrieve end-to-end PO -> GRN -> FR-INV -> Invoice -> AP reconciliation
+        metrics
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/reports/summary/:
+    get:
+      operationId: api_v1_procurement_reports_summary
+      summary: Retrieve procurement volume, commitments, inspection, return & AP handoff
+        summary
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/requisitions/:
+    get:
+      operationId: api_v1_procurement_requisitions_list
+      summary: List purchase requisitions
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseRequisition'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_requisitions_create
+      summary: Create a purchase requisition
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseRequisitionCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseRequisitionCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseRequisitionCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRequisition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/requisitions/{requisition_id}/:
+    get:
+      operationId: api_v1_procurement_requisitions_retrieve
+      summary: Retrieve a purchase requisition
+      parameters:
+      - in: path
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRequisition'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/requisitions/{requisition_id}/approve/:
+    post:
+      operationId: api_v1_procurement_requisitions_approve_create
+      summary: Approve a purchase requisition under approved policy & maker-checker
+        rules
+      parameters:
+      - in: path
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRequisition'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/requisitions/{requisition_id}/cancel/:
+    post:
+      operationId: api_v1_procurement_requisitions_cancel
+      summary: Cancel a draft or submitted purchase requisition
+      parameters:
+      - in: path
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRequisition'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/requisitions/{requisition_id}/reject/:
+    post:
+      operationId: api_v1_procurement_requisitions_reject
+      summary: Reject a submitted purchase requisition
+      parameters:
+      - in: path
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejectDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejectDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRequisition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/requisitions/{requisition_id}/submit/:
+    post:
+      operationId: api_v1_procurement_requisitions_submit_create
+      summary: Submit a requisition into the approval workflow
+      parameters:
+      - in: path
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRequisition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/returns/:
+    get:
+      operationId: api_v1_procurement_returns_list
+      summary: List supplier purchase returns
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseReturn'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_returns_create
+      summary: Create a supplier purchase return (rejected, quarantined, or posted
+        accepted stock)
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/returns/{return_id}/:
+    get:
+      operationId: api_v1_procurement_returns_retrieve
+      summary: Retrieve a supplier purchase return
+      parameters:
+      - in: path
+        name: return_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/returns/{return_id}/dispatch/:
+    post:
+      operationId: api_v1_procurement_returns_dispatch
+      summary: Dispatch a purchase return to supplier (with exact-once FR-INV reversal
+        for accepted goods)
+      parameters:
+      - in: path
+        name: return_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnDispatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnDispatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnDispatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/rfqs/:
+    get:
+      operationId: api_v1_procurement_rfqs_list
+      summary: List Request for Quotation (RFQ) records
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: requisition_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RequestForQuotation'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_rfqs_create
+      summary: Issue an RFQ soliciting supplier quotations for a requisition
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestForQuotationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RequestForQuotationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestForQuotationCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestForQuotation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/rfqs/{rfq_id}/close/:
+    post:
+      operationId: api_v1_procurement_rfqs_close
+      summary: Close an issued RFQ after quotation capture
+      parameters:
+      - in: path
+        name: rfq_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestForQuotation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/supplier-invoices/:
+    get:
+      operationId: api_v1_procurement_supplier_invoices_list
+      summary: List supplier invoice records
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: purchase_order_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupplierInvoice'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_supplier_invoices_create
+      summary: Record a supplier invoice for three-way matching
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierInvoiceCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SupplierInvoiceCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SupplierInvoiceCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierInvoice'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/supplier-invoices/{invoice_id}/handoff-ap/:
+    post:
+      operationId: api_v1_procurement_supplier_invoices_handoff_ap
+      summary: Publish verified exact-match supplier invoice to AP handoff queue (pending
+        FR-FIN)
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsPayableHandoff'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/supplier-invoices/{invoice_id}/match/:
+    get:
+      operationId: api_v1_procurement_supplier_invoices_match_retrieve
+      summary: Compare supplier invoice, purchase order, and accepted receipt values
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierInvoiceMatch'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/suppliers/:
+    get:
+      operationId: api_v1_procurement_suppliers_list
+      summary: List and search procurement suppliers
+      parameters:
+      - in: query
+        name: active_only
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Supplier'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_procurement_suppliers_create
+      summary: Create a procurement supplier record
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SupplierCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SupplierCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/procurement/suppliers/{supplier_id}/:
+    get:
+      operationId: api_v1_procurement_suppliers_retrieve
+      summary: Retrieve supplier master details
+      parameters:
+      - in: path
+        name: supplier_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_procurement_suppliers_partial_update
+      summary: Update supplier details or active status
+      parameters:
+      - in: path
+        name: supplier_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Procurement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSupplierPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSupplierPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSupplierPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/quality/capas/:
     get:
       operationId: api_v1_quality_capas_list
@@ -34496,6 +36675,83 @@ components:
         * `low` - Low
         * `high` - High
         * `critical` - Critical
+    AccountsPayableHandoff:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        handoff_number:
+          type: string
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        supplier_invoice_id:
+          type: string
+          format: uuid
+          readOnly: true
+        supplier_id:
+          type: string
+          format: uuid
+          readOnly: true
+        purchase_order_id:
+          type: string
+          format: uuid
+          readOnly: true
+        gross_invoice_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        return_credit_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        net_payable_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ProApHandoffStatusEnum'
+          readOnly: true
+        outbox_event_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        initiated_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - gross_invoice_amount
+      - handoff_number
+      - hospital_id
+      - id
+      - initiated_by_id
+      - net_payable_amount
+      - notes
+      - outbox_event_id
+      - purchase_order_id
+      - return_credit_amount
+      - status
+      - supplier_id
+      - supplier_invoice_id
     AdminAppointmentRequestDecideRequest:
       type: object
       properties:
@@ -35689,6 +37945,13 @@ components:
         * `new` - New Consultation
         * `follow_up` - Follow-up
         * `urgent` - Urgent
+    ApprovalDecisionRequest:
+      type: object
+      properties:
+        notes:
+          type: string
+          default: ''
+          maxLength: 255
     ApproveRejectDecisionEnum:
       enum:
       - approve
@@ -40516,6 +42779,205 @@ components:
         * `female` - Female Only
         * `pediatric` - Pediatric
         * `maternity` - Maternity
+    GoodsReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        grn_number:
+          type: string
+          readOnly: true
+        purchase_order_id:
+          type: string
+          format: uuid
+          readOnly: true
+        target_store_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        delivery_reference:
+          type: string
+          readOnly: true
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+        received_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/GoodsReceiptLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - delivery_reference
+      - grn_number
+      - id
+      - lines
+      - purchase_order_id
+      - received_at
+      - received_by_id
+      - target_store_id
+    GoodsReceiptCreateRequest:
+      type: object
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+        target_store_id:
+          type: string
+          format: uuid
+          nullable: true
+        delivery_reference:
+          type: string
+          maxLength: 100
+        received_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/GoodsReceiptLineInputRequest'
+      required:
+      - lines
+      - purchase_order_id
+      - received_at
+    GoodsReceiptInspectionRequest:
+      type: object
+      properties:
+        post_to_inventory:
+          type: boolean
+          default: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/InspectionLineInputRequest'
+      required:
+      - lines
+    GoodsReceiptLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        purchase_order_line_id:
+          type: string
+          format: uuid
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        quantity_received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        accepted_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        rejected_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        quarantined_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        batch_number:
+          type: string
+          readOnly: true
+        expiry_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        inspection_status:
+          allOf:
+          - $ref: '#/components/schemas/ProReceiptInspectionStatusEnum'
+          readOnly: true
+        inspection_note:
+          type: string
+          readOnly: true
+        inspected_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        inspected_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        inventory_posted:
+          type: boolean
+          readOnly: true
+        inventory_movement_number:
+          type: string
+          readOnly: true
+        inventory_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        inventory_posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - accepted_quantity
+      - batch_number
+      - description
+      - expiry_date
+      - id
+      - inspected_at
+      - inspected_by_id
+      - inspection_note
+      - inspection_status
+      - inventory_batch_id
+      - inventory_movement_number
+      - inventory_posted
+      - inventory_posted_at
+      - purchase_order_line_id
+      - quantity_received
+      - quarantined_quantity
+      - rejected_quantity
+    GoodsReceiptLineInputRequest:
+      type: object
+      properties:
+        purchase_order_line_id:
+          type: string
+          format: uuid
+        quantity_received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        batch_number:
+          type: string
+          default: ''
+          maxLength: 80
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - purchase_order_line_id
+      - quantity_received
     GovBeneficiary:
       type: object
       properties:
@@ -44929,6 +47391,43 @@ components:
       description: |-
         * `pending_fr_fin_posting` - Pending FR-FIN Ledger Posting
         * `posted` - Posted to Finance Ledger
+    InspectionLineInputRequest:
+      type: object
+      properties:
+        receipt_line_id:
+          type: string
+          format: uuid
+        result:
+          $ref: '#/components/schemas/ResultEnum'
+        accepted_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        rejected_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        quarantined_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        batch_number:
+          type: string
+          default: ''
+          maxLength: 80
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        note:
+          type: string
+          default: ''
+      required:
+      - receipt_line_id
+      - result
     InsuranceClaim:
       type: object
       properties:
@@ -46144,6 +48643,7 @@ components:
       - transfer_out
       - transfer_in
       - return_in
+      - return_out
       - quarantine
       - quarantine_release
       - disposal
@@ -46160,6 +48660,7 @@ components:
         * `transfer_out` - Transfer Out
         * `transfer_in` - Transfer In
         * `return_in` - Return In
+        * `return_out` - Return Out (Supplier)
         * `quarantine` - Quarantine
         * `quarantine_release` - Quarantine Release
         * `disposal` - Disposal
@@ -54986,6 +57487,38 @@ components:
           nullable: true
         is_active:
           type: boolean
+    PatchedSupplierPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        contact_name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          maxLength: 30
+        gstin:
+          type: string
+          maxLength: 20
+        pan_number:
+          type: string
+          maxLength: 16
+        address:
+          type: string
+          maxLength: 255
+        payment_terms_days:
+          type: integer
+          maximum: 365
+          minimum: 0
+          nullable: true
+        is_active:
+          type: boolean
     PatchedTariffPatchRequest:
       type: object
       properties:
@@ -58015,6 +60548,226 @@ components:
         * `draft` - Draft
         * `finalized` - Finalized
         * `cancelled` - Cancelled
+    ProApHandoffStatusEnum:
+      enum:
+      - not_posted
+      - pending_finance_integration
+      - posted
+      type: string
+      description: |-
+        * `not_posted` - Not posted
+        * `pending_finance_integration` - Pending Finance AP integration
+        * `posted` - Posted to Finance AP
+    ProPurchaseOrderStatusEnum:
+      enum:
+      - draft
+      - pending_approval
+      - approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `pending_approval` - Pending approval policy
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    ProPurchaseReturnStatusEnum:
+      enum:
+      - draft
+      - dispatched
+      - acknowledged
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `dispatched` - Dispatched
+        * `acknowledged` - Acknowledged
+    ProReceiptInspectionStatusEnum:
+      enum:
+      - pending
+      - passed
+      - partially_accepted
+      - quarantined
+      - rejected
+      type: string
+      description: |-
+        * `pending` - Pending inspection
+        * `passed` - Passed
+        * `partially_accepted` - Partially accepted
+        * `quarantined` - Quarantined
+        * `rejected` - Rejected
+    ProReceiptStatusEnum:
+      enum:
+      - not_received
+      - partially_received
+      - received
+      type: string
+      description: |-
+        * `not_received` - Not received
+        * `partially_received` - Partially received
+        * `received` - Received
+    ProRequisitionStatusEnum:
+      enum:
+      - draft
+      - submitted
+      - approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `submitted` - Submitted
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    ProReturnConditionSourceEnum:
+      enum:
+      - accepted
+      - quarantined
+      - rejected
+      type: string
+      description: |-
+        * `accepted` - Accepted (Inventory Reversal)
+        * `quarantined` - Quarantined
+        * `rejected` - Rejected
+    ProRfqStatusEnum:
+      enum:
+      - draft
+      - issued
+      - closed
+      - cancelled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `issued` - Issued
+        * `closed` - Closed
+        * `cancelled` - Cancelled
+    ProSupplierInvoiceMatchStatusEnum:
+      enum:
+      - pending_inspection
+      - quarantined_receipt
+      - variance_detected
+      - exact_match
+      type: string
+      description: |-
+        * `pending_inspection` - Pending inspection
+        * `quarantined_receipt` - Quarantined receipt
+        * `variance_detected` - Variance detected
+        * `exact_match` - Exact match
+    ProcurementApprovalPolicy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        policy_code:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        max_requisition_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        max_po_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        require_maker_checker:
+          type: boolean
+          readOnly: true
+        is_approved:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        configured_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by_id
+      - configured_by_id
+      - created_at
+      - hospital_id
+      - id
+      - is_active
+      - is_approved
+      - max_po_amount
+      - max_requisition_amount
+      - name
+      - notes
+      - policy_code
+      - require_maker_checker
+      - updated_at
+    ProcurementApprovalPolicyCreateRequest:
+      type: object
+      properties:
+        policy_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        max_requisition_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+        max_po_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+        require_maker_checker:
+          type: boolean
+          default: true
+        is_active:
+          type: boolean
+          default: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - name
+      - policy_code
     PublicAppointmentRequestCreateRequest:
       type: object
       properties:
@@ -58539,6 +61292,562 @@ components:
           type: string
           format: date-time
           nullable: true
+    PurchaseOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        po_number:
+          type: string
+          readOnly: true
+        supplier_id:
+          type: string
+          format: uuid
+          readOnly: true
+        requisition_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        quotation_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        target_store_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ProPurchaseOrderStatusEnum'
+          readOnly: true
+        receipt_status:
+          allOf:
+          - $ref: '#/components/schemas/ProReceiptStatusEnum'
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejected_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        rejected_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decision_notes:
+          type: string
+          readOnly: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by_id
+      - cancelled_at
+      - created_at
+      - created_by_id
+      - decision_notes
+      - id
+      - lines
+      - po_number
+      - quotation_id
+      - receipt_status
+      - rejected_at
+      - rejected_by_id
+      - requisition_id
+      - status
+      - supplier_id
+      - target_store_id
+      - updated_at
+      - version
+    PurchaseOrderCreateRequest:
+      type: object
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+          nullable: true
+        quotation_id:
+          type: string
+          format: uuid
+          nullable: true
+        target_store_id:
+          type: string
+          format: uuid
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderLineInputRequest'
+      required:
+      - lines
+      - supplier_id
+    PurchaseOrderLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        requisition_line_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        description:
+          type: string
+          readOnly: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_of_measure:
+          type: string
+          readOnly: true
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - description
+      - id
+      - inventory_item_id
+      - quantity
+      - requisition_line_id
+      - unit_of_measure
+      - unit_price
+    PurchaseOrderLineInputRequest:
+      type: object
+      properties:
+        requisition_line_id:
+          type: string
+          format: uuid
+          nullable: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          nullable: true
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_of_measure:
+          type: string
+          minLength: 1
+          maxLength: 30
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - description
+      - quantity
+      - unit_of_measure
+      - unit_price
+    PurchaseRequisition:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        requisition_number:
+          type: string
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        needed_by:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        justification:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ProRequisitionStatusEnum'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejected_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        rejected_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decision_notes:
+          type: string
+          readOnly: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseRequisitionLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by_id
+      - cancelled_at
+      - created_at
+      - decision_notes
+      - department_id
+      - id
+      - justification
+      - lines
+      - needed_by
+      - rejected_at
+      - rejected_by_id
+      - requested_by_id
+      - requisition_number
+      - status
+      - submitted_at
+      - updated_at
+    PurchaseRequisitionCreateRequest:
+      type: object
+      properties:
+        department_id:
+          type: string
+          format: uuid
+        needed_by:
+          type: string
+          format: date
+          nullable: true
+        justification:
+          type: string
+          default: ''
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseRequisitionLineInputRequest'
+      required:
+      - department_id
+      - lines
+    PurchaseRequisitionLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        inventory_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        description:
+          type: string
+          readOnly: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_of_measure:
+          type: string
+          readOnly: true
+        estimated_unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+      required:
+      - description
+      - estimated_unit_price
+      - id
+      - inventory_item_id
+      - quantity
+      - unit_of_measure
+    PurchaseRequisitionLineInputRequest:
+      type: object
+      properties:
+        inventory_item_id:
+          type: string
+          format: uuid
+          nullable: true
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_of_measure:
+          type: string
+          minLength: 1
+          maxLength: 30
+        estimated_unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+      required:
+      - description
+      - quantity
+      - unit_of_measure
+    PurchaseReturn:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        return_number:
+          type: string
+          readOnly: true
+        goods_receipt_id:
+          type: string
+          format: uuid
+          readOnly: true
+        purchase_order_id:
+          type: string
+          format: uuid
+          readOnly: true
+        supplier_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ProPurchaseReturnStatusEnum'
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+        dispatch_reference:
+          type: string
+          readOnly: true
+        dispatched_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        dispatched_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseReturnLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by_id
+      - dispatch_reference
+      - dispatched_at
+      - dispatched_by_id
+      - goods_receipt_id
+      - id
+      - lines
+      - purchase_order_id
+      - reason
+      - return_number
+      - status
+      - supplier_id
+      - updated_at
+    PurchaseReturnCreateRequest:
+      type: object
+      properties:
+        goods_receipt_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 255
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseReturnLineInputRequest'
+      required:
+      - goods_receipt_id
+      - lines
+      - reason
+    PurchaseReturnDispatchRequest:
+      type: object
+      properties:
+        dispatch_reference:
+          type: string
+          default: ''
+          maxLength: 100
+    PurchaseReturnLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        goods_receipt_line_id:
+          type: string
+          format: uuid
+          readOnly: true
+        return_source:
+          allOf:
+          - $ref: '#/components/schemas/ProReturnConditionSourceEnum'
+          readOnly: true
+        quantity_returned:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+        inventory_reversed:
+          type: boolean
+          readOnly: true
+        inventory_movement_number:
+          type: string
+          readOnly: true
+        inventory_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        inventory_reversed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - goods_receipt_line_id
+      - id
+      - inventory_batch_id
+      - inventory_movement_number
+      - inventory_reversed
+      - inventory_reversed_at
+      - quantity_returned
+      - reason
+      - return_source
+      - unit_price
+    PurchaseReturnLineInputRequest:
+      type: object
+      properties:
+        goods_receipt_line_id:
+          type: string
+          format: uuid
+        return_source:
+          allOf:
+          - $ref: '#/components/schemas/ProReturnConditionSourceEnum'
+          default: rejected
+        quantity_returned:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        reason:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - goods_receipt_line_id
+      - quantity_returned
     QltAuditChecklistStatusEnum:
       enum:
       - completed
@@ -60199,6 +63508,107 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    QuotationComparison:
+      type: object
+      properties:
+        requisition_id:
+          type: string
+          format: uuid
+        comparison_basis:
+          type: string
+        quotations:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotationComparisonEntry'
+      required:
+      - comparison_basis
+      - quotations
+      - requisition_id
+    QuotationComparisonEntry:
+      type: object
+      properties:
+        quotation_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        supplier_name:
+          type: string
+        quotation_reference:
+          type: string
+        quoted_at:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date
+          nullable: true
+        is_selected:
+          type: boolean
+        quoted_total:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotationComparisonLine'
+      required:
+      - is_selected
+      - lines
+      - quotation_id
+      - quotation_reference
+      - quoted_at
+      - quoted_total
+      - supplier_id
+      - supplier_name
+      - valid_until
+    QuotationComparisonLine:
+      type: object
+      properties:
+        requisition_line_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        requested_quantity:
+          type: string
+        unit_of_measure:
+          type: string
+        quoted_quantity:
+          type: string
+          nullable: true
+        unit_price:
+          type: string
+          nullable: true
+        extended_amount:
+          type: string
+          nullable: true
+      required:
+      - description
+      - extended_amount
+      - quoted_quantity
+      - requested_quantity
+      - requisition_line_id
+      - unit_of_measure
+      - unit_price
+    QuotationLineInputRequest:
+      type: object
+      properties:
+        requisition_line_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - quantity
+      - requisition_line_id
+      - unit_price
     ReasonRequest:
       type: object
       properties:
@@ -60470,6 +63880,15 @@ components:
         deliver_external_sms:
           type: boolean
           default: false
+    RejectDecisionRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 255
+      required:
+      - reason
     RejectedInbox:
       type: object
       properties:
@@ -60730,6 +64149,101 @@ components:
       - report_key
       - source_status
       - timezone
+    RequestForQuotation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        rfq_number:
+          type: string
+          readOnly: true
+        requisition_id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        invited_supplier_ids:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ProRfqStatusEnum'
+          readOnly: true
+        issued_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        issued_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        response_deadline:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - closed_at
+      - created_at
+      - id
+      - invited_supplier_ids
+      - issued_at
+      - issued_by_id
+      - notes
+      - requisition_id
+      - response_deadline
+      - rfq_number
+      - status
+      - title
+      - updated_at
+    RequestForQuotationCreateRequest:
+      type: object
+      properties:
+        requisition_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 180
+        invited_supplier_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        response_deadline:
+          type: string
+          format: date
+          nullable: true
+        notes:
+          type: string
+          default: ''
+      required:
+      - requisition_id
+      - title
     RequestTypeEnum:
       enum:
       - mar_exception
@@ -60760,6 +64274,18 @@ components:
         * `approved` - Approved
         * `rejected` - Rejected
         * `cancelled` - Cancelled
+    ResultEnum:
+      enum:
+      - passed
+      - partially_accepted
+      - quarantined
+      - rejected
+      type: string
+      description: |-
+        * `passed` - passed
+        * `partially_accepted` - partially_accepted
+        * `quarantined` - quarantined
+        * `rejected` - rejected
     ResultTypeEnum:
       enum:
       - numeric
@@ -62745,6 +66271,453 @@ components:
           maxLength: 255
       required:
       - user_id
+    Supplier:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        supplier_code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 180
+        contact_name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: string
+          maxLength: 30
+        gstin:
+          type: string
+          maxLength: 20
+        pan_number:
+          type: string
+          maxLength: 16
+        address:
+          type: string
+          maxLength: 255
+        payment_terms_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - hospital_id
+      - id
+      - name
+      - supplier_code
+      - updated_at
+    SupplierCreateRequest:
+      type: object
+      properties:
+        supplier_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        contact_name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: string
+          maxLength: 30
+        gstin:
+          type: string
+          maxLength: 20
+        pan_number:
+          type: string
+          maxLength: 16
+        address:
+          type: string
+          maxLength: 255
+        payment_terms_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+      required:
+      - name
+      - supplier_code
+    SupplierInvoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        supplier_id:
+          type: string
+          format: uuid
+          readOnly: true
+        purchase_order_id:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice_number:
+          type: string
+          readOnly: true
+        invoice_date:
+          type: string
+          format: date
+          readOnly: true
+        submitted_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        match_status:
+          allOf:
+          - $ref: '#/components/schemas/ProSupplierInvoiceMatchStatusEnum'
+          readOnly: true
+        matched_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        ap_handoff_status:
+          allOf:
+          - $ref: '#/components/schemas/ProApHandoffStatusEnum'
+          readOnly: true
+        recorded_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierInvoiceLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - ap_handoff_status
+      - created_at
+      - hospital_id
+      - id
+      - invoice_date
+      - invoice_number
+      - lines
+      - match_status
+      - matched_at
+      - purchase_order_id
+      - recorded_by_id
+      - submitted_amount
+      - supplier_id
+    SupplierInvoiceCreateRequest:
+      type: object
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+          minLength: 1
+          maxLength: 100
+        invoice_date:
+          type: string
+          format: date
+        submitted_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierInvoiceLineInputRequest'
+      required:
+      - invoice_date
+      - invoice_number
+      - lines
+      - purchase_order_id
+      - submitted_amount
+    SupplierInvoiceLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        purchase_order_line_id:
+          type: string
+          format: uuid
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        invoiced_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - description
+      - id
+      - invoiced_quantity
+      - purchase_order_line_id
+      - unit_price
+    SupplierInvoiceLineInputRequest:
+      type: object
+      properties:
+        purchase_order_line_id:
+          type: string
+          format: uuid
+        invoiced_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - invoiced_quantity
+      - purchase_order_line_id
+      - unit_price
+    SupplierInvoiceMatch:
+      type: object
+      properties:
+        invoice_id:
+          type: string
+          format: uuid
+        purchase_order_id:
+          type: string
+          format: uuid
+        comparison_result:
+          $ref: '#/components/schemas/ProSupplierInvoiceMatchStatusEnum'
+        variance_tolerance_applied:
+          type: boolean
+        invoice_total:
+          type: string
+        line_total:
+          type: string
+        variances:
+          type: array
+          items:
+            type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierInvoiceMatchLine'
+        posting_status:
+          $ref: '#/components/schemas/ProApHandoffStatusEnum'
+      required:
+      - comparison_result
+      - invoice_id
+      - invoice_total
+      - line_total
+      - lines
+      - posting_status
+      - purchase_order_id
+      - variance_tolerance_applied
+      - variances
+    SupplierInvoiceMatchLine:
+      type: object
+      properties:
+        purchase_order_line_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        ordered_quantity:
+          type: string
+        received_quantity:
+          type: string
+        accepted_quantity:
+          type: string
+        returned_accepted_quantity:
+          type: string
+        net_accepted_quantity:
+          type: string
+        invoiced_quantity:
+          type: string
+        ordered_unit_price:
+          type: string
+        invoiced_unit_price:
+          type: string
+        line_variances:
+          type: array
+          items:
+            type: string
+      required:
+      - accepted_quantity
+      - description
+      - invoiced_quantity
+      - invoiced_unit_price
+      - line_variances
+      - net_accepted_quantity
+      - ordered_quantity
+      - ordered_unit_price
+      - purchase_order_line_id
+      - received_quantity
+      - returned_accepted_quantity
+    SupplierQuotation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        rfq_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        requisition_id:
+          type: string
+          format: uuid
+          readOnly: true
+        supplier_id:
+          type: string
+          format: uuid
+          readOnly: true
+        quotation_reference:
+          type: string
+          readOnly: true
+        quoted_at:
+          type: string
+          format: date-time
+          readOnly: true
+        valid_until:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        is_selected:
+          type: boolean
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierQuotationLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - is_selected
+      - lines
+      - notes
+      - quotation_reference
+      - quoted_at
+      - requisition_id
+      - rfq_id
+      - supplier_id
+      - valid_until
+    SupplierQuotationCreateRequest:
+      type: object
+      properties:
+        rfq_id:
+          type: string
+          format: uuid
+          nullable: true
+        requisition_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        quotation_reference:
+          type: string
+          minLength: 1
+          maxLength: 100
+        quoted_at:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date
+          nullable: true
+        notes:
+          type: string
+          default: ''
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotationLineInputRequest'
+      required:
+      - lines
+      - quotation_reference
+      - quoted_at
+      - requisition_id
+      - supplier_id
+    SupplierQuotationLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        requisition_line_id:
+          type: string
+          format: uuid
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - description
+      - id
+      - quantity
+      - requisition_line_id
+      - unit_price
     Tariff:
       type: object
       properties:
