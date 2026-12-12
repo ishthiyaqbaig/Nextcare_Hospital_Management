@@ -8,7 +8,7 @@ from datetime import date
 from typing import Any
 
 from django.apps import apps as django_apps
-from django.db import transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from redis.exceptions import RedisError
@@ -19,7 +19,10 @@ from apps.administration.services import allocate_sequence_number
 from apps.audit.models import AuditOutcome
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
-from apps.common.idempotency import execute_idempotent_operation
+from apps.common.idempotency import (
+    execute_idempotent_operation,
+    validate_idempotency_key,
+)
 from apps.common.realtime import emit_workspace_event, validate_realtime_envelope
 from apps.emr.models import (
     ClinicalDiagnosis,
@@ -68,6 +71,63 @@ ALLOWED_UPLOAD_EXTENSIONS = frozenset({".pdf", ".png", ".jpg", ".jpeg"})
 ALLOWED_UPLOAD_MIMES = frozenset({"application/pdf", "image/png", "image/jpeg"})
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def _idempotency_lock_key(scope: str, actor_user_id: uuid.UUID, key: str) -> int:
+    digest = hashlib.sha256(f"{scope}:{actor_user_id}:{key}".encode()).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
+def _execute_serialized_idempotent(
+    *,
+    scope: str,
+    actor_user,
+    raw_idempotency_key: str | None,
+    payload: Any,
+    work_fn,
+    pre_replay_check=None,
+) -> tuple[int, Any, bool]:
+    """Serialize competing same-key writes across workers so committed replays return 200."""
+    clean_key = validate_idempotency_key(raw_idempotency_key)
+    lock_key = _idempotency_lock_key(scope, actor_user.id, clean_key)
+    with transaction.atomic():
+        if connection.vendor == "postgresql":
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_key])
+        return execute_idempotent_operation(
+            scope=scope,
+            actor_user=actor_user,
+            raw_idempotency_key=clean_key,
+            payload=payload,
+            work_fn=work_fn,
+            pre_replay_check=pre_replay_check,
+        )
+
+
+def validate_uploaded_filename(raw_name: str) -> str:
+    """Validate uploaded filename strictly against traversal, control chars, and extension rules."""
+    if (
+        not raw_name
+        or ".." in raw_name
+        or "/" in raw_name
+        or "\\" in raw_name
+        or "\x00" in raw_name
+        or raw_name.startswith(".")
+        or any(ord(ch) < 32 for ch in raw_name)
+    ):
+        raise NextCareApiError(
+            code="INVALID_DOCUMENT_FILENAME",
+            message="Filename contains disallowed path characters.",
+            status_code=400,
+        )
+    ext = os.path.splitext(raw_name)[1].lower()
+    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise NextCareApiError(
+            code="UNSUPPORTED_DOCUMENT_TYPE",
+            message="Only PDF, PNG, and JPEG files are permitted.",
+            status_code=400,
+        )
+    return raw_name
 
 
 @dataclass(frozen=True)
@@ -650,32 +710,48 @@ def create_medical_record_index(
         )
         now = timezone.now()
         corr_id = getattr(request, "request_id", None) or uuid.uuid4()
-        rec = MedicalRecordIndex.objects.create(
-            record_number=rec_num,
-            hospital=hospital,
-            patient=patient,
-            encounter=encounter,
-            admission=admission,
-            department=resolved_dept,
-            record_source_type=source_type,
-            record_status=MrdRecordStatus.ACTIVE_INCOMPLETE,
-            completeness_status=MrdCompletenessStatus.INCOMPLETE,
-            discharge_tracking_status=(
-                DischargeTrackingStatus.PENDING_DISCHARGE
-                if admission is not None and admission.status != AdmissionStatus.DISCHARGED
-                else (
-                    DischargeTrackingStatus.AWAITING_CHART_ASSEMBLY
-                    if admission is not None
-                    else DischargeTrackingStatus.NOT_APPLICABLE
+        try:
+            with transaction.atomic():
+                rec = MedicalRecordIndex.objects.create(
+                    record_number=rec_num,
+                    hospital=hospital,
+                    patient=patient,
+                    encounter=encounter,
+                    admission=admission,
+                    department=resolved_dept,
+                    record_source_type=source_type,
+                    record_status=MrdRecordStatus.ACTIVE_INCOMPLETE,
+                    completeness_status=MrdCompletenessStatus.INCOMPLETE,
+                    discharge_tracking_status=(
+                        DischargeTrackingStatus.PENDING_DISCHARGE
+                        if admission is not None and admission.status != AdmissionStatus.DISCHARGED
+                        else (
+                            DischargeTrackingStatus.AWAITING_CHART_ASSEMBLY
+                            if admission is not None
+                            else DischargeTrackingStatus.NOT_APPLICABLE
+                        )
+                    ),
+                    completeness_notes=data.get("completeness_notes", ""),
+                    is_mlc=bool(data.get("is_mlc", False)),
+                    mlc_number=(data.get("mlc_number") or "").strip(),
+                    storage_location_label=(data.get("storage_location_label") or "").strip(),
+                    created_by=actor.user,
+                    updated_by=actor.user,
                 )
-            ),
-            completeness_notes=data.get("completeness_notes", ""),
-            is_mlc=bool(data.get("is_mlc", False)),
-            mlc_number=(data.get("mlc_number") or "").strip(),
-            storage_location_label=(data.get("storage_location_label") or "").strip(),
-            created_by=actor.user,
-            updated_by=actor.user,
-        )
+        except IntegrityError as exc:
+            constraint_name = (
+                getattr(getattr(exc.__cause__, "diag", None), "constraint_name", "") or ""
+            )
+            dup_constraints = ("uq_mrd_index_encounter", "uq_mrd_index_admission")
+            if constraint_name in dup_constraints or any(
+                cname in str(exc) for cname in dup_constraints
+            ):
+                raise NextCareApiError(
+                    code="DUPLICATE_MEDICAL_RECORD_INDEX",
+                    message="A central MRD index already exists for this encounter or admission.",
+                    status_code=409,
+                ) from exc
+            raise
         _emit_mrd_outbox(
             event_type="mrd.record.indexed.v1",
             aggregate_type="MedicalRecordIndex",
@@ -712,12 +788,17 @@ def create_medical_record_index(
         )
         return 201, {"record_id": str(rec.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    def _verify_grant_active() -> None:
+        if not active_grants_for_user(actor.user).filter(id=actor.grant.id).exists():
+            raise PermissionDenied("Active workspace grant is missing or revoked.")
+
+    _, body, replayed = _execute_serialized_idempotent(
         scope="FR-MRD:record_index:create",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
         payload=payload_for_hash,
         work_fn=_work,
+        pre_replay_check=_verify_grant_active,
     )
     loaded = MedicalRecordIndex.objects.select_related(
         "hospital", "patient", "encounter", "admission", "department", "retention_policy"
@@ -974,7 +1055,7 @@ def classify_record_document(
         )
         return 201, {"document_id": str(doc.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:document:create:{record.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -994,20 +1075,7 @@ def upload_scanned_document_fail_closed(
         required_permissions=[("FR-MRD", "document", PermissionAction.CREATE)],
     )
     uploaded = data["file"]
-    raw_name = getattr(uploaded, "name", "") or ""
-    if not raw_name or ".." in raw_name or "/" in raw_name or "\\" in raw_name or "\x00" in raw_name:
-        raise NextCareApiError(
-            code="INVALID_DOCUMENT_FILENAME",
-            message="Filename contains disallowed path characters.",
-            status_code=400,
-        )
-    ext = os.path.splitext(raw_name)[1].lower()
-    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
-        raise NextCareApiError(
-            code="UNSUPPORTED_DOCUMENT_TYPE",
-            message="Only PDF, PNG, and JPEG files are permitted.",
-            status_code=400,
-        )
+    raw_name = validate_uploaded_filename(getattr(uploaded, "name", "") or "")
     content_type = (getattr(uploaded, "content_type", "") or "").lower().split(";")[0].strip()
     if content_type not in ALLOWED_UPLOAD_MIMES:
         raise NextCareApiError(
@@ -1218,7 +1286,7 @@ def run_record_completeness_check(
         )
         return 201, {"check_id": str(chk.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:completeness:{record.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -1343,7 +1411,7 @@ def create_record_amendment(
         )
         return 201, {"amendment_id": str(amend.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:amendment:{record.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -1429,7 +1497,7 @@ def upsert_retention_policy(
         )
         return (201 if created else 200), {"policy_id": str(policy.id)}
 
-    status_code, body, replayed = execute_idempotent_operation(
+    status_code, body, replayed = _execute_serialized_idempotent(
         scope="FR-MRD:retention_policy:configure",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -1572,7 +1640,7 @@ def manage_record_retention(
         )
         return 200, {"record_id": str(locked.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:retention:{record.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -1718,7 +1786,7 @@ def submit_mrd_request(
         )
         return 201, {"request_id": str(req_obj.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope="FR-MRD:request:submit",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -1854,7 +1922,7 @@ def decide_mrd_request(
         )
         return 200, {"request_id": str(locked.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:request:decide:{req_obj.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -1969,7 +2037,7 @@ def release_mrd_request(
         )
         return 200, {"request_id": str(locked.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:request:release:{req_obj.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -2231,7 +2299,7 @@ def create_mortuary_clearance(
         )
         return 201, {"clearance_id": str(clearance.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:mortuary_clearance:create:{record.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),
@@ -2352,7 +2420,7 @@ def decide_mortuary_clearance(
         )
         return 200, {"clearance_id": str(locked.id)}
 
-    _, body, replayed = execute_idempotent_operation(
+    _, body, replayed = _execute_serialized_idempotent(
         scope=f"FR-MRD:mortuary_clearance:decide:{clr.id}",
         actor_user=actor.user,
         raw_idempotency_key=request.headers.get("Idempotency-Key"),

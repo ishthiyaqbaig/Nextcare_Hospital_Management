@@ -4,6 +4,7 @@ import hashlib
 import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -11,11 +12,12 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import IntegrityError, connections, transaction
 from django.utils import timezone
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
 
 from apps.administration.models import Department, DocumentNumberSequence
 from apps.appointments.tests import _attach_session, seed_appointment_fixtures
 from apps.audit.models import AuditEvent, AuditOutcome
+from apps.common.exceptions import NextCareApiError
 from apps.emr.models import (
     ClinicalDiagnosis,
     ClinicalNote,
@@ -87,9 +89,13 @@ from apps.medical_records.serializers import (
     MrdRetentionPolicySerializer,
     MrdRetentionPolicyUpsertSerializer,
 )
+from apps.medical_records.services import (
+    upload_scanned_document_fail_closed,
+    validate_uploaded_filename,
+)
 from apps.notifications.models import Notification
 from apps.opd.models import Encounter, EncounterStatus
-from apps.patients.models import ConsentStatus, PatientConsent
+from apps.patients.models import ConsentStatus, IdentityStatus, PatientConsent
 
 PASSWORD = "synthetic-dev-password-only"
 
@@ -633,6 +639,7 @@ def test_mrd_index_search_completeness_discharge_tracking_and_merge_lineage():
     assert chk1.status_code == 201, _err_ctx(chk1)
     chk1_data = _data(chk1)
     assert chk1_data["decision"] == MrdCompletenessDecision.INCOMPLETE
+    assert "patient_identity_unverified_or_merged" in chk1_data["missing_items"]
     assert "ipd_discharge_summary_missing" in chk1_data["missing_items"]
     assert Notification.objects.filter(
         recipient_user=env["doc_user_1"],
@@ -650,7 +657,9 @@ def test_mrd_index_search_completeness_discharge_tracking_and_merge_lineage():
     )
     assert bad_override.status_code == 409, _err_ctx(bad_override)
 
-    # Complete encounter + clinical diagnosis + finalized note + finalized DischargeSummary
+    # Complete patient verification (FR-PAT), encounter, diagnosis, finalized note, and DSUM
+    env["patient_1"].identity_status = IdentityStatus.VERIFIED
+    env["patient_1"].save(update_fields=["identity_status"])
     enc.status = EncounterStatus.COMPLETED
     enc.completed_at = now
     enc.save(update_fields=["status", "completed_at"])
@@ -828,18 +837,47 @@ def test_mrd_document_classification_and_documentfile_security_fail_closed():
     )
     assert mismatch_ref.status_code == 404, _err_ctx(mismatch_ref)
 
-    # Scanned file upload security validation
-    bad_name = SimpleUploadedFile("../traversal.pdf", b"%PDF-1.4\n", content_type="application/pdf")
-    r_trav = admin_cli.post(
+    # Scanned file upload security validation:
+    # 1) Test traversal rejection directly at validation/service boundary (since Django's
+    #    SimpleUploadedFile strips directory prefixes via os.path.basename).
+    for unsafe_name in ("../traversal.pdf", "sub/evil.pdf", "sub\\evil.pdf", ".hidden.pdf"):
+        with pytest.raises(NextCareApiError) as fn_exc:
+            validate_uploaded_filename(unsafe_name)
+        assert fn_exc.value.status_code == 400
+        assert fn_exc.value.code == "INVALID_DOCUMENT_FILENAME"
+
+    rf = APIRequestFactory()
+    direct_req = rf.post(f"/api/v1/mrd/records/{rec_id}/documents/upload/")
+    direct_req.user = env["admin_user"]
+    direct_req.active_grant = env["admin_grant"]
+    with pytest.raises(NextCareApiError) as svc_trav_exc:
+        upload_scanned_document_fail_closed(
+            direct_req,
+            rec_id,
+            {
+                "file": SimpleNamespace(
+                    name="../traversal.pdf",
+                    content_type="application/pdf",
+                    size=9,
+                    read=lambda: b"%PDF-1.4\n",
+                )
+            },
+        )
+    assert svc_trav_exc.value.status_code == 400
+    assert svc_trav_exc.value.code == "INVALID_DOCUMENT_FILENAME"
+
+    # 2) Multipart security tests (empty file 400, disallowed extension 400, bad MIME 415, bad checksum 400)
+    empty_file = SimpleUploadedFile("empty.pdf", b"", content_type="application/pdf")
+    r_empty = admin_cli.post(
         f"/api/v1/mrd/records/{rec_id}/documents/upload/",
         {
-            "file": bad_name,
+            "file": empty_file,
             "document_category": MrdDocumentCategory.EXTERNAL_SCAN,
-            "title": "Bad Name",
+            "title": "Empty File",
         },
         format="multipart",
     )
-    assert r_trav.status_code == 400, _err_ctx(r_trav)
+    assert r_empty.status_code == 400, _err_ctx(r_empty)
 
     bad_ext = SimpleUploadedFile("payload.exe", b"MZ", content_type="application/pdf")
     r_ext = admin_cli.post(
@@ -914,7 +952,9 @@ def test_mrd_requests_consent_release_export_pdf_amendments_and_retention():
     admin_cli = env["admin_client"]
     dir_cli = env["dir_client"]
 
-    # Create complete OPD record
+    # Create verified complete OPD record
+    env["patient_1"].identity_status = IdentityStatus.VERIFIED
+    env["patient_1"].save(update_fields=["identity_status"])
     enc = Encounter.objects.create(
         encounter_number=f"ENC-REL-{uuid.uuid4().hex[:6].upper()}",
         patient=env["patient_1"],
@@ -963,6 +1003,7 @@ def test_mrd_requests_consent_release_export_pdf_amendments_and_retention():
         HTTP_IDEMPOTENCY_KEY=f"rel-chk-{uuid.uuid4()}",
     )
     assert rel_chk.status_code == 201, _err_ctx(rel_chk)
+    assert _data(rel_chk)["decision"] == MrdCompletenessDecision.COMPLETE, _err_ctx(rel_chk)
 
     # Withdrawn consent rejected (409); Granted consent accepted (201)
     withdrawn_consent = PatientConsent.objects.create(
@@ -1148,6 +1189,32 @@ def test_mrd_requests_consent_release_export_pdf_amendments_and_retention():
         HTTP_IDEMPOTENCY_KEY=f"unhold-{uuid.uuid4()}",
     )
     assert unhold_res.status_code == 200, _err_ctx(unhold_res)
+    assert _data(unhold_res)["record_status"] == MrdRecordStatus.VERIFIED_COMPLETE
+
+    # Incomplete record cannot be archived even with active retention policy (409)
+    inc_rec = admin_cli.post(
+        "/api/v1/mrd/records/",
+        {"patient_id": str(env["patient_2"].id), "record_source_type": MrdRecordSourceType.OPD_ENCOUNTER},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"inc-rec-{uuid.uuid4()}",
+    )
+    assert inc_rec.status_code == 201, _err_ctx(inc_rec)
+    inc_rec_id = str(_data(inc_rec)["id"])
+    inc_assign = admin_cli.post(
+        f"/api/v1/mrd/records/{inc_rec_id}/retention/",
+        {"action": "assign_policy", "retention_policy_id": pol_id},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"inc-asg-{uuid.uuid4()}",
+    )
+    assert inc_assign.status_code == 200, _err_ctx(inc_assign)
+    inc_arch = admin_cli.post(
+        f"/api/v1/mrd/records/{inc_rec_id}/retention/",
+        {"action": "archive"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"inc-arch-{uuid.uuid4()}",
+    )
+    assert inc_arch.status_code == 409, _err_ctx(inc_arch)
+    assert inc_arch.data["error"]["code"] == "INCOMPLETE_RECORD_CANNOT_ARCHIVE"
 
     arch_res = admin_cli.post(
         f"/api/v1/mrd/records/{rec_id}/retention/",
@@ -1299,7 +1366,21 @@ def test_mrd_rbac_department_isolation_and_mortuary_contract():
     assert clr2.status_code == 201, _err_ctx(clr2)
     clr2_data = _data(clr2)
     assert clr2_data["clearance_status"] == MrdMortuaryClearanceStatus.BLOCKED
+    assert "PATIENT_IDENTITY_UNVERIFIED" in clr2_data["blocking_reasons"]
     assert "MLC_CLEARANCE_REQUIRED" in clr2_data["blocking_reasons"]
+
+    # Unverified patient remains blocked even when MLC flag is supplied (409)
+    unver_clear = admin_cli.post(
+        f"/api/v1/mrd/mortuary-clearances/{clr2_data['id']}/decide/",
+        {"decision": "clear", "mlc_clearance_verified": True},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"mc2-unv-{uuid.uuid4()}",
+    )
+    assert unver_clear.status_code == 409, _err_ctx(unver_clear)
+
+    # Verify patient identity canonically -> mortuary clearance succeeds
+    env["patient_2"].identity_status = IdentityStatus.VERIFIED
+    env["patient_2"].save(update_fields=["identity_status"])
 
     clr2_pass = admin_cli.post(
         f"/api/v1/mrd/mortuary-clearances/{clr2_data['id']}/decide/",
@@ -1388,6 +1469,11 @@ def test_mrd_transaction_rollback_concurrency_and_seed_demo_idempotency(
     shared_key = f"conc-mrd-{uuid.uuid4()}"
     shared_payload = {"patient_id": str(env["patient_1"].id), "encounter_id": str(enc_dup.id)}
 
+    before_seq_conc = DocumentNumberSequence.objects.filter(
+        document_type="MRD_RECORD"
+    ).first()
+    conc_seq_before = before_seq_conc.current_value if before_seq_conc else 0
+
     def _same_key_worker(_idx: int) -> int:
         try:
             cli = APIClient()
@@ -1405,7 +1491,33 @@ def test_mrd_transaction_rollback_concurrency_and_seed_demo_idempotency(
     with ThreadPoolExecutor(max_workers=4) as pool:
         statuses = list(pool.map(_same_key_worker, range(4)))
     assert sorted(statuses) == [200, 200, 200, 201], statuses
-    assert MedicalRecordIndex.objects.filter(encounter_id=enc_dup.id).count() == 1
+    conc_rec = MedicalRecordIndex.objects.get(encounter_id=enc_dup.id)
+    assert (
+        DocumentNumberSequence.objects.get(document_type="MRD_RECORD").current_value
+        == conc_seq_before + 1
+    )
+    assert (
+        IntegrationOutbox.objects.filter(
+            event_type="mrd.record.indexed.v1", aggregate_id=conc_rec.id
+        ).count()
+        == 1
+    )
+    # Different-key duplicate on same encounter still returns 409
+    diff_key_dup = admin_cli.post(
+        "/api/v1/mrd/records/",
+        shared_payload,
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"diff-dup-{uuid.uuid4()}",
+    )
+    assert diff_key_dup.status_code == 409, _err_ctx(diff_key_dup)
+    # Payload mismatch on same key returns 409
+    same_key_mismatch = admin_cli.post(
+        "/api/v1/mrd/records/",
+        {**shared_payload, "is_mlc": True},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=shared_key,
+    )
+    assert same_key_mismatch.status_code == 409, _err_ctx(same_key_mismatch)
 
     # 3. 4 concurrent unique encounter indexes allocate 4 distinct MRD- sequence numbers
     distinct_encs = [
