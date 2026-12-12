@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.icu.apps.IcuConfig",
     "apps.maternity.apps.MaternityConfig",
     "apps.website.apps.WebsiteConfig",
+    "apps.medical_records.apps.MedicalRecordsConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -324,6 +325,29 @@ SPECTACULAR_SETTINGS = {
             ("publish", "publish"),
             ("unpublish", "unpublish"),
             ("archive", "archive"),
+        ),
+        "MrdRecordSourceTypeEnum": "apps.medical_records.models.MrdRecordSourceType",
+        "MrdRecordStatusEnum": "apps.medical_records.models.MrdRecordStatus",
+        "MrdCompletenessStatusEnum": "apps.medical_records.models.MrdCompletenessStatus",
+        "MrdDischargeTrackingStatusEnum": "apps.medical_records.models.DischargeTrackingStatus",
+        "MrdDocumentCategoryEnum": "apps.medical_records.models.MrdDocumentCategory",
+        "MrdDocumentStorageStatusEnum": "apps.medical_records.models.MrdDocumentStorageStatus",
+        "MrdRequestPurposeEnum": "apps.medical_records.models.MrdRequestPurpose",
+        "MrdRequestScopeEnum": "apps.medical_records.models.MrdRequestScope",
+        "MrdRequestStatusEnum": "apps.medical_records.models.MrdRequestStatus",
+        "MrdCompletenessDecisionEnum": "apps.medical_records.models.MrdCompletenessDecision",
+        "MrdAccessTypeEnum": "apps.medical_records.models.MrdAccessType",
+        "MrdMortuaryClearanceStatusEnum": "apps.medical_records.models.MrdMortuaryClearanceStatus",
+        "MrdRetentionActionEnum": (
+            ("assign_policy", "Assign Policy"),
+            ("set_legal_hold", "Set Legal Hold"),
+            ("release_legal_hold", "Release Legal Hold"),
+            ("archive", "Archive"),
+        ),
+        "MrdMortuaryDecisionEnum": (
+            ("clear", "clear"),
+            ("block", "block"),
+            ("revoke", "revoke"),
         ),
     },
 }
