@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Moon, Sun } from "lucide-react";
+import { LogOut, Moon, Sun } from "lucide-react";
 
 import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
+import { useAuth } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import {
@@ -41,15 +42,17 @@ export function AppShell({
   onSwitchGrant,
   children,
 }: AppShellProps) {
+  const { logout } = useAuth();
   const portalDisplayName = getPortalDisplayName(portal.slug, portal.name, language);
   const [collapsed, setCollapsed] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
+  const [profileOpen, setProfileOpen] = useState(false);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("theme", dark ? "dark" : "light");
   }, [dark]);
   return (
-    <div className={`grid grid-cols-1 ${collapsed ? "md:grid-cols-[72px_1fr]" : "md:grid-cols-[240px_1fr]"} flex-1 transition-[grid-template-columns] duration-200`}>
+    <div className={`grid min-h-screen grid-cols-1 bg-canvas ${collapsed ? "md:grid-cols-[72px_1fr]" : "md:grid-cols-[240px_1fr]"} flex-1 transition-[grid-template-columns] duration-200`}>
       <Sidebar
         portal={portal}
         userName={userName}
@@ -83,10 +86,16 @@ export function AppShell({
               onNavigatePath={onNavigatePath}
               language={language}
             />
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink">
-              <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-              {userName}
-            </span>
+            <div className="relative">
+              <button type="button" aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => setProfileOpen((value) => !value)} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-canvas">
+                <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+                {userName}
+              </button>
+              {profileOpen && <div role="menu" className="absolute right-0 z-[100] mt-2 w-56 rounded-xl border border-line bg-surface p-2 shadow-xl" style={{ backgroundColor: "var(--nc-card)" }}>
+                <div className="border-b border-line px-3 py-2"><p className="text-sm font-semibold text-ink">{userName}</p><p className="text-xs text-muted">{portalDisplayName}</p></div>
+                <button type="button" role="menuitem" onClick={() => { void logout(); window.location.assign("/login"); }} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-canvas"><LogOut className="h-4 w-4" />Sign out</button>
+              </div>}
+            </div>
           </div>
         </div>
         {children}

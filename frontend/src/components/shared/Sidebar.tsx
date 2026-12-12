@@ -48,7 +48,7 @@ export function Sidebar({
       }}
     >
       <div className="mb-3 flex items-center justify-between">
-        <div className="inline-grid h-11 w-11 place-items-center rounded-xl text-2xl" style={{ backgroundColor: `color-mix(in srgb, ${portal.accent} 13%, var(--nc-card))`, color: portal.accent }} aria-hidden="true">{portal.symbol}</div>
+        <div className="inline-grid h-11 w-11 place-items-center rounded-xl border border-line text-2xl" style={{ backgroundColor: "var(--nc-secondary)", color: "var(--nc-primary)" }} aria-hidden="true">{portal.symbol}</div>
         {onToggleCollapsed && <button type="button" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} title={collapsed ? "Expand navigation" : "Collapse navigation"} onClick={onToggleCollapsed} className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-ink">{collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}</button>}
       </div>
       {grants.length > 1 && (
@@ -79,7 +79,7 @@ export function Sidebar({
         {userName} · {roleCode}
       </p>
 
-      <nav aria-label={`${portalName} navigation`} className="flex md:flex-col gap-1 overflow-x-auto">
+      {!collapsed && <nav aria-label={`${portalName} navigation`} className="flex md:flex-col gap-1 overflow-x-auto">
         {portal.tabs.map((tab) => {
           const active = tab === activeTab;
           return (
@@ -88,7 +88,6 @@ export function Sidebar({
               type="button"
               aria-current={active ? "page" : undefined}
               aria-label={getTabDisplayLabel(tab, lang)}
-              title={collapsed ? getTabDisplayLabel(tab, lang) : undefined}
               onClick={() => onSelectTab(tab)}
               style={active ? { backgroundColor: portal.accent } : undefined}
               className={`rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors ${
@@ -97,11 +96,11 @@ export function Sidebar({
                   : "text-ink hover:bg-canvas"
               }`}
             >
-              {collapsed ? getTabDisplayLabel(tab, lang).slice(0, 1) : getTabDisplayLabel(tab, lang)}
+              {getTabDisplayLabel(tab, lang)}
             </button>
           );
         })}
-      </nav>
+      </nav>}
     </aside>
   );
 }

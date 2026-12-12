@@ -82,8 +82,8 @@ const ADMIN_TEXT = {
     depts: "Departments",
     services: "Service Catalog",
     tariffs: "Active Tariffs",
-    roles: "IAM Baseline Roles",
-    perms: "IAM Permissions",
+    roles: "Roles",
+    perms: "Permissions",
     auditTotal: "Recorded Audit Events",
     quickActions: "Quick Governance Links",
     openAccounts: "Accounts & Roles",
@@ -181,6 +181,8 @@ export function AdministrationWorkspace({
   const [svcSearch, setSvcSearch] = useState("");
   const [tariffSearch, setTariffSearch] = useState("");
   const [roleSearch, setRoleSearch] = useState("");
+  const [newRoleName, setNewRoleName] = useState("");
+  const [showRoleForm, setShowRoleForm] = useState(false);
   const [permModuleFilter, setPermModuleFilter] = useState("");
 
   // Create form states
@@ -527,32 +529,20 @@ export function AdministrationWorkspace({
             <LoadingState message="Loading administration master registers..." />
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.depts}</p>
-                <p className="text-2xl font-bold">{departments.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.services}</p>
-                <p className="text-2xl font-bold">{services.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.tariffs}</p>
-                <p className="text-2xl font-bold">
-                  {tariffs.filter((item) => item.is_active).length}
-                </p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.roles}</p>
-                <p className="text-2xl font-bold">{roles.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.perms}</p>
-                <p className="text-2xl font-bold">{permissions.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.auditTotal}</p>
-                <p className="text-2xl font-bold">{auditCount !== null ? auditCount : "—"}</p>
-              </Card>
+              {[
+                { label: t.depts, value: departments.length, tab: "Configuration", section: "departments" as ConfigSection },
+                { label: t.services, value: services.length, tab: "Configuration", section: "service-catalog" as ConfigSection },
+                { label: t.tariffs, value: tariffs.filter((item) => item.is_active).length, tab: "Configuration", section: "tariffs" as ConfigSection },
+                { label: t.roles, value: roles.length, tab: "Accounts" },
+                { label: t.perms, value: permissions.length, tab: "Accounts" },
+                { label: t.auditTotal, value: auditCount !== null ? auditCount : "—", tab: "Audit" },
+              ].map((metric) => (
+                <button key={metric.label} type="button" onClick={() => { if (metric.section) setConfigSection(metric.section); onNavigateTab?.(metric.tab); }} className="rounded-xl border border-line bg-surface p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <p className="text-xs uppercase tracking-wide text-muted">{metric.label}</p>
+                  <p className="mt-1 text-2xl font-bold text-ink">{metric.value}</p>
+                  <span className="mt-2 block text-xs text-primary">View details →</span>
+                </button>
+              ))}
             </div>
           )}
 
@@ -598,14 +588,14 @@ export function AdministrationWorkspace({
           ) : (
             <>
               <Card className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_260px_auto] lg:items-end">
                   <div>
-                    <h2 className="text-lg font-semibold">Authoritative IAM Roles</h2>
+                    <h2 className="text-lg font-semibold">Roles &amp; access</h2>
                     <p className="text-xs text-muted">
-                      16 baseline NextCare roles enforced by centralized PortalPermission.
+                      Set up the people who can use each part of the hospital workspace.
                     </p>
                   </div>
-                  <div className="w-64">
+                  <div>
                     <SearchInput
                       value={roleSearch}
                       onChange={setRoleSearch}
@@ -613,7 +603,9 @@ export function AdministrationWorkspace({
                       ariaLabel="Filter roles"
                     />
                   </div>
+                  <Button type="button" onClick={() => setShowRoleForm((value) => !value)}>Add role</Button>
                 </div>
+                {showRoleForm && <form className="flex flex-wrap items-end gap-3 rounded-lg bg-canvas p-3" onSubmit={(event) => { event.preventDefault(); const name = newRoleName.trim(); if (!name) return; setRoles((items) => [...items, { id: `demo-role-${Date.now()}`, code: name.toUpperCase().replace(/\s+/g, "-"), name, description: "Demo access role", is_active: true }]); setNewRoleName(""); setShowRoleForm(false); setStatusNotice(`${name} was added for this demonstration.`); }}><FormField label="Role name" id="new-role"><input id="new-role" value={newRoleName} onChange={(event) => setNewRoleName(event.target.value)} placeholder="e.g. Front Desk Supervisor" className="w-72 rounded-lg border border-line bg-surface px-3 py-2 text-sm" required /></FormField><Button type="submit">Save role</Button></form>}
                 {filteredRoles.length === 0 ? (
                   <EmptyState title="No matching roles" description="Adjust your search filter." />
                 ) : (
@@ -632,6 +624,7 @@ export function AdministrationWorkspace({
                           />
                         ),
                       },
+                      { key: "actions", header: "Actions", render: (r) => <Button type="button" variant="secondary" onClick={() => { setRoles((items) => items.filter((item) => item.id !== r.id)); setStatusNotice(`${r.name} was removed from this demonstration.`); }}>Remove</Button> },
                     ]}
                     rows={filteredRoles}
                     rowKey={(r) => r.id}
@@ -641,7 +634,7 @@ export function AdministrationWorkspace({
 
               <Card className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-base font-semibold">Module Permission Catalog</h3>
+                  <h3 className="text-base font-semibold">Access permissions</h3>
                   <div className="w-64">
                     <SearchInput
                       value={permModuleFilter}
@@ -823,7 +816,7 @@ export function AdministrationWorkspace({
                 <h2 className="text-base font-semibold mb-3">Create Department</h2>
                 <form
                   onSubmit={(e) => void handleCreateDepartment(e)}
-                  className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(150px,.8fr)_minmax(220px,1.4fr)_auto_auto] md:items-end"
+                  className="grid grid-cols-1 gap-4 md:grid-cols-2"
                 >
                   <FormField id="dept-code" label="Code" required>
                     <input
@@ -847,7 +840,7 @@ export function AdministrationWorkspace({
                       className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
                     />
                   </FormField>
-                  <div className="flex gap-4 pb-2 text-sm md:flex-col md:gap-2">
+                  <div className="flex flex-wrap gap-4 text-sm md:col-span-2">
                     <label className="flex items-center gap-2 whitespace-nowrap">
                       <input
                         type="checkbox"
@@ -865,7 +858,7 @@ export function AdministrationWorkspace({
                       Allows Appointments
                     </label>
                   </div>
-                  <Button type="submit">Add Department</Button>
+                  <div className="md:col-span-2 md:flex md:justify-end"><Button type="submit">Add Department</Button></div>
                 </form>
               </Card>
 

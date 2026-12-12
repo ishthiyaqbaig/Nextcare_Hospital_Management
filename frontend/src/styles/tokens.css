@@ -31,7 +31,8 @@ html[data-theme="dark"] {
 
 body { background: var(--nc-bg); color: var(--nc-ink); }
 .v4-hero { background: linear-gradient(135deg, var(--nc-accent, #102d43), color-mix(in srgb, var(--nc-accent, #102d43) 72%, #0a1d2b)); box-shadow: 0 18px 36px rgba(16, 45, 67, .14); }
+.v4-hero h2 { color: #ffffff !important; }
 .v4-hero p { color: #e1f6f6; }
 .workspace-sidebar--collapsed h2, .workspace-sidebar--collapsed p, .workspace-sidebar--collapsed label, .workspace-sidebar--collapsed select { display: none; }
-.workspace-sidebar--collapsed nav button { text-align: center; padding-left: .4rem; padding-right: .4rem; }
+.workspace-sidebar--collapsed nav { display: none; }
 
