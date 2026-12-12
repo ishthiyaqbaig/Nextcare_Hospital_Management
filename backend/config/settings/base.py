@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.website.apps.WebsiteConfig",
     "apps.medical_records.apps.MedicalRecordsConfig",
     "apps.rural_healthcare.apps.RuralHealthcareConfig",
+    "apps.telemedicine.apps.TelemedicineConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -373,6 +374,16 @@ SPECTACULAR_SETTINGS = {
             ("create_distinct_patient", "Create Distinct Patient"),
             ("reject_duplicate", "Reject Duplicate"),
         ),
+        "TelBookingModeEnum": "apps.telemedicine.models.TelemedicineBookingMode",
+        "TelModalityEnum": "apps.telemedicine.models.TelemedicineModality",
+        "TelConsultationStatusEnum": "apps.telemedicine.models.TelemedicineConsultationStatus",
+        "TelParticipantRoleEnum": "apps.telemedicine.models.TelemedicineParticipantRole",
+        "TelConsentCaptureTypeEnum": (
+            ("telemedicine", "Telemedicine Video Consultation"),
+            ("telemedicine_assisted", "Assisted Telemedicine Consultation"),
+        ),
+        "TelFollowUpPlanStatusEnum": "apps.opd.models.FollowUpPlanStatus",
+        "TelPatientConsentStatusEnum": "apps.patients.models.ConsentStatus",
     },
 }
 

@@ -465,8 +465,15 @@ class AssistedTelemedicineDispatchView(APIView):
         tags=["Rural Healthcare"],
     )
     def post(self, request, request_id: str):
-        dispatch_assisted_telemedicine_fail_closed(request, request_id)
-        return api_success({"status": "dispatched"}, request=request)
+        consult = dispatch_assisted_telemedicine_fail_closed(request, request_id)
+        return api_success(
+            {
+                "status": "dispatched",
+                "telemedicine_consultation_id": str(consult.id),
+                "consultation_number": consult.consultation_number,
+            },
+            request=request,
+        )
 
 
 class RegionalInstructionsView(APIView):

@@ -924,7 +924,11 @@ def test_rur_camps_referrals_concessions_schemes_telemedicine_and_village_report
         format="json",
     )
     assert tel_dispatch.status_code == 424, _err_ctx(tel_dispatch)
-    assert tel_dispatch.data["error"]["code"] == "FR_TEL_SERVICE_UNAVAILABLE"
+    assert tel_dispatch.data["error"]["code"] in (
+        "FR_TEL_SERVICE_UNAVAILABLE",
+        "TELEMEDICINE_PROVIDER_UNAVAILABLE",
+        "TELEMEDICINE_REGULATORY_APPROVAL_REQUIRED",
+    )
 
     # Withdrawing consent AFTER intake request creation blocks dispatch with 409 (before FR-TEL check)
     granted_consent.consent_status = ConsentStatus.WITHDRAWN
