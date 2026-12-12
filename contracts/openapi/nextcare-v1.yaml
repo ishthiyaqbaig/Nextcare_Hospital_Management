@@ -7013,6 +7013,1380 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/insurance/claims/:
+    get:
+      operationId: api_v1_insurance_claims_list
+      description: List or create insurance claims tied 1:1 to finalized invoices.
+      summary: List insurance claims (FR-INS)
+      parameters:
+      - in: query
+        name: insurer_id
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InsuranceClaim'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_insurance_claims_create
+      description: List or create insurance claims tied 1:1 to finalized invoices.
+      summary: Create insurance claim anchored to canonical Patient, Policy & Invoice
+        (FR-INS)
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaim'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaim'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/:
+    get:
+      operationId: api_v1_insurance_claims_retrieve
+      description: Retrieve a single insurance claim with documents, immutable history,
+        copays & settlement.
+      summary: Get insurance claim detail & full immutable history (FR-INS)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaim'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/collect-copay/:
+    post:
+      operationId: api_v1_insurance_claims_collect_copay_create
+      description: Collect patient co-payment directly via canonical FR-PAY record_payment
+        service.
+      summary: Collect patient co-payment through FR-PAY against canonical Invoice
+        (FR-INS / FR-PAY)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceCopayCollectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceCopayCollectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceCopayCollectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceCopayTrace'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceCopayTrace'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/documents/:
+    post:
+      operationId: api_v1_insurance_claims_documents_create
+      description: Attach supporting claim documentation (EMR/MRD references; DocumentFile
+        fail-closed).
+      summary: Attach claim document metadata or EMR/MRD reference (FR-INS)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimDocumentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimDocumentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimDocumentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaimDocument'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaimDocument'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/reconcile/:
+    get:
+      operationId: api_v1_insurance_claims_reconcile_retrieve
+      description: Live INR invoice reconciliation view (claim vs invoice vs FR-PAY
+        vs receivables).
+      summary: Reconcile claim settlement, co-pay & receivables against canonical
+        Invoice (FR-INS / FR-BIL)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/resubmit/:
+    post:
+      operationId: api_v1_insurance_claims_resubmit_create
+      description: Resubmit a rejected or query-raised claim preserving audit history.
+      summary: Resubmit rejected/queried claim (FR-INS)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimResubmitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimResubmitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimResubmitRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaim'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/review/:
+    post:
+      operationId: api_v1_insurance_claims_review_create
+      description: Record insurer review, query, approval (enforcing cashless limits),
+        or rejection.
+      summary: Record insurer/TPA claim review, approved amount, co-pay & rejection
+        (FR-INS)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimReviewRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimReviewRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimReviewRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaim'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/settle/:
+    post:
+      operationId: api_v1_insurance_claims_settle_create
+      description: Atomically settle an approved claim once & emit FIN/BIL outbox
+        contracts.
+      summary: Settle approved insurance claim once & emit BIL/FIN outbox events (FR-INS)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimSettleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimSettleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimSettleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceSettlement'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceSettlement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/claims/{claim_id}/submit/:
+    post:
+      operationId: api_v1_insurance_claims_submit_create
+      description: Submit a documented insurance claim.
+      summary: Submit claim after verifying policy validity & supporting documents
+        (FR-INS)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimSubmitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimSubmitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceClaimSubmitRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceClaim'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/eligibilities/:
+    get:
+      operationId: api_v1_insurance_eligibilities_list
+      description: List or record documented insurance eligibility checks (never falsifying
+        approval).
+      summary: List documented policy eligibility checks (FR-INS)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InsuranceEligibility'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_insurance_eligibilities_create
+      description: List or record documented insurance eligibility checks (never falsifying
+        approval).
+      summary: Document manual/staff eligibility sighting (external API fails closed
+        424)
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsuranceEligibilityCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsuranceEligibilityCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsuranceEligibilityCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceEligibility'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsuranceEligibility'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/eligibilities/{eligibility_id}/verify-external/:
+    post:
+      operationId: api_v1_insurance_eligibilities_verify_external_create
+      description: Fail-closed external payer eligibility verification endpoint.
+      summary: Verify policy eligibility with external insurer API (fails closed 424)
+      parameters:
+      - in: path
+        name: eligibility_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/insurers/:
+    get:
+      operationId: api_v1_insurance_insurers_list
+      description: List or configure approved Insurer masters (FR-INS).
+      summary: List Insurer masters (FR-INS)
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InsurerMaster'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_insurance_insurers_create
+      description: List or configure approved Insurer masters (FR-INS).
+      summary: Create or update Insurer master (FR-INS)
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsurerUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsurerUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsurerUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsurerMaster'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsurerMaster'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/policies/:
+    get:
+      operationId: api_v1_insurance_policies_list
+      description: List or register patient insurance policies & validity periods.
+      summary: List patient insurance policies (FR-INS)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientInsurancePolicy'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_insurance_policies_create
+      description: List or register patient insurance policies & validity periods.
+      summary: Register patient insurance policy & validity dates (FR-INS)
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientInsurancePolicyCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatientInsurancePolicyCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatientInsurancePolicyCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientInsurancePolicy'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientInsurancePolicy'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/policies/{policy_id}/:
+    patch:
+      operationId: api_v1_insurance_policies_partial_update
+      description: Update validity or cashless status of an existing patient policy.
+      summary: Update patient insurance policy details (FR-INS)
+      parameters:
+      - in: path
+        name: policy_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPatientInsurancePolicyUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPatientInsurancePolicyUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPatientInsurancePolicyUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientInsurancePolicy'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/preauths/:
+    get:
+      operationId: api_v1_insurance_preauths_list
+      description: List or draft cashless / reimbursement pre-authorization requests.
+      summary: List pre-authorizations (FR-INS)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InsurancePreAuth'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_insurance_preauths_create
+      description: List or draft cashless / reimbursement pre-authorization requests.
+      summary: Create cashless/reimbursement pre-authorization draft (FR-INS)
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsurancePreAuthCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsurancePreAuthCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsurancePreAuthCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsurancePreAuth'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsurancePreAuth'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/preauths/{preauth_id}/decide/:
+    post:
+      operationId: api_v1_insurance_preauths_decide_create
+      description: Record insurer/TPA pre-authorization approval, partial approval,
+        query, or rejection.
+      summary: Record pre-authorization decision & approved cashless limit (FR-INS)
+      parameters:
+      - in: path
+        name: preauth_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InsurancePreAuthDecideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InsurancePreAuthDecideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InsurancePreAuthDecideRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsurancePreAuth'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/preauths/{preauth_id}/submit/:
+    post:
+      operationId: api_v1_insurance_preauths_submit_create
+      description: Submit a pre-authorization request and sync IPD admission preauth
+        status.
+      summary: Submit pre-authorization request to insurer/TPA tracking (FR-INS)
+      parameters:
+      - in: path
+        name: preauth_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsurancePreAuth'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/receivables/:
+    get:
+      operationId: api_v1_insurance_receivables_retrieve
+      description: Insurer-wise open receivables and settled claims summary.
+      summary: Get insurer receivables & settlement summary report (FR-INS)
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/insurance/tpas/:
+    get:
+      operationId: api_v1_insurance_tpas_list
+      description: List or configure Third-Party Administrator (TPA) masters (FR-INS).
+      summary: List TPA masters (FR-INS)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Insurance & TPA
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TpaMaster'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_insurance_tpas_create
+      description: List or configure Third-Party Administrator (TPA) masters (FR-INS).
+      summary: Create or update TPA master (FR-INS)
+      tags:
+      - Insurance & TPA
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TpaUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TpaUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TpaUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TpaMaster'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TpaMaster'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/ipd/admissions/:
     get:
       operationId: api_v1_ipd_admissions_list
@@ -34740,6 +36114,968 @@ components:
         * `in_progress` - in_progress
         * `completed` - completed
         * `cancelled` - cancelled
+    InsClaimDocumentCategoryEnum:
+      enum:
+      - policy_card
+      - id_proof
+      - preauth_form
+      - discharge_summary
+      - final_invoice
+      - clinical_note
+      - diagnostic_report
+      - query_response
+      type: string
+      description: |-
+        * `policy_card` - Insurance Policy / E-Card
+        * `id_proof` - Government Identity Proof
+        * `preauth_form` - Pre-Authorization Form
+        * `discharge_summary` - Discharge Summary
+        * `final_invoice` - Itemized Final Invoice
+        * `clinical_note` - Clinical / Doctor Notes
+        * `diagnostic_report` - Lab / Radiology Report
+        * `query_response` - Insurer Query Response
+    InsClaimReviewDecisionEnum:
+      enum:
+      - under_review
+      - query_raised
+      - approved
+      - rejected
+      type: string
+      description: |-
+        * `under_review` - Under Review
+        * `query_raised` - Query Raised
+        * `approved` - Approved
+        * `rejected` - Rejected
+    InsClaimStatusEnum:
+      enum:
+      - draft
+      - submitted
+      - under_review
+      - query_raised
+      - approved
+      - rejected
+      - resubmitted
+      - settled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `submitted` - Submitted
+        * `under_review` - Under Insurer / TPA Review
+        * `query_raised` - Query Raised
+        * `approved` - Approved for Settlement
+        * `rejected` - Rejected
+        * `resubmitted` - Resubmitted
+        * `settled` - Settled
+    InsEligibilityStatusEnum:
+      enum:
+      - documented_unverified
+      - manual_sighting_recorded
+      - pending_payer_verification
+      - verified_external_payer
+      - rejected
+      type: string
+      description: |-
+        * `documented_unverified` - Documented (Unverified)
+        * `manual_sighting_recorded` - Manual Card Sighting Recorded
+        * `pending_payer_verification` - Pending External Payer Verification
+        * `verified_external_payer` - Verified via External Payer
+        * `rejected` - Rejected
+    InsEligibilityVerificationModeEnum:
+      enum:
+      - manual_card_sighting
+      - staff_documented
+      - external_payer_api
+      type: string
+      description: |-
+        * `manual_card_sighting` - Manual Card / Policy Sighting
+        * `staff_documented` - Staff Documented Coverage Details
+        * `external_payer_api` - External Payer / TPA API
+    InsInsurerTypeEnum:
+      enum:
+      - private_insurer
+      - tpa
+      - corporate_payer
+      - govt_scheme_partner
+      type: string
+      description: |-
+        * `private_insurer` - Private Health Insurer
+        * `tpa` - Third-Party Administrator (TPA)
+        * `corporate_payer` - Corporate Employer Payer
+        * `govt_scheme_partner` - Government Scheme Partner
+    InsPolicyHolderRelationshipEnum:
+      enum:
+      - self
+      - spouse
+      - child
+      - parent
+      - other
+      type: string
+      description: |-
+        * `self` - Self
+        * `spouse` - Spouse
+        * `child` - Child
+        * `parent` - Parent
+        * `other` - Other
+    InsPolicyStatusEnum:
+      enum:
+      - active
+      - expired
+      - suspended
+      - inactive
+      type: string
+      description: |-
+        * `active` - Active
+        * `expired` - Expired
+        * `suspended` - Suspended
+        * `inactive` - Inactive
+    InsPreAuthDecisionEnum:
+      enum:
+      - query_raised
+      - approved
+      - partially_approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `query_raised` - Query Raised
+        * `approved` - Approved
+        * `partially_approved` - Partially Approved
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    InsPreAuthStatusEnum:
+      enum:
+      - draft
+      - submitted
+      - query_raised
+      - approved
+      - partially_approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `submitted` - Submitted to Insurer / TPA
+        * `query_raised` - Query Raised
+        * `approved` - Approved
+        * `partially_approved` - Partially Approved
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    InsSettlementFinancePostingStatusEnum:
+      enum:
+      - pending_fr_fin_posting
+      - posted
+      type: string
+      description: |-
+        * `pending_fr_fin_posting` - Pending FR-FIN Ledger Posting
+        * `posted` - Posted to Finance Ledger
+    InsuranceClaim:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        claim_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        policy:
+          type: string
+          format: uuid
+          readOnly: true
+        insurer:
+          type: string
+          format: uuid
+          readOnly: true
+        insurer_code:
+          type: string
+          readOnly: true
+        tpa:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        invoice:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice_number:
+          type: string
+          readOnly: true
+        preauth:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        is_cashless:
+          type: boolean
+          readOnly: true
+        claimed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        patient_copay_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        copay_collected_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        settled_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        receivable_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InsClaimStatusEnum'
+          readOnly: true
+        resubmission_count:
+          type: integer
+          readOnly: true
+        payer_claim_reference:
+          type: string
+          readOnly: true
+        rejection_reason:
+          type: string
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        settled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        version:
+          type: integer
+          readOnly: true
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/InsuranceClaimDocument'
+          readOnly: true
+        history_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/InsuranceClaimStatusEvent'
+          readOnly: true
+        copay_traces:
+          type: array
+          items:
+            $ref: '#/components/schemas/InsuranceCopayTrace'
+          readOnly: true
+        settlement:
+          allOf:
+          - $ref: '#/components/schemas/InsuranceSettlement'
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - approved_amount
+      - claim_number
+      - claimed_amount
+      - copay_collected_amount
+      - copay_traces
+      - created_at
+      - disallowed_amount
+      - documents
+      - encounter
+      - history_events
+      - hospital
+      - id
+      - insurer
+      - insurer_code
+      - invoice
+      - invoice_number
+      - is_cashless
+      - patient
+      - patient_copay_amount
+      - patient_uhid
+      - payer_claim_reference
+      - policy
+      - preauth
+      - receivable_amount
+      - rejection_reason
+      - resubmission_count
+      - settled_amount
+      - settled_at
+      - settlement
+      - status
+      - submitted_at
+      - tpa
+      - updated_at
+      - version
+    InsuranceClaimCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        policy_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        preauth_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_cashless:
+          type: boolean
+          default: true
+        claimed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - claimed_amount
+      - invoice_id
+      - patient_id
+      - policy_id
+    InsuranceClaimDocument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        document_number:
+          type: string
+          readOnly: true
+        claim:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        document_category:
+          allOf:
+          - $ref: '#/components/schemas/InsClaimDocumentCategoryEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        file_name:
+          type: string
+          readOnly: true
+        mime_type:
+          type: string
+          readOnly: true
+        emr_clinical_note_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        mrd_record_index_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        external_document_file_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        uploaded_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - claim
+      - created_at
+      - document_category
+      - document_number
+      - emr_clinical_note_id
+      - external_document_file_id
+      - file_name
+      - id
+      - mime_type
+      - mrd_record_index_id
+      - patient
+      - title
+      - uploaded_by
+    InsuranceClaimDocumentCreateRequest:
+      type: object
+      properties:
+        document_category:
+          $ref: '#/components/schemas/InsClaimDocumentCategoryEnum'
+        title:
+          type: string
+          minLength: 2
+          maxLength: 180
+        file_name:
+          type: string
+          default: ''
+          maxLength: 200
+        mime_type:
+          type: string
+          default: ''
+          maxLength: 80
+        emr_clinical_note_id:
+          type: string
+          format: uuid
+          nullable: true
+        mrd_record_index_id:
+          type: string
+          format: uuid
+          nullable: true
+        external_document_file_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - document_category
+      - title
+    InsuranceClaimResubmitRequest:
+      type: object
+      properties:
+        claimed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        payer_claim_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        notes:
+          type: string
+          minLength: 3
+      required:
+      - notes
+    InsuranceClaimReviewRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/InsClaimReviewDecisionEnum'
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        patient_copay_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        payer_claim_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        reason_or_notes:
+          type: string
+          default: ''
+      required:
+      - decision
+    InsuranceClaimSettleRequest:
+      type: object
+      properties:
+        settled_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        tds_deducted_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        payment_reference:
+          type: string
+          minLength: 2
+          maxLength: 120
+        settlement_date:
+          type: string
+          format: date
+        post_to_finance:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+      required:
+      - payment_reference
+      - settled_amount
+      - settlement_date
+    InsuranceClaimStatusEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        from_status:
+          type: string
+          readOnly: true
+        to_status:
+          type: string
+          readOnly: true
+        event_type:
+          type: string
+          readOnly: true
+        actor:
+          type: string
+          format: uuid
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        snapshot_json:
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - actor
+      - event_type
+      - from_status
+      - id
+      - notes
+      - occurred_at
+      - snapshot_json
+      - to_status
+    InsuranceClaimSubmitRequest:
+      type: object
+      properties:
+        payer_claim_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        notes:
+          type: string
+          default: ''
+    InsuranceCopayCollectRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethodEnum'
+        transaction_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        notes:
+          type: string
+          default: ''
+          maxLength: 250
+      required:
+      - amount
+      - payment_method
+    InsuranceCopayTrace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        payment:
+          type: string
+          format: uuid
+          readOnly: true
+        payment_number:
+          type: string
+          readOnly: true
+        receipt_number:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - id
+      - payment
+      - payment_number
+      - receipt_number
+    InsuranceEligibility:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        eligibility_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        policy:
+          type: string
+          format: uuid
+          readOnly: true
+        policy_number:
+          type: string
+          readOnly: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        verification_mode:
+          allOf:
+          - $ref: '#/components/schemas/InsEligibilityVerificationModeEnum'
+          readOnly: true
+        eligibility_status:
+          allOf:
+          - $ref: '#/components/schemas/InsEligibilityStatusEnum'
+          readOnly: true
+        is_coverage_approved:
+          type: boolean
+          readOnly: true
+        external_reference:
+          type: string
+          readOnly: true
+        remarks:
+          type: string
+          readOnly: true
+        checked_at:
+          type: string
+          format: date-time
+          readOnly: true
+        checked_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - checked_at
+      - checked_by
+      - created_at
+      - eligibility_number
+      - eligibility_status
+      - encounter
+      - external_reference
+      - hospital
+      - id
+      - is_coverage_approved
+      - patient
+      - patient_uhid
+      - policy
+      - policy_number
+      - remarks
+      - verification_mode
+    InsuranceEligibilityCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        policy_id:
+          type: string
+          format: uuid
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        verification_mode:
+          allOf:
+          - $ref: '#/components/schemas/InsEligibilityVerificationModeEnum'
+          default: staff_documented
+        eligibility_status:
+          allOf:
+          - $ref: '#/components/schemas/InsEligibilityStatusEnum'
+          default: documented_unverified
+        external_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        remarks:
+          type: string
+          default: ''
+      required:
+      - patient_id
+      - policy_id
+    InsurancePreAuth:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        preauth_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        policy:
+          type: string
+          format: uuid
+          readOnly: true
+        insurer:
+          type: string
+          format: uuid
+          readOnly: true
+        insurer_code:
+          type: string
+          readOnly: true
+        tpa:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        eligibility_record:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        is_cashless_requested:
+          type: boolean
+          readOnly: true
+        requested_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        insurer_auth_reference:
+          type: string
+          readOnly: true
+        clinical_justification:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InsPreAuthStatusEnum'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decided_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        decision_notes:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - approved_amount
+      - clinical_justification
+      - created_at
+      - decided_at
+      - decided_by
+      - decision_notes
+      - eligibility_record
+      - encounter
+      - hospital
+      - id
+      - insurer
+      - insurer_auth_reference
+      - insurer_code
+      - is_cashless_requested
+      - patient
+      - patient_uhid
+      - policy
+      - preauth_number
+      - requested_amount
+      - status
+      - submitted_at
+      - tpa
+      - updated_at
+      - version
+    InsurancePreAuthCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        policy_id:
+          type: string
+          format: uuid
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        eligibility_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_cashless_requested:
+          type: boolean
+          default: true
+        requested_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        clinical_justification:
+          type: string
+          minLength: 3
+      required:
+      - clinical_justification
+      - patient_id
+      - policy_id
+      - requested_amount
+    InsurancePreAuthDecideRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/InsPreAuthDecisionEnum'
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        insurer_auth_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        decision_notes:
+          type: string
+          default: ''
+      required:
+      - decision
     InsurancePreauthStatusEnum:
       enum:
       - not_applicable
@@ -34754,6 +37090,208 @@ components:
         * `approved` - Pre-Auth Approved
         * `rejected` - Pre-Auth Rejected
         * `settled` - Settled
+    InsuranceSettlement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        settlement_number:
+          type: string
+          readOnly: true
+        claim:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice:
+          type: string
+          format: uuid
+          readOnly: true
+        insurer:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_amount_snapshot:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        settled_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        tds_deducted_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        patient_copay_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        payment_reference:
+          type: string
+          readOnly: true
+        settlement_date:
+          type: string
+          format: date
+          readOnly: true
+        finance_posting_status:
+          allOf:
+          - $ref: '#/components/schemas/InsSettlementFinancePostingStatusEnum'
+          readOnly: true
+        outbox_event_id:
+          type: string
+          format: uuid
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_amount_snapshot
+      - claim
+      - created_at
+      - disallowed_amount
+      - finance_posting_status
+      - id
+      - insurer
+      - invoice
+      - notes
+      - outbox_event_id
+      - patient_copay_amount
+      - payment_reference
+      - settled_amount
+      - settlement_date
+      - settlement_number
+      - tds_deducted_amount
+    InsurerMaster:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        insurer_code:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        insurer_type:
+          allOf:
+          - $ref: '#/components/schemas/InsInsurerTypeEnum'
+          readOnly: true
+        payer_category:
+          type: string
+          readOnly: true
+        irdai_registration_no:
+          type: string
+          readOnly: true
+        supports_cashless:
+          type: boolean
+          readOnly: true
+        external_adapter_key:
+          type: string
+          readOnly: true
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+        helpline_number:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - contact_email
+      - created_at
+      - external_adapter_key
+      - helpline_number
+      - hospital
+      - id
+      - insurer_code
+      - insurer_type
+      - irdai_registration_no
+      - is_active
+      - name
+      - payer_category
+      - supports_cashless
+      - updated_at
+      - version
+    InsurerUpsertRequest:
+      type: object
+      properties:
+        insurer_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        insurer_type:
+          allOf:
+          - $ref: '#/components/schemas/InsInsurerTypeEnum'
+          default: private_insurer
+        payer_category:
+          type: string
+          minLength: 1
+          default: INSURANCE
+          maxLength: 40
+        irdai_registration_no:
+          type: string
+          default: ''
+          maxLength: 80
+        supports_cashless:
+          type: boolean
+          default: true
+        external_adapter_key:
+          type: string
+          minLength: 1
+          default: fail_closed
+          maxLength: 60
+        contact_email:
+          type: string
+          format: email
+          default: ''
+        helpline_number:
+          type: string
+          default: ''
+          maxLength: 30
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - insurer_code
+      - name
     IntakeOutputCreateRequest:
       type: object
       properties:
@@ -39618,6 +42156,8 @@ components:
       - er.stat_order_created
       - er.triage_critical
       - iam.grant_changed
+      - ins.claim_settled
+      - ins.claim_submitted
       - ipd.admitted
       - ipd.discharge_initiated
       - ipd.discharged
@@ -39675,6 +42215,8 @@ components:
         * `er.stat_order_created` - er.stat_order_created
         * `er.triage_critical` - er.triage_critical
         * `iam.grant_changed` - iam.grant_changed
+        * `ins.claim_settled` - ins.claim_settled
+        * `ins.claim_submitted` - ins.claim_submitted
         * `ipd.admitted` - ipd.admitted
         * `ipd.discharge_initiated` - ipd.discharge_initiated
         * `ipd.discharged` - ipd.discharged
@@ -43113,6 +45655,28 @@ components:
           maxLength: 300
         is_active:
           type: boolean
+    PatchedPatientInsurancePolicyUpdateRequest:
+      type: object
+      properties:
+        tpa_id:
+          type: string
+          format: uuid
+          nullable: true
+        sum_insured:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        copay_percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        valid_to:
+          type: string
+          format: date
+        cashless_eligible:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/InsPolicyStatusEnum'
     PatchedPatientPatchRequestRequest:
       type: object
       description: Permitted demographics and contacts update allow-list (`PATCH /api/v1/patients/{id}/`).
@@ -43767,6 +46331,177 @@ components:
         * `er` - Emergency
         * `portal` - Patient Portal
         * `import` - Approved Import
+    PatientInsurancePolicy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        policy_record_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        insurer:
+          type: string
+          format: uuid
+          readOnly: true
+        insurer_code:
+          type: string
+          readOnly: true
+        tpa:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        tpa_code:
+          type: string
+          nullable: true
+          readOnly: true
+        policy_number:
+          type: string
+          readOnly: true
+        member_id:
+          type: string
+          readOnly: true
+        group_policy_name:
+          type: string
+          readOnly: true
+        plan_name:
+          type: string
+          readOnly: true
+        holder_relationship:
+          allOf:
+          - $ref: '#/components/schemas/InsPolicyHolderRelationshipEnum'
+          readOnly: true
+        sum_insured:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        copay_percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
+        valid_from:
+          type: string
+          format: date
+          readOnly: true
+        valid_to:
+          type: string
+          format: date
+          readOnly: true
+        cashless_eligible:
+          type: boolean
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/InsPolicyStatusEnum'
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - cashless_eligible
+      - copay_percentage
+      - created_at
+      - group_policy_name
+      - holder_relationship
+      - hospital
+      - id
+      - insurer
+      - insurer_code
+      - member_id
+      - patient
+      - patient_uhid
+      - plan_name
+      - policy_number
+      - policy_record_number
+      - status
+      - sum_insured
+      - tpa
+      - tpa_code
+      - updated_at
+      - valid_from
+      - valid_to
+      - version
+    PatientInsurancePolicyCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        insurer_id:
+          type: string
+          format: uuid
+        tpa_id:
+          type: string
+          format: uuid
+          nullable: true
+        policy_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        member_id:
+          type: string
+          default: ''
+          maxLength: 80
+        group_policy_name:
+          type: string
+          default: ''
+          maxLength: 160
+        plan_name:
+          type: string
+          default: ''
+          maxLength: 160
+        holder_relationship:
+          allOf:
+          - $ref: '#/components/schemas/InsPolicyHolderRelationshipEnum'
+          default: self
+        sum_insured:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        copay_percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          default: '0.00'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        cashless_eligible:
+          type: boolean
+          default: true
+      required:
+      - insurer_id
+      - patient_id
+      - policy_number
+      - sum_insured
+      - valid_from
+      - valid_to
     PatientPortalAppointment:
       type: object
       properties:
@@ -48967,6 +51702,94 @@ components:
           type: string
           default: ''
           maxLength: 240
+    TpaMaster:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        tpa_code:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        license_number:
+          type: string
+          readOnly: true
+        insurer:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        insurer_code:
+          type: string
+          nullable: true
+          readOnly: true
+        helpline_number:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - helpline_number
+      - hospital
+      - id
+      - insurer
+      - insurer_code
+      - is_active
+      - license_number
+      - name
+      - tpa_code
+      - updated_at
+      - version
+    TpaUpsertRequest:
+      type: object
+      properties:
+        tpa_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        license_number:
+          type: string
+          default: ''
+          maxLength: 80
+        insurer_id:
+          type: string
+          format: uuid
+          nullable: true
+        helpline_number:
+          type: string
+          default: ''
+          maxLength: 30
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - name
+      - tpa_code
     TransferModeEnum:
       enum:
       - icu_bed_transfer

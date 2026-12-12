@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.medical_records.apps.MedicalRecordsConfig",
     "apps.rural_healthcare.apps.RuralHealthcareConfig",
     "apps.telemedicine.apps.TelemedicineConfig",
+    "apps.insurance.apps.InsuranceConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -384,6 +385,28 @@ SPECTACULAR_SETTINGS = {
         ),
         "TelFollowUpPlanStatusEnum": "apps.opd.models.FollowUpPlanStatus",
         "TelPatientConsentStatusEnum": "apps.patients.models.ConsentStatus",
+        "InsInsurerTypeEnum": "apps.insurance.models.InsurerType",
+        "InsPolicyHolderRelationshipEnum": "apps.insurance.models.PolicyHolderRelationship",
+        "InsPolicyStatusEnum": "apps.insurance.models.PolicyStatus",
+        "InsEligibilityVerificationModeEnum": "apps.insurance.models.EligibilityVerificationMode",
+        "InsEligibilityStatusEnum": "apps.insurance.models.EligibilityStatus",
+        "InsPreAuthStatusEnum": "apps.insurance.models.PreAuthStatus",
+        "InsClaimStatusEnum": "apps.insurance.models.ClaimStatus",
+        "InsClaimDocumentCategoryEnum": "apps.insurance.models.ClaimDocumentCategory",
+        "InsSettlementFinancePostingStatusEnum": "apps.insurance.models.SettlementFinancePostingStatus",
+        "InsPreAuthDecisionEnum": (
+            ("query_raised", "Query Raised"),
+            ("approved", "Approved"),
+            ("partially_approved", "Partially Approved"),
+            ("rejected", "Rejected"),
+            ("cancelled", "Cancelled"),
+        ),
+        "InsClaimReviewDecisionEnum": (
+            ("under_review", "Under Review"),
+            ("query_raised", "Query Raised"),
+            ("approved", "Approved"),
+            ("rejected", "Rejected"),
+        ),
     },
 }
 
