@@ -76,6 +76,13 @@ DEFAULT_SEQUENCE_PREFIXES = {
     "QLT_CAPA": "CAPA",
     "QLT_AUDIT_RUN": "QAUD",
     "RPT_EXPORT": "RPTEXP",
+    "INV_MOV": "INVMOV",
+    "INV_RES": "INVRES",
+    "INV_REQ": "INVREQ",
+    "INV_TRF": "INVTRF",
+    "INV_RET": "INVRET",
+    "INV_VER": "INVVER",
+    "INV_ADJ": "INVADJ",
 }
 
 

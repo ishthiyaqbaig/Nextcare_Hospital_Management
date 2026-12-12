@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.government_schemes.apps.GovernmentSchemesConfig",
     "apps.quality.apps.QualityConfig",
     "apps.reporting.apps.ReportingConfig",
+    "apps.inventory.apps.InventoryConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -432,6 +433,17 @@ SPECTACULAR_SETTINGS = {
         "RptReportKeyEnum": "apps.reporting.models.ReportKey",
         "RptExportFormatEnum": "apps.reporting.models.ReportFormat",
         "RptSourceStatusEnum": "apps.reporting.models.ReportSourceStatus",
+        "InvStoreTypeEnum": "apps.inventory.models.StoreType",
+        "InvStockBatchStatusEnum": "apps.inventory.models.StockBatchStatus",
+        "InvStockMovementTypeEnum": "apps.inventory.models.StockMovementType",
+        "InvReservationStatusEnum": "apps.inventory.models.ReservationStatus",
+        "InvIssueRequestStatusEnum": "apps.inventory.models.IssueRequestStatus",
+        "InvIssueRequestPriorityEnum": "apps.inventory.models.IssueRequestPriority",
+        "InvReturnSourceEnum": "apps.inventory.models.ReturnSource",
+        "InvReturnDispositionEnum": "apps.inventory.models.ReturnDisposition",
+        "InvVerificationStatusEnum": "apps.inventory.models.VerificationStatus",
+        "InvAdjustmentTypeEnum": "apps.inventory.models.AdjustmentType",
+        "InvAdjustmentStatusEnum": "apps.inventory.models.AdjustmentStatus",
     },
 }
 
