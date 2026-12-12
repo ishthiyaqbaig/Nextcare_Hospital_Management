@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from decimal import Decimal
 from io import BytesIO
@@ -520,7 +520,7 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
     target_d = date(2026, 12, 10)
     next_d = date(2026, 12, 11)
     in_win_dt = datetime(2026, 12, 10, 10, 0, tzinfo=IST_ZONE)
-    next_ist_dt = datetime(2026, 12, 10, 19, 0, tzinfo=timezone.utc)  # 00:30 IST on Dec 11
+    next_ist_dt = datetime(2026, 12, 10, 19, 0, tzinfo=UTC)  # 00:30 IST on Dec 11
 
     p1 = env["patient_1"]
     p2 = env["patient_2"]
@@ -895,7 +895,7 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
         medicine_code_snapshot=med.medicine_code,
         medicine_name_snapshot="Paracetamol 500mg",
         dosage_form_snapshot=MedicineDosageForm.TABLET,
-        dose="500",
+        dose=Decimal("500.00"),
         dose_unit="mg",
         route="oral",
         frequency="BD",
@@ -985,7 +985,7 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
         created_by=env["admin_user"],
         updated_by=env["admin_user"],
     )
-    QualityAuditRun.objects.create(
+    audit_run = QualityAuditRun.objects.create(
         audit_run_number=f"QAUD-RPT-{uuid.uuid4().hex[:6]}",
         hospital=hosp,
         template=tpl,
@@ -999,6 +999,7 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
     capa = QualityCapaAction.objects.create(
         capa_number=f"CAPA-RPT-{uuid.uuid4().hex[:6]}",
         hospital=hosp,
+        audit_run=audit_run,
         action_type=CapaActionType.CORRECTIVE,
         title="Fix workflow",
         action_plan="Double check",

@@ -1796,10 +1796,10 @@ def build_department_summaries_report(
             float(run_qs.aggregate(avg=Avg("score_percent"))["avg"] or 0.0), 2
         ),
         "capa_open": capa_qs.exclude(
-            status__in=[CapaStatus.CLOSED, CapaStatus.CANCELLED]
+            status__in=[CapaStatus.VERIFIED, CapaStatus.CANCELLED]
         ).count(),
         "capa_overdue_open": capa_qs.exclude(
-            status__in=[CapaStatus.CLOSED, CapaStatus.CANCELLED]
+            status__in=[CapaStatus.VERIFIED, CapaStatus.CANCELLED]
         )
         .filter(due_date__lt=today_ist)
         .count(),
@@ -2628,6 +2628,7 @@ def _emit_rpt_outbox(
     export_rec: ReportExportRecord,
     correlation_id: uuid.UUID,
 ) -> IntegrationOutbox:
+    now = timezone.now()
     outbox = IntegrationOutbox.objects.create(
         event_type=event_type,
         aggregate_type="ReportExportRecord",
@@ -2645,6 +2646,8 @@ def _emit_rpt_outbox(
             "byte_size": export_rec.byte_size,
             "file_sha256": export_rec.file_sha256,
         },
+        occurred_at=now,
+        available_at=now,
         correlation_id=correlation_id,
     )
     transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
