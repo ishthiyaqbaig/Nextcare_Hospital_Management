@@ -838,7 +838,14 @@ def _resolve_recipient_and_preferences(
             or (rec_user.email if rec_user and rec_user.email else "")
         )
     elif channel in (CommunicationChannel.SMS, CommunicationChannel.WHATSAPP):
-        raw_dest = rec_patient.mobile_number if rec_patient and rec_patient.mobile_number else ""
+        raw_dest = (
+            (
+                (rec_patient.mobile_primary or rec_patient.mobile_secondary or "")
+                if rec_patient
+                else ""
+            )
+            or (rec_user.phone if rec_user and rec_user.phone else "")
+        )
 
     return rec_user, rec_patient, pref, lang, raw_dest
 
@@ -1267,10 +1274,14 @@ def retry_communication_dispatch(
             raw_dest = (
                 rec_patient.email
                 if locked.channel == CommunicationChannel.EMAIL
-                else rec_patient.mobile_number
+                else (rec_patient.mobile_primary or rec_patient.mobile_secondary or "")
             ) or ""
         if not raw_dest and locked.recipient_user_id is not None:
-            raw_dest = locked.recipient_user.email or ""
+            raw_dest = (
+                locked.recipient_user.email
+                if locked.channel == CommunicationChannel.EMAIL
+                else (locked.recipient_user.phone or "")
+            ) or ""
 
         corr_id = getattr(request, "request_id", None) or uuid.uuid4()
         now = timezone.now()
@@ -1781,10 +1792,18 @@ def ingest_domain_communication_event(
                             dispatch.save()
                     else:
                         dest = (
-                            (rec_patient.email if ch == CommunicationChannel.EMAIL else rec_patient.mobile_number)
+                            (
+                                rec_patient.email
+                                if ch == CommunicationChannel.EMAIL
+                                else (rec_patient.mobile_primary or rec_patient.mobile_secondary or "")
+                            )
                             if rec_patient
                             else ""
-                        ) or (rec_user.email if rec_user and ch == CommunicationChannel.EMAIL else "")
+                        ) or (
+                            rec_user.email
+                            if rec_user and ch == CommunicationChannel.EMAIL
+                            else (rec_user.phone or "" if rec_user else "")
+                        )
                         dispatch.destination_masked = mask_destination(ch, dest)
                         _attempt_external_delivery(
                             dispatch=dispatch,

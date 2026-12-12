@@ -149,15 +149,15 @@ def _setup_com_env():
 
     p1 = fx["patient_1"]
     p1.portal_user = fx["pat_user"]
-    p1.mobile_number = "9848011223"
+    p1.mobile_primary = "9848011223"
     p1.email = "patient1@nextcare.local"
     p1.preferred_language = TemplateLanguage.TE
-    p1.save(update_fields=["portal_user", "mobile_number", "email", "preferred_language"])
+    p1.save(update_fields=["portal_user", "mobile_primary", "email", "preferred_language"])
 
     p2 = fx["patient_2"]
-    p2.mobile_number = "9848099887"
+    p2.mobile_primary = "9848099887"
     p2.email = "patient2@nextcare.local"
-    p2.save(update_fields=["mobile_number", "email"])
+    p2.save(update_fields=["mobile_primary", "email"])
 
     r01, _ = Role.objects.get_or_create(
         code="R-01",
@@ -900,7 +900,7 @@ def test_com_retry_delivery_event_dedup_and_transaction_isolation():
         "recipient_patient_id": str(p1.id),
         "language": "en",
         "channels": ["in_app"],
-        "payload": {"receipt_number": "RCP-777"},
+        "payload": {"receipt": "RCP-777", "amount": "500.00"},
     }
     first_ev = admin.post("/api/v1/notifications/events/", ev_payload, format="json")
     assert first_ev.status_code == 201, _err_ctx(first_ev)
@@ -912,7 +912,7 @@ def test_com_retry_delivery_event_dedup_and_transaction_isolation():
     assert _data(second_ev)["deduplicated"] is True
 
     # Trusted producer checks: mismatched payload -> 409, untrusted source -> 400, non-admin -> 403
-    tampered_ev = {**ev_payload, "payload": {"receipt_number": "RCP-888"}}
+    tampered_ev = {**ev_payload, "payload": {"receipt": "RCP-888", "amount": "500.00"}}
     tampered_resp = admin.post("/api/v1/notifications/events/", tampered_ev, format="json")
     assert tampered_resp.status_code == 409, _err_ctx(tampered_resp)
     assert tampered_resp.data["error"]["code"] == "EVENT_PAYLOAD_MISMATCH"
