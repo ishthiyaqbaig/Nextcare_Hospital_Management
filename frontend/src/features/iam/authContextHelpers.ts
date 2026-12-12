@@ -17,7 +17,7 @@ export interface ActiveWorkspaceInfo {
   audience: "staff" | "patient" | "public";
   role_code: string;
   role_name?: string;
-  department_id: string | null;
+  department_id?: string | null;
   department_name?: string | null;
 }
 
@@ -41,6 +41,7 @@ export interface AuthContextValue {
     password: string;
     workspace_slug: string;
   }) => Promise<ActiveWorkspaceInfo>;
+  unifiedLogin: (params: { identifier: string; password: string; audience?: "staff" | "patient" }) => Promise<ActiveWorkspaceInfo>;
   switchWorkspace: (grantId: string) => Promise<void>;
   logout: () => Promise<void>;
 }

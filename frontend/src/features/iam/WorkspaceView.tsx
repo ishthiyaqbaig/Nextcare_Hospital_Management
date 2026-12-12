@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/shared/AppShell";
 import { LoadingState } from "@/components/shared/StateViews";
@@ -30,6 +30,9 @@ import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { PublicCare } from "@/app/PublicCare";
+import { ModuleDashboard, ModuleDirectory } from "@/features/modules/ModuleDashboards";
+import { MODULE_BY_CODE, moduleRouteIsAuthorized } from "@/features/modules/moduleRegistry";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -59,6 +62,8 @@ export function WorkspaceView({
   language?: PreferredLanguage;
 } = {}) {
   const { slug } = useParams();
+  const { moduleId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
   let portal = findPortalBySlug(slug);
@@ -72,8 +77,29 @@ export function WorkspaceView({
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
+  if (portal?.requiresGrant && !portal.tabs.includes("Modules")) {
+    portal = { ...portal, tabs: [...portal.tabs, "Modules"] };
+  }
+  const selectedModule = moduleId ? MODULE_BY_CODE.get(moduleId.toUpperCase()) : undefined;
+  const isModuleRoute = Boolean(moduleId);
+  const isModuleDirectory = !moduleId && location.pathname.endsWith("/modules");
+
+  const authorizedGrant = portal?.requiresGrant
+    ? grants.find((g) => g.workspace_slug === portal.slug)
+    : undefined;
+  const authorizedGrantId = authorizedGrant?.grant_id;
+  useEffect(() => {
+    if (!loading && authorizedGrantId && activeWorkspace?.grant_id !== authorizedGrantId) {
+      void switchWorkspace(authorizedGrantId).catch(() => undefined);
+    }
+  }, [activeWorkspace?.grant_id, authorizedGrantId, loading, switchWorkspace]);
+
   if (!portal) {
     return <Navigate to="/" replace />;
+  }
+
+  if (portal.slug === "public-website") {
+    return moduleId === "WEB" || isModuleDirectory ? <PublicCare /> : <Navigate to="/public" replace />;
   }
 
   if (!portal.requiresGrant) {
@@ -92,12 +118,20 @@ export function WorkspaceView({
     return <Navigate to={`/login/${portal.slug}`} replace />;
   }
 
-  const authorizedGrant = grants.find((g) => g.workspace_slug === portal.slug);
   if (!authorizedGrant) {
     return <Navigate to={`/login/${portal.slug}`} replace />;
   }
 
-  const safeActiveTab = portal.tabs.includes(activeTab) ? activeTab : "Overview";
+  if (isModuleRoute && !moduleRouteIsAuthorized(moduleId ?? "", portal.slug, grants.map((grant) => grant.workspace_slug))) {
+    return <Navigate to={`/portal/${portal.slug}/modules`} replace />;
+  }
+
+  if (activeWorkspace?.grant_id !== authorizedGrant.grant_id) {
+    return <main className="mx-auto w-full max-w-4xl p-6"><LoadingState message={getCoreText(language, "verifyingSession")} /></main>;
+  }
+
+  const routeTab = isModuleRoute || isModuleDirectory ? "Modules" : activeTab === "Modules" ? "Overview" : activeTab;
+  const safeActiveTab = portal.tabs.includes(routeTab) ? routeTab : "Overview";
 
   const handleSwitchGrant = async (grantId: string) => {
     await switchWorkspace(grantId);
@@ -106,6 +140,11 @@ export function WorkspaceView({
       setActiveTab("Overview");
       navigate(`/portal/${target.workspace_slug}`);
     }
+  };
+
+  const handleSelectTab = (tab: string) => {
+    setActiveTab(tab);
+    navigate(tab === "Modules" ? `/portal/${portal.slug}/modules` : `/portal/${portal.slug}`);
   };
 
   return (
@@ -117,12 +156,26 @@ export function WorkspaceView({
       language={language}
       onNavigatePath={(targetPath) => navigate(targetPath)}
       activeTab={safeActiveTab}
-      onSelectTab={setActiveTab}
+      onSelectTab={handleSelectTab}
       grants={grants}
       activeGrantId={authorizedGrant.grant_id}
       onSwitchGrant={handleSwitchGrant}
     >
-      {portal.slug === "administration" ? (
+      {isModuleRoute && selectedModule ? (
+        <ModuleDashboard
+          key={selectedModule.code}
+          module={selectedModule}
+          portal={portal}
+          roleCode={authorizedGrant.role_code}
+          scopeId={authorizedGrant.grant_id}
+          departmentId={authorizedGrant.department_id}
+          language={language}
+          grants={grants}
+          onNavigatePath={navigate}
+        />
+      ) : isModuleDirectory ? (
+        <ModuleDirectory portal={portal} roleCode={authorizedGrant.role_code} />
+      ) : portal.slug === "administration" ? (
         <AdministrationWorkspace
           portal={portal}
           activeTab={safeActiveTab}

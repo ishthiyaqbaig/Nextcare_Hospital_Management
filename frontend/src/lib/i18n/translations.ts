@@ -15,7 +15,7 @@ export const UI_LANGUAGE_STORAGE_KEY = "nextcare.ui.language";
 export function readStoredUiLanguage(): UiLanguage {
   try {
     const raw = window.localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
-    return raw === "te" ? "te" : "en";
+    return raw === "te" ? raw : "en";
   } catch {
     return "en";
   }
@@ -333,7 +333,7 @@ const CORE_STRINGS = {
 export type CoreStringKey = keyof typeof CORE_STRINGS.en;
 
 export function getCoreText(lang: UiLanguage, key: CoreStringKey): string {
-  return CORE_STRINGS[lang]?.[key] ?? CORE_STRINGS.en[key];
+  return CORE_STRINGS[lang][key];
 }
 
 export function getPortalDisplayName(slug: string, fallbackName: string, lang: UiLanguage): string {
@@ -380,6 +380,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     writeStoredUiLanguage(next);
     if (typeof document !== "undefined") {
       document.documentElement.lang = next;
+      document.documentElement.dir = "ltr";
     }
   }, []);
 
@@ -389,6 +390,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       writeStoredUiLanguage(next);
       if (typeof document !== "undefined") {
         document.documentElement.lang = next;
+        document.documentElement.dir = "ltr";
       }
       return next;
     });
@@ -397,6 +399,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.lang = language;
+      document.documentElement.dir = "ltr";
     }
   }, [language]);
 
