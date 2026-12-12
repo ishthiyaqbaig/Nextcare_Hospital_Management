@@ -74,6 +74,7 @@ class StockMovementType(models.TextChoices):
     TRANSFER_OUT = "transfer_out", "Transfer Out"
     TRANSFER_IN = "transfer_in", "Transfer In"
     RETURN_IN = "return_in", "Return In"
+    RETURN_OUT = "return_out", "Return Out (Supplier)"
     QUARANTINE = "quarantine", "Quarantine"
     QUARANTINE_RELEASE = "quarantine_release", "Quarantine Release"
     DISPOSAL = "disposal", "Disposal"

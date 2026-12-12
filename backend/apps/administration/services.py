@@ -83,6 +83,12 @@ DEFAULT_SEQUENCE_PREFIXES = {
     "INV_RET": "INVRET",
     "INV_VER": "INVVER",
     "INV_ADJ": "INVADJ",
+    "PRO_REQ": "PRQ",
+    "PRO_RFQ": "RFQ",
+    "PRO_PO": "PO",
+    "PRO_GRN": "GRN",
+    "PRO_RET": "PRET",
+    "PRO_AP": "PROAP",
 }
 
 

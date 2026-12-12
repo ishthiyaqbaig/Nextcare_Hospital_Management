@@ -774,6 +774,138 @@ def receive_grn_stock_contract(
         }
 
 
+def reverse_procurement_receipt_contract(
+    *,
+    hospital_id: uuid.UUID,
+    store_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    quantity: Decimal,
+    return_id: uuid.UUID,
+    return_number: str,
+    grn_reference: str,
+    reason: str,
+    actor_user_id: uuid.UUID,
+    correlation_id: uuid.UUID,
+) -> dict[str, Any]:
+    """INT-04C: Reverse previously accepted GRN inventory batch stock back to supplier."""
+    now = timezone.now()
+    if quantity <= QTY_ZERO:
+        raise NextCareApiError(
+            code="INVALID_RETURN_QUANTITY",
+            message="Purchase return reversal quantity must be positive.",
+            status_code=400,
+        )
+    _resolve_active_hospital(hospital_id)
+    actor_user = _resolve_contract_actor(actor_user_id)
+    store = (
+        Store.objects.filter(id=store_id, is_active=True)
+        .filter(Q(hospital_id=hospital_id) | Q(hospital__isnull=True))
+        .first()
+    )
+    if store is None:
+        raise NextCareApiError(
+            code="STORE_NOT_FOUND",
+            message="Active inventory store was not found for purchase return reversal.",
+            status_code=404,
+        )
+
+    with transaction.atomic():
+        _lock_store_pair([store.id])
+        batch = (
+            StockBatch.objects.select_for_update()
+            .select_related("inventory_item")
+            .filter(id=batch_id, store=store)
+            .first()
+        )
+        if batch is None:
+            raise NextCareApiError(
+                code="INVENTORY_BATCH_NOT_FOUND",
+                message="Posted inventory batch for this GRN line was not found in target store.",
+                status_code=404,
+            )
+        if batch.status == StockBatchStatus.DISPOSED:
+            raise NextCareApiError(
+                code="BATCH_DISPOSED",
+                message="Disposed stock batch cannot be returned to supplier.",
+                status_code=409,
+            )
+        if batch.available_quantity < quantity or batch.quantity_on_hand < quantity:
+            raise NextCareApiError(
+                code="INSUFFICIENT_AVAILABLE_STOCK_FOR_RETURN",
+                message=(
+                    f"Cannot reverse {quantity} for supplier return; batch available balance is "
+                    f"{batch.available_quantity} (reserved={batch.reserved_quantity})."
+                ),
+                status_code=409,
+            )
+
+        batch.quantity_on_hand = batch.quantity_on_hand - quantity
+        batch.save(update_fields=["quantity_on_hand"])
+
+        mov = _record_batch_movement(
+            batch=batch,
+            store=store,
+            item=batch.inventory_item,
+            movement_type=StockMovementType.RETURN_OUT,
+            quantity_delta=-quantity,
+            actor_user=actor_user,
+            correlation_id=correlation_id,
+            source_module="FR-PRO",
+            reference_type="PurchaseReturn",
+            reference_id=return_id,
+            reference_number=return_number,
+            reason=f"Purchase return reversal ({grn_reference}): {reason}".strip()[:255],
+            occurred_at=now,
+        )
+        record_audit_event(
+            actor_user=actor_user,
+            action="inventory.contract.pro_receipt_reversed",
+            module_code="FR-INV",
+            resource_type="StockMovement",
+            resource_id=mov.id,
+            after_snapshot={
+                "return_number": return_number,
+                "grn_reference": grn_reference,
+                "movement_number": mov.movement_number,
+                "batch_id": str(batch.id),
+                "quantity": str(quantity),
+            },
+        )
+        _emit_outbox_safe_commit(
+            event_type="inventory.stock_returned_out.v1",
+            aggregate_type="StockMovement",
+            aggregate_id=mov.id,
+            payload={
+                "event_id": str(uuid.uuid4()),
+                "movement_id": str(mov.id),
+                "movement_number": mov.movement_number,
+                "store_id": str(store.id),
+                "inventory_item_id": str(batch.inventory_item_id),
+                "batch_id": str(batch.id),
+                "return_number": return_number,
+                "quantity": format(quantity, "f"),
+                "occurred_at": now.isoformat(),
+                "correlation_id": str(correlation_id),
+            },
+            correlation_id=correlation_id,
+            occurred_at=now,
+        )
+        _maybe_emit_low_stock_alert(
+            store=store,
+            item=batch.inventory_item,
+            actor_user=actor_user,
+            correlation_id=correlation_id,
+            trigger_movement_number=mov.movement_number,
+            occurred_at=now,
+        )
+        return {
+            "batch_id": str(batch.id),
+            "movement_id": str(mov.id),
+            "movement_number": mov.movement_number,
+            "remaining_quantity_on_hand": format(batch.quantity_on_hand, "f"),
+        }
+
+
 # ---------------------------------------------------------------------------
 # INT-04D: Reporting Summary Contract (FR-RPT)
 # ---------------------------------------------------------------------------

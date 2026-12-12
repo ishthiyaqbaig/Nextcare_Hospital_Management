@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.quality.apps.QualityConfig",
     "apps.reporting.apps.ReportingConfig",
     "apps.inventory.apps.InventoryConfig",
+    "apps.procurement.apps.ProcurementConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -444,6 +445,15 @@ SPECTACULAR_SETTINGS = {
         "InvVerificationStatusEnum": "apps.inventory.models.VerificationStatus",
         "InvAdjustmentTypeEnum": "apps.inventory.models.AdjustmentType",
         "InvAdjustmentStatusEnum": "apps.inventory.models.AdjustmentStatus",
+        "ProRequisitionStatusEnum": "apps.procurement.models.RequisitionStatus",
+        "ProRfqStatusEnum": "apps.procurement.models.RfqStatus",
+        "ProPurchaseOrderStatusEnum": "apps.procurement.models.PurchaseOrderStatus",
+        "ProReceiptStatusEnum": "apps.procurement.models.ReceiptStatus",
+        "ProReceiptInspectionStatusEnum": "apps.procurement.models.ReceiptInspectionStatus",
+        "ProPurchaseReturnStatusEnum": "apps.procurement.models.PurchaseReturnStatus",
+        "ProReturnConditionSourceEnum": "apps.procurement.models.ReturnConditionSource",
+        "ProSupplierInvoiceMatchStatusEnum": "apps.procurement.models.SupplierInvoiceMatchStatus",
+        "ProApHandoffStatusEnum": "apps.procurement.models.ApHandoffStatus",
     },
 }
 

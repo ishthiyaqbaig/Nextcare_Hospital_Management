@@ -1052,8 +1052,10 @@ def test_inv_verification_dual_control_adjustment_valuation_and_reconciliation()
 
 
 @pytest.mark.django_db
-def test_inv_int04_contracts_ot_phm_pro_and_rpt():
+def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
     import uuid
+
+    from django.apps import apps as django_apps
 
     from apps.common.exceptions import NextCareApiError
 
@@ -1066,6 +1068,7 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt():
         reserve_stock_for_pharmacy_fefo,
         reverse_pharmacy_issue_contract,
     )
+    from .models import StockBatch, StockMovement, StockMovementType
 
     env = _setup_inv_env()
     admin_c = env["admin_client"]
@@ -1209,21 +1212,72 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt():
     assert unstocked_exc.value.status_code == 424
 
     # INT-04C: Procurement GRN fails closed 424 when FR-PRO is uninstalled
-    with pytest.raises(NextCareApiError) as pro_exc:
+    real_is_installed = django_apps.is_installed
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            "apps.inventory.contracts.django_apps.is_installed",
+            lambda label: False if label == "apps.procurement" else real_is_installed(label),
+        )
+        with pytest.raises(NextCareApiError) as pro_exc:
+            receive_grn_stock_contract(
+                hospital_id=env["hospital"].id,
+                store_id=phm_store["id"],
+                item_code="AMOX-500",
+                batch_number="GRN-01",
+                expiry_date=timezone.now().date() + timedelta(days=90),
+                unit_cost=Decimal("5.00"),
+                quantity=Decimal("10.000"),
+                grn_reference="GRN-001",
+                vendor_reference="VEND-01",
+                actor_user_id=env["admin_user"].id,
+                correlation_id=uuid.uuid4(),
+            )
+        assert pro_exc.value.status_code == 424
+    assert not StockBatch.objects.filter(
+        store_id=phm_store["id"], batch_number="GRN-01"
+    ).exists()
+
+    # With FR-PRO installed, authorized GRN intake posts batch/ledger cleanly & blocks invalid lot conflicts
+    grn_out = receive_grn_stock_contract(
+        hospital_id=env["hospital"].id,
+        store_id=phm_store["id"],
+        item_code="AMOX-500",
+        batch_number="GRN-01",
+        expiry_date=timezone.now().date() + timedelta(days=90),
+        unit_cost=Decimal("5.00"),
+        quantity=Decimal("10.000"),
+        grn_reference="GRN-001",
+        vendor_reference="VEND-01",
+        actor_user_id=env["admin_user"].id,
+        correlation_id=uuid.uuid4(),
+    )
+    assert grn_out["movement_number"].startswith("INVMOV-")
+    grn_batch = StockBatch.objects.get(id=grn_out["batch_id"])
+    assert grn_batch.quantity_on_hand == Decimal("10.000")
+    assert StockMovement.objects.filter(
+        id=grn_out["movement_id"],
+        movement_type=StockMovementType.RECEIPT,
+        source_module="FR-PRO",
+    ).exists()
+
+    with pytest.raises(NextCareApiError) as conflict_exc:
         receive_grn_stock_contract(
             hospital_id=env["hospital"].id,
             store_id=phm_store["id"],
             item_code="AMOX-500",
             batch_number="GRN-01",
             expiry_date=timezone.now().date() + timedelta(days=90),
-            unit_cost=Decimal("5.00"),
-            quantity=Decimal("10.000"),
-            grn_reference="GRN-001",
+            unit_cost=Decimal("7.50"),
+            quantity=Decimal("5.000"),
+            grn_reference="GRN-002",
             vendor_reference="VEND-01",
             actor_user_id=env["admin_user"].id,
             correlation_id=uuid.uuid4(),
         )
-    assert pro_exc.value.status_code == 424
+    assert conflict_exc.value.status_code == 409
+    grn_batch.refresh_from_db()
+    assert grn_batch.quantity_on_hand == Decimal("10.000")
+    assert StockMovement.objects.filter(stock_batch=grn_batch).count() == 1
 
     # INT-04D: Reporting summary snapshot
     summary = get_inventory_valuation_and_alert_summary(hospital_id=env["hospital"].id)
