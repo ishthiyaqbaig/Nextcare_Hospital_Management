@@ -982,7 +982,7 @@ def publish_website_service(
     def _work() -> tuple[int, dict[str, Any]]:
         now = timezone.now()
         hl = (
-            WebsiteServiceHighlight.objects.select_for_update()
+            WebsiteServiceHighlight.objects.select_for_update(of=("self",))
             .select_related("department", "service")
             .filter(id=hl_uuid, hospital=hospital)
             .get()

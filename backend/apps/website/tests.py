@@ -313,6 +313,8 @@ def test_web_models_non_deletable_constraints_and_serializers():
     )
     with pytest.raises(PermissionError):
         svc.delete()
+    with pytest.raises(PermissionError):
+        WebsiteServiceHighlight.objects.filter(id=svc.id).delete()
 
     ws_cfg = WebsiteSettings.objects.create(
         hospital=env["hospital"],
@@ -321,6 +323,8 @@ def test_web_models_non_deletable_constraints_and_serializers():
     )
     with pytest.raises(PermissionError):
         ws_cfg.delete()
+    with pytest.raises(PermissionError):
+        WebsiteSettings.objects.filter(id=ws_cfg.id).delete()
 
     enq = PublicEnquiry.objects.create(
         enquiry_number=f"WEQ-{uuid.uuid4().hex[:8].upper()}",
@@ -332,6 +336,8 @@ def test_web_models_non_deletable_constraints_and_serializers():
     )
     with pytest.raises(PermissionError):
         enq.delete()
+    with pytest.raises(PermissionError):
+        PublicEnquiry.objects.filter(id=enq.id).delete()
 
     apt_req = PublicAppointmentRequest.objects.create(
         request_number=f"WAR-{uuid.uuid4().hex[:8].upper()}",
@@ -345,6 +351,8 @@ def test_web_models_non_deletable_constraints_and_serializers():
     )
     with pytest.raises(PermissionError):
         apt_req.delete()
+    with pytest.raises(PermissionError):
+        PublicAppointmentRequest.objects.filter(id=apt_req.id).delete()
 
     with pytest.raises(IntegrityError), transaction.atomic():
         WebsitePage.objects.create(
@@ -545,11 +553,12 @@ def test_web_public_discovery_doctors_services_availability_and_no_phi():
     admin_cli = env["admin_client"]
 
     # Publish settings and pages
-    admin_cli.patch(
+    cfg_res = admin_cli.patch(
         "/api/v1/website/admin/settings/",
         {"consultation_hours_en": "Mon-Sat 09:00-18:00 IST", "status": WebsiteContentStatus.PUBLISHED},
         format="json",
     )
+    assert cfg_res.status_code == 200, _err_ctx(cfg_res)
     p_res = admin_cli.post(
         "/api/v1/website/admin/pages/",
         {
@@ -563,12 +572,13 @@ def test_web_public_discovery_doctors_services_availability_and_no_phi():
         HTTP_IDEMPOTENCY_KEY=f"pg-about-{uuid.uuid4()}",
     )
     assert p_res.status_code == 201, _err_ctx(p_res)
-    admin_cli.post(
+    pub_about_res = admin_cli.post(
         f"/api/v1/website/admin/pages/{_data(p_res)['id']}/publish/",
         {"action": "publish"},
         format="json",
         HTTP_IDEMPOTENCY_KEY=f"pub-about-{uuid.uuid4()}",
     )
+    assert pub_about_res.status_code == 200, _err_ctx(pub_about_res)
 
     # Create active published service highlight + highlight linked to inactive ServiceCatalog
     s1 = admin_cli.post(
@@ -585,12 +595,13 @@ def test_web_public_discovery_doctors_services_availability_and_no_phi():
         HTTP_IDEMPOTENCY_KEY=f"svc1-{uuid.uuid4()}",
     )
     assert s1.status_code == 201, _err_ctx(s1)
-    admin_cli.post(
+    pub_s1_res = admin_cli.post(
         f"/api/v1/website/admin/services/{_data(s1)['id']}/publish/",
         {"action": "publish"},
         format="json",
         HTTP_IDEMPOTENCY_KEY=f"pub-svc1-{uuid.uuid4()}",
     )
+    assert pub_s1_res.status_code == 200, _err_ctx(pub_s1_res)
 
     inactive_svc = ServiceCatalog.objects.create(
         service_code="ARCHIVED-SVC",
@@ -611,12 +622,14 @@ def test_web_public_discovery_doctors_services_availability_and_no_phi():
         format="json",
         HTTP_IDEMPOTENCY_KEY=f"svc2-{uuid.uuid4()}",
     )
-    admin_cli.post(
+    assert s2.status_code == 201, _err_ctx(s2)
+    pub_s2_res = admin_cli.post(
         f"/api/v1/website/admin/services/{_data(s2)['id']}/publish/",
         {"action": "publish"},
         format="json",
         HTTP_IDEMPOTENCY_KEY=f"pub-svc2-{uuid.uuid4()}",
     )
+    assert pub_s2_res.status_code == 200, _err_ctx(pub_s2_res)
     inactive_svc.is_active = False
     inactive_svc.save(update_fields=["is_active"])
 
@@ -675,7 +688,7 @@ def test_web_public_enquiry_and_appointment_request_intake_triage_and_gates():
     rec_cli = env["rec_client"]
 
     # 1. Fail-closed 424 gates when disabled in WebsiteSettings
-    admin_cli.patch(
+    dis_cfg = admin_cli.patch(
         "/api/v1/website/admin/settings/",
         {
             "public_enquiries_enabled": False,
@@ -683,6 +696,7 @@ def test_web_public_enquiry_and_appointment_request_intake_triage_and_gates():
         },
         format="json",
     )
+    assert dis_cfg.status_code == 200, _err_ctx(dis_cfg)
     disabled_enq = anon.post(
         "/api/v1/website/public/enquiries/",
         {
@@ -712,7 +726,7 @@ def test_web_public_enquiry_and_appointment_request_intake_triage_and_gates():
     assert disabled_apt.data["error"]["code"] == "PUBLIC_APPOINTMENT_REQUEST_DISABLED"
 
     # Re-enable public forms
-    admin_cli.patch(
+    en_cfg = admin_cli.patch(
         "/api/v1/website/admin/settings/",
         {
             "public_enquiries_enabled": True,
@@ -720,6 +734,7 @@ def test_web_public_enquiry_and_appointment_request_intake_triage_and_gates():
         },
         format="json",
     )
+    assert en_cfg.status_code == 200, _err_ctx(en_cfg)
 
     # 2. Enquiry validation, idempotent replay/mismatch, notification & Reception resolution
     bad_mobile = anon.post(
@@ -906,26 +921,55 @@ def test_web_transaction_rollback_and_concurrency_safety(monkeypatch):
     env = _setup_web_env()
     anon = env["anon_client"]
 
-    # 1. Transaction rollback: outbox failure rolls back PublicEnquiry creation
+    # 1. Transaction rollback: outbox failure returns canonical 500 and rolls back enquiry,
+    #    sequence, outbox, audit, notification, and idempotency state.
     monkeypatch.setattr(
         "apps.website.services._emit_web_outbox",
         Mock(side_effect=RuntimeError("Outbox DB failure")),
     )
-    before_count = PublicEnquiry.objects.count()
-    with pytest.raises(RuntimeError):
-        anon.post(
+    before_enq_count = PublicEnquiry.objects.count()
+    before_outbox_count = IntegrationOutbox.objects.count()
+    before_audit_count = AuditEvent.objects.count()
+    before_notif_count = Notification.objects.count()
+    before_seq = DocumentNumberSequence.objects.filter(
+        document_type="WEBSITE_ENQUIRY"
+    ).first()
+    before_seq_val = before_seq.current_value if before_seq else None
+    rb_key = f"rb-{uuid.uuid4()}"
+    rb_payload = {
+        "full_name": "Rollback Test",
+        "mobile_number": "9848099887",
+        "subject": "Rollback",
+        "message": "Should roll back completely",
+    }
+    try:
+        rb_res = anon.post(
             "/api/v1/website/public/enquiries/",
-            {
-                "full_name": "Rollback Test",
-                "mobile_number": "9848099887",
-                "subject": "Rollback",
-                "message": "Should roll back completely",
-            },
+            rb_payload,
             format="json",
-            HTTP_IDEMPOTENCY_KEY=f"rb-{uuid.uuid4()}",
+            HTTP_IDEMPOTENCY_KEY=rb_key,
         )
-    assert PublicEnquiry.objects.count() == before_count
-    monkeypatch.undo()
+    finally:
+        monkeypatch.undo()
+    assert rb_res.status_code == 500, _err_ctx(rb_res)
+    assert rb_res.data["error"]["code"] == "INTERNAL_SERVER_ERROR"
+    assert PublicEnquiry.objects.count() == before_enq_count
+    assert IntegrationOutbox.objects.count() == before_outbox_count
+    assert AuditEvent.objects.count() == before_audit_count
+    assert Notification.objects.count() == before_notif_count
+    after_seq = DocumentNumberSequence.objects.filter(
+        document_type="WEBSITE_ENQUIRY"
+    ).first()
+    assert (after_seq.current_value if after_seq else None) == before_seq_val
+
+    retry_res = anon.post(
+        "/api/v1/website/public/enquiries/",
+        rb_payload,
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=rb_key,
+    )
+    assert retry_res.status_code == 201, _err_ctx(retry_res)
+    assert PublicEnquiry.objects.count() == before_enq_count + 1
 
     # 2. Concurrent duplicate public enquiry with same Idempotency-Key -> 1x 201 + 3x 200 replay
     shared_key = f"conc-enq-{uuid.uuid4()}"

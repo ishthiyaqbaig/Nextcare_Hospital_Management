@@ -9,8 +9,20 @@ from apps.administration.models import Department, HospitalProfile, ServiceCatal
 from apps.common.models import BaseUUIDModel
 
 
+class NonDeletableWebsiteQuerySet(models.QuerySet):
+    """Prevent bulk queryset hard-deletion on audited website records (POL-11)."""
+
+    def delete(self):
+        raise PermissionError(
+            f"{self.model.__name__} records cannot be hard-deleted (POL-11 / FR-WEB)."
+        )
+
+
 class NonDeletableWebsiteManager(models.Manager):
     """Prevent bulk queryset hard-deletion on audited website records (POL-11)."""
+
+    def get_queryset(self):
+        return NonDeletableWebsiteQuerySet(self.model, using=self._db)
 
     def delete(self, *args, **kwargs):
         raise PermissionError(
