@@ -10,6 +10,7 @@ import {
   getCoreText,
   getPortalDisplayName,
   getTabDisplayLabel,
+  type DashboardLanguage,
 } from "@/lib/i18n/translations";
 
 import { Sidebar } from "./Sidebar";
@@ -34,7 +35,6 @@ export function AppShell({
   userName,
   roleCode,
   departmentId = null,
-  language = "en",
   onNavigatePath,
   activeTab,
   onSelectTab,
@@ -45,7 +45,8 @@ export function AppShell({
 }: AppShellProps) {
   const { logout } = useAuth();
   const { lang, setLang } = usePreferences();
-  const portalDisplayName = getPortalDisplayName(portal.slug, portal.name, language);
+  const dashboardLanguage = (["en", "te", "hi", "ur"][lang] ?? "en") as DashboardLanguage;
+  const portalDisplayName = getPortalDisplayName(portal.slug, portal.name, dashboardLanguage);
   const [collapsed, setCollapsed] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -64,7 +65,7 @@ export function AppShell({
         grants={grants}
         activeGrantId={activeGrantId}
         onSwitchGrant={onSwitchGrant}
-        language={language}
+        language={dashboardLanguage}
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
       />
@@ -72,10 +73,10 @@ export function AppShell({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-              {getCoreText(language, "workspacePrefix")} / {portalDisplayName.toUpperCase()}
+              {getCoreText(dashboardLanguage, "workspacePrefix")} / {portalDisplayName.toUpperCase()}
             </p>
             <h1 className="text-2xl font-bold text-ink">
-              {getTabDisplayLabel(activeTab, language)}
+              {getTabDisplayLabel(activeTab, dashboardLanguage)}
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -95,7 +96,7 @@ export function AppShell({
               workspaceSlug={portal.slug}
               departmentId={departmentId}
               onNavigatePath={onNavigatePath}
-              language={language}
+              language={dashboardLanguage}
             />
             <div className="relative">
               <button type="button" aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => setProfileOpen((value) => !value)} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-canvas">

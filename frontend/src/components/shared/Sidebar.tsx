@@ -6,7 +6,7 @@ import {
   getPortalDisplayName,
   getTabDisplayLabel,
   useI18n,
-  type UiLanguage,
+  type DashboardLanguage,
 } from "@/lib/i18n/translations";
 
 export interface SidebarProps {
@@ -18,7 +18,7 @@ export interface SidebarProps {
   grants: WorkspaceGrantSummary[];
   activeGrantId: string;
   onSwitchGrant: (grantId: string) => void;
-  language?: UiLanguage;
+  language?: DashboardLanguage;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
 }

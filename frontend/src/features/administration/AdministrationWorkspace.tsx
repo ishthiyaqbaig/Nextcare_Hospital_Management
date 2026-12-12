@@ -14,7 +14,9 @@ import {
   getPortalDisplayTagline,
   useI18n,
   type UiLanguage,
+  type DashboardLanguage,
 } from "@/lib/i18n/translations";
+import { usePreferences } from "@/app/usePreferences";
 
 import {
   createDepartment,
@@ -54,12 +56,12 @@ type ConfigSection =
   | "tariffs"
   | "sequences";
 
-const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string }[] = [
-  { key: "departments", label: "Departments", teLabel: "విభాగాలు" },
-  { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు" },
-  { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా" },
-  { key: "tariffs", label: "Tariffs & Resolve", teLabel: "టారిఫ్ & ధరలు" },
-  { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు" },
+const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string; hiLabel: string; urLabel: string }[] = [
+  { key: "departments", label: "Departments", teLabel: "విభాగాలు", hiLabel: "विभाग", urLabel: "شعبے" },
+  { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు", hiLabel: "विशेषज्ञताएँ", urLabel: "خصوصیات" },
+  { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా", hiLabel: "सेवा सूची", urLabel: "خدمات کا کیٹلاگ" },
+  { key: "tariffs", label: "Tariffs & Resolve", teLabel: "టారిఫ్ & ధరలు", hiLabel: "शुल्क और समाधान", urLabel: "نرخ اور حل" },
+  { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు", hiLabel: "दस्तावेज़ क्रम", urLabel: "دستاویزی سلسلے" },
 ];
 
 const AUDIT_AREAS = [
@@ -85,6 +87,7 @@ const ADMIN_TEXT = {
     roles: "Roles",
     perms: "Permissions",
     auditTotal: "Recorded Audit Events",
+    viewDetails: "View details",
     quickActions: "Quick Governance Links",
     openAccounts: "Accounts & Roles",
     openAudit: "Open Audit Trail",
@@ -115,6 +118,7 @@ const ADMIN_TEXT = {
     roles: "పాత్రలు",
     perms: "అనుమతులు",
     auditTotal: "నమోదైన ఆడిట్ సంఘటనలు",
+    viewDetails: "వివరాలు చూడండి",
     quickActions: "త్వరిత నిర్వహణ లింకులు",
     openAccounts: "ఖాతాలు & పాత్రలు",
     openAudit: "ఆడిట్ లాగ్ చూడండి",
@@ -138,6 +142,20 @@ const ADMIN_TEXT = {
     prev: "మునుపటి",
     next: "తర్వాత",
   },
+  hi: {
+    depts: "विभाग", services: "सेवा सूची", tariffs: "सक्रिय शुल्क", roles: "भूमिकाएँ", perms: "अनुमतियाँ", auditTotal: "दर्ज ऑडिट घटनाएँ", viewDetails: "विवरण देखें",
+    quickActions: "त्वरित प्रशासन लिंक", openAccounts: "खाते और भूमिकाएँ", openAudit: "ऑडिट लॉग खोलें", openConfig: "मुख्य सेटिंग्स",
+    auditTitle: "ऑडिट ट्रेल", auditSubtitle: "सुरक्षित और अपरिवर्तनीय ऑडिट रिकॉर्ड (IST).", auditSearchPlaceholder: "उपयोगकर्ता, कार्रवाई या क्षेत्र खोजें...",
+    allModules: "सभी अस्पताल क्षेत्र", allOutcomes: "सभी परिणाम", refresh: "रीफ़्रेश", loadingAudit: "ऑडिट घटनाएँ लोड हो रही हैं...",
+    emptyAuditTitle: "कोई ऑडिट घटना नहीं मिली", emptyAuditDesc: "रिकॉर्ड देखने के लिए फ़िल्टर बदलें.", colTime: "तारीख और समय (IST)", colActor: "उपयोगकर्ता और भूमिका", colModule: "अस्पताल क्षेत्र", colAction: "कार्रवाई", colResource: "संसाधन", colOutcome: "परिणाम", prev: "पिछला", next: "अगला",
+  },
+  ur: {
+    depts: "شعبے", services: "خدمات کا کیٹلاگ", tariffs: "فعال نرخ", roles: "کردار", perms: "اجازتیں", auditTotal: "درج شدہ آڈٹ واقعات", viewDetails: "تفصیلات دیکھیں",
+    quickActions: "فوری انتظامی لنکس", openAccounts: "اکاؤنٹس اور کردار", openAudit: "آڈٹ لاگ کھولیں", openConfig: "مرکزی ترتیبات",
+    auditTitle: "آڈٹ ٹریل", auditSubtitle: "محفوظ اور ناقابلِ تبدیلی آڈٹ ریکارڈ (IST).", auditSearchPlaceholder: "صارف، کارروائی یا شعبہ تلاش کریں...",
+    allModules: "ہسپتال کے تمام شعبے", allOutcomes: "تمام نتائج", refresh: "ریفریش", loadingAudit: "آڈٹ واقعات لوڈ ہو رہے ہیں...",
+    emptyAuditTitle: "کوئی آڈٹ واقعہ نہیں ملا", emptyAuditDesc: "ریکارڈ دیکھنے کے لیے فلٹر تبدیل کریں۔", colTime: "تاریخ اور وقت (IST)", colActor: "صارف اور کردار", colModule: "ہسپتال شعبہ", colAction: "کارروائی", colResource: "وسیلہ", colOutcome: "نتیجہ", prev: "پچھلا", next: "اگلا",
+  },
 };
 
 export function AdministrationWorkspace({
@@ -152,7 +170,8 @@ export function AdministrationWorkspace({
   onNavigateTab?: (tab: string) => void;
 }) {
   const { language: ctxLang } = useI18n();
-  const lang = language ?? ctxLang;
+  const { lang: preferenceLang } = usePreferences();
+  const lang = (["en", "te", "hi", "ur"][preferenceLang] ?? language ?? ctxLang) as DashboardLanguage;
   const t = ADMIN_TEXT[lang];
   const [configSection, setConfigSection] = useState<ConfigSection>("departments");
   const [loading, setLoading] = useState(true);
@@ -540,7 +559,7 @@ export function AdministrationWorkspace({
                 <button key={metric.label} type="button" onClick={() => { if (metric.section) setConfigSection(metric.section); onNavigateTab?.(metric.tab); }} className="rounded-xl border border-line bg-surface p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                   <p className="text-xs uppercase tracking-wide text-muted">{metric.label}</p>
                   <p className="mt-1 text-2xl font-bold text-ink">{metric.value}</p>
-                  <span className="mt-2 block text-xs text-primary">View details →</span>
+                  <span className="mt-2 block text-xs text-primary">{t.viewDetails} →</span>
                 </button>
               ))}
             </div>
@@ -802,7 +821,7 @@ export function AdministrationWorkspace({
                 variant={configSection === sub.key ? "default" : "secondary"}
                 onClick={() => setConfigSection(sub.key)}
               >
-                {sub.key && (lang === "te" ? sub.teLabel : sub.label)}
+                {sub.key && (lang === "te" ? sub.teLabel : lang === "hi" ? sub.hiLabel : lang === "ur" ? sub.urLabel : sub.label)}
               </Button>
             ))}
           </div>

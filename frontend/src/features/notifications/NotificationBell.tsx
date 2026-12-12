@@ -14,6 +14,7 @@ import {
   markNotificationReadApi,
 } from "./api";
 import type { NotificationItem, NotificationPriority } from "./types";
+import type { DashboardLanguage } from "@/lib/i18n/translations";
 
 const LABELS = {
   en: {
@@ -51,6 +52,12 @@ const LABELS = {
     close: "మూసివేయండి",
     prevPage: "మునుపటి",
     nextPage: "తర్వాత",
+  },
+  hi: {
+    bellLabel: "सूचनाएँ", heading: "कार्यस्थान सूचनाएँ", allTab: "सभी", unreadTab: "अपठित", markAllRead: "सभी को पढ़ा हुआ चिह्नित करें", markRead: "पढ़ा हुआ चिह्नित करें", readBadge: "पढ़ा हुआ", unreadBadge: "अपठित", openAction: "खोलें", loading: "सूचनाएँ लोड हो रही हैं...", emptyTitle: "कोई सूचना नहीं", emptyDescription: "इस कार्यस्थान के लिए आप अद्यतित हैं।", refresh: "सूचनाएँ रीफ़्रेश करें", close: "सूचनाएँ बंद करें", prevPage: "पिछला", nextPage: "अगला",
+  },
+  ur: {
+    bellLabel: "اطلاعات", heading: "ورک اسپیس اطلاعات", allTab: "تمام", unreadTab: "غیر پڑھی", markAllRead: "سب کو پڑھا ہوا نشان زد کریں", markRead: "پڑھا ہوا نشان زد کریں", readBadge: "پڑھا ہوا", unreadBadge: "غیر پڑھی", openAction: "کھولیں", loading: "اطلاعات لوڈ ہو رہی ہیں...", emptyTitle: "کوئی اطلاع نہیں", emptyDescription: "آپ اس ورک اسپیس کے لیے تازہ ترین ہیں۔", refresh: "اطلاعات تازہ کریں", close: "اطلاعات بند کریں", prevPage: "پچھلا", nextPage: "اگلا",
   },
 };
 
@@ -91,7 +98,7 @@ export function NotificationBell({
   workspaceSlug: string;
   departmentId?: string | null;
   onNavigatePath?: (path: string) => void;
-  language?: "en" | "te";
+  language?: DashboardLanguage;
 }) {
   const t = LABELS[language];
   const containerRef = useRef<HTMLDivElement | null>(null);

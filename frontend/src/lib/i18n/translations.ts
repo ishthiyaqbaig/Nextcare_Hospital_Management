@@ -9,6 +9,7 @@ import {
 } from "react";
 
 export type UiLanguage = "en" | "te";
+export type DashboardLanguage = UiLanguage | "hi" | "ur";
 
 export const UI_LANGUAGE_STORAGE_KEY = "nextcare.ui.language";
 
@@ -29,15 +30,27 @@ export function writeStoredUiLanguage(lang: UiLanguage): void {
   }
 }
 
-export const PORTAL_TRANSLATIONS: Record<
-  string,
-  { enName: string; teName: string; enTagline: string; teTagline: string }
-> = {
+type PortalTranslation = {
+  enName: string;
+  teName: string;
+  enTagline: string;
+  teTagline: string;
+  hiName?: string;
+  urName?: string;
+  hiTagline?: string;
+  urTagline?: string;
+};
+
+export const PORTAL_TRANSLATIONS: Record<string, PortalTranslation> = {
   administration: {
     enName: "Administration",
     teName: "పరిపాలన (Administration)",
     enTagline: "Users, access, audit",
     teTagline: "వినియోగదారులు, యాక్సెస్, ఆడిట్",
+    hiName: "प्रशासन",
+    urName: "انتظامیہ",
+    hiTagline: "उपयोगकर्ता, पहुँच और ऑडिट",
+    urTagline: "صارفین، رسائی اور آڈٹ",
   },
   management: {
     enName: "Management",
@@ -179,11 +192,11 @@ export const PORTAL_TRANSLATIONS: Record<
   },
 };
 
-const TAB_TRANSLATIONS: Record<string, { en: string; te: string }> = {
-  Overview: { en: "Overview", te: "అవలోకనం (Overview)" },
-  Accounts: { en: "Accounts", te: "ఖాతాలు & పాత్రలు" },
-  Audit: { en: "Audit", te: "ఆడిట్ లాగ్" },
-  Configuration: { en: "Configuration", te: "సెట్టింగులు" },
+const TAB_TRANSLATIONS: Record<string, { en: string; te: string; hi?: string; ur?: string }> = {
+  Overview: { en: "Overview", te: "అవలోకనం (Overview)", hi: "अवलोकन", ur: "جائزہ" },
+  Accounts: { en: "Accounts", te: "ఖాతాలు & పాత్రలు", hi: "खाते और भूमिकाएँ", ur: "اکاؤنٹس اور کردار" },
+  Audit: { en: "Audit", te: "ఆడిట్ లాగ్", hi: "ऑडिट लॉग", ur: "آڈٹ لاگ" },
+  Configuration: { en: "Configuration", te: "సెట్టింగులు", hi: "सेटिंग्स", ur: "ترتیبات" },
   Patients: { en: "Patients", te: "రోగులు" },
   Appointments: { en: "Appointments", te: "అపాయింట్‌మెంట్లు" },
   Queue: { en: "Queue", te: "క్యూ & టోకెన్లు" },
@@ -332,30 +345,52 @@ const CORE_STRINGS = {
 
 export type CoreStringKey = keyof typeof CORE_STRINGS.en;
 
-export function getCoreText(lang: UiLanguage, key: CoreStringKey): string {
-  return CORE_STRINGS[lang][key];
+const EXTRA_CORE_STRINGS: Record<Exclude<DashboardLanguage, UiLanguage>, Partial<Record<CoreStringKey, string>>> = {
+  hi: {
+    workspacePrefix: "कार्यस्थान",
+    heroEyebrow: "एकीकृत देखभाल • एक अस्पताल",
+    switchWorkspace: "कार्यस्थान बदलें",
+    signOut: "साइन आउट",
+  },
+  ur: {
+    workspacePrefix: "ورک اسپیس",
+    heroEyebrow: "مربوط نگہداشت • ایک ہسپتال",
+    switchWorkspace: "ورک اسپیس تبدیل کریں",
+    signOut: "سائن آؤٹ",
+  },
+};
+
+export function getCoreText(lang: DashboardLanguage, key: CoreStringKey): string {
+  if (lang === "en" || lang === "te") return CORE_STRINGS[lang][key];
+  return EXTRA_CORE_STRINGS[lang][key] ?? CORE_STRINGS.en[key];
 }
 
-export function getPortalDisplayName(slug: string, fallbackName: string, lang: UiLanguage): string {
+export function getPortalDisplayName(slug: string, fallbackName: string, lang: DashboardLanguage): string {
   const entry = PORTAL_TRANSLATIONS[slug];
   if (!entry) return fallbackName;
-  return lang === "te" ? entry.teName : entry.enName;
+  if (lang === "te") return entry.teName;
+  if (lang === "hi") return entry.hiName ?? entry.enName;
+  if (lang === "ur") return entry.urName ?? entry.enName;
+  return entry.enName;
 }
 
 export function getPortalDisplayTagline(
   slug: string,
   fallbackTagline: string,
-  lang: UiLanguage,
+  lang: DashboardLanguage,
 ): string {
   const entry = PORTAL_TRANSLATIONS[slug];
   if (!entry) return fallbackTagline;
-  return lang === "te" ? entry.teTagline : entry.enTagline;
+  if (lang === "te") return entry.teTagline;
+  if (lang === "hi") return entry.hiTagline ?? entry.enTagline;
+  if (lang === "ur") return entry.urTagline ?? entry.enTagline;
+  return entry.enTagline;
 }
 
-export function getTabDisplayLabel(tabKey: string, lang: UiLanguage): string {
+export function getTabDisplayLabel(tabKey: string, lang: DashboardLanguage): string {
   const entry = TAB_TRANSLATIONS[tabKey];
   if (!entry) return tabKey;
-  return lang === "te" ? entry.te : entry.en;
+  return entry[lang] ?? entry.en;
 }
 
 interface I18nContextValue {
