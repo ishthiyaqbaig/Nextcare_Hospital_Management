@@ -1608,6 +1608,38 @@ def dispatch_assisted_telemedicine_fail_closed(request, request_id_raw: str) -> 
             status_code=424,
         )
 
+    from apps.telemedicine.contracts import dispatch_rural_assisted_request
+
+    with transaction.atomic():
+        locked = AssistedTelemedicineRequest.objects.select_for_update().get(id=tel_req.id)
+        if locked.status != TelemedicineAssistStatus.PENDING_FR_TEL_DISPATCH:
+            raise NextCareApiError(
+                code="INVALID_TELEMEDICINE_STATUS",
+                message="Assisted telemedicine request is not awaiting dispatch.",
+                status_code=409,
+            )
+        consult = dispatch_rural_assisted_request(
+            request=request, rural_request=locked, actor=actor
+        )
+        locked.status = TelemedicineAssistStatus.DISPATCHED
+        locked.save(update_fields=["status", "updated_at"])
+        record_audit_event(
+            request=request,
+            actor_user=actor.user,
+            actor_role_code=actor.role_code,
+            action="rur.telemedicine.dispatched",
+            module_code="FR-RUR",
+            resource_type="AssistedTelemedicineRequest",
+            resource_id=locked.id,
+            outcome=AuditOutcome.SUCCESS,
+            after_snapshot={
+                "patient_id": str(locked.patient_id),
+                "telemedicine_consultation_id": str(consult.id),
+                "consultation_number": consult.consultation_number,
+            },
+        )
+        return consult
+
 
 def _regional_instruction_lines(patient: Patient, follow_ups: list, referrals: list) -> dict[str, list[str]]:
     en = [

@@ -24649,6 +24649,992 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/telemedicine/availability/:
+    get:
+      operationId: api_v1_telemedicine_availability_retrieve
+      description: Doctor slot availability for teleconsultations (reuses FR-APT availability
+        engine).
+      summary: Get teleconsultation doctor slot availability (reuses FR-APT)
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: doctor_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/bookings/:
+    post:
+      operationId: api_v1_telemedicine_bookings_create
+      description: Book scheduled or patient-requested teleconsultation reusing FR-APT
+        slots.
+      summary: Book teleconsultation backed by FR-APT Appointment & PatientConsent
+        (FR-TEL)
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicineBookingCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicineBookingCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicineBookingCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/bookings/{consultation_id}/approve/:
+    post:
+      operationId: api_v1_telemedicine_bookings_approve_create
+      description: Receptionist/staff approval for portal-requested teleconsultations.
+      summary: Approve requested teleconsultation booking (reception/admin only)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/consents/:
+    get:
+      operationId: api_v1_telemedicine_consents_list
+      description: List or capture purpose-specific telemedicine consent via canonical
+        FR-PAT PatientConsent.
+      summary: List purpose-specific telemedicine consent records (FR-TEL / FR-PAT)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TelemedicineConsentRecord'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_telemedicine_consents_create
+      description: List or capture purpose-specific telemedicine consent via canonical
+        FR-PAT PatientConsent.
+      summary: Capture granted telemedicine consent record (FR-TEL / FR-PAT)
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicineConsentCaptureRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicineConsentCaptureRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicineConsentCaptureRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsentRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsentRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/consents/{consent_id}/withdraw/:
+    post:
+      operationId: api_v1_telemedicine_consents_withdraw_create
+      description: Withdraw teleconsultation consent and revoke active participant
+        tokens immediately.
+      summary: Withdraw telemedicine consent and revoke session tokens (FR-TEL)
+      parameters:
+      - in: path
+        name: consent_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicineConsentWithdrawRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicineConsentWithdrawRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicineConsentWithdrawRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsentRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/history/:
+    get:
+      operationId: api_v1_telemedicine_history_list
+      description: Longitudinal patient teleconsultation history.
+      summary: List longitudinal patient teleconsultation history (FR-TEL)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/providers/:
+    get:
+      operationId: api_v1_telemedicine_providers_list
+      description: List or configure hospital video provider metadata & regulatory
+        approval status.
+      summary: List telemedicine video provider & regulatory configs (FR-TEL)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TelemedicineProviderConfig'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_telemedicine_providers_create
+      description: List or configure hospital video provider metadata & regulatory
+        approval status.
+      summary: Configure telemedicine video provider & regulatory reference (FR-TEL)
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicineProviderConfigUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicineProviderConfigUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicineProviderConfigUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineProviderConfig'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineProviderConfig'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/:
+    get:
+      operationId: api_v1_telemedicine_sessions_list
+      description: List scoped teleconsultation sessions.
+      summary: List teleconsultations scoped to caller portal/department/patient (FR-TEL)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/:
+    get:
+      operationId: api_v1_telemedicine_sessions_retrieve
+      description: Retrieve a single authorized teleconsultation record.
+      summary: Get teleconsultation detail without leaking session join secrets (FR-TEL)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/cancel/:
+    post:
+      operationId: api_v1_telemedicine_sessions_cancel_create
+      description: Cancel an unstarted teleconsultation booking & free its FR-APT
+        doctor slot.
+      summary: Cancel scheduled/requested teleconsultation booking (FR-TEL)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicineCancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicineCancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicineCancelRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/clinical-note/:
+    post:
+      operationId: api_v1_telemedicine_sessions_clinical_note_create
+      description: Record canonical FR-EMR clinical note anchored to active teleconsultation
+        Encounter.
+      summary: Record canonical EMR clinical note for teleconsultation Encounter (FR-TEL
+        / FR-EMR)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClinicalNoteCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClinicalNoteCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClinicalNoteCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/complete/:
+    post:
+      operationId: api_v1_telemedicine_sessions_complete_create
+      description: Complete live teleconsultation, finalize notes, schedule optional
+        follow-up & bill once.
+      summary: Complete teleconsultation, finalize EMR notes & emit single billing
+        charge (FR-TEL)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicineCompleteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicineCompleteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicineCompleteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/follow-up/:
+    post:
+      operationId: api_v1_telemedicine_sessions_follow_up_create
+      description: Schedule canonical OPD follow-up guidance linked to the teleconsultation
+        Encounter.
+      summary: Schedule canonical OpdFollowUpPlan for teleconsultation (FR-TEL / FR-OPD)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicineFollowUpCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicineFollowUpCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicineFollowUpCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineFollowUpPlan'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/join-token/:
+    post:
+      operationId: api_v1_telemedicine_sessions_join_token_create
+      description: Issue short-lived scoped participant join token for authorized
+        participants.
+      summary: Issue short-lived participant join access token (FR-TEL)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineJoinTokenResponse'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/prescription/:
+    post:
+      operationId: api_v1_telemedicine_sessions_prescription_create
+      description: Create canonical FR-RX prescription anchored to active teleconsultation
+        Encounter.
+      summary: Create canonical Prescription on teleconsultation Encounter (FR-TEL
+        / FR-RX)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemedicinePrescriptionCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemedicinePrescriptionCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemedicinePrescriptionCreateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/telemedicine/sessions/{consultation_id}/start/:
+    post:
+      operationId: api_v1_telemedicine_sessions_start_create
+      description: Assigned R-03 practitioner starts live session via documented video-provider
+        adapter.
+      summary: Start teleconsultation session (fails closed 424 when provider/regulatory
+        unready)
+      parameters:
+      - in: path
+        name: consultation_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Telemedicine
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemedicineConsultation'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/website/admin/appointment-requests/:
     get:
       operationId: api_v1_website_admin_appointment_requests_list
@@ -28735,7 +29721,7 @@ components:
           type: string
           maxLength: 50
         consent_status:
-          $ref: '#/components/schemas/ConsentOutputConsentStatusEnum'
+          $ref: '#/components/schemas/TelPatientConsentStatusEnum'
         captured_at:
           type: string
           format: date-time
@@ -28766,16 +29752,6 @@ components:
       - consent_status
       - consent_type
       - id
-    ConsentOutputConsentStatusEnum:
-      enum:
-      - granted
-      - denied
-      - withdrawn
-      type: string
-      description: |-
-        * `granted` - Granted
-        * `denied` - Denied
-        * `withdrawn` - Withdrawn
     ConsentWithdrawRequest:
       type: object
       properties:
@@ -38674,6 +39650,9 @@ components:
       - rur.referral_created
       - rx.finalized
       - sys.processing_failure
+      - tel.booking_requested
+      - tel.session_completed
+      - tel.session_ready
       type: string
       description: |-
         * `adm.master_changed` - adm.master_changed
@@ -38728,6 +39707,9 @@ components:
         * `rur.referral_created` - rur.referral_created
         * `rx.finalized` - rx.finalized
         * `sys.processing_failure` - sys.processing_failure
+        * `tel.booking_requested` - tel.booking_requested
+        * `tel.session_completed` - tel.session_completed
+        * `tel.session_ready` - tel.session_ready
     NotificationMarkAllReadRequestRequest:
       type: object
       properties:
@@ -39740,7 +40722,7 @@ components:
         warning_signs:
           type: string
         status:
-          $ref: '#/components/schemas/OpdFollowUpPlanStatusEnum'
+          $ref: '#/components/schemas/TelFollowUpPlanStatusEnum'
         created_at:
           type: string
           format: date-time
@@ -39761,16 +40743,6 @@ components:
       - instructions
       - patient_id
       - updated_at
-    OpdFollowUpPlanStatusEnum:
-      enum:
-      - scheduled
-      - completed
-      - cancelled
-      type: string
-      description: |-
-        * `scheduled` - Scheduled
-        * `completed` - Completed
-        * `cancelled` - Cancelled
     OpdFollowUpPlanUpsertRequest:
       type: object
       properties:
@@ -47311,6 +48283,658 @@ components:
       - service_id
       - tariff_id
       - unit_price
+    TelBookingModeEnum:
+      enum:
+      - scheduled
+      - portal_requested
+      - assisted_rural
+      type: string
+      description: |-
+        * `scheduled` - Scheduled Counter / Staff Booking
+        * `portal_requested` - Patient Portal Request
+        * `assisted_rural` - Assisted Rural Intake (FR-RUR)
+    TelConsentCaptureTypeEnum:
+      enum:
+      - telemedicine
+      - telemedicine_assisted
+      type: string
+      description: |-
+        * `telemedicine` - Telemedicine Video Consultation
+        * `telemedicine_assisted` - Assisted Telemedicine Consultation
+    TelConsultationStatusEnum:
+      enum:
+      - requested
+      - confirmed
+      - ready
+      - in_session
+      - completed
+      - cancelled
+      - no_show
+      - failed
+      type: string
+      description: |-
+        * `requested` - Requested (Pending Approval)
+        * `confirmed` - Confirmed
+        * `ready` - Ready for Session
+        * `in_session` - In Live Session
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+        * `no_show` - No Show
+        * `failed` - Provider / Technical Failure
+    TelFollowUpPlanStatusEnum:
+      enum:
+      - scheduled
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    TelModalityEnum:
+      enum:
+      - video
+      - audio_fallback
+      type: string
+      description: |-
+        * `video` - Video Consultation
+        * `audio_fallback` - Audio / Low-Bandwidth Fallback
+    TelParticipantRoleEnum:
+      enum:
+      - doctor
+      - patient
+      - rural_coordinator
+      type: string
+      description: |-
+        * `doctor` - Practitioner (Doctor)
+        * `patient` - Patient / Authorized Portal User
+        * `rural_coordinator` - Assisted Rural Coordinator
+    TelPatientConsentStatusEnum:
+      enum:
+      - granted
+      - denied
+      - withdrawn
+      type: string
+      description: |-
+        * `granted` - Granted
+        * `denied` - Denied
+        * `withdrawn` - Withdrawn
+    TelemedicineBookingCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        doctor_id:
+          type: string
+          format: uuid
+        department_id:
+          type: string
+          format: uuid
+        consent_record_id:
+          type: string
+          format: uuid
+        provider_config_id:
+          type: string
+          format: uuid
+          nullable: true
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+          nullable: true
+        service_code:
+          type: string
+          default: ''
+          maxLength: 60
+        payer_category:
+          type: string
+          default: SELF_PAY
+          maxLength: 40
+        modality:
+          allOf:
+          - $ref: '#/components/schemas/TelModalityEnum'
+          default: video
+        chief_complaint:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - consent_record_id
+      - department_id
+      - doctor_id
+      - start_at
+    TelemedicineCancelRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+      required:
+      - reason
+    TelemedicineChargeTrace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        charge_key:
+          type: string
+          readOnly: true
+        service_code:
+          type: string
+          readOnly: true
+        amount_snapshot:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+        outbox_event_id:
+          type: string
+          format: uuid
+          readOnly: true
+        is_reversed:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount_snapshot
+      - charge_key
+      - created_at
+      - id
+      - is_reversed
+      - outbox_event_id
+      - service_code
+    TelemedicineCompleteRequest:
+      type: object
+      properties:
+        clinical_summary:
+          type: string
+          default: ''
+        follow_up_date:
+          type: string
+          format: date
+          nullable: true
+        follow_up_instructions:
+          type: string
+          default: ''
+        follow_up_warning_signs:
+          type: string
+          default: ''
+        issue_billing_charge:
+          type: boolean
+          default: true
+    TelemedicineConsentCaptureRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        consent_type:
+          allOf:
+          - $ref: '#/components/schemas/TelConsentCaptureTypeEnum'
+          default: telemedicine
+        witness_name:
+          type: string
+          default: ''
+          maxLength: 160
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+    TelemedicineConsentRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        consent_type:
+          type: string
+        consent_status:
+          $ref: '#/components/schemas/TelPatientConsentStatusEnum'
+        captured_at:
+          type: string
+          format: date-time
+        witness_name:
+          type: string
+          nullable: true
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+        withdrawn_at:
+          type: string
+          format: date-time
+          nullable: true
+        withdrawal_reason:
+          type: string
+          nullable: true
+      required:
+      - captured_at
+      - consent_status
+      - consent_type
+      - id
+      - patient
+      - valid_until
+      - withdrawal_reason
+      - withdrawn_at
+      - witness_name
+    TelemedicineConsentWithdrawRequest:
+      type: object
+      properties:
+        withdrawal_reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+      required:
+      - withdrawal_reason
+    TelemedicineConsultation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        consultation_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        doctor:
+          type: string
+          format: uuid
+          readOnly: true
+        doctor_registration_number:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        appointment:
+          type: string
+          format: uuid
+          readOnly: true
+        appointment_number:
+          type: string
+          readOnly: true
+        appointment_start_at:
+          type: string
+          format: date-time
+          readOnly: true
+        appointment_end_at:
+          type: string
+          format: date-time
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter_number:
+          type: string
+          nullable: true
+          readOnly: true
+        rural_request:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        consent_record:
+          type: string
+          format: uuid
+          readOnly: true
+        consent_status:
+          type: string
+          readOnly: true
+        provider_config:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        service:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        service_code:
+          type: string
+          readOnly: true
+        payer_category:
+          type: string
+          readOnly: true
+        booking_mode:
+          allOf:
+          - $ref: '#/components/schemas/TelBookingModeEnum'
+          readOnly: true
+        modality:
+          allOf:
+          - $ref: '#/components/schemas/TelModalityEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/TelConsultationStatusEnum'
+          readOnly: true
+        provider_adapter_key:
+          type: string
+          readOnly: true
+        external_room_ref:
+          type: string
+          readOnly: true
+        chief_complaint:
+          type: string
+          readOnly: true
+        clinical_summary:
+          type: string
+          readOnly: true
+        cancellation_reason:
+          type: string
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        ended_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        version:
+          type: integer
+          readOnly: true
+        charge_trace:
+          allOf:
+          - $ref: '#/components/schemas/TelemedicineChargeTrace'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - appointment
+      - appointment_end_at
+      - appointment_number
+      - appointment_start_at
+      - booking_mode
+      - cancellation_reason
+      - charge_trace
+      - chief_complaint
+      - clinical_summary
+      - consent_record
+      - consent_status
+      - consultation_number
+      - created_at
+      - department
+      - department_code
+      - department_name
+      - doctor
+      - doctor_registration_number
+      - encounter
+      - encounter_number
+      - ended_at
+      - external_room_ref
+      - hospital
+      - id
+      - modality
+      - patient
+      - patient_name
+      - patient_uhid
+      - payer_category
+      - provider_adapter_key
+      - provider_config
+      - rural_request
+      - service
+      - service_code
+      - started_at
+      - status
+      - updated_at
+      - version
+    TelemedicineFollowUpCreateRequest:
+      type: object
+      properties:
+        follow_up_date:
+          type: string
+          format: date
+        instructions:
+          type: string
+          minLength: 3
+        warning_signs:
+          type: string
+          default: ''
+      required:
+      - follow_up_date
+      - instructions
+    TelemedicineFollowUpPlan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        encounter:
+          type: string
+          format: uuid
+        patient:
+          type: string
+          format: uuid
+        doctor:
+          type: string
+          format: uuid
+        department:
+          type: string
+          format: uuid
+        follow_up_date:
+          type: string
+          format: date
+        instructions:
+          type: string
+        warning_signs:
+          type: string
+        status:
+          $ref: '#/components/schemas/TelFollowUpPlanStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - department
+      - doctor
+      - encounter
+      - follow_up_date
+      - id
+      - instructions
+      - patient
+      - status
+      - warning_signs
+    TelemedicineJoinTokenResponse:
+      type: object
+      properties:
+        consultation_id:
+          type: string
+          format: uuid
+        consultation_number:
+          type: string
+        role_type:
+          $ref: '#/components/schemas/TelParticipantRoleEnum'
+        adapter_key:
+          type: string
+        external_room_ref:
+          type: string
+        participant_token:
+          type: string
+        participant_join_endpoint:
+          type: string
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - adapter_key
+      - consultation_id
+      - consultation_number
+      - expires_at
+      - external_room_ref
+      - participant_join_endpoint
+      - participant_token
+      - role_type
+    TelemedicinePrescriptionCreateRequest:
+      type: object
+      description: Teleconsultation-scoped prescription input (encounter/patient/dept
+        derived from session).
+      properties:
+        clinical_instructions:
+          type: string
+          default: ''
+          maxLength: 2000
+        valid_until:
+          type: string
+          format: date
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrescriptionItemInputRequest'
+    TelemedicineProviderConfig:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        provider_code:
+          type: string
+          readOnly: true
+        provider_name:
+          type: string
+          readOnly: true
+        adapter_key:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        is_regulatory_approved:
+          type: boolean
+          readOnly: true
+        regulatory_reference:
+          type: string
+          readOnly: true
+        supports_recording:
+          type: boolean
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        approved_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - adapter_key
+      - approved_at
+      - approved_by
+      - created_at
+      - hospital
+      - id
+      - is_active
+      - is_regulatory_approved
+      - notes
+      - provider_code
+      - provider_name
+      - regulatory_reference
+      - supports_recording
+      - updated_at
+      - version
+    TelemedicineProviderConfigUpsertRequest:
+      type: object
+      properties:
+        provider_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        provider_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        adapter_key:
+          type: string
+          minLength: 1
+          default: fail_closed
+          maxLength: 60
+        is_active:
+          type: boolean
+          default: true
+        is_regulatory_approved:
+          type: boolean
+          default: false
+        regulatory_reference:
+          type: string
+          default: ''
+          maxLength: 160
+        supports_recording:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+      required:
+      - provider_code
+      - provider_name
     TemporaryErPatientInputRequest:
       type: object
       properties:

@@ -133,6 +133,8 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "RuralReferralTrack": "rural_referral",
     "rural_sync_batch": "rural_sync_batch",
     "DowntimeSyncBatch": "rural_sync_batch",
+    "telemedicine_consultation": "telemedicine_consultation",
+    "TelemedicineConsultation": "telemedicine_consultation",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -195,6 +197,8 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "rur.camp.updated": frozenset({"rural_camp"}),
     "rur.referral.updated": frozenset({"rural_referral"}),
     "rur.sync_batch.updated": frozenset({"rural_sync_batch"}),
+    "tel.consultation.updated": frozenset({"telemedicine_consultation"}),
+    "tel.session.updated": frozenset({"telemedicine_consultation"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -366,6 +370,18 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     ),
     "rural_sync_batch": frozenset(
         {"received", "reconciled", "partial_conflicts", "failed"}
+    ),
+    "telemedicine_consultation": frozenset(
+        {
+            "requested",
+            "confirmed",
+            "ready",
+            "in_session",
+            "completed",
+            "cancelled",
+            "no_show",
+            "failed",
+        }
     ),
 }
 

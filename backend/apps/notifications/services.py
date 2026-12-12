@@ -85,6 +85,9 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "rur.camp_registered",
         "rur.downtime_conflict",
         "rur.referral_created",
+        "tel.booking_requested",
+        "tel.session_ready",
+        "tel.session_completed",
     }
 )
 
