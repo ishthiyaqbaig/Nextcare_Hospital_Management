@@ -194,6 +194,23 @@ class Command(BaseCommand):
             ("FR-ADM", "tariff", PermissionAction.CONFIGURE),
             ("FR-ADM", "document_sequences", PermissionAction.VIEW),
             ("FR-ADM", "document_sequences", PermissionAction.CONFIGURE),
+            ("FR-PRO", "suppliers", PermissionAction.VIEW),
+            ("FR-PRO", "suppliers", PermissionAction.CREATE),
+            ("FR-PRO", "requisitions", PermissionAction.VIEW),
+            ("FR-PRO", "requisitions", PermissionAction.CREATE),
+            ("FR-PRO", "requisitions", PermissionAction.UPDATE),
+            ("FR-PRO", "requisitions", PermissionAction.APPROVE),
+            ("FR-PRO", "quotations", PermissionAction.VIEW),
+            ("FR-PRO", "quotations", PermissionAction.CREATE),
+            ("FR-PRO", "purchase_orders", PermissionAction.VIEW),
+            ("FR-PRO", "purchase_orders", PermissionAction.CREATE),
+            ("FR-PRO", "purchase_orders", PermissionAction.UPDATE),
+            ("FR-PRO", "purchase_orders", PermissionAction.APPROVE),
+            ("FR-PRO", "goods_receipts", PermissionAction.VIEW),
+            ("FR-PRO", "goods_receipts", PermissionAction.CREATE),
+            ("FR-PRO", "inspections", PermissionAction.CREATE),
+            ("FR-PRO", "supplier_invoices", PermissionAction.VIEW),
+            ("FR-PRO", "supplier_invoices", PermissionAction.CREATE),
             ("FR-IAM", "roles", PermissionAction.VIEW),
             ("FR-IAM", "permissions", PermissionAction.VIEW),
             ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS),
@@ -627,6 +644,30 @@ class Command(BaseCommand):
             ("R-15", ("FR-ER", "billing_exception", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-ER", "reconciliation", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
+        procurement_resources = (
+            "suppliers",
+            "requisitions",
+            "quotations",
+            "purchase_orders",
+            "goods_receipts",
+            "inspections",
+            "supplier_invoices",
+        )
+        for resource in procurement_resources:
+            role_perm_matrix.append(
+                ("R-13", ("FR-PRO", resource, PermissionAction.VIEW), ScopeType.HOSPITAL)
+            )
+        for resource in ("suppliers", "requisitions", "quotations", "purchase_orders", "goods_receipts", "supplier_invoices"):
+            role_perm_matrix.append(
+                ("R-13", ("FR-PRO", resource, PermissionAction.CREATE), ScopeType.HOSPITAL)
+            )
+        for resource in ("requisitions", "purchase_orders"):
+            role_perm_matrix.append(
+                ("R-13", ("FR-PRO", resource, PermissionAction.UPDATE), ScopeType.HOSPITAL)
+            )
+        role_perm_matrix.append(
+            ("R-13", ("FR-PRO", "inspections", PermissionAction.CREATE), ScopeType.HOSPITAL)
+        )
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(
                 role=roles[role_code],

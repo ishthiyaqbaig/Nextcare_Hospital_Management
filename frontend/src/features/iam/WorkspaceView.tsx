@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
+import { ProcurementWorkspace } from "@/features/procurement/ProcurementWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
@@ -134,6 +135,8 @@ export function WorkspaceView({
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "supply-chain" && safeActiveTab !== "Stock" ? (
+        <ProcurementWorkspace activeTab={safeActiveTab} language={language} />
       ) : portal.slug === "reception" && safeActiveTab === "Overview" ? (
         <ReceptionOverviewPanel
           portal={portal}

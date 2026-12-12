@@ -1,0 +1,91 @@
+from django.urls import path
+
+from .views import (
+    GoodsReceiptDetailView,
+    GoodsReceiptInspectView,
+    GoodsReceiptListCreateView,
+    PurchaseOrderApproveView,
+    PurchaseOrderDetailView,
+    PurchaseOrderListCreateView,
+    PurchaseOrderSubmitView,
+    PurchaseRequisitionApproveView,
+    PurchaseRequisitionDetailView,
+    PurchaseRequisitionListCreateView,
+    PurchaseRequisitionSubmitView,
+    QuotationComparisonView,
+    SupplierInvoiceListCreateView,
+    SupplierInvoiceMatchView,
+    SupplierListCreateView,
+    SupplierQuotationListCreateView,
+)
+
+urlpatterns = [
+    path("suppliers/", SupplierListCreateView.as_view(), name="procurement-suppliers"),
+    path(
+        "requisitions/",
+        PurchaseRequisitionListCreateView.as_view(),
+        name="procurement-requisitions",
+    ),
+    path(
+        "requisitions/<uuid:requisition_id>/",
+        PurchaseRequisitionDetailView.as_view(),
+        name="procurement-requisition-detail",
+    ),
+    path(
+        "requisitions/<uuid:requisition_id>/submit/",
+        PurchaseRequisitionSubmitView.as_view(),
+        name="procurement-requisition-submit",
+    ),
+    path(
+        "requisitions/<uuid:requisition_id>/approve/",
+        PurchaseRequisitionApproveView.as_view(),
+        name="procurement-requisition-approve",
+    ),
+    path("quotations/", SupplierQuotationListCreateView.as_view(), name="procurement-quotations"),
+    path(
+        "quotations/compare/<uuid:requisition_id>/",
+        QuotationComparisonView.as_view(),
+        name="procurement-quotation-comparison",
+    ),
+    path("orders/", PurchaseOrderListCreateView.as_view(), name="procurement-orders"),
+    path(
+        "orders/<uuid:order_id>/",
+        PurchaseOrderDetailView.as_view(),
+        name="procurement-order-detail",
+    ),
+    path(
+        "orders/<uuid:order_id>/submit/",
+        PurchaseOrderSubmitView.as_view(),
+        name="procurement-order-submit",
+    ),
+    path(
+        "orders/<uuid:order_id>/approve/",
+        PurchaseOrderApproveView.as_view(),
+        name="procurement-order-approve",
+    ),
+    path(
+        "goods-receipts/",
+        GoodsReceiptListCreateView.as_view(),
+        name="procurement-goods-receipts",
+    ),
+    path(
+        "goods-receipts/<uuid:receipt_id>/",
+        GoodsReceiptDetailView.as_view(),
+        name="procurement-goods-receipt-detail",
+    ),
+    path(
+        "goods-receipts/<uuid:receipt_id>/inspect/",
+        GoodsReceiptInspectView.as_view(),
+        name="procurement-goods-receipt-inspect",
+    ),
+    path(
+        "supplier-invoices/",
+        SupplierInvoiceListCreateView.as_view(),
+        name="procurement-supplier-invoices",
+    ),
+    path(
+        "supplier-invoices/<uuid:invoice_id>/match/",
+        SupplierInvoiceMatchView.as_view(),
+        name="procurement-supplier-invoice-match",
+    ),
+]

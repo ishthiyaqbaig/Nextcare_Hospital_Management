@@ -30,6 +30,7 @@ urlpatterns = [
     path("api/v1/admin/", include("apps.administration.urls")),
     path("api/v1/billing/", include("apps.billing.urls")),
     path("api/v1/payments/", include("apps.payments.urls")),
+    path("api/v1/procurement/", include("apps.procurement.urls")),
     path("api/v1/patients/", include("apps.patients.urls")),
     path("api/v1/patient/", include("apps.patients.portal_urls")),
     path("api/v1/appointments/", include("apps.appointments.urls")),
