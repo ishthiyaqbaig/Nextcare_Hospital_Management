@@ -1,3 +1,5 @@
+import { isMockMode, mockApiRequest } from "@/services/mock/provider";
+
 export interface ApiSuccessEnvelope<T> {
   data: T;
   meta: {
@@ -30,6 +32,9 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<ApiSuccessEnvelope<T>> {
+  if (isMockMode) {
+    return mockApiRequest<T>(path, options);
+  }
   const url = path.startsWith("/api/") ? path : `${API_BASE}${path}`;
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers);
