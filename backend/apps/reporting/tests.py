@@ -918,7 +918,7 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
     )
     q_grv_cat = QualityCategoryConfig.objects.create(
         hospital=hosp,
-        domain_type=QualityDomainType.GRIEVANCE,
+        domain_type=QualityDomainType.COMPLAINT,
         category_code="RPT_TEST_GRV",
         name="Waiting Time",
         default_severity=QualitySeverity.MODERATE,
@@ -998,6 +998,7 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
         audited_by=env["nur1_user"],
         audited_at=in_win_dt,
     )
+    overdue_due_date = date(2026, 12, 9)
     capa = QualityCapaAction.objects.create(
         capa_number=f"CAPA-RPT-{uuid.uuid4().hex[:6]}",
         hospital=hosp,
@@ -1007,11 +1008,42 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
         action_plan="Double check",
         owner_user=env["nur1_user"],
         target_department=env["opd_dept"],
-        due_date=target_d + timedelta(days=2),
+        due_date=overdue_due_date,
         status=CapaStatus.OPEN,
         created_by=env["admin_user"],
     )
-    QualityCapaAction.objects.filter(id=capa.id).update(created_at=in_win_dt)
+    capa_verified = QualityCapaAction.objects.create(
+        capa_number=f"CAPA-VER-{uuid.uuid4().hex[:6]}",
+        hospital=hosp,
+        audit_run=audit_run,
+        action_type=CapaActionType.PREVENTIVE,
+        title="Verified CAPA excluded",
+        action_plan="Already verified",
+        owner_user=env["nur1_user"],
+        target_department=env["opd_dept"],
+        due_date=overdue_due_date,
+        status=CapaStatus.VERIFIED,
+        implemented_at=in_win_dt,
+        verified_by=env["admin_user"],
+        verified_at=in_win_dt,
+        created_by=env["admin_user"],
+    )
+    capa_cancelled = QualityCapaAction.objects.create(
+        capa_number=f"CAPA-CAN-{uuid.uuid4().hex[:6]}",
+        hospital=hosp,
+        audit_run=audit_run,
+        action_type=CapaActionType.PREVENTIVE,
+        title="Cancelled CAPA excluded",
+        action_plan="Superseded action",
+        owner_user=env["nur1_user"],
+        target_department=env["opd_dept"],
+        due_date=overdue_due_date,
+        status=CapaStatus.CANCELLED,
+        created_by=env["admin_user"],
+    )
+    QualityCapaAction.objects.filter(
+        id__in=[capa.id, capa_verified.id, capa_cancelled.id]
+    ).update(created_at=in_win_dt)
     fb = PatientPortalFeedback.objects.create(
         feedback_number=f"PFBK-RPT-{uuid.uuid4().hex[:6]}",
         hospital=hosp,
@@ -1125,6 +1157,8 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
     assert qi["infections_total"] == 1
     assert qi["audit_runs_completed"] == 1
     assert qi["average_audit_score_percent"] == 100.0
+    assert qi["capa_open"] == 1
+    assert qi["capa_overdue_open"] == 1
     assert qi["portal_feedback_count"] == 1
 
     # Invalid date range rejected
