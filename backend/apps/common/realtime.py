@@ -151,6 +151,16 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "CommunicationDispatch": "com_dispatch",
     "com_announcement": "com_announcement",
     "HospitalAnnouncement": "com_announcement",
+    "qlt_grievance": "qlt_grievance",
+    "QualityGrievance": "qlt_grievance",
+    "qlt_incident": "qlt_incident",
+    "QualityIncident": "qlt_incident",
+    "qlt_infection_record": "qlt_infection_record",
+    "InfectionControlRecord": "qlt_infection_record",
+    "qlt_capa": "qlt_capa",
+    "QualityCapaAction": "qlt_capa",
+    "qlt_audit_run": "qlt_audit_run",
+    "QualityAuditRun": "qlt_audit_run",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -223,6 +233,11 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "gov.settlement.recorded": frozenset({"gov_settlement"}),
     "com.dispatch.updated": frozenset({"com_dispatch"}),
     "com.announcement.published": frozenset({"com_announcement"}),
+    "qlt.grievance.updated": frozenset({"qlt_grievance"}),
+    "qlt.incident.updated": frozenset({"qlt_incident"}),
+    "qlt.infection.updated": frozenset({"qlt_infection_record"}),
+    "qlt.capa.updated": frozenset({"qlt_capa"}),
+    "qlt.audit_run.updated": frozenset({"qlt_audit_run"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -470,6 +485,26 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
         }
     ),
     "com_announcement": frozenset({"published"}),
+    "qlt_grievance": frozenset(
+        {"registered", "assigned", "under_review", "resolved", "closed"}
+    ),
+    "qlt_incident": frozenset(
+        {
+            "reported",
+            "assigned",
+            "under_investigation",
+            "investigation_reviewed",
+            "capa_pending",
+            "closed",
+        }
+    ),
+    "qlt_infection_record": frozenset(
+        {"detected", "under_surveillance", "contained", "closed"}
+    ),
+    "qlt_capa": frozenset(
+        {"open", "in_progress", "implemented", "verified", "cancelled"}
+    ),
+    "qlt_audit_run": frozenset({"completed", "capa_required"}),
 }
 
 

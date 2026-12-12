@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "apps.telemedicine.apps.TelemedicineConfig",
     "apps.insurance.apps.InsuranceConfig",
     "apps.government_schemes.apps.GovernmentSchemesConfig",
+    "apps.quality.apps.QualityConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -415,6 +416,18 @@ SPECTACULAR_SETTINGS = {
         "ComTemplateLanguageEnum": "apps.notifications.models.TemplateLanguage",
         "ComDeliveryStatusEnum": "apps.notifications.models.DeliveryStatus",
         "ComEventTypeEnum": "apps.notifications.services.APPROVED_NOTIFICATION_EVENT_TYPE_CHOICES",
+        "QltDomainTypeEnum": "apps.quality.models.QualityDomainType",
+        "QltSeverityEnum": "apps.quality.models.QualitySeverity",
+        "QltGrievanceStatusEnum": "apps.quality.models.GrievanceStatus",
+        "QltGrievanceSourceChannelEnum": "apps.quality.models.GrievanceSourceChannel",
+        "QltIncidentDomainEnum": "apps.quality.models.IncidentDomain",
+        "QltIncidentStatusEnum": "apps.quality.models.IncidentStatus",
+        "QltInfectionTypeEnum": "apps.quality.models.InfectionType",
+        "QltInfectionStatusEnum": "apps.quality.models.InfectionControlStatus",
+        "QltCapaActionTypeEnum": "apps.quality.models.CapaActionType",
+        "QltCapaStatusEnum": "apps.quality.models.CapaStatus",
+        "QltAuditChecklistStatusEnum": "apps.quality.models.AuditChecklistStatus",
+        "QltPendingExternalModuleEnum": "apps.quality.models.PendingExternalModule",
     },
 }
 

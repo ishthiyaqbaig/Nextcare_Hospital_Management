@@ -25253,6 +25253,1388 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/quality/capas/:
+    get:
+      operationId: api_v1_quality_capas_list
+      summary: List CAPA actions
+      parameters:
+      - in: query
+        name: incident_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - cancelled
+          - implemented
+          - in_progress
+          - open
+          - verified
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityCapaAction'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_quality_capas_create
+      summary: Create CAPA linked to grievance, incident, infection, or audit run
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityCapaCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityCapaCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityCapaCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityCapaAction'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityCapaAction'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/capas/{capa_id}/status/:
+    post:
+      operationId: api_v1_quality_capas_status_create
+      summary: Update CAPA implementation progress or verify effectiveness (SoD)
+      parameters:
+      - in: path
+        name: capa_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityCapaStatusUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityCapaStatusUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityCapaStatusUpdateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityCapaAction'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/categories/:
+    get:
+      operationId: api_v1_quality_categories_list
+      description: List or configure baseline/hospital-approved incident/complaint/infection
+        categories & closure policies.
+      summary: List approved FR-QLT categories and policies
+      parameters:
+      - in: query
+        name: domain_type
+        schema:
+          type: string
+          enum:
+          - checklist
+          - complaint
+          - incident
+          - infection_control
+          - medication_safety
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityCategoryConfig'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_quality_categories_create
+      description: List or configure baseline/hospital-approved incident/complaint/infection
+        categories & closure policies.
+      summary: Create or update approved quality category configuration
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityCategoryUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityCategoryUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityCategoryUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityCategoryConfig'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityCategoryConfig'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/checklists/runs/:
+    get:
+      operationId: api_v1_quality_checklists_runs_list
+      summary: List completed quality audit checklist runs
+      parameters:
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityAuditRun'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_quality_checklists_runs_create
+      summary: Submit weighted department quality audit checklist run
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityAuditRunCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityAuditRunCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityAuditRunCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityAuditRun'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityAuditRun'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/checklists/templates/:
+    get:
+      operationId: api_v1_quality_checklists_templates_list
+      summary: List configurable quality audit checklist templates
+      parameters:
+      - in: query
+        name: audit_domain
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityAuditTemplate'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_quality_checklists_templates_create
+      summary: Create or update weighted quality audit checklist template
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityAuditTemplateUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityAuditTemplateUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityAuditTemplateUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityAuditTemplate'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityAuditTemplate'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/grievances/:
+    get:
+      operationId: api_v1_quality_grievances_list
+      description: List or register patient feedback escalations and complaints (FR-QLT).
+      summary: List scoped quality grievances and complaints
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: severity
+        schema:
+          type: string
+          enum:
+          - critical_sentinel
+          - major
+          - minor
+          - moderate
+          - near_miss
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - assigned
+          - closed
+          - registered
+          - resolved
+          - under_review
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityGrievance'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_quality_grievances_create
+      description: List or register patient feedback escalations and complaints (FR-QLT).
+      summary: Register complaint/grievance or escalate PatientPortalFeedback
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityGrievance'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityGrievance'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/grievances/{grievance_id}/assign/:
+    post:
+      operationId: api_v1_quality_grievances_assign_create
+      summary: Assign grievance to responsible staff owner
+      parameters:
+      - in: path
+        name: grievance_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityGrievance'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/grievances/{grievance_id}/close/:
+    post:
+      operationId: api_v1_quality_grievances_close_create
+      summary: Authorize final grievance closure after CAPA verification
+      parameters:
+      - in: path
+        name: grievance_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceCloseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceCloseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceCloseRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityGrievance'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/grievances/{grievance_id}/history/:
+    get:
+      operationId: api_v1_quality_grievances_history_list
+      summary: List immutable audit history for a grievance
+      parameters:
+      - in: path
+        name: grievance_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityStatusHistory'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/grievances/{grievance_id}/resolve/:
+    post:
+      operationId: api_v1_quality_grievances_resolve_create
+      summary: Record grievance resolution & root cause summary
+      parameters:
+      - in: path
+        name: grievance_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceResolveRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceResolveRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityGrievanceResolveRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityGrievance'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/incidents/:
+    get:
+      operationId: api_v1_quality_incidents_list
+      description: Confidential clinical, medication & patient-safety incident reporting
+        & worklist.
+      summary: List confidential quality/patient-safety incidents within authorized
+        scope
+      parameters:
+      - in: query
+        name: incident_domain
+        schema:
+          type: string
+          enum:
+          - clinical_safety
+          - cssd_sterile
+          - device_equipment
+          - documentation_mrd
+          - emergency_trauma
+          - housekeeping_env
+          - icu_critical
+          - maternity_neonatal
+          - medication_safety
+          - nursing_care
+          - surgical_ot
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: severity
+        schema:
+          type: string
+          enum:
+          - critical_sentinel
+          - major
+          - minor
+          - moderate
+          - near_miss
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - assigned
+          - capa_pending
+          - closed
+          - investigation_reviewed
+          - reported
+          - under_investigation
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityIncident'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_quality_incidents_create
+      description: Confidential clinical, medication & patient-safety incident reporting
+        & worklist.
+      summary: Report clinical, medication, or patient-safety incident
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityIncident'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityIncident'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/incidents/{incident_id}/assign/:
+    post:
+      operationId: api_v1_quality_incidents_assign_create
+      summary: Assign incident investigator
+      parameters:
+      - in: path
+        name: incident_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityIncident'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/incidents/{incident_id}/close/:
+    post:
+      operationId: api_v1_quality_incidents_close_create
+      summary: Authorize final incident closure after CAPA verification
+      parameters:
+      - in: path
+        name: incident_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentCloseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentCloseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentCloseRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityIncident'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/incidents/{incident_id}/history/:
+    get:
+      operationId: api_v1_quality_incidents_history_list
+      summary: List immutable audit history for a confidential incident
+      parameters:
+      - in: path
+        name: incident_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QualityStatusHistory'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/incidents/{incident_id}/investigate/:
+    post:
+      operationId: api_v1_quality_incidents_investigate_create
+      summary: Record root cause analysis & investigation findings
+      parameters:
+      - in: path
+        name: incident_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentInvestigateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentInvestigateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QualityIncidentInvestigateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityIncident'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/indicators/:
+    get:
+      operationId: api_v1_quality_indicators_retrieve
+      summary: Get aggregate quality, incident, infection, CAPA & feedback indicator
+        KPIs
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/infections/:
+    get:
+      operationId: api_v1_quality_infections_list
+      summary: List infection-control & HAI surveillance records
+      parameters:
+      - in: query
+        name: infection_type
+        schema:
+          type: string
+          enum:
+          - cauti
+          - clabsi
+          - environmental_swab
+          - mdro_outbreak
+          - needle_stick
+          - ssi
+          - vap
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - closed
+          - contained
+          - detected
+          - under_surveillance
+      tags:
+      - Quality
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InfectionControlRecord'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_quality_infections_create
+      summary: Record HAI surveillance or exposure incident
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InfectionControlCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InfectionControlCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InfectionControlCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfectionControlRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfectionControlRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/quality/infections/{infection_id}/status/:
+    post:
+      operationId: api_v1_quality_infections_status_create
+      summary: Update surveillance/containment status or authorize closure
+      parameters:
+      - in: path
+        name: infection_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InfectionControlStatusUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InfectionControlStatusUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InfectionControlStatusUpdateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfectionControlRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/queue/boards/{department_id}/display/:
     get:
       operationId: api_v1_queue_boards_display_retrieve
@@ -32821,6 +34203,12 @@ components:
       - pay.refund_completed
       - pay.refund_rejected
       - pay.refund_requested
+      - qlt.capa_assigned
+      - qlt.grievance_assigned
+      - qlt.incident_assigned
+      - qlt.incident_closed
+      - qlt.incident_reported
+      - qlt.infection_alert
       - que.called
       - que.checked_in
       - que.recalled
@@ -32890,6 +34278,12 @@ components:
         * `pay.refund_completed` - pay.refund_completed
         * `pay.refund_rejected` - pay.refund_rejected
         * `pay.refund_requested` - pay.refund_requested
+        * `qlt.capa_assigned` - qlt.capa_assigned
+        * `qlt.grievance_assigned` - qlt.grievance_assigned
+        * `qlt.incident_assigned` - qlt.incident_assigned
+        * `qlt.incident_closed` - qlt.incident_closed
+        * `qlt.incident_reported` - qlt.incident_reported
+        * `qlt.infection_alert` - qlt.infection_alert
         * `que.called` - que.called
         * `que.checked_in` - que.checked_in
         * `que.recalled` - que.recalled
@@ -39476,6 +40870,235 @@ components:
       - new_event_id
       - replayed_from_inbox_id
       - replayed_inbox_id
+    InfectionControlCreateRequest:
+      type: object
+      properties:
+        category_config_id:
+          type: string
+          format: uuid
+        infection_type:
+          $ref: '#/components/schemas/QltInfectionTypeEnum'
+        severity:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        department_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        icu_stay_id:
+          type: string
+          format: uuid
+          nullable: true
+        ot_surgery_id:
+          type: string
+          format: uuid
+          nullable: true
+        maternity_episode_id:
+          type: string
+          format: uuid
+          nullable: true
+        pending_external_module:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/QltPendingExternalModuleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        external_reference_code:
+          type: string
+          default: ''
+          maxLength: 80
+        organism_or_exposure:
+          type: string
+          minLength: 1
+          maxLength: 160
+        clinical_or_unit_notes:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        isolation_required:
+          type: boolean
+          default: false
+        outbreak_flag:
+          type: boolean
+          default: false
+        detected_at:
+          type: string
+          format: date-time
+        investigator_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - category_config_id
+      - clinical_or_unit_notes
+      - department_id
+      - detected_at
+      - infection_type
+      - organism_or_exposure
+    InfectionControlRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        surveillance_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        category_config:
+          type: string
+          format: uuid
+          readOnly: true
+        category_code:
+          type: string
+          readOnly: true
+        infection_type:
+          allOf:
+          - $ref: '#/components/schemas/QltInfectionTypeEnum'
+          readOnly: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/QltInfectionStatusEnum'
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        icu_stay:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        ot_surgery:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        maternity_episode:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        pending_external_module:
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/QltPendingExternalModuleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        external_reference_code:
+          type: string
+          readOnly: true
+        organism_or_exposure:
+          type: string
+          readOnly: true
+        clinical_or_unit_notes:
+          type: string
+          readOnly: true
+        isolation_required:
+          type: boolean
+          readOnly: true
+        outbreak_flag:
+          type: boolean
+          readOnly: true
+        detected_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reported_by:
+          type: string
+          format: uuid
+          readOnly: true
+        investigator:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        containment_notes:
+          type: string
+          readOnly: true
+        closed_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - category_code
+      - category_config
+      - clinical_or_unit_notes
+      - closed_at
+      - closed_by
+      - containment_notes
+      - created_at
+      - department
+      - detected_at
+      - external_reference_code
+      - hospital
+      - icu_stay
+      - id
+      - infection_type
+      - investigator
+      - isolation_required
+      - maternity_episode
+      - organism_or_exposure
+      - ot_surgery
+      - outbreak_flag
+      - patient
+      - pending_external_module
+      - reported_by
+      - severity
+      - status
+      - surveillance_number
+      - updated_at
+    InfectionControlStatusUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/QltInfectionStatusEnum'
+        containment_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - status
     InitiateDischargeRequest:
       type: object
       properties:
@@ -53038,6 +54661,1398 @@ components:
           type: string
           format: date-time
           nullable: true
+    QltAuditChecklistStatusEnum:
+      enum:
+      - completed
+      - capa_required
+      type: string
+      description: |-
+        * `completed` - Completed
+        * `capa_required` - CAPA Required
+    QltCapaActionTypeEnum:
+      enum:
+      - corrective
+      - preventive
+      type: string
+      description: |-
+        * `corrective` - Corrective Action
+        * `preventive` - Preventive Action
+    QltCapaStatusEnum:
+      enum:
+      - open
+      - in_progress
+      - implemented
+      - verified
+      - cancelled
+      type: string
+      description: |-
+        * `open` - Open
+        * `in_progress` - In Progress
+        * `implemented` - Implemented
+        * `verified` - Verified
+        * `cancelled` - Cancelled
+    QltDomainTypeEnum:
+      enum:
+      - complaint
+      - incident
+      - medication_safety
+      - infection_control
+      - checklist
+      type: string
+      description: |-
+        * `complaint` - Complaint / Grievance
+        * `incident` - Clinical / Patient-Safety Incident
+        * `medication_safety` - Medication Safety Incident
+        * `infection_control` - Infection Control
+        * `checklist` - Quality Audit Checklist
+    QltGrievanceSourceChannelEnum:
+      enum:
+      - portal_feedback
+      - portal_direct
+      - front_desk
+      - clinical_unit
+      type: string
+      description: |-
+        * `portal_feedback` - Patient Portal Feedback Escalation
+        * `portal_direct` - Patient Portal Direct Complaint
+        * `front_desk` - Reception / Help Desk
+        * `clinical_unit` - Clinical Unit / Ward
+    QltGrievanceStatusEnum:
+      enum:
+      - registered
+      - assigned
+      - under_review
+      - resolved
+      - closed
+      type: string
+      description: |-
+        * `registered` - Registered
+        * `assigned` - Assigned
+        * `under_review` - Under Review
+        * `resolved` - Resolved
+        * `closed` - Closed
+    QltIncidentDomainEnum:
+      enum:
+      - clinical_safety
+      - medication_safety
+      - surgical_ot
+      - icu_critical
+      - maternity_neonatal
+      - emergency_trauma
+      - nursing_care
+      - documentation_mrd
+      - cssd_sterile
+      - housekeeping_env
+      - device_equipment
+      type: string
+      description: |-
+        * `clinical_safety` - Clinical & Patient Safety
+        * `medication_safety` - Medication / Pharmacy Safety
+        * `surgical_ot` - Perioperative / Surgical Safety
+        * `icu_critical` - ICU / Critical Care Safety
+        * `maternity_neonatal` - Maternal / Neonatal Safety
+        * `emergency_trauma` - Emergency / Casualty Safety
+        * `nursing_care` - Nursing / MAR / Fall Safety
+        * `documentation_mrd` - Medical Records / Documentation
+        * `cssd_sterile` - Sterile Supply / CSSD (Pending FR-CSSD)
+        * `housekeeping_env` - Sanitation / Housekeeping (Pending FR-HSK)
+        * `device_equipment` - Medical Device / Equipment (Pending FR-AST)
+    QltIncidentStatusEnum:
+      enum:
+      - reported
+      - assigned
+      - under_investigation
+      - investigation_reviewed
+      - capa_pending
+      - closed
+      type: string
+      description: |-
+        * `reported` - Reported
+        * `assigned` - Assigned
+        * `under_investigation` - Under Investigation
+        * `investigation_reviewed` - Investigation Reviewed
+        * `capa_pending` - CAPA Pending
+        * `closed` - Closed
+    QltInfectionStatusEnum:
+      enum:
+      - detected
+      - under_surveillance
+      - contained
+      - closed
+      type: string
+      description: |-
+        * `detected` - Detected
+        * `under_surveillance` - Under Surveillance
+        * `contained` - Contained
+        * `closed` - Closed
+    QltInfectionTypeEnum:
+      enum:
+      - ssi
+      - clabsi
+      - cauti
+      - vap
+      - mdro_outbreak
+      - needle_stick
+      - environmental_swab
+      type: string
+      description: |-
+        * `ssi` - Surgical Site Infection (SSI)
+        * `clabsi` - Central Line-Associated Bloodstream Infection (CLABSI)
+        * `cauti` - Catheter-Associated Urinary Tract Infection (CAUTI)
+        * `vap` - Ventilator-Associated Pneumonia (VAP)
+        * `mdro_outbreak` - MDRO / Cluster Outbreak
+        * `needle_stick` - Staff Needle-Stick / Sharps Exposure
+        * `environmental_swab` - OT / ICU Environmental Surveillance
+    QltPendingExternalModuleEnum:
+      enum:
+      - FR-PHM
+      - FR-CSSD
+      - FR-HSK
+      - FR-AST
+      type: string
+      description: |-
+        * `` - None
+        * `FR-PHM` - Pharmacy Dispense / Batch (Pending FR-PHM)
+        * `FR-CSSD` - Sterile Supply (Pending FR-CSSD)
+        * `FR-HSK` - Housekeeping (Pending FR-HSK)
+        * `FR-AST` - Biomedical / Asset Maintenance (Pending FR-AST)
+    QltSeverityEnum:
+      enum:
+      - near_miss
+      - minor
+      - moderate
+      - major
+      - critical_sentinel
+      type: string
+      description: |-
+        * `near_miss` - Near Miss
+        * `minor` - Minor
+        * `moderate` - Moderate
+        * `major` - Major
+        * `critical_sentinel` - Critical / Sentinel Event
+    QualityAuditChecklistItemRequest:
+      type: object
+      properties:
+        item_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        question:
+          type: string
+          minLength: 1
+          maxLength: 300
+        weight:
+          type: integer
+          maximum: 100
+          minimum: 1
+        is_critical:
+          type: boolean
+          default: false
+      required:
+      - item_code
+      - question
+      - weight
+    QualityAuditResponseItemRequest:
+      type: object
+      properties:
+        item_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        compliant:
+          type: boolean
+        notes:
+          type: string
+          default: ''
+          maxLength: 500
+      required:
+      - compliant
+      - item_code
+    QualityAuditRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        audit_run_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        template:
+          type: string
+          format: uuid
+          readOnly: true
+        checklist_code:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        icu_stay:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        ot_surgery:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        maternity_episode:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        medical_record:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        responses:
+          readOnly: true
+        score_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
+        non_compliant_count:
+          type: integer
+          readOnly: true
+        critical_failure_count:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/QltAuditChecklistStatusEnum'
+          readOnly: true
+        findings_summary:
+          type: string
+          readOnly: true
+        audited_by:
+          type: string
+          format: uuid
+          readOnly: true
+        audited_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - audit_run_number
+      - audited_at
+      - audited_by
+      - checklist_code
+      - created_at
+      - critical_failure_count
+      - department
+      - findings_summary
+      - hospital
+      - icu_stay
+      - id
+      - maternity_episode
+      - medical_record
+      - non_compliant_count
+      - ot_surgery
+      - responses
+      - score_percent
+      - status
+      - template
+    QualityAuditRunCreateRequest:
+      type: object
+      properties:
+        template_id:
+          type: string
+          format: uuid
+        department_id:
+          type: string
+          format: uuid
+        icu_stay_id:
+          type: string
+          format: uuid
+          nullable: true
+        ot_surgery_id:
+          type: string
+          format: uuid
+          nullable: true
+        maternity_episode_id:
+          type: string
+          format: uuid
+          nullable: true
+        medical_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        responses:
+          type: array
+          items:
+            $ref: '#/components/schemas/QualityAuditResponseItemRequest'
+        findings_summary:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - department_id
+      - responses
+      - template_id
+    QualityAuditTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        checklist_code:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        audit_domain:
+          type: string
+          readOnly: true
+        items:
+          readOnly: true
+        is_hospital_approved:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        updated_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - audit_domain
+      - checklist_code
+      - created_at
+      - created_by
+      - hospital
+      - id
+      - is_active
+      - is_hospital_approved
+      - items
+      - title
+      - updated_at
+      - updated_by
+      - version
+    QualityAuditTemplateUpsertRequest:
+      type: object
+      properties:
+        checklist_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        audit_domain:
+          type: string
+          minLength: 1
+          maxLength: 64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QualityAuditChecklistItemRequest'
+        is_hospital_approved:
+          type: boolean
+          default: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - audit_domain
+      - checklist_code
+      - items
+      - title
+    QualityCapaAction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        capa_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        grievance:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        incident:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        infection_record:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        audit_run:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        action_type:
+          allOf:
+          - $ref: '#/components/schemas/QltCapaActionTypeEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        action_plan:
+          type: string
+          readOnly: true
+        owner_user:
+          type: string
+          format: uuid
+          readOnly: true
+        target_department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        due_date:
+          type: string
+          format: date
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/QltCapaStatusEnum'
+          readOnly: true
+        implementation_notes:
+          type: string
+          readOnly: true
+        implemented_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        verification_notes:
+          type: string
+          readOnly: true
+        verified_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        verified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - action_plan
+      - action_type
+      - audit_run
+      - capa_number
+      - created_at
+      - created_by
+      - due_date
+      - grievance
+      - hospital
+      - id
+      - implementation_notes
+      - implemented_at
+      - incident
+      - infection_record
+      - owner_user
+      - status
+      - target_department
+      - title
+      - updated_at
+      - verification_notes
+      - verified_at
+      - verified_by
+    QualityCapaCreateRequest:
+      type: object
+      properties:
+        grievance_id:
+          type: string
+          format: uuid
+          nullable: true
+        incident_id:
+          type: string
+          format: uuid
+          nullable: true
+        infection_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        audit_run_id:
+          type: string
+          format: uuid
+          nullable: true
+        action_type:
+          allOf:
+          - $ref: '#/components/schemas/QltCapaActionTypeEnum'
+          default: corrective
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        action_plan:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        owner_user_id:
+          type: string
+          format: uuid
+        target_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        due_date:
+          type: string
+          format: date
+      required:
+      - action_plan
+      - due_date
+      - owner_user_id
+      - title
+    QualityCapaStatusUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/QltCapaStatusEnum'
+        implementation_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+        verification_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - status
+    QualityCategoryConfig:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        domain_type:
+          allOf:
+          - $ref: '#/components/schemas/QltDomainTypeEnum'
+          readOnly: true
+        category_code:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        default_severity:
+          allOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          readOnly: true
+        requires_director_closure:
+          type: boolean
+          readOnly: true
+        require_capa_before_closure:
+          type: boolean
+          readOnly: true
+        sla_target_hours:
+          type: integer
+          readOnly: true
+        is_hospital_approved:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        updated_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category_code
+      - created_at
+      - created_by
+      - default_severity
+      - domain_type
+      - hospital
+      - id
+      - is_active
+      - is_hospital_approved
+      - name
+      - require_capa_before_closure
+      - requires_director_closure
+      - sla_target_hours
+      - updated_at
+      - updated_by
+      - version
+    QualityCategoryUpsertRequest:
+      type: object
+      properties:
+        domain_type:
+          $ref: '#/components/schemas/QltDomainTypeEnum'
+        category_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        default_severity:
+          allOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          default: moderate
+        requires_director_closure:
+          type: boolean
+          default: false
+        require_capa_before_closure:
+          type: boolean
+          default: true
+        sla_target_hours:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 48
+        is_hospital_approved:
+          type: boolean
+          default: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - category_code
+      - domain_type
+      - name
+    QualityGrievance:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        grievance_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        category_config:
+          type: string
+          format: uuid
+          readOnly: true
+        category_code:
+          type: string
+          readOnly: true
+        source_channel:
+          allOf:
+          - $ref: '#/components/schemas/QltGrievanceSourceChannelEnum'
+          readOnly: true
+        source_portal_feedback:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        subject:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/QltGrievanceStatusEnum'
+          readOnly: true
+        is_confidential:
+          type: boolean
+          readOnly: true
+        sla_due_at:
+          type: string
+          format: date-time
+          readOnly: true
+        submitted_by:
+          type: string
+          format: uuid
+          readOnly: true
+        assigned_to_user:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        assigned_department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        assigned_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        resolution_summary:
+          type: string
+          readOnly: true
+        root_cause_summary:
+          type: string
+          readOnly: true
+        resolved_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        closed_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        closure_notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - assigned_at
+      - assigned_department
+      - assigned_to_user
+      - category_code
+      - category_config
+      - closed_at
+      - closed_by
+      - closure_notes
+      - created_at
+      - department
+      - description
+      - encounter
+      - grievance_number
+      - hospital
+      - id
+      - is_confidential
+      - patient
+      - resolution_summary
+      - resolved_at
+      - resolved_by
+      - root_cause_summary
+      - severity
+      - sla_due_at
+      - source_channel
+      - source_portal_feedback
+      - status
+      - subject
+      - submitted_by
+      - updated_at
+    QualityGrievanceAssignRequest:
+      type: object
+      properties:
+        assigned_to_user_id:
+          type: string
+          format: uuid
+        assigned_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        notes:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - assigned_to_user_id
+    QualityGrievanceCloseRequest:
+      type: object
+      properties:
+        closure_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+    QualityGrievanceCreateRequest:
+      type: object
+      properties:
+        category_config_id:
+          type: string
+          format: uuid
+        source_channel:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/QltGrievanceSourceChannelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        source_portal_feedback_id:
+          type: string
+          format: uuid
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        severity:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        is_confidential:
+          type: boolean
+          default: true
+      required:
+      - category_config_id
+      - description
+      - subject
+    QualityGrievanceResolveRequest:
+      type: object
+      properties:
+        resolution_summary:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        root_cause_summary:
+          type: string
+          default: ''
+          maxLength: 4000
+      required:
+      - resolution_summary
+    QualityIncident:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        incident_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        category_config:
+          type: string
+          format: uuid
+          readOnly: true
+        category_code:
+          type: string
+          readOnly: true
+        incident_domain:
+          allOf:
+          - $ref: '#/components/schemas/QltIncidentDomainEnum'
+          readOnly: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/QltIncidentStatusEnum'
+          readOnly: true
+        is_confidential:
+          type: boolean
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        emergency_visit:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        icu_stay:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        ot_surgery:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        maternity_episode:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        nursing_assessment:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        mar_record:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        prescription:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        medical_record:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        pending_external_module:
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/QltPendingExternalModuleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        external_reference_code:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        immediate_containment_taken:
+          type: string
+          readOnly: true
+        harm_reached_patient:
+          type: boolean
+          readOnly: true
+        is_medication_related:
+          type: boolean
+          readOnly: true
+        reported_by:
+          type: string
+          format: uuid
+          readOnly: true
+        investigator:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        assigned_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        root_cause_analysis:
+          type: string
+          readOnly: true
+        investigation_findings:
+          type: string
+          readOnly: true
+        reviewed_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        closed_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        closure_summary:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - assigned_at
+      - category_code
+      - category_config
+      - closed_at
+      - closed_by
+      - closure_summary
+      - created_at
+      - department
+      - description
+      - emergency_visit
+      - encounter
+      - external_reference_code
+      - harm_reached_patient
+      - hospital
+      - icu_stay
+      - id
+      - immediate_containment_taken
+      - incident_domain
+      - incident_number
+      - investigation_findings
+      - investigator
+      - is_confidential
+      - is_medication_related
+      - mar_record
+      - maternity_episode
+      - medical_record
+      - nursing_assessment
+      - occurred_at
+      - ot_surgery
+      - patient
+      - pending_external_module
+      - prescription
+      - reported_by
+      - reviewed_at
+      - reviewed_by
+      - root_cause_analysis
+      - severity
+      - status
+      - title
+      - updated_at
+    QualityIncidentAssignRequest:
+      type: object
+      properties:
+        investigator_id:
+          type: string
+          format: uuid
+        notes:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - investigator_id
+    QualityIncidentCloseRequest:
+      type: object
+      properties:
+        closure_summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - closure_summary
+    QualityIncidentCreateRequest:
+      type: object
+      properties:
+        category_config_id:
+          type: string
+          format: uuid
+        incident_domain:
+          allOf:
+          - $ref: '#/components/schemas/QltIncidentDomainEnum'
+          default: clinical_safety
+        severity:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        is_confidential:
+          type: boolean
+          default: true
+        occurred_at:
+          type: string
+          format: date-time
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        emergency_visit_id:
+          type: string
+          format: uuid
+          nullable: true
+        icu_stay_id:
+          type: string
+          format: uuid
+          nullable: true
+        ot_surgery_id:
+          type: string
+          format: uuid
+          nullable: true
+        maternity_episode_id:
+          type: string
+          format: uuid
+          nullable: true
+        nursing_assessment_id:
+          type: string
+          format: uuid
+          nullable: true
+        mar_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        prescription_id:
+          type: string
+          format: uuid
+          nullable: true
+        medical_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        pending_external_module:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/QltPendingExternalModuleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        external_reference_code:
+          type: string
+          default: ''
+          maxLength: 80
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        immediate_containment_taken:
+          type: string
+          default: ''
+          maxLength: 2000
+        harm_reached_patient:
+          type: boolean
+          default: false
+        is_medication_related:
+          type: boolean
+          default: false
+      required:
+      - category_config_id
+      - description
+      - occurred_at
+      - title
+    QualityIncidentInvestigateRequest:
+      type: object
+      properties:
+        root_cause_analysis:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        investigation_findings:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        severity:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/QltSeverityEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        severity_change_reason:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - investigation_findings
+      - root_cause_analysis
+    QualityStatusHistory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        entity_type:
+          type: string
+          readOnly: true
+        entity_id:
+          type: string
+          format: uuid
+          readOnly: true
+        from_status:
+          type: string
+          readOnly: true
+        to_status:
+          type: string
+          readOnly: true
+        action_code:
+          type: string
+          readOnly: true
+        actor_user:
+          type: string
+          format: uuid
+          readOnly: true
+        actor_role_code:
+          type: string
+          readOnly: true
+        assigned_to_user_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reason_or_notes:
+          type: string
+          readOnly: true
+        metadata:
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - action_code
+      - actor_role_code
+      - actor_user
+      - assigned_to_user_id
+      - entity_id
+      - entity_type
+      - from_status
+      - hospital
+      - id
+      - metadata
+      - occurred_at
+      - reason_or_notes
+      - to_status
     QueueDepartment:
       type: object
       properties:
