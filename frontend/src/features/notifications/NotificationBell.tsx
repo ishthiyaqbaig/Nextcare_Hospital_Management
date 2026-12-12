@@ -273,7 +273,8 @@ export function NotificationBell({
         <div
           role="dialog"
           aria-label={t.heading}
-          className="absolute right-0 z-50 mt-2 w-[360px] max-w-[92vw] rounded-xl border border-line bg-surface p-3 shadow-xl"
+          className="absolute right-0 z-[100] mt-2 w-[360px] max-w-[92vw] rounded-xl border border-line bg-surface p-4 shadow-2xl ring-1 ring-black/5"
+          style={{ backgroundColor: "var(--nc-card)" }}
         >
           <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
             <h2 className="text-sm font-bold text-ink">{t.heading}</h2>

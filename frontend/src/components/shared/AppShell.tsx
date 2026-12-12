@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Moon, Sun } from "lucide-react";
 
 import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
@@ -41,8 +42,14 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const portalDisplayName = getPortalDisplayName(portal.slug, portal.name, language);
+  const [collapsed, setCollapsed] = useState(false);
+  const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    localStorage.setItem("theme", dark ? "dark" : "light");
+  }, [dark]);
   return (
-    <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] flex-1">
+    <div className={`grid grid-cols-1 ${collapsed ? "md:grid-cols-[72px_1fr]" : "md:grid-cols-[240px_1fr]"} flex-1 transition-[grid-template-columns] duration-200`}>
       <Sidebar
         portal={portal}
         userName={userName}
@@ -53,6 +60,8 @@ export function AppShell({
         activeGrantId={activeGrantId}
         onSwitchGrant={onSwitchGrant}
         language={language}
+        collapsed={collapsed}
+        onToggleCollapsed={() => setCollapsed((value) => !value)}
       />
       <section className="min-w-0 p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -65,6 +74,9 @@ export function AppShell({
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-label={dark ? "Light mode" : "Dark mode"} title={dark ? "Light mode" : "Dark mode"} onClick={() => setDark((value) => !value)} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-canvas">
+              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             <NotificationBell
               workspaceSlug={portal.slug}
               departmentId={departmentId}
@@ -73,7 +85,7 @@ export function AppShell({
             />
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink">
               <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-              {getCoreText(language, "authenticatedSession")} · {portal.demoPriority}
+              {userName}
             </span>
           </div>
         </div>

@@ -62,6 +62,21 @@ const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string }[] =
   { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు" },
 ];
 
+const AUDIT_AREAS = [
+  { value: "FR-IAM", label: "User access" },
+  { value: "FR-ADM", label: "Hospital administration" },
+  { value: "FR-PAT", label: "Patient registration" },
+  { value: "FR-APT", label: "Appointments" },
+  { value: "FR-QUE", label: "Patient queue" },
+  { value: "FR-OPD", label: "Outpatient care" },
+  { value: "FR-EMR", label: "Clinical records" },
+  { value: "FR-RX", label: "Prescriptions" },
+  { value: "FR-NUR", label: "Nursing" },
+  { value: "FR-BIL", label: "Billing" },
+  { value: "FR-PAY", label: "Payments" },
+  { value: "FR-SYS", label: "System settings" },
+];
+
 const ADMIN_TEXT = {
   en: {
     depts: "Departments",
@@ -78,7 +93,7 @@ const ADMIN_TEXT = {
     auditSubtitle:
       "Read-only, PHI-redacted immutable ledger enforced by FR-SYS:audit:view (Asia/Kolkata IST).",
     auditSearchPlaceholder: "Search actor, action, module, or resource...",
-    allModules: "All modules",
+    allModules: "All hospital areas",
     allOutcomes: "All outcomes",
     refresh: "Refresh",
     loadingAudit: "Loading audit events...",
@@ -86,7 +101,7 @@ const ADMIN_TEXT = {
     emptyAuditDesc: "Clear or adjust filters to inspect recorded security and operational events.",
     colTime: "Date & Time (IST)",
     colActor: "Actor & Role",
-    colModule: "Module",
+    colModule: "Hospital area",
     colAction: "Action",
     colResource: "Resource",
     colOutcome: "Outcome",
@@ -631,8 +646,8 @@ export function AdministrationWorkspace({
                     <SearchInput
                       value={permModuleFilter}
                       onChange={setPermModuleFilter}
-                      placeholder="Filter module code (e.g. FR-ADM)"
-                      ariaLabel="Filter permissions by module"
+                      placeholder="Filter hospital area"
+                      ariaLabel="Filter permissions by hospital area"
                     />
                   </div>
                 </div>
@@ -685,7 +700,7 @@ export function AdministrationWorkspace({
               ariaLabel={t.auditSearchPlaceholder}
             />
             <select
-              aria-label="Filter module code"
+              aria-label="Filter hospital area"
               value={auditModuleFilter}
               onChange={(e) => {
                 setAuditModuleFilter(e.target.value);
@@ -694,8 +709,8 @@ export function AdministrationWorkspace({
               className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]"
             >
               <option value="" className="bg-canvas text-ink">{t.allModules}</option>
-              {["FR-IAM", "FR-ADM", "FR-PAT", "FR-APT", "FR-QUE", "FR-OPD", "FR-EMR", "FR-RX", "FR-NUR", "FR-BIL", "FR-PAY", "FR-SYS"].map((m) => (
-                <option key={m} value={m} className="bg-canvas text-ink">{m}</option>
+              {AUDIT_AREAS.map((area) => (
+                <option key={area.value} value={area.value} className="bg-canvas text-ink">{area.label}</option>
               ))}
             </select>
             <select
@@ -781,7 +796,10 @@ export function AdministrationWorkspace({
 
       {activeTab === "Configuration" && (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Configuration master tables">
+          <section className="rounded-xl border border-line bg-surface p-3 shadow-sm">
+            <p className="mb-3 text-sm font-semibold text-ink">Hospital setup</p>
+            <p className="mb-3 text-xs text-muted">Choose the information you want to manage.</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5" role="tablist" aria-label="Hospital setup sections">
             {CONFIG_SUBTABS.map((sub) => (
               <Button
                 key={sub.key}
@@ -795,6 +813,7 @@ export function AdministrationWorkspace({
               </Button>
             ))}
           </div>
+          </section>
 
           {loading ? (
             <LoadingState message="Loading master configuration..." />
@@ -804,7 +823,7 @@ export function AdministrationWorkspace({
                 <h2 className="text-base font-semibold mb-3">Create Department</h2>
                 <form
                   onSubmit={(e) => void handleCreateDepartment(e)}
-                  className="grid grid-cols-1 gap-3 md:grid-cols-4 items-end"
+                  className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(150px,.8fr)_minmax(220px,1.4fr)_auto_auto] md:items-end"
                 >
                   <FormField id="dept-code" label="Code" required>
                     <input
@@ -828,8 +847,8 @@ export function AdministrationWorkspace({
                       className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
                     />
                   </FormField>
-                  <div className="flex flex-col gap-1 text-sm">
-                    <label className="flex items-center gap-2">
+                  <div className="flex gap-4 pb-2 text-sm md:flex-col md:gap-2">
+                    <label className="flex items-center gap-2 whitespace-nowrap">
                       <input
                         type="checkbox"
                         checked={newDeptClinical}
@@ -837,7 +856,7 @@ export function AdministrationWorkspace({
                       />
                       Clinical
                     </label>
-                    <label className="flex items-center gap-2">
+                    <label className="flex items-center gap-2 whitespace-nowrap">
                       <input
                         type="checkbox"
                         checked={newDeptAppts}

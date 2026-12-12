@@ -1,4 +1,5 @@
 import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import {
   getCoreText,
@@ -18,6 +19,8 @@ export interface SidebarProps {
   activeGrantId: string;
   onSwitchGrant: (grantId: string) => void;
   language?: UiLanguage;
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
 }
 
 export function Sidebar({
@@ -30,6 +33,8 @@ export function Sidebar({
   activeGrantId,
   onSwitchGrant,
   language,
+  collapsed = false,
+  onToggleCollapsed,
 }: SidebarProps) {
   const { language: ctxLanguage } = useI18n();
   const lang = language ?? ctxLanguage;
@@ -37,11 +42,15 @@ export function Sidebar({
 
   return (
     <aside
-      className="border-b md:border-b-0 md:border-r border-line bg-surface p-5 md:min-h-[80vh]"
+      className={`workspace-sidebar border-b md:border-b-0 md:border-r border-line bg-surface p-5 md:min-h-[80vh] ${collapsed ? "workspace-sidebar--collapsed" : ""}`}
       style={{
         background: `linear-gradient(160deg, var(--nc-card) 65%, color-mix(in srgb, ${portal.accent} 8%, var(--nc-card)))`,
       }}
     >
+      <div className="mb-3 flex items-center justify-between">
+        <div className="inline-grid h-11 w-11 place-items-center rounded-xl text-2xl" style={{ backgroundColor: `color-mix(in srgb, ${portal.accent} 13%, var(--nc-card))`, color: portal.accent }} aria-hidden="true">{portal.symbol}</div>
+        {onToggleCollapsed && <button type="button" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} title={collapsed ? "Expand navigation" : "Collapse navigation"} onClick={onToggleCollapsed} className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-ink">{collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}</button>}
+      </div>
       {grants.length > 1 && (
         <div className="mb-4">
           <label
@@ -65,16 +74,6 @@ export function Sidebar({
         </div>
       )}
 
-      <div
-        className="mb-3 inline-grid h-11 w-11 place-items-center rounded-xl text-2xl"
-        style={{
-          backgroundColor: `color-mix(in srgb, ${portal.accent} 13%, var(--nc-card))`,
-          color: portal.accent,
-        }}
-        aria-hidden="true"
-      >
-        {portal.symbol}
-      </div>
       <h2 className="text-lg font-bold text-ink">{portalName}</h2>
       <p className="text-xs text-muted mb-4">
         {userName} · {roleCode}
@@ -88,6 +87,8 @@ export function Sidebar({
               key={tab}
               type="button"
               aria-current={active ? "page" : undefined}
+              aria-label={getTabDisplayLabel(tab, lang)}
+              title={collapsed ? getTabDisplayLabel(tab, lang) : undefined}
               onClick={() => onSelectTab(tab)}
               style={active ? { backgroundColor: portal.accent } : undefined}
               className={`rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors ${
@@ -96,7 +97,7 @@ export function Sidebar({
                   : "text-ink hover:bg-canvas"
               }`}
             >
-              {getTabDisplayLabel(tab, lang)}
+              {collapsed ? getTabDisplayLabel(tab, lang).slice(0, 1) : getTabDisplayLabel(tab, lang)}
             </button>
           );
         })}

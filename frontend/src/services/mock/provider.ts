@@ -71,6 +71,41 @@ export async function mockTransition(resource: string, id: string, status: MockR
 }
 
 const mockSessionKey = "nextcare.mock.session.v1";
+const adminDemo = {
+  departments: [
+    { id: "dept-card", code: "CARD", name: "Cardiology", is_clinical: true, allows_appointments: true, specializations: [], is_active: true },
+    { id: "dept-gen", code: "GENMED", name: "General Medicine", is_clinical: true, allows_appointments: true, specializations: [], is_active: true },
+    { id: "dept-lab", code: "LAB", name: "Laboratory Services", is_clinical: true, allows_appointments: false, specializations: [], is_active: true },
+  ],
+  specializations: [
+    { id: "spec-card", code: "CARDIOLOGY", name: "Cardiology", is_active: true },
+    { id: "spec-gen", code: "GENERAL-MED", name: "General Medicine", is_active: true },
+  ],
+  services: [
+    { id: "svc-card", service_code: "CARD-CONSULT", name: "Cardiology consultation", service_category: "CONSULTATION", department_id: "dept-card", department_name: "Cardiology", tax_code: "HEALTH", is_active: true },
+    { id: "svc-gen", service_code: "GEN-CONSULT", name: "General medicine consultation", service_category: "CONSULTATION", department_id: "dept-gen", department_name: "General Medicine", tax_code: "HEALTH", is_active: true },
+    { id: "svc-ecg", service_code: "ECG-12", name: "12-lead ECG", service_category: "DIAGNOSTIC", department_id: "dept-card", department_name: "Cardiology", tax_code: "HEALTH", is_active: true },
+  ],
+  tariffs: [
+    { id: "tariff-card", service_id: "svc-card", service_code: "CARD-CONSULT", service_name: "Cardiology consultation", payer_category: "SELF_PAY", unit_price: "700.00", currency: "INR", effective_from: "2026-04-01T00:00:00Z", effective_to: null, is_active: true },
+    { id: "tariff-gen", service_id: "svc-gen", service_code: "GEN-CONSULT", service_name: "General medicine consultation", payer_category: "SELF_PAY", unit_price: "500.00", currency: "INR", effective_from: "2026-04-01T00:00:00Z", effective_to: null, is_active: true },
+  ],
+  sequences: [{ id: "seq-uhid", document_type: "UHID", prefix: "LKSH", financial_year: "2026-27", current_value: 1024, padding_length: 6 }],
+  roles: [
+    { id: "role-admin", code: "ADMIN", name: "Hospital Administrator", description: "Hospital settings, users and operational governance.", is_active: true },
+    { id: "role-reception", code: "RECEPTION", name: "Receptionist", description: "Patient registration, appointments and queue operations.", is_active: true },
+    { id: "role-doctor", code: "DOCTOR", name: "Doctor", description: "Assigned patient care, encounters and orders.", is_active: true },
+  ],
+  permissions: [
+    { id: "perm-dept", module_code: "Hospital administration", resource_code: "Department directory", action: "Manage", description: "Create and maintain hospital departments." },
+    { id: "perm-service", module_code: "Hospital administration", resource_code: "Service catalog", action: "Manage", description: "Maintain services and prices." },
+    { id: "perm-user", module_code: "User access", resource_code: "Role assignment", action: "Review", description: "Review access assignments." },
+  ],
+  audit: [
+    { id: "audit-1", event_time: "2026-12-12T08:30:00Z", event_time_ist: "12 Dec 2026, 14:00 IST", actor_username: "admin@gmail", actor_role_code: "Hospital Administrator", module_code: "Hospital administration", action: "Updated service price", resource_type: "Service catalog", resource_id: "svc-card", outcome: "success" },
+    { id: "audit-2", event_time: "2026-12-12T07:15:00Z", event_time_ist: "12 Dec 2026, 12:45 IST", actor_username: "admin@gmail", actor_role_code: "Hospital Administrator", module_code: "User access", action: "Reviewed role access", resource_type: "Role", resource_id: "role-reception", outcome: "success" },
+  ],
+};
 const roleByIdentifier: Record<string, { slug: string; code: string; name: string; identity: "staff" | "patient" }> = {
   "demo.admin": { slug: "administration", code: "R-01", name: "Hospital Administrator", identity: "staff" },
   "demo.director": { slug: "management", code: "R-02", name: "Hospital Director", identity: "staff" },
@@ -110,8 +145,20 @@ function activeSession() { const raw = localStorage.getItem(mockSessionKey); ret
 
 export async function mockApiRequest<T>(path: string, options: RequestInit = {}): Promise<ApiSuccessEnvelope<T>> {
   const now = new Date().toISOString();
+  const [route] = path.split("?");
+  const method = (options.method || "GET").toUpperCase();
   let data: unknown = path === "/auth/portals/" ? [] : null;
-  if (path === "/auth/unified-login/" || path === "/auth/login/") {
+  if (method === "GET" && route === "/admin/departments/") data = adminDemo.departments;
+  else if (method === "GET" && route === "/admin/specializations/") data = adminDemo.specializations;
+  else if (method === "GET" && route === "/admin/service-catalog/") data = adminDemo.services;
+  else if (method === "GET" && route === "/admin/tariffs/") data = adminDemo.tariffs;
+  else if (method === "GET" && route === "/admin/document-sequences/") data = adminDemo.sequences;
+  else if (method === "GET" && route === "/iam/roles/") data = adminDemo.roles;
+  else if (method === "GET" && route === "/iam/permissions/") data = adminDemo.permissions;
+  else if (method === "GET" && route === "/audit/events/") data = adminDemo.audit;
+  else if (method === "GET" && route === "/admin/tariffs/resolve/") data = adminDemo.tariffs[0];
+  else if (path === "/auth/portals/") data = [];
+  else if (path === "/auth/unified-login/" || path === "/auth/login/") {
     const body = JSON.parse(String(options.body || "{}")) as { identifier?: string; username?: string; password?: string };
     const username = body.identifier || body.username || "";
     const normalizedIdentifier = username.toLowerCase();

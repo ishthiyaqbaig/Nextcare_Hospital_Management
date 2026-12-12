@@ -77,9 +77,6 @@ export function WorkspaceView({
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
-  if (portal?.requiresGrant && !portal.tabs.includes("Modules")) {
-    portal = { ...portal, tabs: [...portal.tabs, "Modules"] };
-  }
   const selectedModule = moduleId ? MODULE_BY_CODE.get(moduleId.toUpperCase()) : undefined;
   const isModuleRoute = Boolean(moduleId);
   const isModuleDirectory = !moduleId && location.pathname.endsWith("/modules");
@@ -130,7 +127,7 @@ export function WorkspaceView({
     return <main className="mx-auto w-full max-w-4xl p-6"><LoadingState message={getCoreText(language, "verifyingSession")} /></main>;
   }
 
-  const routeTab = isModuleRoute || isModuleDirectory ? "Modules" : activeTab === "Modules" ? "Overview" : activeTab;
+  const routeTab = isModuleRoute || isModuleDirectory ? "Overview" : activeTab;
   const safeActiveTab = portal.tabs.includes(routeTab) ? routeTab : "Overview";
 
   const handleSwitchGrant = async (grantId: string) => {
@@ -144,7 +141,7 @@ export function WorkspaceView({
 
   const handleSelectTab = (tab: string) => {
     setActiveTab(tab);
-    navigate(tab === "Modules" ? `/portal/${portal.slug}/modules` : `/portal/${portal.slug}`);
+    navigate(`/portal/${portal.slug}`);
   };
 
   return (
