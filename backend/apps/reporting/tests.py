@@ -883,11 +883,8 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
         doctor=env["doc_profile_1"],
         department=env["opd_dept"],
         prescribed_by=env["doc_user_1"],
-        status=PrescriptionStatus.FINALIZED,
-        finalized_by=env["doc_user_1"],
-        finalized_at=in_win_dt,
+        status=PrescriptionStatus.DRAFT,
     )
-    Prescription.objects.filter(id=rx.id).update(created_at=in_win_dt)
     PrescriptionItem.objects.create(
         prescription=rx,
         line_number=1,
@@ -902,6 +899,11 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
         duration=5,
         quantity=Decimal("10.00"),
     )
+    rx.status = PrescriptionStatus.FINALIZED
+    rx.finalized_by = env["doc_user_1"]
+    rx.finalized_at = in_win_dt
+    rx.save(update_fields=["status", "finalized_by", "finalized_at", "updated_at"])
+    Prescription.objects.filter(id=rx.id).update(created_at=in_win_dt)
 
     # FR-QLT records (including confidential incident text that MUST NEVER leak!)
     q_inc_cat = QualityCategoryConfig.objects.create(
