@@ -87,6 +87,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const unifiedLogin = useCallback(
+    async ({ identifier, password, audience }: { identifier: string; password: string; audience?: "staff" | "patient" }) => {
+      await apiRequest("/auth/portals/");
+      const res = await apiRequest<LoginResponse>("/auth/unified-login/", {
+        method: "POST",
+        body: JSON.stringify({ identifier, password, ...(audience ? { audience } : {}) }),
+      });
+      setUser(res.data.user);
+      setActiveWorkspace(res.data.active_workspace);
+      const wsList = await apiRequest<WorkspaceGrantSummary[]>("/auth/workspaces/");
+      setGrants(wsList.data);
+      return res.data.active_workspace;
+    },
+    [],
+  );
+
   const switchWorkspace = useCallback(
     async (grantId: string) => {
       await apiRequest("/auth/workspaces/select/", {
@@ -117,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         grants,
         refreshSession,
         loginToPortal,
+        unifiedLogin,
         switchWorkspace,
         logout,
       }}

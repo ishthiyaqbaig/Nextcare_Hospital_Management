@@ -8,10 +8,24 @@ describe("NextCare public site and account access", () => {
     localStorage.clear();
     history.replaceState({}, "", "/");
     vi.restoreAllMocks();
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
-      data: [{ id: "d1", display_name: "Dr Test", department_name: "Medicine" }],
-      meta: { pagination: { total_pages: 1 } },
-    }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const path = new URL(String(input), window.location.href).pathname;
+      const envelope = (data: unknown) => Response.json({ data, meta: { request_id: null, timestamp: "", pagination: { page: 1, page_size: 20, total_count: 0, total_pages: 1 } }, links: null });
+      if (path.endsWith("/auth/portals/")) return envelope([]);
+      if (path.endsWith("/auth/me/")) return Response.json({ error: { code: "AUTH_REQUIRED", message: "Authentication required" } }, { status: 401 });
+      if (path.endsWith("/auth/unified-login/")) return envelope({
+        user: { id: "user-1", username: "testuser", full_name: "Test User", identity_type: "staff" },
+        active_workspace: { grant_id: "grant-doctor", slug: "doctor", name: "Doctor", portal_index: 3, audience: "staff", role_code: "R-03" },
+      });
+      if (path.endsWith("/auth/workspaces/")) return envelope([
+        { grant_id: "grant-doctor", workspace_slug: "doctor", workspace_name: "Doctor", portal_index: 3, role_code: "R-03", department_id: null },
+      ]);
+      if (path.includes("/appointments/public-doctors/")) return Response.json({
+        data: [{ id: "d1", display_name: "Dr Test", department_name: "Medicine" }],
+        meta: { pagination: { total_pages: 1 } },
+      });
+      return envelope([]);
+    });
   });
 
   it("lets visitors choose a doctor before login", async () => {
@@ -23,17 +37,14 @@ describe("NextCare public site and account access", () => {
 
   it.each(["/login", "/staff-login"])("signs in through %s and opens the assigned workspace", async (path) => {
     history.replaceState({}, "", path);
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ data: [] }))
-      .mockResolvedValueOnce(Response.json({ data: {
-        user: { full_name: "Test User" }, active_workspace: { name: "Doctor", slug: "doctor" },
-      } }));
     render(<App />);
     fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "testuser" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "testpass" } });
     fireEvent.click(screen.getByRole("button", { name: /^Login/i }));
-    expect(await screen.findByRole("heading", { name: "Welcome, Test User." })).toBeInTheDocument();
-    expect(location.pathname).toBe("/workspace/doctor");
-    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual({
+    expect(await screen.findByText("No assigned consultations")).toBeInTheDocument();
+    expect(location.pathname).toBe("/portal/doctor");
+    const loginCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/auth/unified-login/"));
+    expect(JSON.parse(String(loginCall?.[1]?.body))).toEqual({
       identifier: "testuser", password: "testpass", ...(path === "/staff-login" && { audience: "staff" }),
     });
   });
