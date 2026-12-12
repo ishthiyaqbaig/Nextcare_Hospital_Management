@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -112,13 +113,23 @@ RUR_PERMISSIONS_ALL = [
 
 def _err_ctx(resp) -> str:
     body = getattr(resp, "data", None)
-    if body is None and hasattr(resp, "content"):
-        body = resp.content[:300]
-    return f"status={resp.status_code} body={body}"
+    if body is None:
+        raw = getattr(resp, "content", b"") or b""
+        text = (
+            raw.decode("utf-8", errors="replace")[:400]
+            if isinstance(raw, (bytes, bytearray))
+            else str(raw)[:400]
+        )
+    else:
+        text = json.dumps(body, default=str)[:400]
+    return f"status={resp.status_code} body={text}"
 
 
 def _data(resp):
-    return resp.json()["data"]
+    body = getattr(resp, "data", None)
+    assert isinstance(body, dict) and "data" in body, _err_ctx(resp)
+    assert "meta" in body, _err_ctx(resp)
+    return body["data"]
 
 
 def _grant_perm(
@@ -126,22 +137,22 @@ def _grant_perm(
     module_code: str,
     resource_code: str,
     action: str,
-    scope_type: str,
-) -> None:
+    scope_type: str = ScopeType.HOSPITAL,
+) -> Permission:
     perm, _ = Permission.objects.get_or_create(
         module_code=module_code,
         resource_code=resource_code,
         action=action,
         defaults={
-            "code": f"{module_code.lower().replace('-', '_')}.{resource_code}.{action}",
             "description": f"{module_code} {resource_code} {action}",
         },
     )
     RolePermission.objects.get_or_create(
         role=role,
         permission=perm,
-        defaults={"scope_type": scope_type},
+        scope_type=scope_type,
     )
+    return perm
 
 
 def _get_portal_ws(slug: str) -> Workspace:
@@ -281,7 +292,6 @@ def _setup_rur_env():
             workspace=ws,
             valid_from=now,
             approved_by=u,
-            is_active=True,
         )
         cli = APIClient()
         _attach_session(cli, u, gr)
@@ -472,7 +482,9 @@ def test_rur_models_non_deletable_constraints_and_serializers():
             name_en="Duplicate Scheme",
             official_authority="Authority",
             eligibility_summary_en="Summary",
+            approved_by=env["admin_user"],
             created_by=env["admin_user"],
+            updated_by=env["admin_user"],
         )
 
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -515,6 +527,7 @@ def test_rur_models_non_deletable_constraints_and_serializers():
             district="Eluru",
             scheduled_date=date(2026, 12, 16),
             created_by=env["rec_user"],
+            updated_by=env["rec_user"],
         )
 
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -522,9 +535,11 @@ def test_rur_models_non_deletable_constraints_and_serializers():
             tracking_number="RREF-2026-000002",
             hospital=env["hospital"],
             patient=env["patient_1"],
+            department=env["opd_dept"],
             target_department=env["cardio_dept"],
             referral_reason="",
             created_by=env["rec_user"],
+            updated_by=env["rec_user"],
         )
 
 
