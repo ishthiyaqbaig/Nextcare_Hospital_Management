@@ -23486,6 +23486,1169 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImagingReport'
           description: ''
+  /api/v1/rural/assisted-registrations/:
+    post:
+      operationId: api_v1_rural_assisted_registrations_create
+      description: Assisted rural registration without requiring email or smartphone.
+      summary: Register rural/assisted patient without email or smartphone (FR-RUR)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistedRuralPatientCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssistedRuralPatientCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssistedRuralPatientCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistedRuralPatientResponse'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistedRuralPatientResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/camps/:
+    get:
+      operationId: api_v1_rural_camps_list
+      description: List or create rural health camp outreach sessions.
+      summary: List rural health camps (FR-RUR)
+      parameters:
+      - in: query
+        name: district
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: village
+        schema:
+          type: string
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HealthCamp'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_rural_camps_create
+      description: List or create rural health camp outreach sessions.
+      summary: Create rural health camp session (FR-RUR)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthCampCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HealthCampCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HealthCampCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCamp'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCamp'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/camps/{camp_id}/:
+    patch:
+      operationId: api_v1_rural_camps_partial_update
+      description: Update status or notes on a rural health camp.
+      summary: Update rural health camp status/notes (FR-RUR)
+      parameters:
+      - in: path
+        name: camp_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedHealthCampUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedHealthCampUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedHealthCampUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCamp'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/camps/{camp_id}/enroll/:
+    post:
+      operationId: api_v1_rural_camps_enroll_create
+      description: Enroll an existing patient into a rural health camp.
+      summary: Enroll patient into rural health camp (FR-RUR)
+      parameters:
+      - in: path
+        name: camp_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthCampEnrollRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HealthCampEnrollRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HealthCampEnrollRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCampRegistration'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCampRegistration'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/concessions/:
+    get:
+      operationId: api_v1_rural_concessions_list
+      description: List or record documented concession/government scheme tags.
+      summary: List rural concession and scheme tags (FR-RUR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RuralConcessionTag'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_rural_concessions_create
+      description: List or record documented concession/government scheme tags.
+      summary: Tag patient for concession or scheme eligibility documentation (FR-RUR)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuralConcessionTagCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RuralConcessionTagCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RuralConcessionTagCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuralConcessionTag'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuralConcessionTag'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/concessions/{tag_id}/review/:
+    post:
+      operationId: api_v1_rural_concessions_review_create
+      description: Review concession tag; fails closed on external FR-GOV verification
+        when unavailable.
+      summary: Review concession tag or gate external FR-GOV verification (FR-RUR)
+      parameters:
+      - in: path
+        name: tag_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuralConcessionReviewRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RuralConcessionReviewRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RuralConcessionReviewRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuralConcessionTag'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/instructions/announcements/:
+    post:
+      operationId: api_v1_rural_instructions_announcements_create
+      description: Generate EN/TE queue token announcement & fail-closed FR-COM SMS
+        gate.
+      summary: Generate bilingual queue announcement or gate FR-COM external delivery
+        (FR-RUR)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegionalAnnouncementRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegionalAnnouncementRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegionalAnnouncementRequestRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/patients/{patient_id}/assist-card-pdf/:
+    get:
+      operationId: api_v1_rural_patients_assist_card_pdf_retrieve
+      description: Download/preview printable Rural Assisted Care & Referral Card
+        PDF.
+      summary: Download printable Rural Assisted Care & Referral Card PDF (FR-RUR)
+      parameters:
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      - in: path
+        name: patient_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/patients/{patient_id}/instructions/:
+    get:
+      operationId: api_v1_rural_patients_instructions_retrieve
+      description: Retrieve EN/TE regional patient instructions & printable document
+        links.
+      summary: Get bilingual EN/TE patient instructions & printable links (FR-RUR)
+      parameters:
+      - in: path
+        name: patient_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/referrals/:
+    get:
+      operationId: api_v1_rural_referrals_list
+      description: List or create rural outreach hospital referrals.
+      summary: List rural hospital referral tracking records (FR-RUR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RuralReferralTrack'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_rural_referrals_create
+      description: List or create rural outreach hospital referrals.
+      summary: Create tracked rural referral into hospital department (FR-RUR)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuralReferralCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RuralReferralCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RuralReferralCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuralReferralTrack'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuralReferralTrack'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/referrals/{referral_id}/:
+    patch:
+      operationId: api_v1_rural_referrals_partial_update
+      description: Update hospital arrival or completion status for a rural referral.
+      summary: Update rural referral tracking status/linkage (FR-RUR)
+      parameters:
+      - in: path
+        name: referral_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRuralReferralUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRuralReferralUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRuralReferralUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuralReferralTrack'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/reports/village-summary/:
+    get:
+      operationId: api_v1_rural_reports_village_summary_list
+      description: Village/mandal/district-wise rural healthcare coverage & referral
+        report.
+      summary: Get village-wise rural healthcare, camp & referral summary (FR-RUR)
+      parameters:
+      - in: query
+        name: district
+        schema:
+          type: string
+      - in: query
+        name: mandal
+        schema:
+          type: string
+      - in: query
+        name: village
+        schema:
+          type: string
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VillageReportRow'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/schemes/:
+    get:
+      operationId: api_v1_rural_schemes_list
+      description: List or configure approved government healthcare scheme information.
+      summary: List approved hospital government scheme information (FR-RUR)
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GovernmentSchemeInfo'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_rural_schemes_create
+      description: List or configure approved government healthcare scheme information.
+      summary: Configure approved government scheme reference info (FR-RUR)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovernmentSchemeInfoUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovernmentSchemeInfoUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovernmentSchemeInfoUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovernmentSchemeInfo'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovernmentSchemeInfo'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/sync-batches/:
+    get:
+      operationId: api_v1_rural_sync_batches_list
+      description: List or reconcile offline / low-bandwidth outreach batches.
+      summary: List low-bandwidth downtime sync batches (FR-RUR)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DowntimeSyncBatch'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_rural_sync_batches_create
+      description: List or reconcile offline / low-bandwidth outreach batches.
+      summary: Submit offline downtime batch with idempotent canonical reconciliation
+        (FR-RUR)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DowntimeSyncBatchCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DowntimeSyncBatchCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DowntimeSyncBatchCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DowntimeSyncBatch'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DowntimeSyncBatch'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/sync-batches/items/{item_id}/reconcile/:
+    post:
+      operationId: api_v1_rural_sync_batches_items_reconcile_create
+      description: Manually reconcile a flagged conflict entry from an offline batch.
+      summary: Manually reconcile conflict_review_required downtime item (FR-RUR)
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DowntimeItemReconcileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DowntimeItemReconcileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DowntimeItemReconcileRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DowntimeSyncItem'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/telemedicine-requests/:
+    post:
+      operationId: api_v1_rural_telemedicine_requests_create
+      description: Create consented assisted telemedicine facilitation requests.
+      summary: Create consented assisted telemedicine intake request (FR-RUR / FR-TEL)
+      tags:
+      - Rural Healthcare
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistedTelemedicineCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssistedTelemedicineCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssistedTelemedicineCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistedTelemedicineRequest'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistedTelemedicineRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/rural/telemedicine-requests/{request_id}/dispatch/:
+    post:
+      operationId: api_v1_rural_telemedicine_requests_dispatch_create
+      description: Fail-closed FR-TEL session dispatch endpoint when apps.telemedicine
+        is unavailable.
+      summary: Dispatch assisted telemedicine session to FR-TEL (fails closed 424
+        when unavailable)
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Rural Healthcare
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/website/admin/appointment-requests/:
     get:
       operationId: api_v1_website_admin_appointment_requests_list
@@ -25881,6 +27044,274 @@ components:
         * `asa_iv` - ASA IV — Constant Threat to Life
         * `asa_v` - ASA V — Moribund Patient
         * `asa_vi` - ASA VI — Brain-Dead Organ Donor
+    AssistedGuardianInputRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        relationship:
+          type: string
+          maxLength: 60
+        phone:
+          type: string
+          maxLength: 20
+        is_legal_guardian:
+          type: boolean
+          default: false
+      required:
+      - full_name
+    AssistedRuralPatientCreateRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        middle_name:
+          type: string
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        approximate_age:
+          type: integer
+          maximum: 130
+          minimum: 0
+          nullable: true
+        sex:
+          allOf:
+          - $ref: '#/components/schemas/SexEnum'
+          default: unspecified
+        phone:
+          type: string
+          maxLength: 20
+        shared_phone_belongs_to:
+          type: string
+          maxLength: 80
+        preferred_language:
+          allOf:
+          - $ref: '#/components/schemas/PreferredLanguageEnum'
+          default: te
+        address_line:
+          type: string
+          maxLength: 200
+        village:
+          type: string
+          minLength: 1
+          maxLength: 120
+        mandal:
+          type: string
+          maxLength: 120
+        district:
+          type: string
+          minLength: 1
+          maxLength: 100
+        state:
+          type: string
+          minLength: 1
+          default: Andhra Pradesh
+          maxLength: 100
+        pin_code:
+          type: string
+          maxLength: 6
+        referring_party_name:
+          type: string
+          maxLength: 160
+        guardian:
+          allOf:
+          - $ref: '#/components/schemas/AssistedGuardianInputRequest'
+          nullable: true
+        camp_id:
+          type: string
+          format: uuid
+          nullable: true
+        chief_complaint:
+          type: string
+          maxLength: 300
+        concession_category:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/RuralConcessionCategoryEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        scheme_info_id:
+          type: string
+          format: uuid
+          nullable: true
+        supporting_reference_number:
+          type: string
+          maxLength: 80
+      required:
+      - district
+      - first_name
+      - village
+    AssistedRuralPatientResponse:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        uhid:
+          type: string
+        full_name:
+          type: string
+        preferred_language:
+          $ref: '#/components/schemas/PreferredLanguageEnum'
+        is_assisted_registration:
+          type: boolean
+        shared_phone_belongs_to:
+          type: string
+          nullable: true
+        village:
+          type: string
+          nullable: true
+        mandal:
+          type: string
+          nullable: true
+        district:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        camp_registration_number:
+          type: string
+          nullable: true
+        concession_tag_number:
+          type: string
+          nullable: true
+        advisory_duplicates:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - advisory_duplicates
+      - camp_registration_number
+      - concession_tag_number
+      - district
+      - full_name
+      - is_assisted_registration
+      - mandal
+      - patient_id
+      - preferred_language
+      - shared_phone_belongs_to
+      - state
+      - uhid
+      - village
+    AssistedTelemedicineCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        camp_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+        preferred_doctor_id:
+          type: string
+          format: uuid
+          nullable: true
+        consent_record_id:
+          type: string
+          format: uuid
+        preferred_language:
+          $ref: '#/components/schemas/PreferredLanguageEnum'
+        clinical_summary:
+          type: string
+          minLength: 3
+      required:
+      - clinical_summary
+      - consent_record_id
+      - department_id
+      - patient_id
+    AssistedTelemedicineRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        camp:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        preferred_doctor:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        consent_record:
+          type: string
+          format: uuid
+          readOnly: true
+        preferred_language:
+          allOf:
+          - $ref: '#/components/schemas/PreferredLanguageEnum'
+          readOnly: true
+        clinical_summary:
+          type: string
+          readOnly: true
+        coordinator_user:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RuralTelemedicineAssistStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - camp
+      - clinical_summary
+      - consent_record
+      - coordinator_user
+      - created_at
+      - department
+      - hospital
+      - id
+      - patient
+      - patient_uhid
+      - preferred_doctor
+      - preferred_language
+      - request_number
+      - status
+      - updated_at
     AuditEventRead:
       type: object
       description: PHI-safe, redacted read serializer for Administration Audit Trail
@@ -27775,6 +29206,211 @@ components:
       required:
       - document_type
       - prefix
+    DowntimeItemReconcileRequest:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/RuralDowntimeReconcileActionEnum'
+        existing_patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        notes:
+          type: string
+      required:
+      - action
+    DowntimeSyncBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        batch_number:
+          type: string
+          readOnly: true
+        batch_client_id:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        camp:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        source_device_label:
+          type: string
+          readOnly: true
+        captured_offline_at:
+          type: string
+          format: date-time
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RuralDowntimeBatchStatusEnum'
+          readOnly: true
+        total_items:
+          type: integer
+          readOnly: true
+        created_new_count:
+          type: integer
+          readOnly: true
+        reconciled_existing_count:
+          type: integer
+          readOnly: true
+        conflict_count:
+          type: integer
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DowntimeSyncItem'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch_client_id
+      - batch_number
+      - camp
+      - captured_offline_at
+      - conflict_count
+      - created_at
+      - created_new_count
+      - department
+      - hospital
+      - id
+      - items
+      - reconciled_existing_count
+      - source_device_label
+      - status
+      - total_items
+    DowntimeSyncBatchCreateRequest:
+      type: object
+      properties:
+        batch_client_id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        camp_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_device_label:
+          type: string
+          minLength: 1
+          maxLength: 120
+        captured_offline_at:
+          type: string
+          format: date-time
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/DowntimeSyncEntryInputRequest'
+      required:
+      - batch_client_id
+      - captured_offline_at
+      - entries
+      - source_device_label
+    DowntimeSyncEntryInputRequest:
+      type: object
+      properties:
+        client_entry_id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        item_type:
+          $ref: '#/components/schemas/RuralDowntimeItemTypeEnum'
+        payload:
+          type: object
+          additionalProperties: {}
+      required:
+      - client_entry_id
+      - item_type
+      - payload
+    DowntimeSyncItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        batch:
+          type: string
+          format: uuid
+          readOnly: true
+        client_entry_id:
+          type: string
+          readOnly: true
+        item_type:
+          allOf:
+          - $ref: '#/components/schemas/RuralDowntimeItemTypeEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RuralDowntimeItemStatusEnum'
+          readOnly: true
+        reconciled_patient:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        candidate_patient_ids:
+          readOnly: true
+        conflict_reason:
+          type: string
+          readOnly: true
+        created_camp_registration:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        created_referral:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reconciled_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reconciled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch
+      - candidate_patient_ids
+      - client_entry_id
+      - conflict_reason
+      - created_at
+      - created_camp_registration
+      - created_referral
+      - id
+      - item_type
+      - reconciled_at
+      - reconciled_by
+      - reconciled_patient
+      - status
     DuplicateCandidate:
       type: object
       properties:
@@ -29593,6 +31229,119 @@ components:
         * `female` - Female Only
         * `pediatric` - Pediatric
         * `maternity` - Maternity
+    GovernmentSchemeInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_code:
+          type: string
+          readOnly: true
+        name_en:
+          type: string
+          readOnly: true
+        name_te:
+          type: string
+          readOnly: true
+        official_authority:
+          type: string
+          readOnly: true
+        eligibility_summary_en:
+          type: string
+          readOnly: true
+        eligibility_summary_te:
+          type: string
+          readOnly: true
+        required_documents:
+          readOnly: true
+        helpline_number:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        approved_by:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by
+      - created_at
+      - eligibility_summary_en
+      - eligibility_summary_te
+      - helpline_number
+      - hospital
+      - id
+      - is_active
+      - name_en
+      - name_te
+      - official_authority
+      - required_documents
+      - scheme_code
+      - updated_at
+      - version
+    GovernmentSchemeInfoUpsertRequest:
+      type: object
+      properties:
+        scheme_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name_en:
+          type: string
+          minLength: 1
+          maxLength: 180
+        name_te:
+          type: string
+          maxLength: 180
+        official_authority:
+          type: string
+          minLength: 1
+          maxLength: 160
+        eligibility_summary_en:
+          type: string
+          minLength: 1
+        eligibility_summary_te:
+          type: string
+        required_documents:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+        helpline_number:
+          type: string
+          maxLength: 30
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - eligibility_summary_en
+      - name_en
+      - official_authority
+      - scheme_code
     GuardianInputRequest:
       type: object
       properties:
@@ -29658,6 +31407,238 @@ components:
       - full_name
       - id
       - phone
+    HealthCamp:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        camp_code:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        title_en:
+          type: string
+          readOnly: true
+        title_te:
+          type: string
+          readOnly: true
+        village_or_locality:
+          type: string
+          readOnly: true
+        mandal_or_taluk:
+          type: string
+          readOnly: true
+        district:
+          type: string
+          readOnly: true
+        state:
+          type: string
+          readOnly: true
+        scheduled_date:
+          type: string
+          format: date
+          readOnly: true
+        lead_user:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RuralHealthCampStatusEnum'
+          readOnly: true
+        is_downtime_enabled:
+          type: boolean
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - camp_code
+      - created_at
+      - department
+      - department_code
+      - department_name
+      - district
+      - hospital
+      - id
+      - is_downtime_enabled
+      - lead_user
+      - mandal_or_taluk
+      - notes
+      - scheduled_date
+      - state
+      - status
+      - title_en
+      - title_te
+      - updated_at
+      - version
+      - village_or_locality
+    HealthCampCreateRequest:
+      type: object
+      properties:
+        department_id:
+          type: string
+          format: uuid
+        title_en:
+          type: string
+          minLength: 1
+          maxLength: 180
+        title_te:
+          type: string
+          maxLength: 180
+        village_or_locality:
+          type: string
+          minLength: 1
+          maxLength: 120
+        mandal_or_taluk:
+          type: string
+          maxLength: 120
+        district:
+          type: string
+          minLength: 1
+          maxLength: 100
+        state:
+          type: string
+          minLength: 1
+          default: Andhra Pradesh
+          maxLength: 100
+        scheduled_date:
+          type: string
+          format: date
+        lead_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_downtime_enabled:
+          type: boolean
+          default: true
+        notes:
+          type: string
+      required:
+      - department_id
+      - district
+      - scheduled_date
+      - title_en
+      - village_or_locality
+    HealthCampEnrollRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        preferred_language:
+          $ref: '#/components/schemas/PreferredLanguageEnum'
+        is_assisted:
+          type: boolean
+          default: true
+        chief_complaint:
+          type: string
+          maxLength: 300
+      required:
+      - patient_id
+    HealthCampRegistration:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        registration_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        camp:
+          type: string
+          format: uuid
+          readOnly: true
+        camp_code:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        preferred_language:
+          allOf:
+          - $ref: '#/components/schemas/PreferredLanguageEnum'
+          readOnly: true
+        is_assisted:
+          type: boolean
+          readOnly: true
+        chief_complaint:
+          type: string
+          readOnly: true
+        registered_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_via_batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - camp
+      - camp_code
+      - chief_complaint
+      - created_at
+      - created_via_batch_id
+      - department
+      - encounter
+      - hospital
+      - id
+      - is_assisted
+      - patient
+      - patient_uhid
+      - preferred_language
+      - registered_at
+      - registration_number
     IcuAcuityLevelEnum:
       enum:
       - level_1_hdu
@@ -36688,6 +38669,9 @@ components:
       - pay.refund_requested
       - que.called
       - que.checked_in
+      - rur.camp_registered
+      - rur.downtime_conflict
+      - rur.referral_created
       - rx.finalized
       - sys.processing_failure
       type: string
@@ -36739,6 +38723,9 @@ components:
         * `pay.refund_requested` - pay.refund_requested
         * `que.called` - que.called
         * `que.checked_in` - que.checked_in
+        * `rur.camp_registered` - rur.camp_registered
+        * `rur.downtime_conflict` - rur.downtime_conflict
+        * `rur.referral_created` - rur.referral_created
         * `rx.finalized` - rx.finalized
         * `sys.processing_failure` - sys.processing_failure
     NotificationMarkAllReadRequestRequest:
@@ -39798,6 +41785,13 @@ components:
           type: boolean
         is_active:
           type: boolean
+    PatchedHealthCampUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/RuralHealthCampTransitionStatusEnum'
+        notes:
+          type: string
     PatchedIcuStayStatusUpdateRequest:
       type: object
       properties:
@@ -40338,6 +42332,21 @@ components:
           type: boolean
         is_active:
           type: boolean
+    PatchedRuralReferralUpdateRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/RuralReferralStatusEnum'
+        linked_appointment_id:
+          type: string
+          format: uuid
+          nullable: true
+        linked_encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        outcome_notes:
+          type: string
     PatchedServiceCatalogPatchRequest:
       type: object
       properties:
@@ -44081,6 +46090,20 @@ components:
         * `approved` - Approved
         * `rejected` - Rejected
         * `completed` - Completed
+    RegionalAnnouncementRequestRequest:
+      type: object
+      properties:
+        queue_token_id:
+          type: string
+          format: uuid
+          nullable: true
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        deliver_external_sms:
+          type: boolean
+          default: false
     RejectedInbox:
       type: object
       properties:
@@ -44345,6 +46368,413 @@ components:
       required:
       - room_number
       - ward_id
+    RuralConcessionCategoryEnum:
+      enum:
+      - bpl_card
+      - senior_citizen
+      - govt_scheme_beneficiary
+      - camp_waiver
+      - hospital_charity
+      type: string
+      description: |-
+        * `bpl_card` - BPL Ration / Socioeconomic Card
+        * `senior_citizen` - Senior Citizen Assisted Concession
+        * `govt_scheme_beneficiary` - Government Scheme Beneficiary Tag
+        * `camp_waiver` - Outreach Health Camp Screening Tag
+        * `hospital_charity` - Hospital Trust Charity Review
+    RuralConcessionReviewRequest:
+      type: object
+      properties:
+        verification_status:
+          $ref: '#/components/schemas/RuralConcessionReviewStatusEnum'
+        notes:
+          type: string
+      required:
+      - verification_status
+    RuralConcessionReviewStatusEnum:
+      enum:
+      - documented_pending_billing
+      - rejected
+      - verified_external_gov
+      type: string
+      description: |-
+        * `documented_pending_billing` - documented_pending_billing
+        * `rejected` - rejected
+        * `verified_external_gov` - verified_external_gov
+    RuralConcessionTag:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        tag_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        camp:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        scheme_info:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        scheme_code:
+          type: string
+          nullable: true
+          readOnly: true
+        concession_category:
+          allOf:
+          - $ref: '#/components/schemas/RuralConcessionCategoryEnum'
+          readOnly: true
+        supporting_reference_number:
+          type: string
+          readOnly: true
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/RuralConcessionVerificationStatusEnum'
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        tagged_by:
+          type: string
+          format: uuid
+          readOnly: true
+        reviewed_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - camp
+      - concession_category
+      - created_at
+      - department
+      - hospital
+      - id
+      - notes
+      - patient
+      - patient_uhid
+      - reviewed_at
+      - reviewed_by
+      - scheme_code
+      - scheme_info
+      - supporting_reference_number
+      - tag_number
+      - tagged_by
+      - verification_status
+    RuralConcessionTagCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        camp_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        scheme_info_id:
+          type: string
+          format: uuid
+          nullable: true
+        concession_category:
+          $ref: '#/components/schemas/RuralConcessionCategoryEnum'
+        supporting_reference_number:
+          type: string
+          maxLength: 80
+        notes:
+          type: string
+      required:
+      - concession_category
+      - patient_id
+    RuralConcessionVerificationStatusEnum:
+      enum:
+      - pending_fr_gov_verification
+      - documented_pending_billing
+      - verified_external_gov
+      - rejected
+      type: string
+      description: |-
+        * `pending_fr_gov_verification` - Pending External FR-GOV Verification
+        * `documented_pending_billing` - Documented / Pending Billing Authorization
+        * `verified_external_gov` - Verified via FR-GOV
+        * `rejected` - Rejected
+    RuralDowntimeBatchStatusEnum:
+      enum:
+      - received
+      - reconciled
+      - partial_conflicts
+      - failed
+      type: string
+      description: |-
+        * `received` - Received
+        * `reconciled` - Reconciled
+        * `partial_conflicts` - Reconciled With Conflicts
+        * `failed` - Failed
+    RuralDowntimeItemStatusEnum:
+      enum:
+      - pending
+      - created_new
+      - reconciled_existing
+      - conflict_review_required
+      - manually_reconciled
+      - rejected_duplicate
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `created_new` - Created New Canonical Record
+        * `reconciled_existing` - Matched Canonical Existing Record
+        * `conflict_review_required` - Conflict / Manual Review Required
+        * `manually_reconciled` - Manually Reconciled by Staff
+        * `rejected_duplicate` - Rejected Duplicate
+    RuralDowntimeItemTypeEnum:
+      enum:
+      - assisted_patient_registration
+      - camp_registration
+      - rural_referral
+      type: string
+      description: |-
+        * `assisted_patient_registration` - Assisted Patient Registration
+        * `camp_registration` - Health Camp Registration
+        * `rural_referral` - Rural Outreach Referral
+    RuralDowntimeReconcileActionEnum:
+      enum:
+      - link_existing_patient
+      - create_distinct_patient
+      - reject_duplicate
+      type: string
+      description: |-
+        * `link_existing_patient` - Link Existing Patient
+        * `create_distinct_patient` - Create Distinct Patient
+        * `reject_duplicate` - Reject Duplicate
+    RuralHealthCampStatusEnum:
+      enum:
+      - planned
+      - active
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `planned` - Planned
+        * `active` - Active
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    RuralHealthCampTransitionStatusEnum:
+      enum:
+      - active
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `active` - Active
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    RuralReferralCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        camp_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        target_department_id:
+          type: string
+          format: uuid
+        opd_referral_id:
+          type: string
+          format: uuid
+          nullable: true
+        referral_reason:
+          type: string
+          minLength: 3
+        instructions_en:
+          type: string
+        instructions_te:
+          type: string
+        preferred_visit_date:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - patient_id
+      - referral_reason
+      - target_department_id
+    RuralReferralStatusEnum:
+      enum:
+      - pending_arrival
+      - arrived_checked_in
+      - completed
+      - lost_to_followup
+      - cancelled
+      type: string
+      description: |-
+        * `pending_arrival` - Pending Hospital Arrival
+        * `arrived_checked_in` - Arrived & Checked In
+        * `completed` - Consultation / Care Completed
+        * `lost_to_followup` - Lost to Follow-up
+        * `cancelled` - Cancelled
+    RuralReferralTrack:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        tracking_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        camp:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        target_department:
+          type: string
+          format: uuid
+          readOnly: true
+        target_department_name:
+          type: string
+          readOnly: true
+        opd_referral:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        linked_appointment:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        linked_encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        referral_reason:
+          type: string
+          readOnly: true
+        instructions_en:
+          type: string
+          readOnly: true
+        instructions_te:
+          type: string
+          readOnly: true
+        preferred_visit_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RuralReferralStatusEnum'
+          readOnly: true
+        arrived_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        outcome_notes:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - arrived_at
+      - camp
+      - created_at
+      - department
+      - hospital
+      - id
+      - instructions_en
+      - instructions_te
+      - linked_appointment
+      - linked_encounter
+      - opd_referral
+      - outcome_notes
+      - patient
+      - patient_uhid
+      - preferred_visit_date
+      - referral_reason
+      - status
+      - target_department
+      - target_department_name
+      - tracking_number
+      - updated_at
+      - version
+    RuralTelemedicineAssistStatusEnum:
+      enum:
+      - pending_fr_tel_dispatch
+      - dispatched
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `pending_fr_tel_dispatch` - Pending Telemedicine Module Dispatch
+        * `dispatched` - Dispatched to Telemedicine
+        * `completed` - Completed
+        * `cancelled` - Cancelled
     ScheduleRequest:
       type: object
       properties:
@@ -44931,6 +47361,43 @@ components:
         * `none` - Unverified
         * `manual_staff_sighting` - Manual Staff Sighting
         * `external_abdm` - External ABDM Verification
+    VillageReportRow:
+      type: object
+      properties:
+        village_or_locality:
+          type: string
+        mandal_or_taluk:
+          type: string
+        district:
+          type: string
+        state:
+          type: string
+        total_patients:
+          type: integer
+        assisted_patients:
+          type: integer
+        patients_without_email:
+          type: integer
+        camp_registrations:
+          type: integer
+        active_referrals:
+          type: integer
+        completed_referrals:
+          type: integer
+        concession_tags:
+          type: integer
+      required:
+      - active_referrals
+      - assisted_patients
+      - camp_registrations
+      - completed_referrals
+      - concession_tags
+      - district
+      - mandal_or_taluk
+      - patients_without_email
+      - state
+      - total_patients
+      - village_or_locality
     Ward:
       type: object
       properties:
