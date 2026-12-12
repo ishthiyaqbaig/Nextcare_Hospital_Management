@@ -23,6 +23,7 @@ from .models import (
     BillingChargeRequest,
     BillingChargeStatus,
     Invoice,
+    InvoiceItem,
     InvoiceStatus,
     InvoiceType,
 )
@@ -36,10 +37,13 @@ from .serializers import (
     InvoiceCreateSerializer,
     InvoiceDetailSerializer,
     InvoiceFinalizeSerializer,
+    InvoiceItemAddSerializer,
+    InvoiceItemSerializer,
     InvoiceListSerializer,
     RejectedInboxSerializer,
 )
 from .services import (
+    add_charge_to_draft_invoice,
     cancel_invoice,
     create_draft_invoice,
     create_manual_charge,
@@ -437,6 +441,92 @@ class BillingInvoiceDetailView(APIView):
                 status_code=404,
             )
         return api_success(InvoiceDetailSerializer(invoice).data, request=request)
+
+
+class BillingInvoiceItemListCreateView(APIView):
+    permission_classes = [PortalPermission]
+    permission_map = {
+        "GET": [("FR-BIL", "invoice", PermissionAction.VIEW)],
+        "POST": [("FR-BIL", "invoice", PermissionAction.UPDATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": ("billing", "finance", "management"),
+        "POST": ("billing",),
+    }
+    allowed_role_codes_map = {
+        "GET": ("R-10", "R-11", "R-15"),
+        "POST": ("R-10",),
+    }
+    audit_module_code = "FR-BIL"
+    audit_resource_type = "InvoiceItem"
+
+    @extend_schema(
+        operation_id="api_v1_billing_invoice_items_list",
+        summary="List invoice line items",
+        responses={200: InvoiceItemSerializer(many=True), 401: dict, 403: dict, 404: dict},
+        tags=["Billing"],
+    )
+    def get(self, request, invoice_id):
+        if not Invoice.objects.filter(id=invoice_id).exists():
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+        items = InvoiceItem.objects.filter(invoice_id=invoice_id).order_by("line_number")
+        return api_success(InvoiceItemSerializer(items, many=True).data, request=request)
+
+    @extend_schema(
+        operation_id="api_v1_billing_invoice_items_create",
+        summary="Add an approved pending charge to a draft invoice",
+        request=InvoiceItemAddSerializer,
+        responses={
+            201: InvoiceItemSerializer,
+            200: InvoiceItemSerializer,
+            400: dict,
+            401: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+        },
+        tags=["Billing"],
+    )
+    def post(self, request, invoice_id):
+        raw_payload = dict(request.data) if isinstance(request.data, dict) else request.data
+
+        def _pre_replay_auth():
+            check_portal_permission(
+                request,
+                required_permissions=[("FR-BIL", "invoice", PermissionAction.UPDATE)],
+                allowed_workspaces=("billing",),
+                allowed_role_codes=("R-10",),
+                audit_module_code="FR-BIL",
+                audit_resource_type="InvoiceItem",
+            )
+
+        def _work():
+            serializer = InvoiceItemAddSerializer(data=raw_payload)
+            serializer.is_valid(raise_exception=True)
+            item = add_charge_to_draft_invoice(
+                invoice_id=invoice_id,
+                charge_request_id=serializer.validated_data["charge_request_id"],
+                actor_user=request.user,
+                request=request,
+            )
+            return 201, InvoiceItemSerializer(item).data
+
+        status_code, body, replayed = execute_idempotent_operation(
+            scope=f"billing.invoice.items.create:{invoice_id}",
+            actor_user=request.user,
+            raw_idempotency_key=request.META.get("HTTP_IDEMPOTENCY_KEY"),
+            payload=raw_payload,
+            work_fn=_work,
+            pre_replay_check=_pre_replay_auth,
+        )
+        if replayed and status_code == 201:
+            status_code = 200
+        return api_success(body, request=request, status=status_code)
 
 
 class BillingInvoiceFinalizeView(APIView):

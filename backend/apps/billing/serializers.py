@@ -143,6 +143,24 @@ class InvoiceItemSerializer(serializers.ModelSerializer):
         )
 
 
+class InvoiceItemAddSerializer(serializers.Serializer):
+    """Attach one already-priced pending charge to an existing draft invoice."""
+
+    charge_request_id = serializers.UUIDField()
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            unknown_fields = set(data) - {"charge_request_id"}
+            if unknown_fields:
+                raise serializers.ValidationError(
+                    {
+                        field: ["Unknown field."]
+                        for field in sorted(unknown_fields)
+                    }
+                )
+        return super().to_internal_value(data)
+
+
 class InvoiceListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invoice

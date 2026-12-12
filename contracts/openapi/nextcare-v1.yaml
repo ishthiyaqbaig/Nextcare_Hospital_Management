@@ -230,8 +230,190 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/billing/invoices/{invoice_id}/items/:
+    get:
+      operationId: api_v1_billing_invoice_items_list
+      summary: List invoice line items
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InvoiceItem'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_billing_invoice_items_create
+      description: Adds an existing pending charge using its server-resolved tariff snapshot. No charge is created by this operation.
+      summary: Add an approved pending charge to a draft invoice
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceItemAddRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceItem'
+          description: Idempotent replay
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceItem'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
 components:
   schemas:
+    InvoiceItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        line_number:
+          type: integer
+        charge_request_id:
+          type: string
+          format: uuid
+          nullable: true
+        service_code:
+          type: string
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 240
+        quantity:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,3})?$'
+        unit_price:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+        discount_amount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+        tax_amount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+        net_amount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+        source_event_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - charge_request_id
+      - description
+      - discount_amount
+      - id
+      - is_active
+      - line_number
+      - net_amount
+      - quantity
+      - service_code
+      - source_event_id
+      - tax_amount
+      - unit_price
+    InvoiceItemAddRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        charge_request_id:
+          type: string
+          format: uuid
+      required:
+      - charge_request_id
     LoginRequestRequest:
       type: object
       properties:

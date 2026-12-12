@@ -11,7 +11,7 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.db import IntegrityError, OperationalError, connection, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, Max, OuterRef, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from redis.exceptions import RedisError
@@ -1496,6 +1496,161 @@ def create_draft_invoice(
             },
         )
         return Invoice.objects.prefetch_related("items").get(id=invoice.id)
+
+
+def add_charge_to_draft_invoice(
+    *,
+    invoice_id: uuid.UUID,
+    charge_request_id: uuid.UUID,
+    actor_user,
+    request=None,
+) -> InvoiceItem:
+    """Attach an existing tariff-priced pending charge to a draft invoice atomically."""
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update(of=("self",)).filter(id=invoice_id).first()
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+        if invoice.status != InvoiceStatus.DRAFT:
+            raise NextCareApiError(
+                code="INVOICE_INVALID_TRANSITION",
+                message="Only draft invoices can be edited.",
+                status_code=409,
+            )
+
+        charge = (
+            BillingChargeRequest.objects.select_for_update(of=("self",))
+            .select_related("service", "tariff", "inbox_record")
+            .filter(id=charge_request_id)
+            .first()
+        )
+        if charge is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Charge request was not found.",
+                status_code=404,
+            )
+        if charge.patient_id != invoice.patient_id:
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message="Charge request must belong to the invoice patient.",
+                status_code=400,
+                field_errors={
+                    "charge_request_id": ["Charge belongs to a different patient."]
+                },
+            )
+        if charge.status == BillingChargeStatus.INVOICED or InvoiceItem.objects.filter(
+            charge_request=charge, is_active=True
+        ).exists():
+            raise NextCareApiError(
+                code="CHARGE_ALREADY_INVOICED",
+                message=f"Charge '{charge.id}' is already assigned to an invoice.",
+                status_code=409,
+                details={"charge_request_id": str(charge.id)},
+            )
+        if charge.status != BillingChargeStatus.PENDING or charge.is_reversed:
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message=f"Charge '{charge.id}' is not available for invoicing.",
+                status_code=400,
+            )
+        if charge.tariff_id is None or charge.tariff.service_id != charge.service_id:
+            raise NextCareApiError(
+                code="TARIFF_NOT_CONFIGURED",
+                message="Charge request has no valid server-resolved tariff.",
+                status_code=422,
+            )
+        if charge.unit_price is None or charge.unit_price < Decimal("0.00"):
+            raise NextCareApiError(
+                code="INVALID_TARIFF_CONFIG",
+                message="Charge request has an invalid tariff amount.",
+                status_code=422,
+            )
+
+        previous_totals = {
+            "gross_amount": str(invoice.gross_amount),
+            "discount_amount": str(invoice.discount_amount),
+            "tax_amount": str(invoice.tax_amount),
+            "net_amount": str(invoice.net_amount),
+            "balance_due": str(invoice.balance_due),
+        }
+        max_line_number = (
+            InvoiceItem.objects.filter(invoice=invoice)
+            .aggregate(max_line_number=Max("line_number"))["max_line_number"]
+            or 0
+        )
+        item = InvoiceItem.objects.create(
+            invoice=invoice,
+            line_number=max_line_number + 1,
+            charge_request=charge,
+            service=charge.service,
+            service_code=charge.service_code,
+            description=charge.description,
+            quantity=charge.quantity,
+            unit_price=charge.unit_price,
+            discount_amount=charge.discount_amount,
+            tax_amount=charge.tax_amount,
+            net_amount=charge.net_amount,
+            source_event_id=charge.inbox_record.event_id if charge.inbox_record else None,
+        )
+        charge.status = BillingChargeStatus.INVOICED
+        charge.save(update_fields=["status", "updated_at"])
+
+        items = list(InvoiceItem.objects.filter(invoice=invoice, is_active=True))
+        invoice.gross_amount = sum(
+            ((row.quantity * row.unit_price).quantize(Decimal("0.01")) for row in items),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"))
+        invoice.discount_amount = sum(
+            (row.discount_amount for row in items), Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+        invoice.tax_amount = sum(
+            (row.tax_amount for row in items), Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+        invoice.net_amount = sum(
+            (row.net_amount for row in items), Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+        invoice.balance_due = invoice.net_amount
+        invoice.save(
+            update_fields=[
+                "gross_amount",
+                "discount_amount",
+                "tax_amount",
+                "net_amount",
+                "balance_due",
+                "updated_at",
+            ]
+        )
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            action="billing.invoice_item.created",
+            module_code="FR-BIL",
+            resource_type="InvoiceItem",
+            resource_id=item.id,
+            outcome=AuditOutcome.SUCCESS,
+            before_snapshot={"invoice_totals": previous_totals},
+            after_snapshot={
+                "invoice_id": str(invoice.id),
+                "charge_request_id": str(charge.id),
+                "line_number": item.line_number,
+                "unit_price": str(item.unit_price),
+                "quantity": str(item.quantity),
+                "tax_amount": str(item.tax_amount),
+                "invoice_totals": {
+                    "gross_amount": str(invoice.gross_amount),
+                    "discount_amount": str(invoice.discount_amount),
+                    "tax_amount": str(invoice.tax_amount),
+                    "net_amount": str(invoice.net_amount),
+                    "balance_due": str(invoice.balance_due),
+                },
+            },
+        )
+        return InvoiceItem.objects.get(id=item.id)
 
 
 def finalize_invoice(
