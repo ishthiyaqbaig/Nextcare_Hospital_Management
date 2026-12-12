@@ -135,6 +135,12 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "DowntimeSyncBatch": "rural_sync_batch",
     "telemedicine_consultation": "telemedicine_consultation",
     "TelemedicineConsultation": "telemedicine_consultation",
+    "insurance_preauth": "insurance_preauth",
+    "InsurancePreAuthorization": "insurance_preauth",
+    "insurance_claim": "insurance_claim",
+    "InsuranceClaim": "insurance_claim",
+    "insurance_settlement": "insurance_settlement",
+    "InsuranceSettlement": "insurance_settlement",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -199,6 +205,9 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "rur.sync_batch.updated": frozenset({"rural_sync_batch"}),
     "tel.consultation.updated": frozenset({"telemedicine_consultation"}),
     "tel.session.updated": frozenset({"telemedicine_consultation"}),
+    "ins.preauth.updated": frozenset({"insurance_preauth"}),
+    "ins.claim.updated": frozenset({"insurance_claim"}),
+    "ins.settlement.recorded": frozenset({"insurance_settlement"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -382,6 +391,32 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
             "no_show",
             "failed",
         }
+    ),
+    "insurance_preauth": frozenset(
+        {
+            "draft",
+            "submitted",
+            "query_raised",
+            "approved",
+            "partially_approved",
+            "rejected",
+            "cancelled",
+        }
+    ),
+    "insurance_claim": frozenset(
+        {
+            "draft",
+            "submitted",
+            "under_review",
+            "query_raised",
+            "approved",
+            "rejected",
+            "resubmitted",
+            "settled",
+        }
+    ),
+    "insurance_settlement": frozenset(
+        {"pending_fr_fin_posting", "posted"}
     ),
 }
 
