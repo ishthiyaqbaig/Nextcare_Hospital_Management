@@ -751,9 +751,14 @@ def test_tel_live_session_join_tokens_emr_rx_billing_followup_and_rural_handoff(
     assert j_pat.status_code == 200, _err_ctx(j_pat)
     assert _data(j_pat)["role_type"] == TelemedicineParticipantRole.PATIENT
 
-    # Detail response NEVER exposes raw participant tokens
-    detail_json = json.dumps(_data(pat.get(f"/api/v1/telemedicine/sessions/{s1_id}/")))
-    assert _data(j_doc)["participant_token"] not in detail_json
+    # Detail response enforces canonical envelope and NEVER exposes raw participant tokens
+    detail_res = pat.get(f"/api/v1/telemedicine/sessions/{s1_id}/")
+    assert detail_res.status_code == 200, _err_ctx(detail_res)
+    detail_data = _data(detail_res)
+    assert "participant_token" not in detail_data
+    raw_detail_body = detail_res.content.decode("utf-8")
+    assert _data(j_doc)["participant_token"] not in raw_detail_body
+    assert _data(j_pat)["participant_token"] not in raw_detail_body
 
     # Withdrawing consent revokes existing tokens, triggers provider room revocation, terminates active session & frees slot
     wd = pat.post(
@@ -843,7 +848,7 @@ def test_tel_live_session_join_tokens_emr_rx_billing_followup_and_rural_handoff(
 
     s2_start = doc1.post(f"/api/v1/telemedicine/sessions/{s2_id}/start/", format="json")
     assert s2_start.status_code == 200, _err_ctx(s2_start)
-    s2_enc_id = _data(s2_start)["encounter"]
+    s2_enc_id = str(_data(s2_start)["encounter"])
 
     note_res = doc1.post(
         f"/api/v1/telemedicine/sessions/{s2_id}/clinical-note/",
