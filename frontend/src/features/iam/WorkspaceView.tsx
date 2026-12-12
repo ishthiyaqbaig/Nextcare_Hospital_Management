@@ -31,6 +31,7 @@ import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { MockWorkspace } from "@/features/mock/MockWorkspace";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -40,6 +41,7 @@ import {
 import { useAuth } from "./authContextHelpers";
 import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
+import { isMockMode } from "@/services/mock/provider";
 
 const IMPLEMENTED_SPRINT1_SLUGS = new Set([
   "administration",
@@ -108,6 +110,26 @@ export function WorkspaceView({
       navigate(`/portal/${target.workspace_slug}`);
     }
   };
+
+  if (isMockMode) {
+    return (
+      <AppShell
+        portal={portal}
+        userName={user.full_name}
+        roleCode={authorizedGrant.role_code}
+        departmentId={authorizedGrant.department_id}
+        language={language}
+        onNavigatePath={(targetPath) => navigate(targetPath)}
+        activeTab={safeActiveTab}
+        onSelectTab={setActiveTab}
+        grants={grants}
+        activeGrantId={authorizedGrant.grant_id}
+        onSwitchGrant={handleSwitchGrant}
+      >
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} roleCode={authorizedGrant.role_code} />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
