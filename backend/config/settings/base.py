@@ -411,6 +411,10 @@ SPECTACULAR_SETTINGS = {
         "GovSchemeCategoryEnum": "apps.government_schemes.models.GovSchemeCategory",
         "GovBeneficiaryVerificationStatusEnum": "apps.government_schemes.models.GovBeneficiaryVerificationStatus",
         "GovClaimDocumentCategoryEnum": "apps.government_schemes.models.GovClaimDocumentCategory",
+        "ComChannelEnum": "apps.notifications.models.CommunicationChannel",
+        "ComTemplateLanguageEnum": "apps.notifications.models.TemplateLanguage",
+        "ComDeliveryStatusEnum": "apps.notifications.models.DeliveryStatus",
+        "ComEventTypeEnum": "apps.notifications.services.APPROVED_NOTIFICATION_EVENT_TYPE_CHOICES",
     },
 }
 

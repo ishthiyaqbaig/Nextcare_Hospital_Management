@@ -15641,6 +15641,465 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/notifications/announcements/:
+    get:
+      operationId: api_v1_notifications_announcements_list
+      description: List or publish hospital-wide or scoped staff announcements.
+      summary: List hospital announcements
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Communication
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HospitalAnnouncement'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_notifications_announcements_create
+      description: List or publish hospital-wide or scoped staff announcements.
+      summary: Publish hospital announcement via canonical notifications
+      tags:
+      - Communication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HospitalAnnouncementCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HospitalAnnouncementCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HospitalAnnouncementCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HospitalAnnouncement'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HospitalAnnouncement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/notifications/dispatches/:
+    get:
+      operationId: api_v1_notifications_dispatches_list
+      description: List or create auditable multi-channel communication dispatches.
+      summary: List communication dispatches
+      parameters:
+      - in: query
+        name: channel
+        schema:
+          type: string
+          enum:
+          - email
+          - in_app
+          - sms
+          - whatsapp
+      - in: query
+        name: event_type
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - blocked_phi_guard
+          - blocked_provider_unavailable
+          - delivered
+          - failed
+          - pending
+          - suppressed_by_preference
+      tags:
+      - Communication
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CommunicationDispatch'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_notifications_dispatches_create
+      description: List or create auditable multi-channel communication dispatches.
+      summary: Create and attempt an idempotent communication dispatch
+      tags:
+      - Communication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunicationDispatchCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommunicationDispatchCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommunicationDispatchCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunicationDispatch'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunicationDispatch'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/notifications/dispatches/{dispatch_id}/retry/:
+    post:
+      operationId: api_v1_notifications_dispatches_retry_create
+      description: Retry a failed or provider-blocked communication dispatch.
+      summary: Retry failed or blocked communication dispatch
+      parameters:
+      - in: path
+        name: dispatch_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Communication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunicationDispatchRetryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommunicationDispatchRetryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommunicationDispatchRetryRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunicationDispatch'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/notifications/events/:
+    post:
+      operationId: api_v1_notifications_events_create
+      description: Ingest canonical cross-module events via IntegrationInbox into
+        communication dispatches.
+      summary: Ingest domain event for multi-channel communication dispatch
+      tags:
+      - Communication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunicationEventIngestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommunicationEventIngestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommunicationEventIngestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunicationEventIngestResponse'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunicationEventIngestResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/notifications/preferences/:
+    get:
+      operationId: api_v1_notifications_preferences_retrieve
+      description: Get or update authenticated user's notification channel & language
+        preferences.
+      summary: Get authenticated user notification preferences
+      tags:
+      - Communication
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreference'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: api_v1_notifications_preferences_update
+      description: Get or update authenticated user's notification channel & language
+        preferences.
+      summary: Update authenticated user notification preferences
+      tags:
+      - Communication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferenceUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferenceUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferenceUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreference'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/notifications/read-all/:
     post:
       operationId: api_v1_notifications_read_all_create
@@ -15683,6 +16142,129 @@ paths:
                 additionalProperties: {}
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/notifications/templates/:
+    get:
+      operationId: api_v1_notifications_templates_list
+      description: List or configure multilingual (EN/TE/UR) notification templates.
+      summary: List communication notification templates
+      parameters:
+      - in: query
+        name: channel
+        schema:
+          type: string
+          enum:
+          - email
+          - in_app
+          - sms
+          - whatsapp
+      - in: query
+        name: event_type
+        schema:
+          type: string
+      - in: query
+        name: language
+        schema:
+          type: string
+          enum:
+          - en
+          - te
+          - ur
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Communication
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotificationTemplate'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_notifications_templates_create
+      description: List or configure multilingual (EN/TE/UR) notification templates.
+      summary: Create or update a communication notification template
+      tags:
+      - Communication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationTemplateUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NotificationTemplateUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NotificationTemplateUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTemplate'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTemplate'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -30454,12 +31036,17 @@ components:
           maxLength: 500
       required:
       - reason
+    AppointmentReminderRequestChannelEnum:
+      enum:
+      - in_app
+      type: string
+      description: '* `in_app` - In-App'
     AppointmentReminderRequestRequest:
       type: object
       properties:
         channel:
           allOf:
-          - $ref: '#/components/schemas/ChannelEnum'
+          - $ref: '#/components/schemas/AppointmentReminderRequestChannelEnum'
           default: in_app
         note:
           type: string
@@ -31787,11 +32374,6 @@ components:
         * `fitness` - Medical Fitness Certificate
         * `attendance` - OPD Attendance Certificate
         * `medical_unfitness` - Medical Unfitness / Rest Certificate
-    ChannelEnum:
-      enum:
-      - in_app
-      type: string
-      description: '* `in_app` - In-App'
     ChargeTypeEnum:
       enum:
       - bed_daily
@@ -32155,6 +32737,498 @@ components:
       - card
       - cash
       - upi
+    ComChannelEnum:
+      enum:
+      - in_app
+      - sms
+      - email
+      - whatsapp
+      type: string
+      description: |-
+        * `in_app` - In-App Notification
+        * `sms` - SMS Gateway
+        * `email` - Email Gateway
+        * `whatsapp` - WhatsApp Business Gateway
+    ComDeliveryStatusEnum:
+      enum:
+      - pending
+      - delivered
+      - failed
+      - blocked_provider_unavailable
+      - blocked_phi_guard
+      - suppressed_by_preference
+      type: string
+      description: |-
+        * `pending` - Pending Dispatch
+        * `delivered` - Delivered
+        * `failed` - Delivery Failed
+        * `blocked_provider_unavailable` - Blocked (External Provider Unavailable)
+        * `blocked_phi_guard` - Blocked (Confidential Clinical / PHI Guard)
+        * `suppressed_by_preference` - Suppressed by User Preference
+    ComEventTypeEnum:
+      enum:
+      - adm.master_changed
+      - apt.cancelled
+      - apt.confirmed
+      - apt.rejected
+      - apt.reminder
+      - apt.requested
+      - apt.rescheduled
+      - ast.maintenance_alert
+      - bed.allocated
+      - bed.cleaning_requested
+      - bed.released
+      - bil.charge_ready
+      - bil.charge_reconciliation_required
+      - bil.invoice_finalized
+      - com.hospital_announcement
+      - emr.allergy_changed
+      - er.disposition_completed
+      - er.reconciled
+      - er.reconciliation_requested
+      - er.registered
+      - er.stat_order_created
+      - er.triage_critical
+      - gov.claim_settled
+      - gov.claim_submitted
+      - iam.grant_changed
+      - ins.claim_settled
+      - ins.claim_submitted
+      - inv.low_stock_alert
+      - ipd.admitted
+      - ipd.discharge_initiated
+      - ipd.discharged
+      - lab.order_created
+      - lab.report_released
+      - lab.result_critical
+      - mrd.completeness_deficiency
+      - mrd.mortuary_clearance_updated
+      - mrd.record_released
+      - mrd.request_decided
+      - mrd.request_submitted
+      - nur.completed
+      - nur.mar_exception
+      - nur.senior_approval_decided
+      - nur.senior_approval_requested
+      - nur.shift_handover
+      - opd.admission_recommended
+      - opd.completed
+      - opd.followup_reminder
+      - opd.referral
+      - pat.registered
+      - pay.payment_recorded
+      - pay.refund_approved
+      - pay.refund_completed
+      - pay.refund_rejected
+      - pay.refund_requested
+      - que.called
+      - que.checked_in
+      - que.recalled
+      - rad.report_released
+      - rur.camp_registered
+      - rur.downtime_conflict
+      - rur.referral_created
+      - rur.token_announced
+      - rx.finalized
+      - sys.processing_failure
+      - tel.booking_requested
+      - tel.session_completed
+      - tel.session_ready
+      type: string
+      description: |-
+        * `adm.master_changed` - adm.master_changed
+        * `apt.cancelled` - apt.cancelled
+        * `apt.confirmed` - apt.confirmed
+        * `apt.rejected` - apt.rejected
+        * `apt.reminder` - apt.reminder
+        * `apt.requested` - apt.requested
+        * `apt.rescheduled` - apt.rescheduled
+        * `ast.maintenance_alert` - ast.maintenance_alert
+        * `bed.allocated` - bed.allocated
+        * `bed.cleaning_requested` - bed.cleaning_requested
+        * `bed.released` - bed.released
+        * `bil.charge_ready` - bil.charge_ready
+        * `bil.charge_reconciliation_required` - bil.charge_reconciliation_required
+        * `bil.invoice_finalized` - bil.invoice_finalized
+        * `com.hospital_announcement` - com.hospital_announcement
+        * `emr.allergy_changed` - emr.allergy_changed
+        * `er.disposition_completed` - er.disposition_completed
+        * `er.reconciled` - er.reconciled
+        * `er.reconciliation_requested` - er.reconciliation_requested
+        * `er.registered` - er.registered
+        * `er.stat_order_created` - er.stat_order_created
+        * `er.triage_critical` - er.triage_critical
+        * `gov.claim_settled` - gov.claim_settled
+        * `gov.claim_submitted` - gov.claim_submitted
+        * `iam.grant_changed` - iam.grant_changed
+        * `ins.claim_settled` - ins.claim_settled
+        * `ins.claim_submitted` - ins.claim_submitted
+        * `inv.low_stock_alert` - inv.low_stock_alert
+        * `ipd.admitted` - ipd.admitted
+        * `ipd.discharge_initiated` - ipd.discharge_initiated
+        * `ipd.discharged` - ipd.discharged
+        * `lab.order_created` - lab.order_created
+        * `lab.report_released` - lab.report_released
+        * `lab.result_critical` - lab.result_critical
+        * `mrd.completeness_deficiency` - mrd.completeness_deficiency
+        * `mrd.mortuary_clearance_updated` - mrd.mortuary_clearance_updated
+        * `mrd.record_released` - mrd.record_released
+        * `mrd.request_decided` - mrd.request_decided
+        * `mrd.request_submitted` - mrd.request_submitted
+        * `nur.completed` - nur.completed
+        * `nur.mar_exception` - nur.mar_exception
+        * `nur.senior_approval_decided` - nur.senior_approval_decided
+        * `nur.senior_approval_requested` - nur.senior_approval_requested
+        * `nur.shift_handover` - nur.shift_handover
+        * `opd.admission_recommended` - opd.admission_recommended
+        * `opd.completed` - opd.completed
+        * `opd.followup_reminder` - opd.followup_reminder
+        * `opd.referral` - opd.referral
+        * `pat.registered` - pat.registered
+        * `pay.payment_recorded` - pay.payment_recorded
+        * `pay.refund_approved` - pay.refund_approved
+        * `pay.refund_completed` - pay.refund_completed
+        * `pay.refund_rejected` - pay.refund_rejected
+        * `pay.refund_requested` - pay.refund_requested
+        * `que.called` - que.called
+        * `que.checked_in` - que.checked_in
+        * `que.recalled` - que.recalled
+        * `rad.report_released` - rad.report_released
+        * `rur.camp_registered` - rur.camp_registered
+        * `rur.downtime_conflict` - rur.downtime_conflict
+        * `rur.referral_created` - rur.referral_created
+        * `rur.token_announced` - rur.token_announced
+        * `rx.finalized` - rx.finalized
+        * `sys.processing_failure` - sys.processing_failure
+        * `tel.booking_requested` - tel.booking_requested
+        * `tel.session_completed` - tel.session_completed
+        * `tel.session_ready` - tel.session_ready
+    ComTemplateLanguageEnum:
+      enum:
+      - en
+      - te
+      - ur
+      type: string
+      description: |-
+        * `en` - English
+        * `te` - Telugu
+        * `ur` - Urdu
+    CommunicationDispatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        dispatch_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        template:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        notification:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        dedup_key:
+          type: string
+          readOnly: true
+        event_type:
+          type: string
+          readOnly: true
+        event_key:
+          type: string
+          readOnly: true
+        source_module:
+          type: string
+          readOnly: true
+        resource_type:
+          type: string
+          readOnly: true
+        resource_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        recipient_user:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        recipient_patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/ComChannelEnum'
+          readOnly: true
+        language:
+          allOf:
+          - $ref: '#/components/schemas/ComTemplateLanguageEnum'
+          readOnly: true
+        destination_masked:
+          type: string
+          readOnly: true
+        rendered_subject:
+          type: string
+          readOnly: true
+        rendered_body:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ComDeliveryStatusEnum'
+          readOnly: true
+        retry_count:
+          type: integer
+          readOnly: true
+        max_retries:
+          type: integer
+          readOnly: true
+        provider_key:
+          type: string
+          readOnly: true
+        provider_message_id:
+          type: string
+          readOnly: true
+        last_error_code:
+          type: string
+          readOnly: true
+        last_error_message:
+          type: string
+          readOnly: true
+        dispatched_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        delivered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        next_retry_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        correlation_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        dispatched_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - channel
+      - correlation_id
+      - created_at
+      - dedup_key
+      - delivered_at
+      - destination_masked
+      - dispatch_number
+      - dispatched_at
+      - dispatched_by
+      - event_key
+      - event_type
+      - hospital
+      - id
+      - language
+      - last_error_code
+      - last_error_message
+      - max_retries
+      - next_retry_at
+      - notification
+      - provider_key
+      - provider_message_id
+      - recipient_patient_id
+      - recipient_user
+      - rendered_body
+      - rendered_subject
+      - resource_id
+      - resource_type
+      - retry_count
+      - source_module
+      - status
+      - template
+      - updated_at
+    CommunicationDispatchCreateRequest:
+      type: object
+      properties:
+        event_type:
+          $ref: '#/components/schemas/ComEventTypeEnum'
+        event_key:
+          type: string
+          minLength: 1
+          maxLength: 120
+        source_module:
+          type: string
+          minLength: 1
+          default: FR-COM
+          maxLength: 24
+        resource_type:
+          type: string
+          minLength: 1
+          default: Notification
+          maxLength: 64
+        resource_id:
+          type: string
+          format: uuid
+          nullable: true
+        workspace_slug:
+          type: string
+          default: ''
+          maxLength: 64
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/NotificationPriorityEnum'
+          default: normal
+        action_path:
+          type: string
+          default: ''
+          maxLength: 255
+        recipient_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        recipient_patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        channel:
+          $ref: '#/components/schemas/ComChannelEnum'
+        language:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ComTemplateLanguageEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        template_code:
+          type: string
+          default: ''
+          maxLength: 80
+        context:
+          type: object
+          additionalProperties: {}
+        subject:
+          type: string
+          default: ''
+          maxLength: 160
+        body:
+          type: string
+          default: ''
+          maxLength: 1000
+        destination_override:
+          type: string
+          default: ''
+          maxLength: 120
+        max_retries:
+          type: integer
+          maximum: 10
+          minimum: 0
+          default: 3
+      required:
+      - channel
+      - event_key
+      - event_type
+    CommunicationDispatchRetryRequest:
+      type: object
+      properties:
+        destination_override:
+          type: string
+          default: ''
+          maxLength: 120
+    CommunicationEventIngestRequest:
+      type: object
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_type:
+          $ref: '#/components/schemas/ComEventTypeEnum'
+        source_module:
+          type: string
+          minLength: 1
+          default: ''
+          maxLength: 24
+        resource_type:
+          type: string
+          minLength: 1
+          default: IntegrationInbox
+          maxLength: 64
+        resource_id:
+          type: string
+          format: uuid
+          nullable: true
+        workspace_slug:
+          type: string
+          default: ''
+          maxLength: 64
+        recipient_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        recipient_patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        language:
+          allOf:
+          - $ref: '#/components/schemas/ComTemplateLanguageEnum'
+          default: en
+        channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComChannelEnum'
+        payload:
+          type: object
+          additionalProperties: {}
+      required:
+      - event_id
+      - event_type
+    CommunicationEventIngestResponse:
+      type: object
+      properties:
+        inbox_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        deduplicated:
+          type: boolean
+        dispatches:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - deduplicated
+      - dispatches
+      - inbox_id
+      - status
     CompleteDischargeRequest:
       type: object
       properties:
@@ -36513,6 +37587,122 @@ components:
       - preferred_language
       - registered_at
       - registration_number
+    HospitalAnnouncement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        announcement_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        message:
+          type: string
+          readOnly: true
+        language:
+          allOf:
+          - $ref: '#/components/schemas/ComTemplateLanguageEnum'
+          readOnly: true
+        target_workspace_slug:
+          type: string
+          readOnly: true
+        target_department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        target_role_codes:
+          readOnly: true
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/NotificationPriorityEnum'
+          readOnly: true
+        publish_externally:
+          type: boolean
+          readOnly: true
+        recipient_count:
+          type: integer
+          readOnly: true
+        outbox_event_id:
+          type: string
+          format: uuid
+          readOnly: true
+        published_by:
+          type: string
+          format: uuid
+          readOnly: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - announcement_number
+      - created_at
+      - hospital
+      - id
+      - language
+      - message
+      - outbox_event_id
+      - priority
+      - publish_externally
+      - published_at
+      - published_by
+      - recipient_count
+      - target_department
+      - target_role_codes
+      - target_workspace_slug
+      - title
+    HospitalAnnouncementCreateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        message:
+          type: string
+          minLength: 1
+          maxLength: 400
+        language:
+          allOf:
+          - $ref: '#/components/schemas/ComTemplateLanguageEnum'
+          default: en
+        target_workspace_slug:
+          type: string
+          default: ''
+          maxLength: 64
+        target_department_id:
+          type: string
+          format: uuid
+          nullable: true
+        target_role_codes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 16
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/NotificationPriorityEnum'
+          default: normal
+        publish_externally:
+          type: boolean
+          default: false
+      required:
+      - message
+      - title
     IcuAcuityLevelEnum:
       enum:
       - level_1_hdu
@@ -44658,134 +45848,12 @@ components:
       - resource_type
       - title
       - workspace_slug
-    NotificationMarkAllReadRequestEventTypeEnum:
-      enum:
-      - adm.master_changed
-      - apt.cancelled
-      - apt.confirmed
-      - apt.rejected
-      - apt.requested
-      - apt.rescheduled
-      - bed.allocated
-      - bed.cleaning_requested
-      - bed.released
-      - bil.charge_ready
-      - bil.charge_reconciliation_required
-      - bil.invoice_finalized
-      - emr.allergy_changed
-      - er.disposition_completed
-      - er.reconciled
-      - er.reconciliation_requested
-      - er.registered
-      - er.stat_order_created
-      - er.triage_critical
-      - gov.claim_settled
-      - gov.claim_submitted
-      - iam.grant_changed
-      - ins.claim_settled
-      - ins.claim_submitted
-      - ipd.admitted
-      - ipd.discharge_initiated
-      - ipd.discharged
-      - lab.order_created
-      - lab.report_released
-      - lab.result_critical
-      - mrd.completeness_deficiency
-      - mrd.mortuary_clearance_updated
-      - mrd.record_released
-      - mrd.request_decided
-      - mrd.request_submitted
-      - nur.completed
-      - nur.mar_exception
-      - nur.senior_approval_decided
-      - nur.senior_approval_requested
-      - nur.shift_handover
-      - opd.admission_recommended
-      - opd.completed
-      - opd.referral
-      - pat.registered
-      - pay.payment_recorded
-      - pay.refund_approved
-      - pay.refund_completed
-      - pay.refund_rejected
-      - pay.refund_requested
-      - que.called
-      - que.checked_in
-      - rur.camp_registered
-      - rur.downtime_conflict
-      - rur.referral_created
-      - rx.finalized
-      - sys.processing_failure
-      - tel.booking_requested
-      - tel.session_completed
-      - tel.session_ready
-      type: string
-      description: |-
-        * `adm.master_changed` - adm.master_changed
-        * `apt.cancelled` - apt.cancelled
-        * `apt.confirmed` - apt.confirmed
-        * `apt.rejected` - apt.rejected
-        * `apt.requested` - apt.requested
-        * `apt.rescheduled` - apt.rescheduled
-        * `bed.allocated` - bed.allocated
-        * `bed.cleaning_requested` - bed.cleaning_requested
-        * `bed.released` - bed.released
-        * `bil.charge_ready` - bil.charge_ready
-        * `bil.charge_reconciliation_required` - bil.charge_reconciliation_required
-        * `bil.invoice_finalized` - bil.invoice_finalized
-        * `emr.allergy_changed` - emr.allergy_changed
-        * `er.disposition_completed` - er.disposition_completed
-        * `er.reconciled` - er.reconciled
-        * `er.reconciliation_requested` - er.reconciliation_requested
-        * `er.registered` - er.registered
-        * `er.stat_order_created` - er.stat_order_created
-        * `er.triage_critical` - er.triage_critical
-        * `gov.claim_settled` - gov.claim_settled
-        * `gov.claim_submitted` - gov.claim_submitted
-        * `iam.grant_changed` - iam.grant_changed
-        * `ins.claim_settled` - ins.claim_settled
-        * `ins.claim_submitted` - ins.claim_submitted
-        * `ipd.admitted` - ipd.admitted
-        * `ipd.discharge_initiated` - ipd.discharge_initiated
-        * `ipd.discharged` - ipd.discharged
-        * `lab.order_created` - lab.order_created
-        * `lab.report_released` - lab.report_released
-        * `lab.result_critical` - lab.result_critical
-        * `mrd.completeness_deficiency` - mrd.completeness_deficiency
-        * `mrd.mortuary_clearance_updated` - mrd.mortuary_clearance_updated
-        * `mrd.record_released` - mrd.record_released
-        * `mrd.request_decided` - mrd.request_decided
-        * `mrd.request_submitted` - mrd.request_submitted
-        * `nur.completed` - nur.completed
-        * `nur.mar_exception` - nur.mar_exception
-        * `nur.senior_approval_decided` - nur.senior_approval_decided
-        * `nur.senior_approval_requested` - nur.senior_approval_requested
-        * `nur.shift_handover` - nur.shift_handover
-        * `opd.admission_recommended` - opd.admission_recommended
-        * `opd.completed` - opd.completed
-        * `opd.referral` - opd.referral
-        * `pat.registered` - pat.registered
-        * `pay.payment_recorded` - pay.payment_recorded
-        * `pay.refund_approved` - pay.refund_approved
-        * `pay.refund_completed` - pay.refund_completed
-        * `pay.refund_rejected` - pay.refund_rejected
-        * `pay.refund_requested` - pay.refund_requested
-        * `que.called` - que.called
-        * `que.checked_in` - que.checked_in
-        * `rur.camp_registered` - rur.camp_registered
-        * `rur.downtime_conflict` - rur.downtime_conflict
-        * `rur.referral_created` - rur.referral_created
-        * `rx.finalized` - rx.finalized
-        * `sys.processing_failure` - sys.processing_failure
-        * `tel.booking_requested` - tel.booking_requested
-        * `tel.session_completed` - tel.session_completed
-        * `tel.session_ready` - tel.session_ready
     NotificationMarkAllReadRequestRequest:
       type: object
       properties:
         event_type:
           oneOf:
-          - $ref: '#/components/schemas/NotificationMarkAllReadRequestEventTypeEnum'
+          - $ref: '#/components/schemas/ComEventTypeEnum'
           - $ref: '#/components/schemas/BlankEnum'
     NotificationMarkAllReadResponse:
       type: object
@@ -44804,6 +45872,71 @@ components:
       - unread_count
       - updated_count
       - workspace_slug
+    NotificationPreference:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        user:
+          type: string
+          format: uuid
+          readOnly: true
+        preferred_language:
+          $ref: '#/components/schemas/ComTemplateLanguageEnum'
+        allow_in_app:
+          type: boolean
+        allow_sms:
+          type: boolean
+        allow_email:
+          type: boolean
+        allow_whatsapp:
+          type: boolean
+        muted_event_types: {}
+        quiet_hours_start:
+          type: string
+          format: time
+          nullable: true
+        quiet_hours_end:
+          type: string
+          format: time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - updated_at
+      - user
+    NotificationPreferenceUpdateRequest:
+      type: object
+      properties:
+        preferred_language:
+          $ref: '#/components/schemas/ComTemplateLanguageEnum'
+        allow_in_app:
+          type: boolean
+        allow_sms:
+          type: boolean
+        allow_email:
+          type: boolean
+        allow_whatsapp:
+          type: boolean
+        muted_event_types:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 80
+        quiet_hours_start:
+          type: string
+          format: time
+          nullable: true
+        quiet_hours_end:
+          type: string
+          format: time
+          nullable: true
     NotificationPriorityEnum:
       enum:
       - normal
@@ -44814,6 +45947,111 @@ components:
         * `normal` - Normal
         * `high` - High
         * `urgent` - Urgent
+    NotificationTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        template_code:
+          type: string
+          readOnly: true
+        event_type:
+          type: string
+          readOnly: true
+        language:
+          allOf:
+          - $ref: '#/components/schemas/ComTemplateLanguageEnum'
+          readOnly: true
+          default: en
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/ComChannelEnum'
+          readOnly: true
+          default: in_app
+        subject_template:
+          type: string
+          readOnly: true
+        body_template:
+          type: string
+          readOnly: true
+        contains_phi_allowed:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        updated_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - body_template
+      - channel
+      - contains_phi_allowed
+      - created_at
+      - created_by
+      - event_type
+      - hospital
+      - id
+      - is_active
+      - language
+      - subject_template
+      - template_code
+      - updated_at
+      - updated_by
+      - version
+    NotificationTemplateUpsertRequest:
+      type: object
+      properties:
+        template_code:
+          type: string
+          minLength: 1
+          maxLength: 80
+        event_type:
+          $ref: '#/components/schemas/ComEventTypeEnum'
+        language:
+          $ref: '#/components/schemas/ComTemplateLanguageEnum'
+        channel:
+          $ref: '#/components/schemas/ComChannelEnum'
+        subject_template:
+          type: string
+          minLength: 1
+          maxLength: 160
+        body_template:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - body_template
+      - channel
+      - event_type
+      - language
+      - subject_template
+      - template_code
     NotificationUnreadCount:
       type: object
       properties:

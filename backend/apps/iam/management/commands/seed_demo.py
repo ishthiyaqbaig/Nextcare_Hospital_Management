@@ -160,6 +160,8 @@ class Command(BaseCommand):
             ("GOV_CLAIM", "GOVCLM"),
             ("GOV_CLAIM_DOC", "GOVDOC"),
             ("GOV_SETTLEMENT", "GOVSET"),
+            ("COM_DISPATCH", "COMDSP"),
+            ("COM_ANNOUNCEMENT", "ANN"),
         ]:
             DocumentNumberSequence.objects.get_or_create(
                 document_type=doc_type,
@@ -529,6 +531,14 @@ class Command(BaseCommand):
             ("FR-GOV", "contribution", PermissionAction.CREATE),
             ("FR-GOV", "settlement", PermissionAction.APPROVE),
             ("FR-GOV", "report", PermissionAction.VIEW),
+            ("FR-COM", "template", PermissionAction.VIEW),
+            ("FR-COM", "template", PermissionAction.CONFIGURE),
+            ("FR-COM", "dispatch", PermissionAction.VIEW),
+            ("FR-COM", "dispatch", PermissionAction.CREATE),
+            ("FR-COM", "dispatch", PermissionAction.UPDATE),
+            ("FR-COM", "announcement", PermissionAction.VIEW),
+            ("FR-COM", "announcement", PermissionAction.CREATE),
+            ("FR-COM", "report", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
         ]
         perms: dict[tuple[str, str, str], Permission] = {}
@@ -1457,6 +1467,43 @@ class Command(BaseCommand):
             ("R-15", ("FR-GOV", "authorization", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-GOV", "claim", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-15", ("FR-GOV", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            # FR-COM: Communication and Notifications
+            ("R-01", ("FR-COM", "template", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-COM", "template", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-COM", "dispatch", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-COM", "dispatch", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-COM", "dispatch", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-COM", "announcement", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-COM", "announcement", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-01", ("FR-COM", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "template", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "template", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "dispatch", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "dispatch", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "dispatch", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "announcement", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "announcement", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-02", ("FR-COM", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-COM", "template", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-COM", "dispatch", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-05", ("FR-COM", "dispatch", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-COM", "dispatch", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-05", ("FR-COM", "announcement", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-COM", "dispatch", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-10", ("FR-COM", "dispatch", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-10", ("FR-COM", "announcement", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-COM", "dispatch", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-COM", "announcement", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-13", ("FR-COM", "template", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-13", ("FR-COM", "dispatch", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-13", ("FR-COM", "dispatch", PermissionAction.CREATE), ScopeType.HOSPITAL),
+            ("R-13", ("FR-COM", "dispatch", PermissionAction.UPDATE), ScopeType.HOSPITAL),
+            ("R-13", ("FR-COM", "announcement", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-13", ("FR-COM", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-COM", "template", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-COM", "dispatch", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-COM", "announcement", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-15", ("FR-COM", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
         ]
         for role_code, perm_key, scope_type in role_perm_matrix:
             RolePermission.objects.get_or_create(
@@ -2134,6 +2181,10 @@ class Command(BaseCommand):
                     "updated_by": admin_user,
                 },
             )
+
+        from apps.notifications.com_services import seed_default_templates_for_hospital
+
+        seed_default_templates_for_hospital(hospital=hospital, actor_user=admin_user)
 
         self.stdout.write(
             self.style.SUCCESS(

@@ -699,7 +699,7 @@ def test_rur_assisted_registration_shared_family_phone_bilingual_and_pdf():
         format="json",
     )
     assert ann_sms.status_code == 424, _err_ctx(ann_sms)
-    assert ann_sms.data["error"]["code"] == "FR_COM_SERVICE_UNAVAILABLE"
+    assert ann_sms.data["error"]["code"] == "FR_COM_PROVIDER_UNAVAILABLE"
 
 
 @pytest.mark.django_db

@@ -78,3 +78,289 @@ class Notification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.event_type} -> {self.recipient_user_id} ({self.event_key})"
+
+
+class NonDeletableComQuerySet(models.QuerySet):
+    """Block bulk physical deletion of FR-COM communication audit logs & templates (POL-11)."""
+
+    def delete(self):
+        raise PermissionError(
+            f"{self.model.__name__} records cannot be hard-deleted (POL-11 / FR-COM)."
+        )
+
+
+class NonDeletableComManager(models.Manager):
+    def get_queryset(self):
+        return NonDeletableComQuerySet(self.model, using=self._db)
+
+
+class CommunicationChannel(models.TextChoices):
+    IN_APP = "in_app", "In-App Notification"
+    SMS = "sms", "SMS Gateway"
+    EMAIL = "email", "Email Gateway"
+    WHATSAPP = "whatsapp", "WhatsApp Business Gateway"
+
+
+class TemplateLanguage(models.TextChoices):
+    EN = "en", "English"
+    TE = "te", "Telugu"
+    UR = "ur", "Urdu"
+
+
+class DeliveryStatus(models.TextChoices):
+    PENDING = "pending", "Pending Dispatch"
+    DELIVERED = "delivered", "Delivered"
+    FAILED = "failed", "Delivery Failed"
+    BLOCKED_PROVIDER_UNAVAILABLE = (
+        "blocked_provider_unavailable",
+        "Blocked (External Provider Unavailable)",
+    )
+    BLOCKED_PHI_GUARD = "blocked_phi_guard", "Blocked (Confidential Clinical / PHI Guard)"
+    SUPPRESSED_BY_PREFERENCE = "suppressed_by_preference", "Suppressed by User Preference"
+
+
+class NotificationTemplate(models.Model):
+    """Hospital-configured bilingual/regional templates (EN/TE/UR) for FR-COM."""
+
+    objects = NonDeletableComManager()
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hospital = models.ForeignKey(
+        "administration.HospitalProfile",
+        on_delete=models.PROTECT,
+        related_name="notification_templates",
+    )
+    template_code = models.CharField(max_length=80)
+    event_type = models.CharField(max_length=100, db_index=True)
+    language = models.CharField(
+        max_length=8,
+        choices=TemplateLanguage.choices,
+        default=TemplateLanguage.EN,
+    )
+    channel = models.CharField(
+        max_length=16,
+        choices=CommunicationChannel.choices,
+        default=CommunicationChannel.IN_APP,
+    )
+    subject_template = models.CharField(max_length=160)
+    body_template = models.TextField()
+    contains_phi_allowed = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_notification_templates",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_notification_templates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "com_notification_templates"
+        ordering = ["template_code", "language", "channel", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["hospital", "template_code", "language", "channel"],
+                name="uq_com_tpl_hosp_code_lang_ch",
+            ),
+            models.CheckConstraint(
+                condition=~Q(template_code="") & ~Q(subject_template="") & ~Q(body_template=""),
+                name="ck_com_tpl_nonblank",
+            ),
+            models.CheckConstraint(
+                condition=Q(channel=CommunicationChannel.IN_APP) | Q(contains_phi_allowed=False),
+                name="ck_com_tpl_ext_no_phi",
+            ),
+        ]
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError(
+            "NotificationTemplate records cannot be hard-deleted (POL-11 / FR-COM)."
+        )
+
+
+class NotificationPreference(models.Model):
+    """Per-user communication channel, regional language & muted-event preferences."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notification_preference",
+    )
+    preferred_language = models.CharField(
+        max_length=8,
+        choices=TemplateLanguage.choices,
+        default=TemplateLanguage.EN,
+    )
+    allow_in_app = models.BooleanField(default=True)
+    allow_sms = models.BooleanField(default=True)
+    allow_email = models.BooleanField(default=True)
+    allow_whatsapp = models.BooleanField(default=True)
+    muted_event_types = models.JSONField(default=list, blank=True)
+    quiet_hours_start = models.TimeField(null=True, blank=True)
+    quiet_hours_end = models.TimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "com_notification_preferences"
+
+
+class CommunicationDispatch(models.Model):
+    """Auditable multi-channel delivery log with retry & privacy tracking (FR-COM)."""
+
+    objects = NonDeletableComManager()
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    dispatch_number = models.CharField(max_length=40, unique=True)
+    hospital = models.ForeignKey(
+        "administration.HospitalProfile",
+        on_delete=models.PROTECT,
+        related_name="communication_dispatches",
+    )
+    notification = models.ForeignKey(
+        Notification,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="communication_dispatches",
+    )
+    template = models.ForeignKey(
+        NotificationTemplate,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="dispatches",
+    )
+    dedup_key = models.CharField(max_length=240, unique=True)
+    event_type = models.CharField(max_length=100, db_index=True)
+    event_key = models.CharField(max_length=180)
+    source_module = models.CharField(max_length=50, blank=True, default="")
+    resource_type = models.CharField(max_length=80)
+    resource_id = models.UUIDField(null=True, blank=True)
+    recipient_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="communication_dispatches",
+    )
+    recipient_patient_id = models.UUIDField(null=True, blank=True, db_index=True)
+    channel = models.CharField(max_length=16, choices=CommunicationChannel.choices)
+    language = models.CharField(
+        max_length=8,
+        choices=TemplateLanguage.choices,
+        default=TemplateLanguage.EN,
+    )
+    destination_masked = models.CharField(max_length=120, blank=True, default="")
+    rendered_subject = models.CharField(max_length=160)
+    rendered_body = models.TextField()
+    status = models.CharField(
+        max_length=32,
+        choices=DeliveryStatus.choices,
+        default=DeliveryStatus.PENDING,
+        db_index=True,
+    )
+    provider_key = models.CharField(max_length=60, default="fail_closed")
+    provider_message_id = models.CharField(max_length=120, blank=True, default="")
+    retry_count = models.PositiveIntegerField(default=0)
+    max_retries = models.PositiveIntegerField(default=3)
+    next_retry_at = models.DateTimeField(null=True, blank=True)
+    last_error_code = models.CharField(max_length=80, blank=True, default="")
+    last_error_message = models.CharField(max_length=300, blank=True, default="")
+    correlation_id = models.UUIDField(null=True, blank=True, db_index=True)
+    dispatched_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="dispatched_communications",
+    )
+    dispatched_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "com_dispatches"
+        ordering = ["-created_at", "id"]
+        indexes = [
+            models.Index(fields=["hospital", "status", "-created_at"], name="idx_com_dsp_stat_crt"),
+            models.Index(fields=["event_type", "-created_at"], name="idx_com_dsp_evt_crt"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(dedup_key="") & ~Q(rendered_subject="") & ~Q(rendered_body=""),
+                name="ck_com_dsp_nonblank",
+            ),
+        ]
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError(
+            "CommunicationDispatch records cannot be hard-deleted (POL-11 / FR-COM)."
+        )
+
+
+class HospitalAnnouncement(models.Model):
+    """Auditable hospital-wide or department/workspace announcements (FR-COM)."""
+
+    objects = NonDeletableComManager()
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    announcement_number = models.CharField(max_length=40, unique=True)
+    hospital = models.ForeignKey(
+        "administration.HospitalProfile",
+        on_delete=models.PROTECT,
+        related_name="hospital_announcements",
+    )
+    title = models.CharField(max_length=160)
+    message = models.CharField(max_length=400)
+    language = models.CharField(
+        max_length=8,
+        choices=TemplateLanguage.choices,
+        default=TemplateLanguage.EN,
+    )
+    target_workspace_slug = models.CharField(max_length=60, blank=True, default="")
+    target_department = models.ForeignKey(
+        "administration.Department",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="hospital_announcements",
+    )
+    target_role_codes = models.JSONField(default=list, blank=True)
+    priority = models.CharField(
+        max_length=20,
+        choices=NotificationPriority.choices,
+        default=NotificationPriority.NORMAL,
+    )
+    publish_externally = models.BooleanField(default=False)
+    recipient_count = models.PositiveIntegerField(default=0)
+    outbox_event_id = models.UUIDField()
+    published_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="published_announcements",
+    )
+    published_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "com_hospital_announcements"
+        ordering = ["-published_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(title="") & ~Q(message=""),
+                name="ck_com_ann_nonblank",
+            ),
+        ]
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError(
+            "HospitalAnnouncement records cannot be hard-deleted (POL-11 / FR-COM)."
+        )
