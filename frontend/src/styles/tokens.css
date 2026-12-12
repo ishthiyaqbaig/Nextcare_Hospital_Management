@@ -35,4 +35,5 @@ body { background: var(--nc-bg); color: var(--nc-ink); }
 .v4-hero p { color: #e1f6f6; }
 .workspace-sidebar--collapsed h2, .workspace-sidebar--collapsed p, .workspace-sidebar--collapsed label, .workspace-sidebar--collapsed select { display: none; }
 .workspace-sidebar--collapsed nav { display: none; }
+.dashboard-language { display: inline-block; width: auto; min-width: 74px; margin: 0; padding: 0 18px 0 2px; color: var(--nc-ink); }
 

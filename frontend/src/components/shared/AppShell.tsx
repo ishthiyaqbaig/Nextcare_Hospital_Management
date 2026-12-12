@@ -5,6 +5,7 @@ import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
 import { useAuth } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
+import { usePreferences } from "@/app/usePreferences";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -43,6 +44,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { logout } = useAuth();
+  const { lang, setLang } = usePreferences();
   const portalDisplayName = getPortalDisplayName(portal.slug, portal.name, language);
   const [collapsed, setCollapsed] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
@@ -77,6 +79,13 @@ export function AppShell({
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center rounded-full border border-line bg-surface px-2 py-1 text-xs font-semibold text-ink">
+              <span className="sr-only">Language</span>
+              <select aria-label="Dashboard language" value={lang === 1 ? 1 : 0} onChange={(event) => setLang(Number(event.target.value))} className="dashboard-language cursor-pointer border-0 bg-transparent pr-5 text-xs font-semibold text-ink outline-none">
+                <option value={0}>English</option>
+                <option value={1}>తెలుగు</option>
+              </select>
+            </label>
             <button type="button" aria-label={dark ? "Light mode" : "Dark mode"} title={dark ? "Light mode" : "Dark mode"} onClick={() => setDark((value) => !value)} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-canvas">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>

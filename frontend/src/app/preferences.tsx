@@ -50,6 +50,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const themeLabel = (dark ? themeLabels.dark : themeLabels.light)[lang];
   const value = {
     lang,
+    setLang,
     controls: (
       <div className="preferences">
         <label className="language-control">
