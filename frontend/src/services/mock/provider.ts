@@ -149,6 +149,20 @@ export async function mockApiRequest<T>(path: string, options: RequestInit = {})
   const method = (options.method || "GET").toUpperCase();
   let data: unknown = path === "/auth/portals/" ? [] : null;
   if (method === "GET" && route === "/admin/departments/") data = adminDemo.departments;
+  else if (method === "POST" && route === "/admin/departments/") {
+    const payload = JSON.parse(String(options.body || "{}")) as { code?: string; name?: string; is_clinical?: boolean; allows_appointments?: boolean };
+    const created = { id: `dept-${Date.now()}`, code: payload.code || "NEW", name: payload.name || "New department", is_clinical: Boolean(payload.is_clinical), allows_appointments: Boolean(payload.allows_appointments), specializations: [], is_active: true };
+    adminDemo.departments.push(created);
+    data = created;
+  }
+  else if (method === "PATCH" && route.startsWith("/admin/departments/")) {
+    const id = route.split("/").filter(Boolean).at(-1);
+    const current = adminDemo.departments.find((department) => department.id === id);
+    if (!current) throw { error: { message: "Demo department was not found.", code: "NOT_FOUND" } };
+    const payload = JSON.parse(String(options.body || "{}")) as Partial<typeof current>;
+    Object.assign(current, payload);
+    data = current;
+  }
   else if (method === "GET" && route === "/admin/specializations/") data = adminDemo.specializations;
   else if (method === "GET" && route === "/admin/service-catalog/") data = adminDemo.services;
   else if (method === "GET" && route === "/admin/tariffs/") data = adminDemo.tariffs;
