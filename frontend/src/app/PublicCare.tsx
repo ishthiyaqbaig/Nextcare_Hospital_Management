@@ -66,21 +66,34 @@ const rows = [
 ];
 export function usePreferences() {
   const [lang, setLang] = useState(
-    Math.max(0, codes.indexOf(localStorage.getItem("language") || "en")),
+    Math.max(
+      0,
+      codes.indexOf(
+        localStorage.getItem("nextcare.ui.language") ||
+          localStorage.getItem("language") ||
+          "en",
+      ),
+    ),
   );
-  const [dark, setDark] = useState(localStorage.getItem("theme") === "dark");
+  const [dark, setDark] = useState(
+    (localStorage.getItem("nextcare.ui.theme") ||
+      localStorage.getItem("theme")) === "dark",
+  );
   useEffect(() => {
     document.documentElement.lang = codes[lang];
     document.documentElement.dir = lang === 3 ? "rtl" : "ltr";
     localStorage.setItem("language", codes[lang]);
+    localStorage.setItem("nextcare.ui.language", codes[lang]);
   }, [lang]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("theme", dark ? "dark" : "light");
+    localStorage.setItem("nextcare.ui.theme", dark ? "dark" : "light");
   }, [dark]);
   const themeLabel = rows[dark ? 17 : 16][lang];
   return {
     lang,
+    dark,
     controls: (
       <div className="preferences">
         <label className="language-control">
@@ -188,45 +201,39 @@ const services = [
   ["⌁", "Pharmacy", "Prescriptions and medication support."],
   ["♡", "Blood bank", "Contact reception for blood bank enquiries."],
 ];
-const domains = [
-  [
-    "Hospital Administration",
-    "Hospital settings, departments, services, tariffs and authorised administration.",
-  ],
-  [
-    "Clinical & Patient Care",
-    "Patients, appointments, OPD, IPD, emergency, nursing, ICU and operation theatre workflows.",
-  ],
-  [
-    "Diagnostic & Medical Services",
-    "Laboratory, radiology, pharmacy and blood-bank workflows connected to care.",
-  ],
-  [
-    "Billing & Financial Management",
-    "Billing, insurance, payments, finance, receivables and authorised financial reporting.",
-  ],
-  [
-    "Human Resource Management",
-    "Employees, attendance, shifts, leave, recruitment and payroll.",
-  ],
-  [
-    "Procurement, Inventory & Facilities",
-    "Procurement, stock, assets, housekeeping, dietary, CSSD and ambulance operations.",
-  ],
-  [
-    "Additional Hospital Services",
-    "Supporting services configured for the hospital's approved service catalogue.",
-  ],
-  [
-    "Patient Engagement & Communication",
-    "Patient portal access, appointments, notifications and feedback.",
-  ],
-  [
-    "Records, Quality & Management",
-    "Records, audit, quality controls, reports and management information.",
-  ],
-];
 const homepageCopy: Record<string, string[]> = {
+  "Appointments & Visits": [
+    "అపాయింట్‌మెంట్‌లు మరియు సందర్శనలు",
+    "अपॉइंटमेंट और मुलाकातें",
+    "ملاقاتیں اور دورے",
+  ],
+  "Book appointments, find a doctor and prepare for your visit.": [
+    "అపాయింట్‌మెంట్ బుక్ చేసుకోండి, వైద్యుడిని కనుగొని సందర్శనకు సిద్ధం అవ్వండి.",
+    "अपॉइंटमेंट बुक करें, डॉक्टर खोजें और मुलाकात के लिए तैयार रहें।",
+    "ملاقات بُک کریں، ڈاکٹر تلاش کریں اور اپنے دورے کی تیاری کریں۔",
+  ],
+  "Care & Results": ["చికిత్స మరియు ఫలితాలు", "देखभाल और परिणाम", "نگہداشت اور نتائج"],
+  "Access consultation updates, test reports and prescriptions.": [
+    "సంప్రదింపు వివరాలు, పరీక్ష ఫలితాలు మరియు ప్రిస్క్రిప్షన్‌లను చూడండి.",
+    "परामर्श अपडेट, जाँच रिपोर्ट और पर्चे देखें।",
+    "مشاورت کی تازہ معلومات، ٹیسٹ رپورٹس اور نسخے دیکھیں۔",
+  ],
+  "Bills & Insurance": ["బిల్లులు మరియు బీమా", "बिल और बीमा", "بل اور انشورنس"],
+  "Review bills, receipts and insurance information in one place.": [
+    "బిల్లులు, రసీదులు మరియు బీమా సమాచారాన్ని ఒకే చోట చూడండి.",
+    "बिल, रसीदें और बीमा जानकारी एक ही जगह देखें।",
+    "بل، رسیدیں اور انشورنس کی معلومات ایک جگہ دیکھیں۔",
+  ],
+  "Patient Help & Support": [
+    "రోగి సహాయం మరియు మద్దతు",
+    "रोगी सहायता और समर्थन",
+    "مریض کی مدد اور معاونت",
+  ],
+  "Get hospital contact details, guidance and patient support.": [
+    "ఆసుపత్రి సంప్రదింపు వివరాలు, మార్గదర్శకం మరియు రోగి సహాయం పొందండి.",
+    "अस्पताल संपर्क विवरण, मार्गदर्शन और रोगी सहायता प्राप्त करें।",
+    "ہسپتال کے رابطے کی تفصیلات، رہنمائی اور مریض کی مدد حاصل کریں۔",
+  ],
   "24×7 Emergency & Patient Support": [
     "24×7 అత్యవసర మరియు రోగి సహాయం",
     "24×7 आपातकालीन और रोगी सहायता",
@@ -447,15 +454,16 @@ const homepageCopy: Record<string, string[]> = {
     "مریض پورٹل اور رابطہ۔",
   ],
 };
+export function getPublicText(lang: number, key: string) {
+  return lang ? (homepageCopy[key]?.[lang - 1] ?? key) : key;
+}
 export function PublicCare() {
   const { lang, controls } = usePreferences();
-  const t = (key: string) =>
-    lang ? (homepageCopy[key]?.[lang - 1] ?? key) : key;
+  const t = (key: string) => getPublicText(lang, key);
   const openLogin = () => location.assign("/gateway");
   const openPatientPortal = () => location.assign("/login/patient");
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView();
   const [selected, setSelected] = useState(0);
-  const [domain, setDomain] = useState(0);
   return (
     <>
       <div className="hospital-strip">
@@ -474,7 +482,6 @@ export function PublicCare() {
             ["Home", "home"],
             ["About Hospital", "about"],
             ["Services", "services"],
-            ["NextCare System", "system"],
             ["Contact", "contact"],
           ].map(([name, id]) => (
             <button key={id} onClick={() => jump(id)}>
@@ -605,56 +612,6 @@ export function PublicCare() {
                 <i>→</i>
               </button>
             </article>
-          </div>
-        </section>
-        <section id="system" className="section">
-          <div className="system">
-            <div>
-              <span className="eyebrow">{t("ONE CONNECTED ECOSYSTEM")}</span>
-              <h2>{t("The whole hospital, in one calm workspace.")}</h2>
-              <p>
-                {t(
-                  "Explore the modules that make operational and clinical handoffs easier.",
-                )}
-              </p>
-              <div className="pills">
-                {domains.map(([name], i) => (
-                  <button
-                    className={domain === i ? "active" : ""}
-                    onClick={() => setDomain(i)}
-                    key={t(name)}
-                  >
-                    {t(name)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="hub">
-              <b>
-                NEXT
-                <br />
-                CARE
-              </b>
-              {domains.map(([name], i) => (
-                <button
-                  aria-label={t(name)}
-                  className={domain === i ? "active" : ""}
-                  style={
-                    {
-                      "--angle": `${i * (360 / domains.length)}deg`,
-                    } as React.CSSProperties
-                  }
-                  onClick={() => setDomain(i)}
-                  key={t(name)}
-                >
-                  {lang ? t(name) : name.slice(0, 3)}
-                </button>
-              ))}
-              <p>
-                <strong>{t(domains[domain][0])}</strong>
-                {t(domains[domain][1])}
-              </p>
-            </div>
           </div>
         </section>
         <section id="contact" className="section contact">

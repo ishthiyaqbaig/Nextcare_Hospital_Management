@@ -88,6 +88,22 @@ const roleByIdentifier: Record<string, { slug: string; code: string; name: strin
   "demo.patient": { slug: "patient", code: "R-14", name: "Patient", identity: "patient" },
   "demo.auditor": { slug: "administration", code: "R-15", name: "Auditor", identity: "staff" },
   "demo.it": { slug: "administration", code: "R-16", name: "IT Administrator", identity: "staff" },
+  "admin@gmail": { slug: "administration", code: "R-01", name: "Hospital Administrator", identity: "staff" },
+  "director@gmail": { slug: "management", code: "R-02", name: "Hospital Director", identity: "staff" },
+  "doctor@gmail": { slug: "doctor", code: "R-03", name: "Doctor", identity: "staff" },
+  "nurse@gmail": { slug: "nursing", code: "R-04", name: "Nurse", identity: "staff" },
+  "reception@gmail": { slug: "reception", code: "R-05", name: "Receptionist", identity: "staff" },
+  "pharmacist@gmail": { slug: "pharmacy", code: "R-06", name: "Pharmacist", identity: "staff" },
+  "labtech@gmail": { slug: "laboratory", code: "R-07", name: "Laboratory Technician", identity: "staff" },
+  "labapprover@gmail": { slug: "laboratory", code: "R-08", name: "Laboratory Approver", identity: "staff" },
+  "radiologist@gmail": { slug: "radiology", code: "R-09", name: "Radiologist", identity: "staff" },
+  "billing@gmail": { slug: "billing", code: "R-10", name: "Billing Executive", identity: "staff" },
+  "accountant@gmail": { slug: "finance", code: "R-11", name: "Accountant", identity: "staff" },
+  "hr@gmail": { slug: "hrms", code: "R-12", name: "HR Manager", identity: "staff" },
+  "inventory@gmail": { slug: "supply-chain", code: "R-13", name: "Inventory Manager", identity: "staff" },
+  "patient@gmail": { slug: "patient", code: "R-14", name: "Patient", identity: "patient" },
+  "auditor@gmail": { slug: "administration", code: "R-15", name: "Auditor", identity: "staff" },
+  "itadmin@gmail": { slug: "administration", code: "R-16", name: "IT Administrator", identity: "staff" },
 };
 
 function activeSession() { const raw = localStorage.getItem(mockSessionKey); return raw ? JSON.parse(raw) as { username: string; profile: typeof roleByIdentifier[string] } : null; }
@@ -98,7 +114,8 @@ export async function mockApiRequest<T>(path: string, options: RequestInit = {})
   if (path === "/auth/unified-login/" || path === "/auth/login/") {
     const body = JSON.parse(String(options.body || "{}")) as { identifier?: string; username?: string; password?: string };
     const username = body.identifier || body.username || "";
-    const profile = roleByIdentifier[username.toLowerCase()];
+    const normalizedIdentifier = username.toLowerCase();
+    const profile = roleByIdentifier[normalizedIdentifier] ?? roleByIdentifier[normalizedIdentifier.replace(/@gmail\.com$/, "@gmail")];
     if (!profile || body.password !== "Demo@123") throw { error: { message: "Invalid demonstration credentials.", code: "INVALID_CREDENTIALS" } };
     localStorage.setItem(mockSessionKey, JSON.stringify({ username, profile }));
     data = { user: { id: `mock-${profile.code}`, username, full_name: profile.name, identity_type: profile.identity }, active_workspace: { grant_id: `mock-${profile.code}`, slug: profile.slug, name: profile.name, portal_index: 0, audience: profile.identity === "patient" ? "patient" : "staff", role_code: profile.code } };
