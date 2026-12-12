@@ -5819,6 +5819,1151 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/government-schemes/authorizations/:
+    get:
+      operationId: api_v1_government_schemes_authorizations_list
+      description: List or create scheme pre-authorization requests.
+      summary: List scheme authorizations (FR-GOV)
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GovSchemeAuth'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_government_schemes_authorizations_create
+      description: List or create scheme pre-authorization requests.
+      summary: Draft scheme pre-authorization & package blocking (FR-GOV)
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeAuthCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeAuthCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeAuthCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeAuth'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeAuth'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/authorizations/{auth_id}/decide/:
+    post:
+      operationId: api_v1_government_schemes_authorizations_decide_create
+      summary: Record scheme authorization decision & approved limit (FR-GOV)
+      parameters:
+      - in: path
+        name: auth_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeAuthDecideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeAuthDecideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeAuthDecideRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeAuth'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/authorizations/{auth_id}/submit/:
+    post:
+      operationId: api_v1_government_schemes_authorizations_submit_create
+      summary: Submit scheme authorization request (FR-GOV)
+      parameters:
+      - in: path
+        name: auth_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeAuth'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/beneficiaries/:
+    get:
+      operationId: api_v1_government_schemes_beneficiaries_list
+      description: List or document patient government scheme beneficiary identification.
+      summary: List scheme beneficiary enrollments (FR-GOV)
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GovBeneficiary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_government_schemes_beneficiaries_create
+      description: List or document patient government scheme beneficiary identification.
+      summary: Document scheme beneficiary ID & unverified eligibility (FR-GOV)
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovBeneficiaryCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovBeneficiaryCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovBeneficiaryCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovBeneficiary'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovBeneficiary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/beneficiaries/{beneficiary_id}/verify-external/:
+    post:
+      operationId: api_v1_government_schemes_beneficiaries_verify_external_create
+      description: Fail-closed external government portal beneficiary eligibility
+        check.
+      summary: Verify beneficiary eligibility via official government portal (fails
+        closed 424)
+      parameters:
+      - in: path
+        name: beneficiary_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/:
+    get:
+      operationId: api_v1_government_schemes_claims_list
+      summary: List government scheme claims (FR-GOV)
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GovSchemeClaim'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_government_schemes_claims_create
+      summary: Create government scheme claim anchored to canonical Patient & Invoice
+        (FR-GOV)
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeClaim'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeClaim'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/:
+    get:
+      operationId: api_v1_government_schemes_claims_retrieve
+      summary: Get government scheme claim detail & immutable history (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeClaim'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/collect-contribution/:
+    post:
+      operationId: api_v1_government_schemes_claims_collect_contribution_create
+      summary: Collect patient scheme contribution through FR-PAY against canonical
+        Invoice (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovContributionCollectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovContributionCollectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovContributionCollectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovPatientContributionTrace'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovPatientContributionTrace'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/documents/:
+    post:
+      operationId: api_v1_government_schemes_claims_documents_create
+      summary: Attach scheme claim document metadata or EMR/MRD reference (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovClaimDocumentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovClaimDocumentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovClaimDocumentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovClaimDocument'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovClaimDocument'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/reconcile/:
+    get:
+      operationId: api_v1_government_schemes_claims_reconcile_retrieve
+      summary: Reconcile scheme settlement & contributions against canonical Invoice
+        (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/resubmit/:
+    post:
+      operationId: api_v1_government_schemes_claims_resubmit_create
+      summary: Resubmit rejected or queried scheme claim (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimResubmitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimResubmitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimResubmitRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeClaim'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/review/:
+    post:
+      operationId: api_v1_government_schemes_claims_review_create
+      summary: Record scheme audit/review decision, approved amount & contribution
+        (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimReviewRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimReviewRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimReviewRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeClaim'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/settle/:
+    post:
+      operationId: api_v1_government_schemes_claims_settle_create
+      summary: Settle approved scheme claim once & emit FIN/BIL outbox events (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimSettleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimSettleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimSettleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeSettlement'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeSettlement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/claims/{claim_id}/submit/:
+    post:
+      operationId: api_v1_government_schemes_claims_submit_create
+      summary: Submit scheme claim after verifying scheme validity & documents (FR-GOV)
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimSubmitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimSubmitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeClaimSubmitRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeClaim'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/packages/:
+    get:
+      operationId: api_v1_government_schemes_packages_list
+      description: List or configure hospital-approved government treatment packages.
+      summary: List scheme treatment packages (FR-GOV)
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GovTreatmentPackage'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_government_schemes_packages_create
+      description: List or configure hospital-approved government treatment packages.
+      summary: Configure treatment package & rate under a government scheme (FR-GOV)
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovTreatmentPackageUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovTreatmentPackageUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovTreatmentPackageUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovTreatmentPackage'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovTreatmentPackage'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/schemes/:
+    get:
+      operationId: api_v1_government_schemes_schemes_list
+      description: List or configure Government Healthcare Scheme rules reusing FR-RUR
+        scheme masters.
+      summary: List Government Healthcare Scheme rules (FR-GOV)
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GovSchemeRule'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_government_schemes_schemes_create
+      description: List or configure Government Healthcare Scheme rules reusing FR-RUR
+        scheme masters.
+      summary: Configure Government Healthcare Scheme rules sharing FR-RUR master
+        (FR-GOV)
+      tags:
+      - Government Schemes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovSchemeRuleUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GovSchemeRuleUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GovSchemeRuleUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeRule'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovSchemeRule'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/government-schemes/utilization/:
+    get:
+      operationId: api_v1_government_schemes_utilization_retrieve
+      summary: Get government scheme utilization & receivables summary report (FR-GOV)
+      tags:
+      - Government Schemes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/iam/permissions/:
     get:
       operationId: api_v1_iam_permissions_list
@@ -33579,6 +34724,1385 @@ components:
         * `female` - Female Only
         * `pediatric` - Pediatric
         * `maternity` - Maternity
+    GovBeneficiary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        beneficiary_record_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        scheme_info:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_code:
+          type: string
+          readOnly: true
+        rural_concession_tag:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        beneficiary_scheme_id:
+          type: string
+          readOnly: true
+        family_card_number:
+          type: string
+          readOnly: true
+        household_head_name:
+          type: string
+          readOnly: true
+        beneficiary_category:
+          type: string
+          readOnly: true
+        valid_from:
+          type: string
+          format: date
+          readOnly: true
+        valid_to:
+          type: string
+          format: date
+          readOnly: true
+        annual_utilized_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/GovBeneficiaryVerificationStatusEnum'
+          readOnly: true
+        is_eligibility_verified:
+          type: boolean
+          readOnly: true
+        external_reference:
+          type: string
+          readOnly: true
+        remarks:
+          type: string
+          readOnly: true
+        checked_at:
+          type: string
+          format: date-time
+          readOnly: true
+        checked_by:
+          type: string
+          format: uuid
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - annual_utilized_amount
+      - beneficiary_category
+      - beneficiary_record_number
+      - beneficiary_scheme_id
+      - checked_at
+      - checked_by
+      - created_at
+      - external_reference
+      - family_card_number
+      - hospital
+      - household_head_name
+      - id
+      - is_active
+      - is_eligibility_verified
+      - patient
+      - patient_uhid
+      - remarks
+      - rural_concession_tag
+      - scheme_code
+      - scheme_info
+      - valid_from
+      - valid_to
+      - verification_status
+      - version
+    GovBeneficiaryCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        scheme_info_id:
+          type: string
+          format: uuid
+        rural_concession_tag_id:
+          type: string
+          format: uuid
+          nullable: true
+        beneficiary_scheme_id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        family_card_number:
+          type: string
+          default: ''
+          maxLength: 80
+        household_head_name:
+          type: string
+          default: ''
+          maxLength: 160
+        beneficiary_category:
+          type: string
+          default: ''
+          maxLength: 40
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/GovBeneficiaryVerificationStatusEnum'
+          default: documented_unverified
+        external_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        remarks:
+          type: string
+          default: ''
+      required:
+      - beneficiary_scheme_id
+      - patient_id
+      - scheme_info_id
+      - valid_from
+      - valid_to
+    GovBeneficiaryVerificationStatusEnum:
+      enum:
+      - documented_unverified
+      - manual_card_sighted
+      - pending_external_portal
+      - verified_external_portal
+      - rejected
+      type: string
+      description: |-
+        * `documented_unverified` - Documented (Unverified)
+        * `manual_card_sighted` - Manual Card / Ration Document Sighted
+        * `pending_external_portal` - Pending External Scheme Portal
+        * `verified_external_portal` - Verified via Official Scheme Portal
+        * `rejected` - Rejected
+    GovClaimDocument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        document_number:
+          type: string
+          readOnly: true
+        claim:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        document_category:
+          allOf:
+          - $ref: '#/components/schemas/GovClaimDocumentCategoryEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        file_name:
+          type: string
+          readOnly: true
+        mime_type:
+          type: string
+          readOnly: true
+        emr_clinical_note_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        mrd_record_index_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        external_document_file_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        uploaded_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - claim
+      - created_at
+      - document_category
+      - document_number
+      - emr_clinical_note_id
+      - external_document_file_id
+      - file_name
+      - id
+      - mime_type
+      - mrd_record_index_id
+      - patient
+      - title
+      - uploaded_by
+    GovClaimDocumentCategoryEnum:
+      enum:
+      - scheme_card
+      - id_proof
+      - preauth_approval
+      - clinical_notes
+      - discharge_summary
+      - diagnostic_report
+      - final_invoice
+      - query_response
+      type: string
+      description: |-
+        * `scheme_card` - Beneficiary Scheme / Ration / PM-JAY Card
+        * `id_proof` - Government Identity Proof
+        * `preauth_approval` - Pre-Authorization Approval Letter
+        * `clinical_notes` - Clinical / Operative Notes
+        * `discharge_summary` - Signed Discharge Summary
+        * `diagnostic_report` - Lab / Radiology Evidence
+        * `final_invoice` - Itemized Final Invoice
+        * `query_response` - Scheme Query Clarification
+    GovClaimDocumentCreateRequest:
+      type: object
+      properties:
+        document_category:
+          $ref: '#/components/schemas/GovClaimDocumentCategoryEnum'
+        title:
+          type: string
+          minLength: 2
+          maxLength: 180
+        file_name:
+          type: string
+          default: ''
+          maxLength: 200
+        mime_type:
+          type: string
+          default: ''
+          maxLength: 80
+        emr_clinical_note_id:
+          type: string
+          format: uuid
+          nullable: true
+        mrd_record_index_id:
+          type: string
+          format: uuid
+          nullable: true
+        external_document_file_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - document_category
+      - title
+    GovClaimStatusEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        from_status:
+          type: string
+          readOnly: true
+        to_status:
+          type: string
+          readOnly: true
+        event_type:
+          type: string
+          readOnly: true
+        actor:
+          type: string
+          format: uuid
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        snapshot_json:
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - actor
+      - event_type
+      - from_status
+      - id
+      - notes
+      - occurred_at
+      - snapshot_json
+      - to_status
+    GovContributionCollectRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethodEnum'
+        transaction_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        notes:
+          type: string
+          default: ''
+          maxLength: 250
+      required:
+      - amount
+      - payment_method
+    GovPatientContributionTrace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        payment:
+          type: string
+          format: uuid
+          readOnly: true
+        payment_number:
+          type: string
+          readOnly: true
+        receipt_number:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - id
+      - payment
+      - payment_number
+      - receipt_number
+    GovSchemeAuth:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        authorization_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        scheme_info:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_code:
+          type: string
+          readOnly: true
+        beneficiary:
+          type: string
+          format: uuid
+          readOnly: true
+        package:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        is_cashless_requested:
+          type: boolean
+          readOnly: true
+        requested_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        govt_auth_reference:
+          type: string
+          readOnly: true
+        clinical_justification:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/GovSchemeAuthStatusEnum'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decided_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        decision_notes:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - approved_amount
+      - authorization_number
+      - beneficiary
+      - clinical_justification
+      - created_at
+      - decided_at
+      - decided_by
+      - decision_notes
+      - encounter
+      - govt_auth_reference
+      - hospital
+      - id
+      - is_cashless_requested
+      - package
+      - patient
+      - patient_uhid
+      - requested_amount
+      - scheme_code
+      - scheme_info
+      - status
+      - submitted_at
+      - updated_at
+      - version
+    GovSchemeAuthCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        beneficiary_id:
+          type: string
+          format: uuid
+        package_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_cashless_requested:
+          type: boolean
+          default: true
+        requested_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        clinical_justification:
+          type: string
+          minLength: 3
+      required:
+      - beneficiary_id
+      - clinical_justification
+      - patient_id
+      - requested_amount
+    GovSchemeAuthDecideRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/InsPreAuthDecisionEnum'
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        govt_auth_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        decision_notes:
+          type: string
+          default: ''
+      required:
+      - decision
+    GovSchemeAuthStatusEnum:
+      enum:
+      - draft
+      - submitted
+      - query_raised
+      - approved
+      - partially_approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `submitted` - Submitted to Scheme Desk / Portal
+        * `query_raised` - Query Raised
+        * `approved` - Approved
+        * `partially_approved` - Partially Approved
+        * `rejected` - Rejected
+        * `cancelled` - Cancelled
+    GovSchemeCategoryEnum:
+      enum:
+      - central_health
+      - state_health
+      - state_employee
+      - maternal_child
+      - senior_citizen
+      type: string
+      description: |-
+        * `central_health` - Central Government Health Scheme (e.g. AB-PMJAY / CGHS)
+        * `state_health` - State Assurance Health Scheme (e.g. Aarogyasri)
+        * `state_employee` - State Employee / Pensioner Health Scheme (EHS)
+        * `maternal_child` - Maternal & Child Health Welfare Scheme
+        * `senior_citizen` - Senior Citizen / BPL Welfare Scheme
+    GovSchemeClaim:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        claim_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        scheme_info:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_code:
+          type: string
+          readOnly: true
+        beneficiary:
+          type: string
+          format: uuid
+          readOnly: true
+        package:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        invoice:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice_number:
+          type: string
+          readOnly: true
+        authorization:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        claimed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        patient_contribution_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        contribution_collected_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        settled_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        receivable_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/GovSchemeClaimStatusEnum'
+          readOnly: true
+        resubmission_count:
+          type: integer
+          readOnly: true
+        portal_claim_reference:
+          type: string
+          readOnly: true
+        rejection_reason:
+          type: string
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        settled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        version:
+          type: integer
+          readOnly: true
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/GovClaimDocument'
+          readOnly: true
+        history_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/GovClaimStatusEvent'
+          readOnly: true
+        contribution_traces:
+          type: array
+          items:
+            $ref: '#/components/schemas/GovPatientContributionTrace'
+          readOnly: true
+        settlement:
+          allOf:
+          - $ref: '#/components/schemas/GovSchemeSettlement'
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - approved_amount
+      - authorization
+      - beneficiary
+      - claim_number
+      - claimed_amount
+      - contribution_collected_amount
+      - contribution_traces
+      - created_at
+      - disallowed_amount
+      - documents
+      - encounter
+      - history_events
+      - hospital
+      - id
+      - invoice
+      - invoice_number
+      - package
+      - patient
+      - patient_contribution_amount
+      - patient_uhid
+      - portal_claim_reference
+      - receivable_amount
+      - rejection_reason
+      - resubmission_count
+      - scheme_code
+      - scheme_info
+      - settled_amount
+      - settled_at
+      - settlement
+      - status
+      - submitted_at
+      - updated_at
+      - version
+    GovSchemeClaimCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        beneficiary_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+        package_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        authorization_id:
+          type: string
+          format: uuid
+          nullable: true
+        claimed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - beneficiary_id
+      - claimed_amount
+      - invoice_id
+      - patient_id
+    GovSchemeClaimResubmitRequest:
+      type: object
+      properties:
+        claimed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        portal_claim_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        notes:
+          type: string
+          minLength: 3
+      required:
+      - notes
+    GovSchemeClaimReviewRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/InsClaimReviewDecisionEnum'
+        approved_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        patient_contribution_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        portal_claim_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        reason_or_notes:
+          type: string
+          default: ''
+      required:
+      - decision
+    GovSchemeClaimSettleRequest:
+      type: object
+      properties:
+        settled_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        tds_or_deduction_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        treasury_payment_reference:
+          type: string
+          minLength: 2
+          maxLength: 120
+        settlement_date:
+          type: string
+          format: date
+        post_to_finance:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+      required:
+      - settled_amount
+      - settlement_date
+      - treasury_payment_reference
+    GovSchemeClaimStatusEnum:
+      enum:
+      - draft
+      - submitted
+      - under_review
+      - query_raised
+      - approved
+      - rejected
+      - resubmitted
+      - settled
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `submitted` - Submitted
+        * `under_review` - Under Scheme Audit / Review
+        * `query_raised` - Query Raised
+        * `approved` - Approved for Settlement
+        * `rejected` - Rejected
+        * `resubmitted` - Resubmitted
+        * `settled` - Settled
+    GovSchemeClaimSubmitRequest:
+      type: object
+      properties:
+        portal_claim_reference:
+          type: string
+          default: ''
+          maxLength: 120
+        submit_to_external_portal:
+          type: boolean
+          default: false
+        notes:
+          type: string
+          default: ''
+    GovSchemeRule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_info:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_code:
+          type: string
+          readOnly: true
+        name_en:
+          type: string
+          readOnly: true
+        name_te:
+          type: string
+          readOnly: true
+        official_authority:
+          type: string
+          readOnly: true
+        eligibility_summary_en:
+          type: string
+          readOnly: true
+        eligibility_summary_te:
+          type: string
+          readOnly: true
+        required_documents:
+          readOnly: true
+        helpline_number:
+          type: string
+          readOnly: true
+        linked_insurer:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        linked_insurer_code:
+          type: string
+          nullable: true
+          readOnly: true
+        scheme_category:
+          allOf:
+          - $ref: '#/components/schemas/GovSchemeCategoryEnum'
+          readOnly: true
+        payer_category:
+          type: string
+          readOnly: true
+        coverage_cap_per_family_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        coverage_cap_per_episode:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        default_patient_copay_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
+        preauth_required:
+          type: boolean
+          readOnly: true
+        supports_cashless:
+          type: boolean
+          readOnly: true
+        external_gateway_key:
+          type: string
+          readOnly: true
+        effective_from:
+          type: string
+          format: date
+          readOnly: true
+        effective_to:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        rules_metadata:
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - coverage_cap_per_episode
+      - coverage_cap_per_family_annual
+      - created_at
+      - default_patient_copay_pct
+      - effective_from
+      - effective_to
+      - eligibility_summary_en
+      - eligibility_summary_te
+      - external_gateway_key
+      - helpline_number
+      - hospital
+      - id
+      - is_active
+      - linked_insurer
+      - linked_insurer_code
+      - name_en
+      - name_te
+      - official_authority
+      - payer_category
+      - preauth_required
+      - required_documents
+      - rules_metadata
+      - scheme_category
+      - scheme_code
+      - scheme_info
+      - supports_cashless
+      - updated_at
+      - version
+    GovSchemeRuleUpsertRequest:
+      type: object
+      properties:
+        scheme_info_id:
+          type: string
+          format: uuid
+          nullable: true
+        scheme_code:
+          type: string
+          minLength: 1
+          default: ''
+          maxLength: 40
+        name_en:
+          type: string
+          default: ''
+          maxLength: 180
+        name_te:
+          type: string
+          default: ''
+          maxLength: 180
+        official_authority:
+          type: string
+          default: ''
+          maxLength: 160
+        eligibility_summary_en:
+          type: string
+          default: ''
+        eligibility_summary_te:
+          type: string
+          default: ''
+        required_documents:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+        helpline_number:
+          type: string
+          default: ''
+          maxLength: 30
+        linked_insurer_id:
+          type: string
+          format: uuid
+          nullable: true
+        scheme_category:
+          allOf:
+          - $ref: '#/components/schemas/GovSchemeCategoryEnum'
+          default: state_health
+        payer_category:
+          type: string
+          minLength: 1
+          default: GOVT_SCHEME
+          maxLength: 40
+        coverage_cap_per_family_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        coverage_cap_per_episode:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        default_patient_copay_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          default: '0.00'
+        preauth_required:
+          type: boolean
+          default: true
+        supports_cashless:
+          type: boolean
+          default: true
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: string
+          format: date
+          nullable: true
+        rules_metadata:
+          type: object
+          additionalProperties: {}
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - effective_from
+    GovSchemeSettlement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        settlement_number:
+          type: string
+          readOnly: true
+        claim:
+          type: string
+          format: uuid
+          readOnly: true
+        invoice:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_info:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_amount_snapshot:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        settled_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        tds_or_deduction_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        disallowed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        patient_contribution_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        treasury_payment_reference:
+          type: string
+          readOnly: true
+        settlement_date:
+          type: string
+          format: date
+          readOnly: true
+        finance_posting_status:
+          allOf:
+          - $ref: '#/components/schemas/InsSettlementFinancePostingStatusEnum'
+          readOnly: true
+        outbox_event_id:
+          type: string
+          format: uuid
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_amount_snapshot
+      - claim
+      - created_at
+      - disallowed_amount
+      - finance_posting_status
+      - id
+      - invoice
+      - notes
+      - outbox_event_id
+      - patient_contribution_amount
+      - scheme_info
+      - settled_amount
+      - settlement_date
+      - settlement_number
+      - tds_or_deduction_amount
+      - treasury_payment_reference
+    GovTreatmentPackage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_info:
+          type: string
+          format: uuid
+          readOnly: true
+        scheme_code:
+          type: string
+          readOnly: true
+        package_code:
+          type: string
+          readOnly: true
+        package_name_en:
+          type: string
+          readOnly: true
+        package_name_te:
+          type: string
+          readOnly: true
+        procedure_category:
+          type: string
+          readOnly: true
+        linked_service:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        linked_service_code:
+          type: string
+          nullable: true
+          readOnly: true
+        approved_package_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        default_copay_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        expected_los_days:
+          type: integer
+          readOnly: true
+        preauth_mandatory:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_package_rate
+      - created_at
+      - default_copay_amount
+      - expected_los_days
+      - hospital
+      - id
+      - is_active
+      - linked_service
+      - linked_service_code
+      - package_code
+      - package_name_en
+      - package_name_te
+      - preauth_mandatory
+      - procedure_category
+      - scheme_code
+      - scheme_info
+      - updated_at
+      - version
+    GovTreatmentPackageUpsertRequest:
+      type: object
+      properties:
+        scheme_info_id:
+          type: string
+          format: uuid
+        package_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        package_name_en:
+          type: string
+          minLength: 1
+          maxLength: 200
+        package_name_te:
+          type: string
+          default: ''
+          maxLength: 200
+        procedure_category:
+          type: string
+          default: GENERAL
+          maxLength: 80
+        linked_service_id:
+          type: string
+          format: uuid
+          nullable: true
+        approved_package_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        default_copay_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          default: '0.00'
+        expected_los_days:
+          type: integer
+          minimum: 0
+          default: 0
+        preauth_mandatory:
+          type: boolean
+          default: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - approved_package_rate
+      - package_code
+      - package_name_en
+      - scheme_info_id
     GovernmentSchemeInfo:
       type: object
       properties:
@@ -42155,6 +44679,8 @@ components:
       - er.registered
       - er.stat_order_created
       - er.triage_critical
+      - gov.claim_settled
+      - gov.claim_submitted
       - iam.grant_changed
       - ins.claim_settled
       - ins.claim_submitted
@@ -42214,6 +44740,8 @@ components:
         * `er.registered` - er.registered
         * `er.stat_order_created` - er.stat_order_created
         * `er.triage_critical` - er.triage_critical
+        * `gov.claim_settled` - gov.claim_settled
+        * `gov.claim_submitted` - gov.claim_submitted
         * `iam.grant_changed` - iam.grant_changed
         * `ins.claim_settled` - ins.claim_settled
         * `ins.claim_submitted` - ins.claim_submitted

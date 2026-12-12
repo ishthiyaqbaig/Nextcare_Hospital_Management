@@ -90,6 +90,8 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "tel.session_completed",
         "ins.claim_submitted",
         "ins.claim_settled",
+        "gov.claim_submitted",
+        "gov.claim_settled",
     }
 )
 
