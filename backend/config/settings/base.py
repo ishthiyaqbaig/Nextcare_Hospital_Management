@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.maternity.apps.MaternityConfig",
     "apps.website.apps.WebsiteConfig",
     "apps.medical_records.apps.MedicalRecordsConfig",
+    "apps.mortuary.apps.MortuaryConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)

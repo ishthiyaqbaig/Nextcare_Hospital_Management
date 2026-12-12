@@ -31,9 +31,9 @@ def parse_ordering_param(
     return candidate
 
 
-def paginate_queryset(queryset, request, serializer_class):
+def paginate_queryset(queryset, request, serializer_class, *, context=None):
     """Apply standard NextCarePageNumberPagination and return DRF Response."""
     paginator = NextCarePageNumberPagination()
     page = paginator.paginate_queryset(queryset, request)
-    serializer = serializer_class(page, many=True)
+    serializer = serializer_class(page, many=True, context=context or {})
     return paginator.get_paginated_response(serializer.data)

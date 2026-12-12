@@ -24,6 +24,7 @@ import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import { IpdBedsWorkspace } from "@/features/beds/IpdBedsWorkspace";
+import { MortuaryWorkspace } from "@/features/mortuary/MortuaryWorkspace";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -185,6 +186,8 @@ export function WorkspaceView({
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "facilities" && safeActiveTab === "Mortuary" ? (
+        <MortuaryWorkspace roleCode={authorizedGrant.role_code} />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section

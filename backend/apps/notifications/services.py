@@ -82,6 +82,12 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "mrd.record_released",
         "mrd.completeness_deficiency",
         "mrd.mortuary_clearance_updated",
+        "mor.admitted",
+        "mor.alert",
+        "mor.release_approved",
+        "mor.release_completed",
+        "mor.transfer_completed",
+        "mor.disposal_completed",
     }
 )
 
