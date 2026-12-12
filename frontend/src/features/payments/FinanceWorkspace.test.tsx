@@ -142,6 +142,7 @@ function makeAuthValue(userId: string): AuthContextValue {
     grants: [],
     refreshSession: vi.fn(),
     loginToPortal: vi.fn(),
+    unifiedLogin: vi.fn(),
     switchWorkspace: vi.fn(),
     logout: vi.fn(),
   };

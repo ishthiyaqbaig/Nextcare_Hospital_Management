@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
+import { usePreferences } from "./usePreferences";
 import "./public-care.css";
 
-const languages = ["English", "తెలుగు", "हिन्दी", "اردو"];
-const codes = ["en", "te", "hi", "ur"];
 const rows = [
  ["Exceptional care. Every step of the way.", "మీ ఆరోగ్యానికి ప్రతి అడుగులో అండగా.", "हर कदम पर आपकी देखभाल।", "ہر قدم پر آپ کی دیکھ بھال۔"],
  ["Find a doctor", "వైద్యులను కనుగొనండి", "डॉक्टर खोजें", "ڈاکٹر تلاش کریں"],
@@ -24,26 +23,6 @@ const rows = [
  ["Light mode", "లైట్ మోడ్", "लाइट मोड", "روشن موڈ"],
  ["Choose a doctor, then log in to arrange your visit.", "వైద్యులను ఎంచుకుని లాగిన్ అవ్వండి.", "डॉक्टर चुनें और अपनी मुलाकात के लिए लॉगिन करें।", "ڈاکٹر منتخب کریں اور ملاقات کے لیے لاگ ان کریں۔"],
 ];
-export function usePreferences() {
- const [lang,setLang]=useState(Math.max(0,codes.indexOf(localStorage.getItem("language") || "en")));
- const [dark,setDark]=useState(localStorage.getItem("theme")==="dark");
- useEffect(()=>{document.documentElement.lang=codes[lang]; document.documentElement.dir=lang===3?"rtl":"ltr"; localStorage.setItem("language",codes[lang]);},[lang]);
- useEffect(()=>{document.documentElement.dataset.theme=dark?"dark":"light"; localStorage.setItem("theme",dark?"dark":"light");},[dark]);
- const themeLabel = rows[dark ? 17 : 16][lang];
- return { lang, controls: (
-   <div className="preferences">
-     <label className="language-control">
-       <span aria-hidden="true">{codes[lang].toUpperCase()}</span>
-       <select aria-label="Language" value={lang} onChange={e => setLang(Number(e.target.value))}>
-         {languages.map((name, i) => <option key={name} value={i}>{name}</option>)}
-       </select>
-     </label>
-     <button className="theme-control" aria-label={themeLabel} title={themeLabel} onClick={() => setDark(!dark)}>
-       <span aria-hidden="true">☀</span>
-     </button>
-   </div>
- ) };
-}
 type Doctor={id:string;display_name:string;department_name:string;specialization_name:string|null};
 function Directory({lang}:{lang:number}) {
  const [page,setPage]=useState(1), [pages,setPages]=useState(1), [doctors,setDoctors]=useState<Doctor[]>([]), [status,setStatus]=useState(11), [retry,setRetry]=useState(0);
