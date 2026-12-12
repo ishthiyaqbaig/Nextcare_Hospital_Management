@@ -1395,9 +1395,13 @@ def review_concession_tag(
         audit_resource_id=tag_uuid,
     )
     target_status = data["verification_status"]
-    if target_status == ConcessionVerificationStatus.VERIFIED_EXTERNAL_GOV and not django_apps.is_installed(
-        "apps.government_schemes"
-    ):
+    if target_status == ConcessionVerificationStatus.VERIFIED_EXTERNAL_GOV:
+        if django_apps.is_installed("apps.government_schemes"):
+            from apps.government_schemes.adapters import (
+                assert_external_gov_gateway_available,
+            )
+
+            assert_external_gov_gateway_available(error_code="FR_GOV_SERVICE_UNAVAILABLE")
         raise NextCareApiError(
             code="FR_GOV_SERVICE_UNAVAILABLE",
             message=(

@@ -1400,12 +1400,27 @@ def create_insurance_claim(request, data: dict[str, Any]) -> tuple[InsuranceClai
     }
 
     def _work() -> tuple[int, dict[str, Any]]:
-        if InsuranceClaim.objects.filter(invoice=invoice).exists():
+        locked_inv = Invoice.objects.select_for_update(of=("self",)).get(id=invoice.id)
+        if locked_inv.status not in (InvoiceStatus.FINAL, InvoiceStatus.PART_PAID):
+            raise NextCareApiError(
+                code="INVOICE_NOT_ELIGIBLE_FOR_CLAIM",
+                message=f"Claims require a finalized invoice (status='{locked_inv.status}').",
+                status_code=409,
+            )
+        if InsuranceClaim.objects.filter(invoice=locked_inv).exists():
             raise NextCareApiError(
                 code="DUPLICATE_CLAIM_FOR_INVOICE",
                 message="An insurance claim already exists for this invoice.",
                 status_code=409,
             )
+        if django_apps.is_installed("apps.government_schemes"):
+            gov_claim_model = django_apps.get_model("government_schemes", "GovSchemeClaim")
+            if gov_claim_model.objects.filter(invoice=locked_inv).exists():
+                raise NextCareApiError(
+                    code="INVOICE_ALREADY_CLAIMED_IN_FR_GOV",
+                    message="This invoice already has an FR-GOV government scheme claim.",
+                    status_code=409,
+                )
         clm_num, _, _ = allocate_sequence_number(
             "INS_CLAIM", default_prefix="CLM", default_padding=6
         )
@@ -1421,7 +1436,7 @@ def create_insurance_claim(request, data: dict[str, Any]) -> tuple[InsuranceClai
                     tpa=policy.tpa,
                     admission=adm,
                     encounter=enc,
-                    invoice=invoice,
+                    invoice=locked_inv,
                     preauth=preauth,
                     is_cashless=bool(data["is_cashless"]),
                     claimed_amount=data["claimed_amount"],

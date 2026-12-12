@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.rural_healthcare.apps.RuralHealthcareConfig",
     "apps.telemedicine.apps.TelemedicineConfig",
     "apps.insurance.apps.InsuranceConfig",
+    "apps.government_schemes.apps.GovernmentSchemesConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -407,6 +408,9 @@ SPECTACULAR_SETTINGS = {
             ("approved", "Approved"),
             ("rejected", "Rejected"),
         ),
+        "GovSchemeCategoryEnum": "apps.government_schemes.models.GovSchemeCategory",
+        "GovBeneficiaryVerificationStatusEnum": "apps.government_schemes.models.GovBeneficiaryVerificationStatus",
+        "GovClaimDocumentCategoryEnum": "apps.government_schemes.models.GovClaimDocumentCategory",
     },
 }
 
