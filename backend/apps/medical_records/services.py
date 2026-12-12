@@ -210,9 +210,9 @@ def _assert_actor_record_scope(
             module_code="FR-MRD",
             resource_type="MedicalRecordIndex",
             resource_id=record.id,
-            patient_id=record.patient_id,
             outcome=AuditOutcome.DENIED,
             reason="cross_department_mrd_record_denied",
+            after_snapshot={"patient_id": str(record.patient_id)},
         )
         raise PermissionDenied("Medical record belongs to another department scope.")
     if not any(
@@ -348,6 +348,9 @@ def _record_access_log(
         outcome=outcome,
         details=details or {},
     )
+    snapshot = {"access_type": access_type, **(details or {})}
+    if target_patient is not None and "patient_id" not in snapshot:
+        snapshot["patient_id"] = str(target_patient.id)
     record_audit_event(
         request=request,
         actor_user=actor.user,
@@ -356,9 +359,8 @@ def _record_access_log(
         module_code="FR-MRD",
         resource_type="MedicalRecordIndex" if record else "MrdAccessAuditLog",
         resource_id=record.id if record else log_row.id,
-        patient_id=target_patient.id if target_patient else None,
         outcome=outcome,
-        after_snapshot={"access_type": access_type, **(details or {})},
+        after_snapshot=snapshot,
     )
     return log_row
 
@@ -1115,12 +1117,11 @@ def run_record_completeness_check(
     }
 
     def _work() -> tuple[int, dict[str, Any]]:
-        locked = (
-            MedicalRecordIndex.objects.select_for_update(of=("self",))
-            .select_related("patient", "encounter", "admission")
-            .get(id=record.id)
-        )
-        eval_result = _evaluate_clinical_completeness(locked)
+        locked = MedicalRecordIndex.objects.select_for_update().get(id=record.id)
+        loaded = MedicalRecordIndex.objects.select_related(
+            "patient", "encounter", "admission"
+        ).get(id=locked.id)
+        eval_result = _evaluate_clinical_completeness(loaded)
         override_decision = data.get("override_decision")
         if (
             override_decision == MrdCompletenessDecision.COMPLETE
@@ -1781,28 +1782,24 @@ def decide_mrd_request(
     }
 
     def _work() -> tuple[int, dict[str, Any]]:
-        locked = (
-            MrdRecordRequest.objects.select_for_update(of=("self",))
-            .select_related("consent_record")
-            .get(id=req_obj.id)
-        )
+        locked = MrdRecordRequest.objects.select_for_update().get(id=req_obj.id)
         if locked.status != MrdRequestStatus.SUBMITTED:
             raise NextCareApiError(
                 code="INVALID_REQUEST_STATE",
                 message="Only submitted requests can be approved or rejected.",
                 status_code=409,
             )
-        if (
-            decision == "approve"
-            and locked.consent_record is not None
-            and (
-                locked.consent_record.consent_status != ConsentStatus.GRANTED
+        if decision == "approve" and locked.consent_record_id is not None:
+            consent_rec = PatientConsent.objects.filter(
+                id=locked.consent_record_id
+            ).first()
+            if consent_rec is not None and (
+                consent_rec.consent_status != ConsentStatus.GRANTED
                 or (
-                    locked.consent_record.valid_until is not None
-                    and locked.consent_record.valid_until <= timezone.now()
+                    consent_rec.valid_until is not None
+                    and consent_rec.valid_until <= timezone.now()
                 )
-            )
-        ):
+            ):
                 raise NextCareApiError(
                     code="CONSENT_WITHDRAWN",
                     message="Linked patient consent is no longer granted or has expired.",
@@ -1886,29 +1883,29 @@ def release_mrd_request(
     }
 
     def _work() -> tuple[int, dict[str, Any]]:
-        locked = (
-            MrdRecordRequest.objects.select_for_update(of=("self",))
-            .select_related("record", "consent_record")
-            .get(id=req_obj.id)
-        )
+        locked = MrdRecordRequest.objects.select_for_update().get(id=req_obj.id)
         if locked.status != MrdRequestStatus.APPROVED:
             raise NextCareApiError(
                 code="INVALID_REQUEST_STATE",
                 message="Medical record request must be approved before authorized release.",
                 status_code=409,
             )
-        if locked.consent_record is not None and (
-            locked.consent_record.consent_status != ConsentStatus.GRANTED
-            or (
-                locked.consent_record.valid_until is not None
-                and locked.consent_record.valid_until <= timezone.now()
-            )
-        ):
-            raise NextCareApiError(
-                code="CONSENT_WITHDRAWN",
-                message="Cannot release record when linked patient consent is withdrawn, denied, or expired.",
-                status_code=409,
-            )
+        if locked.consent_record_id is not None:
+            consent_rec = PatientConsent.objects.filter(
+                id=locked.consent_record_id
+            ).first()
+            if consent_rec is not None and (
+                consent_rec.consent_status != ConsentStatus.GRANTED
+                or (
+                    consent_rec.valid_until is not None
+                    and consent_rec.valid_until <= timezone.now()
+                )
+            ):
+                raise NextCareApiError(
+                    code="CONSENT_WITHDRAWN",
+                    message="Cannot release record when linked patient consent is withdrawn, denied, or expired.",
+                    status_code=409,
+                )
         if "identity_verified" in data:
             locked.identity_verified = bool(data["identity_verified"])
         if "authority_verified" in data:
@@ -1992,18 +1989,7 @@ def export_released_record(request, request_id_raw: str) -> dict[str, Any]:
         required_permissions=[("FR-MRD", "record_index", PermissionAction.EXPORT)],
     )
     with transaction.atomic():
-        locked = (
-            MrdRecordRequest.objects.select_for_update(of=("self",))
-            .select_related(
-                "hospital",
-                "record",
-                "record__patient",
-                "record__encounter",
-                "record__admission",
-                "released_by",
-            )
-            .get(id=req_obj.id)
-        )
+        locked = MrdRecordRequest.objects.select_for_update().get(id=req_obj.id)
         if locked.status != MrdRequestStatus.RELEASED:
             raise NextCareApiError(
                 code="REQUEST_NOT_RELEASED",
@@ -2016,16 +2002,24 @@ def export_released_record(request, request_id_raw: str) -> dict[str, Any]:
         locked.last_exported_at = now
         locked.save(update_fields=["export_count", "last_exported_at", "updated_at"])
 
-        rec = locked.record
+        loaded_req = MrdRecordRequest.objects.select_related(
+            "hospital",
+            "record",
+            "record__patient",
+            "record__encounter",
+            "record__admission",
+            "released_by",
+        ).get(id=locked.id)
+        rec = loaded_req.record
         _emit_mrd_outbox(
             event_type="mrd.record.exported.v1",
             aggregate_type="MrdRecordRequest",
-            aggregate_id=locked.id,
+            aggregate_id=loaded_req.id,
             payload={
-                "request_id": str(locked.id),
-                "request_number": locked.request_number,
+                "request_id": str(loaded_req.id),
+                "request_number": loaded_req.request_number,
                 "record_id": str(rec.id),
-                "export_count": locked.export_count,
+                "export_count": loaded_req.export_count,
             },
             correlation_id=corr_id,
             occurred_at=now,
@@ -2035,13 +2029,16 @@ def export_released_record(request, request_id_raw: str) -> dict[str, Any]:
             actor=actor,
             access_type=MrdAccessType.RECORD_EXPORT,
             record=rec,
-            details={"request_number": locked.request_number, "export_count": locked.export_count},
+            details={
+                "request_number": loaded_req.request_number,
+                "export_count": loaded_req.export_count,
+            },
             audit_action="mrd.record.exported",
         )
 
     return {
-        "hospital": locked.hospital,
-        "request": locked,
+        "hospital": loaded_req.hospital,
+        "request": loaded_req,
         "record": rec,
         "patient_summary": _patient_summary_dict(rec.patient),
         "clinical_summary": _build_clinical_summary_for_record(rec),
@@ -2282,11 +2279,10 @@ def decide_mortuary_clearance(
     }
 
     def _work() -> tuple[int, dict[str, Any]]:
-        locked = (
-            MrdMortuaryClearance.objects.select_for_update(of=("self",))
-            .select_related("record", "record__patient", "emergency_visit")
-            .get(id=clr.id)
-        )
+        locked = MrdMortuaryClearance.objects.select_for_update().get(id=clr.id)
+        loaded_clr = MrdMortuaryClearance.objects.select_related(
+            "record", "record__patient", "emergency_visit"
+        ).get(id=locked.id)
         if locked.clearance_status == MrdMortuaryClearanceStatus.REVOKED:
             raise NextCareApiError(
                 code="INVALID_CLEARANCE_STATE",
@@ -2311,8 +2307,8 @@ def decide_mortuary_clearance(
                 else locked.mlc_clearance_verified
             )
             death_ok, identity_ok, blockers = _evaluate_mortuary_blockers(
-                record=locked.record,
-                emergency_visit=locked.emergency_visit,
+                record=loaded_clr.record,
+                emergency_visit=loaded_clr.emergency_visit,
                 mlc_clearance_verified=mlc_flag,
             )
             if blockers:
@@ -2323,7 +2319,7 @@ def decide_mortuary_clearance(
                 )
             locked.death_documentation_verified = death_ok
             locked.identity_verified = identity_ok
-            locked.mlc_clearance_verified = mlc_flag or (not locked.record.is_mlc)
+            locked.mlc_clearance_verified = mlc_flag or (not loaded_clr.record.is_mlc)
             locked.blocking_reasons = []
             locked.clearance_status = MrdMortuaryClearanceStatus.CLEARED
             locked.cleared_by = actor.user

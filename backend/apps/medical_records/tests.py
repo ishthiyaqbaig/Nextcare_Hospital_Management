@@ -956,15 +956,13 @@ def test_mrd_requests_consent_release_export_pdf_amendments_and_retention():
     )
     assert rec.status_code == 201, _err_ctx(rec)
     rec_id = str(_data(rec)["id"])
-    assert (
-        admin_cli.post(
-            f"/api/v1/mrd/records/{rec_id}/completeness-check/",
-            {},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"rel-chk-{uuid.uuid4()}",
-        ).status_code
-        == 201
+    rel_chk = admin_cli.post(
+        f"/api/v1/mrd/records/{rec_id}/completeness-check/",
+        {},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"rel-chk-{uuid.uuid4()}",
     )
+    assert rel_chk.status_code == 201, _err_ctx(rel_chk)
 
     # Withdrawn consent rejected (409); Granted consent accepted (201)
     withdrawn_consent = PatientConsent.objects.create(
@@ -1197,7 +1195,8 @@ def test_mrd_rbac_department_isolation_and_mortuary_contract():
         format="json",
         HTTP_IDEMPOTENCY_KEY=f"rcrd-{uuid.uuid4()}",
     )
-    assert r_opd.status_code == 201 and r_card.status_code == 201
+    assert r_opd.status_code == 201, _err_ctx(r_opd)
+    assert r_card.status_code == 201, _err_ctx(r_card)
     opd_rec_id = str(_data(r_opd)["id"])
     card_rec_id = str(_data(r_card)["id"])
 
@@ -1331,9 +1330,10 @@ def test_mrd_transaction_rollback_concurrency_and_seed_demo_idempotency(
     admin_cli = env["admin_client"]
 
     # 1. Transaction rollback on outbox failure returns canonical 500 & rolls back all state
+    outbox_mock = Mock(side_effect=RuntimeError("Outbox write failed"))
     monkeypatch.setattr(
         "apps.medical_records.services._emit_mrd_outbox",
-        Mock(side_effect=RuntimeError("Outbox write failed")),
+        outbox_mock,
     )
     before_idx = MedicalRecordIndex.objects.count()
     before_outbox = IntegrationOutbox.objects.count()
@@ -1356,6 +1356,7 @@ def test_mrd_transaction_rollback_concurrency_and_seed_demo_idempotency(
     finally:
         monkeypatch.undo()
 
+    outbox_mock.assert_called_once()
     assert rb_res.status_code == 500, _err_ctx(rb_res)
     assert rb_res.data["error"]["code"] == "INTERNAL_SERVER_ERROR"
     assert MedicalRecordIndex.objects.count() == before_idx
