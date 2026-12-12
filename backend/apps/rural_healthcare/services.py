@@ -29,6 +29,8 @@ from apps.iam.models import PermissionAction, RolePermission, ScopeType, User
 from apps.iam.services import active_grants_for_user, has_scoped_permission
 from apps.integration.models import IntegrationOutbox
 from apps.integration.services import schedule_outbox_dispatch
+from apps.notifications.adapters import assert_external_channel_gateway_available
+from apps.notifications.models import CommunicationChannel
 from apps.opd.models import Encounter, OpdFollowUpPlan, OpdReferral
 from apps.patients.models import (
     ConsentStatus,
@@ -1722,15 +1724,14 @@ def generate_regional_token_announcement(request, data: dict[str, Any]) -> dict[
         required_permissions=[("FR-RUR", "assisted_patient", PermissionAction.VIEW)],
         audit_resource_type="QueueToken",
     )
-    if data.get("deliver_external_sms") and not django_apps.is_installed("apps.communications"):
-        raise NextCareApiError(
-            code="FR_COM_SERVICE_UNAVAILABLE",
-            message=(
-                "External SMS/WhatsApp/IVR delivery requires FR-COM (apps.communications), "
-                "which is not yet available."
-            ),
-            status_code=424,
-        )
+    if data.get("deliver_external_sms"):
+        if not django_apps.is_installed("apps.notifications"):
+            raise NextCareApiError(
+                code="FR_COM_SERVICE_UNAVAILABLE",
+                message="Canonical FR-COM notification infrastructure (apps.notifications) is unavailable.",
+                status_code=424,
+            )
+        assert_external_channel_gateway_available(CommunicationChannel.SMS)
     token = None
     if data.get("queue_token_id") is not None:
         token = QueueToken.objects.select_related("department", "patient").filter(

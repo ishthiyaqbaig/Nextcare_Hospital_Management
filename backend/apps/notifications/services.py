@@ -39,13 +39,17 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "pat.registered",
         "apt.requested",
         "apt.confirmed",
+        "apt.reminder",
         "apt.rejected",
         "apt.rescheduled",
         "apt.cancelled",
         "que.checked_in",
         "que.called",
+        "que.recalled",
+        "rur.token_announced",
         "nur.completed",
         "opd.completed",
+        "opd.followup_reminder",
         "opd.referral",
         "opd.admission_recommended",
         "emr.allergy_changed",
@@ -61,6 +65,10 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "lab.order_created",
         "lab.report_released",
         "lab.result_critical",
+        "rad.report_released",
+        "com.hospital_announcement",
+        "inv.low_stock_alert",
+        "ast.maintenance_alert",
         "bed.cleaning_requested",
         "bed.allocated",
         "bed.released",
@@ -93,6 +101,10 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "gov.claim_submitted",
         "gov.claim_settled",
     }
+)
+
+APPROVED_NOTIFICATION_EVENT_TYPE_CHOICES: tuple[tuple[str, str], ...] = tuple(
+    (evt, evt) for evt in sorted(APPROVED_NOTIFICATION_EVENT_TYPES)
 )
 
 EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")

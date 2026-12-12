@@ -48,7 +48,7 @@ FR_TEL_PENDING_DEPENDENCY_GAPS = (
     "External Video SDK / Vendor Adapter: No live third-party WebRTC/video vendor SDK or credentials are configured by default; session provisioning and join-token issuance use TelemedicineVideoProviderAdapter and fail closed with HTTP 424 TELEMEDICINE_PROVIDER_UNAVAILABLE / TELEMEDICINE_REGULATORY_APPROVAL_REQUIRED unless a documented external adapter and regulatory approval reference are configured.",
     "External Provider Session/Room Revocation: Default fail-closed adapter does not support remote vendor room eviction on consent withdrawal; local TelemedicineParticipantAccess tokens and active Consultation/Appointment records revoke/terminate atomically while remote room termination requires vendor SDK webhook/API support (TELEMEDICINE_PROVIDER_REVOCATION_UNAVAILABLE).",
     "External Patient Portal Online Pre-Payment (FR-PAY): Teleconsultation charges emit canonical billing.charge_requested.v1 (charge_key='tel-consult') to FR-BIL; online self-service payment gateway collection remains fail-closed in FR-POR.",
-    "FR-COM Teleconsultation Reminders: Appointment/teleconsultation notifications persist in-app (apps.notifications); external SMS/WhatsApp reminders await FR-COM (apps.communications).",
+    "FR-COM Teleconsultation Reminders: Appointment/teleconsultation notifications persist via canonical apps.notifications; external SMS/WhatsApp reminders fail closed with HTTP 424 FR_COM_PROVIDER_UNAVAILABLE until approved external gateway credentials are configured.",
 )
 
 

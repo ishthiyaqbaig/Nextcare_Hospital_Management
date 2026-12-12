@@ -147,6 +147,10 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "GovSchemeClaim": "gov_claim",
     "gov_settlement": "gov_settlement",
     "GovSchemeSettlement": "gov_settlement",
+    "com_dispatch": "com_dispatch",
+    "CommunicationDispatch": "com_dispatch",
+    "com_announcement": "com_announcement",
+    "HospitalAnnouncement": "com_announcement",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -217,6 +221,8 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "gov.authorization.updated": frozenset({"gov_authorization"}),
     "gov.claim.updated": frozenset({"gov_claim"}),
     "gov.settlement.recorded": frozenset({"gov_settlement"}),
+    "com.dispatch.updated": frozenset({"com_dispatch"}),
+    "com.announcement.published": frozenset({"com_announcement"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -453,6 +459,17 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     "gov_settlement": frozenset(
         {"pending_fr_fin_posting", "posted"}
     ),
+    "com_dispatch": frozenset(
+        {
+            "pending",
+            "delivered",
+            "failed",
+            "suppressed_by_preference",
+            "blocked_provider_unavailable",
+            "blocked_phi_guard",
+        }
+    ),
+    "com_announcement": frozenset({"published"}),
 }
 
 
