@@ -27969,6 +27969,837 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImagingReport'
           description: ''
+  /api/v1/reports/appointments/:
+    get:
+      operationId: api_v1_reports_appointments_retrieve
+      summary: Appointment status and queue operations report
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/bed-occupancy/:
+    get:
+      operationId: api_v1_reports_bed_occupancy_retrieve
+      summary: Live bed occupancy, ward breakdown, and transfer report
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/clinical-volumes/:
+    get:
+      operationId: api_v1_reports_clinical_volumes_retrieve
+      summary: OPD, IPD, and Emergency volume report
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/dashboard/:
+    get:
+      operationId: api_v1_reports_dashboard_retrieve
+      summary: Role-scoped management & operational dashboard (aggregate only)
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/department-summaries/:
+    get:
+      operationId: api_v1_reports_department_summaries_retrieve
+      summary: Department operational summaries and FR-QLT quality indicator report
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/export/:
+    get:
+      operationId: api_v1_reports_export_retrieve
+      summary: Generate and download an authorized PDF or Excel report export
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: query
+        name: export_format
+        schema:
+          type: string
+          enum:
+          - pdf
+          - xlsx
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+          - xlsx
+      - in: query
+        name: report_key
+        schema:
+          type: string
+          enum:
+          - appointments
+          - bed_occupancy
+          - clinical_volumes
+          - dashboard
+          - department_summaries
+          - financial_summary
+          - lab_volumes
+          - patient_drilldown
+          - patient_volumes
+          - pharmacy_stock
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/exports/:
+    get:
+      operationId: api_v1_reports_exports_list
+      summary: List authorized report export audit manifests
+      parameters:
+      - in: query
+        name: report_key
+        schema:
+          type: string
+          enum:
+          - appointments
+          - bed_occupancy
+          - clinical_volumes
+          - dashboard
+          - department_summaries
+          - financial_summary
+          - lab_volumes
+          - patient_drilldown
+          - patient_volumes
+          - pharmacy_stock
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReportExportRecord'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_reports_exports_create
+      summary: Idempotently create an audited PDF/Excel report export
+      tags:
+      - Reporting
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportExportCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportExportCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportExportCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportExportRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/exports/{export_id}/download/:
+    get:
+      operationId: api_v1_reports_exports_download_retrieve
+      summary: Download PDF/Excel file for an audited export manifest (re-verifies
+        current RBAC)
+      parameters:
+      - in: query
+        name: download
+        schema:
+          type: boolean
+      - in: path
+        name: export_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+          - xlsx
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/financial-summary/:
+    get:
+      operationId: api_v1_reports_financial_summary_retrieve
+      summary: Revenue, collections, refunds, receivables & unavailable expenses report
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/lab-volumes/:
+    get:
+      operationId: api_v1_reports_lab_volumes_retrieve
+      summary: Laboratory investigation volumes and turnaround report
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/patient-drilldown/:
+    get:
+      operationId: api_v1_reports_patient_drilldown_list
+      summary: Authorized patient-level drilldown (requires separate patient_drilldown
+        permission)
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: search
+        schema:
+          type: string
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientDrilldownRow'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/patient-volumes/:
+    get:
+      operationId: api_v1_reports_patient_volumes_retrieve
+      summary: Patient registration and visit volume report
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/reports/pharmacy-stock/:
+    get:
+      operationId: api_v1_reports_pharmacy_stock_retrieve
+      summary: Pharmacy prescription volumes & unavailable stock ledger contract
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Reporting
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingPayload'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/rural/assisted-registrations/:
     post:
       operationId: api_v1_rural_assisted_registrations_create
@@ -51720,6 +52551,52 @@ components:
         * `er` - Emergency
         * `portal` - Patient Portal
         * `import` - Approved Import
+    PatientDrilldownRow:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        uhid:
+          type: string
+        full_name:
+          type: string
+          readOnly: true
+        patient_type:
+          type: string
+        identity_status:
+          type: string
+        registration_source:
+          type: string
+        is_assisted_registration:
+          type: boolean
+        registered_at:
+          type: string
+          format: date-time
+        encounter_count_in_scope:
+          type: integer
+          readOnly: true
+          default: 0
+        admission_count_in_scope:
+          type: integer
+          readOnly: true
+          default: 0
+        emergency_visit_count_in_scope:
+          type: integer
+          readOnly: true
+          default: 0
+      required:
+      - admission_count_in_scope
+      - emergency_visit_count_in_scope
+      - encounter_count_in_scope
+      - full_name
+      - identity_status
+      - is_assisted_registration
+      - patient_id
+      - patient_type
+      - registered_at
+      - registration_source
+      - uhid
     PatientInsurancePolicy:
       type: object
       properties:
@@ -56691,6 +57568,167 @@ components:
       required:
       - findings
       - impression
+    ReportExportCreateRequest:
+      type: object
+      properties:
+        report_key:
+          $ref: '#/components/schemas/RptReportKeyEnum'
+        export_format:
+          $ref: '#/components/schemas/RptExportFormatEnum'
+        date_from:
+          type: string
+          format: date
+        date_to:
+          type: string
+          format: date
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        search:
+          type: string
+          maxLength: 120
+      required:
+      - export_format
+      - report_key
+    ReportExportRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        export_number:
+          type: string
+          readOnly: true
+        hospital_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        report_key:
+          allOf:
+          - $ref: '#/components/schemas/RptReportKeyEnum'
+          readOnly: true
+        export_format:
+          allOf:
+          - $ref: '#/components/schemas/RptExportFormatEnum'
+          readOnly: true
+        date_from:
+          type: string
+          format: date
+          readOnly: true
+        date_to:
+          type: string
+          format: date
+          readOnly: true
+        actor_role_code:
+          type: string
+          readOnly: true
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        requested_by_username:
+          type: string
+          readOnly: true
+        includes_patient_data:
+          type: boolean
+          readOnly: true
+        source_status:
+          allOf:
+          - $ref: '#/components/schemas/RptSourceStatusEnum'
+          readOnly: true
+        filter_snapshot:
+          readOnly: true
+        row_count:
+          type: integer
+          readOnly: true
+        byte_size:
+          type: integer
+          readOnly: true
+        file_sha256:
+          type: string
+          readOnly: true
+        exported_at:
+          type: string
+          format: date-time
+          readOnly: true
+        download_path:
+          type: string
+          readOnly: true
+      required:
+      - actor_role_code
+      - byte_size
+      - date_from
+      - date_to
+      - department_code
+      - department_id
+      - department_name
+      - download_path
+      - export_format
+      - export_number
+      - exported_at
+      - file_sha256
+      - filter_snapshot
+      - hospital_id
+      - id
+      - includes_patient_data
+      - report_key
+      - requested_by_id
+      - requested_by_username
+      - row_count
+      - source_status
+    ReportingPayload:
+      type: object
+      description: Flexible typed dictionary envelope serializer for aggregate reporting
+        payloads.
+      properties:
+        report_key:
+          type: string
+        hospital_id:
+          type: string
+          format: uuid
+        hospital_code:
+          type: string
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_code:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+        currency:
+          type: string
+        date_from:
+          type: string
+        date_to:
+          type: string
+        source_status:
+          type: string
+        includes_patient_data:
+          type: boolean
+      required:
+      - date_from
+      - date_to
+      - hospital_code
+      - hospital_id
+      - includes_patient_data
+      - report_key
+      - source_status
+      - timezone
     RequestTypeEnum:
       enum:
       - mar_exception
@@ -56856,6 +57894,48 @@ components:
       required:
       - room_number
       - ward_id
+    RptExportFormatEnum:
+      enum:
+      - pdf
+      - xlsx
+      type: string
+      description: |-
+        * `pdf` - PDF
+        * `xlsx` - Excel (XLSX)
+    RptReportKeyEnum:
+      enum:
+      - dashboard
+      - patient_volumes
+      - clinical_volumes
+      - appointments
+      - bed_occupancy
+      - lab_volumes
+      - pharmacy_stock
+      - financial_summary
+      - department_summaries
+      - patient_drilldown
+      type: string
+      description: |-
+        * `dashboard` - Role-Scoped Management Dashboard
+        * `patient_volumes` - Patient Registration & Visit Volumes
+        * `clinical_volumes` - OPD / IPD / Emergency Volumes
+        * `appointments` - Appointment Status & Queue
+        * `bed_occupancy` - Bed Occupancy & Transfers
+        * `lab_volumes` - Lab Investigation Volumes
+        * `pharmacy_stock` - Pharmacy & Stock Metrics
+        * `financial_summary` - Revenue, Collections, Refunds & Receivables
+        * `department_summaries` - Department Summaries & Operational Indicators
+        * `patient_drilldown` - Authorized Patient-Level Drilldown
+    RptSourceStatusEnum:
+      enum:
+      - complete
+      - partial
+      - unavailable
+      type: string
+      description: |-
+        * `complete` - Complete
+        * `partial` - Partial
+        * `unavailable` - Unavailable
     RuralConcessionCategoryEnum:
       enum:
       - bpl_card
