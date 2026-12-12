@@ -77,6 +77,11 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "er.reconciliation_requested",
         "er.reconciled",
         "er.disposition_completed",
+        "mrd.request_submitted",
+        "mrd.request_decided",
+        "mrd.record_released",
+        "mrd.completeness_deficiency",
+        "mrd.mortuary_clearance_updated",
     }
 )
 

@@ -11670,6 +11670,1354 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/mrd/access-logs/:
+    get:
+      operationId: api_v1_mrd_access_logs_list
+      description: Read-only immutable MRD record access, download, release, and export
+        audit log.
+      summary: List immutable MRD access and release audit logs (FR-MRD)
+      parameters:
+      - in: query
+        name: access_type
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: record_id
+        schema:
+          type: string
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MrdAccessAuditLog'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/documents/{document_id}/download/:
+    get:
+      operationId: api_v1_mrd_documents_download_retrieve
+      description: Private document binary download gated by RBAC, audit, and DocumentFile
+        service.
+      summary: Download private medical record document via DocumentFile service (FR-MRD)
+      parameters:
+      - in: path
+        name: document_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/mortuary-clearances/:
+    get:
+      operationId: api_v1_mrd_mortuary_clearances_list
+      description: List or evaluate pre-mortuary MRD clearance contracts for Developer
+        D FR-MOR.
+      summary: List pre-mortuary MRD clearance records (FR-MRD / FR-MOR contract)
+      parameters:
+      - in: query
+        name: clearance_status
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MrdMortuaryClearance'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_mrd_mortuary_clearances_create
+      description: List or evaluate pre-mortuary MRD clearance contracts for Developer
+        D FR-MOR.
+      summary: Evaluate and create pre-mortuary MRD clearance record (FR-MRD / FR-MOR
+        contract)
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdMortuaryClearanceCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdMortuaryClearanceCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdMortuaryClearanceCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdMortuaryClearance'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdMortuaryClearance'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/mortuary-clearances/{clearance_id}/decide/:
+    post:
+      operationId: api_v1_mrd_mortuary_clearances_decide_create
+      description: Re-evaluate/clear, block, or revoke a pre-mortuary MRD clearance
+        contract.
+      summary: Decide pre-mortuary MRD clearance state (FR-MRD / FR-MOR contract)
+      parameters:
+      - in: path
+        name: clearance_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdMortuaryClearanceDecideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdMortuaryClearanceDecideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdMortuaryClearanceDecideRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdMortuaryClearance'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/records/:
+    get:
+      operationId: api_v1_mrd_records_list
+      description: Search central medical record index or index a canonical patient/encounter/admission
+        chart.
+      summary: Search central medical record index (FR-MRD)
+      parameters:
+      - in: query
+        name: admission_number
+        schema:
+          type: string
+      - in: query
+        name: completeness_status
+        schema:
+          type: string
+      - in: query
+        name: department_id
+        schema:
+          type: string
+      - in: query
+        name: discharge_tracking_status
+        schema:
+          type: string
+      - in: query
+        name: encounter_number
+        schema:
+          type: string
+      - in: query
+        name: is_legal_hold
+        schema:
+          type: boolean
+      - in: query
+        name: is_mlc
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: record_status
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: uhid
+        schema:
+          type: string
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MedicalRecordIndex'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_mrd_records_create
+      description: Search central medical record index or index a canonical patient/encounter/admission
+        chart.
+      summary: Create central medical record index entry (FR-MRD)
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MedicalRecordIndexCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MedicalRecordIndexCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MedicalRecordIndexCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicalRecordIndex'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicalRecordIndex'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/records/{record_id}/:
+    get:
+      operationId: api_v1_mrd_records_retrieve
+      description: Retrieve audited central medical record dossier (patient, merge
+        lineage, clinical, docs).
+      summary: Get central medical record dossier (FR-MRD)
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicalRecordDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/records/{record_id}/amendments/:
+    get:
+      operationId: api_v1_mrd_records_amendments_list
+      description: List or record immutable FR-MRD record amendments.
+      summary: List immutable medical record amendments (FR-MRD)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MrdRecordAmendment'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_mrd_records_amendments_create
+      description: List or record immutable FR-MRD record amendments.
+      summary: Record immutable amendment entry on a medical record (FR-MRD)
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdRecordAmendmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdRecordAmendmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdRecordAmendmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRecordAmendment'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRecordAmendment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/records/{record_id}/completeness-check/:
+    post:
+      operationId: api_v1_mrd_records_completeness_check_create
+      description: Evaluate record completeness & inpatient discharge tracking status
+        against EMR/IPD.
+      summary: Run medical record completeness & discharge tracking check (FR-MRD)
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdCompletenessCheckCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdCompletenessCheckCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdCompletenessCheckCreateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdCompletenessCheck'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdCompletenessCheck'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/records/{record_id}/documents/:
+    get:
+      operationId: api_v1_mrd_records_documents_list
+      description: List or classify medical record documents.
+      summary: List classified documents for a medical record (FR-MRD)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MrdDocumentRecord'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_mrd_records_documents_create
+      description: List or classify medical record documents.
+      summary: Classify medical record document or fail-closed DocumentFile link (FR-MRD)
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdDocumentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdDocumentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdDocumentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdDocumentRecord'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdDocumentRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/records/{record_id}/documents/upload/:
+    post:
+      operationId: api_v1_mrd_records_documents_upload_create
+      description: Scanned document upload gated strictly behind Developer A's DocumentFile
+        service.
+      summary: Upload scanned medical record document via DocumentFile service (FR-MRD)
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdDocumentUploadRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdDocumentRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '415':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/records/{record_id}/retention/:
+    post:
+      operationId: api_v1_mrd_records_retention_create
+      description: Assign configured retention policy, manage legal hold, or archive
+        record.
+      summary: Assign retention policy, legal hold, or archive a medical record (FR-MRD)
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdRetentionActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdRetentionActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdRetentionActionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicalRecordIndex'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/requests/:
+    get:
+      operationId: api_v1_mrd_requests_list
+      description: List or submit medical record copy/release requests.
+      summary: List medical record release requests (FR-MRD)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+      - in: query
+        name: record_id
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MrdRecordRequest'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_mrd_requests_create
+      description: List or submit medical record copy/release requests.
+      summary: Submit medical record copy/release request (FR-MRD)
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRecordRequest'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRecordRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/requests/{request_id}/decide/:
+    post:
+      operationId: api_v1_mrd_requests_decide_create
+      description: Approve or reject a submitted medical record release request.
+      summary: Approve or reject medical record request (FR-MRD)
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestDecideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestDecideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestDecideRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRecordRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/requests/{request_id}/export/:
+    get:
+      operationId: api_v1_mrd_requests_export_retrieve
+      description: Export released medical record bundle (JSON or ReportLab PDF).
+      summary: Export released medical record bundle as JSON or PDF (FR-MRD)
+      parameters:
+      - in: query
+        name: export_format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      - in: path
+        name: request_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRecordExport'
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/pdf:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/requests/{request_id}/release/:
+    post:
+      operationId: api_v1_mrd_requests_release_create
+      description: Authorize release of an approved medical record request.
+      summary: Authorize medical record release after verification (FR-MRD)
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestReleaseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestReleaseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdRecordRequestReleaseRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRecordRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mrd/retention-policies/:
+    get:
+      operationId: api_v1_mrd_retention_policies_list
+      description: List or configure hospital-approved MRD retention policies.
+      summary: List configured MRD retention policies (FR-MRD)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Medical Records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MrdRetentionPolicy'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_mrd_retention_policies_create
+      description: List or configure hospital-approved MRD retention policies.
+      summary: Create or update hospital-configured MRD retention policy (FR-MRD)
+      tags:
+      - Medical Records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MrdRetentionPolicyUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MrdRetentionPolicyUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MrdRetentionPolicyUpsertRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRetentionPolicy'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MrdRetentionPolicy'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/notifications/:
     get:
       operationId: api_v1_notifications_list
@@ -33386,6 +34734,236 @@ components:
         * `moderate_risk` - Moderate Risk Pregnancy
         * `high_risk` - High Risk Pregnancy
         * `critical` - Critical Obstetric Escalation
+    MedicalRecordDetail:
+      type: object
+      properties:
+        record:
+          $ref: '#/components/schemas/MedicalRecordIndex'
+        patient_summary:
+          type: object
+          additionalProperties: {}
+        merge_lineage:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        clinical_summary:
+          type: object
+          additionalProperties: {}
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/MrdDocumentRecord'
+        latest_completeness_check:
+          allOf:
+          - $ref: '#/components/schemas/MrdCompletenessCheck'
+          nullable: true
+        amendments:
+          type: array
+          items:
+            $ref: '#/components/schemas/MrdRecordAmendment'
+        mortuary_clearance:
+          allOf:
+          - $ref: '#/components/schemas/MrdMortuaryClearance'
+          nullable: true
+        pending_dependencies:
+          type: array
+          items:
+            type: string
+      required:
+      - amendments
+      - clinical_summary
+      - documents
+      - latest_completeness_check
+      - merge_lineage
+      - mortuary_clearance
+      - patient_summary
+      - pending_dependencies
+      - record
+    MedicalRecordIndex:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        record_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        encounter_number:
+          type: string
+          readOnly: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission_number:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department_code:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        record_source_type:
+          allOf:
+          - $ref: '#/components/schemas/MrdRecordSourceTypeEnum'
+          readOnly: true
+        record_status:
+          allOf:
+          - $ref: '#/components/schemas/MrdRecordStatusEnum'
+          readOnly: true
+        completeness_status:
+          allOf:
+          - $ref: '#/components/schemas/MrdCompletenessStatusEnum'
+          readOnly: true
+        discharge_tracking_status:
+          allOf:
+          - $ref: '#/components/schemas/MrdDischargeTrackingStatusEnum'
+          readOnly: true
+        completeness_notes:
+          type: string
+          readOnly: true
+        retention_policy:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        retention_policy_code:
+          type: string
+          readOnly: true
+        retention_until:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        is_legal_hold:
+          type: boolean
+          readOnly: true
+        legal_hold_reason:
+          type: string
+          readOnly: true
+        legal_hold_set_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_mlc:
+          type: boolean
+          readOnly: true
+        mlc_number:
+          type: string
+          readOnly: true
+        storage_location_label:
+          type: string
+          readOnly: true
+        archived_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - admission_number
+      - archived_at
+      - completeness_notes
+      - completeness_status
+      - created_at
+      - department
+      - department_code
+      - department_name
+      - discharge_tracking_status
+      - encounter
+      - encounter_number
+      - hospital
+      - id
+      - is_legal_hold
+      - is_mlc
+      - legal_hold_reason
+      - legal_hold_set_at
+      - mlc_number
+      - patient
+      - patient_name
+      - patient_uhid
+      - record_number
+      - record_source_type
+      - record_status
+      - retention_policy
+      - retention_policy_code
+      - retention_until
+      - storage_location_label
+      - updated_at
+      - version
+    MedicalRecordIndexCreateRequest:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        admission_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        record_source_type:
+          $ref: '#/components/schemas/MrdRecordSourceTypeEnum'
+        is_mlc:
+          type: boolean
+          default: false
+        mlc_number:
+          type: string
+          maxLength: 60
+        storage_location_label:
+          type: string
+          maxLength: 120
+        completeness_notes:
+          type: string
+      required:
+      - patient_id
     MedicationAdministrationRecord:
       type: object
       properties:
@@ -33610,6 +35188,1076 @@ components:
         * `ointment` - Ointment
         * `powder` - Powder
         * `solution` - Solution
+    MrdAccessAuditLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        record_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        actor_user:
+          type: string
+          format: uuid
+          readOnly: true
+        actor_username:
+          type: string
+          readOnly: true
+        actor_role_code:
+          type: string
+          readOnly: true
+        workspace_slug:
+          type: string
+          readOnly: true
+        access_type:
+          allOf:
+          - $ref: '#/components/schemas/MrdAccessTypeEnum'
+          readOnly: true
+        outcome:
+          type: string
+          readOnly: true
+        details:
+          readOnly: true
+        accessed_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - access_type
+      - accessed_at
+      - actor_role_code
+      - actor_user
+      - actor_username
+      - details
+      - id
+      - outcome
+      - patient
+      - patient_uhid
+      - record
+      - record_number
+      - workspace_slug
+    MrdAccessTypeEnum:
+      enum:
+      - index_search
+      - record_view
+      - document_view
+      - document_download
+      - upload_attempt
+      - request_create
+      - request_approve
+      - request_release
+      - record_export
+      - completeness_check
+      - amendment_create
+      - retention_assign
+      - mortuary_clearance
+      type: string
+      description: |-
+        * `index_search` - Index Search
+        * `record_view` - Record Detail View
+        * `document_view` - Document Classification View
+        * `document_download` - Private Document Download
+        * `upload_attempt` - Scanned Upload Attempt
+        * `request_create` - Record Request Submitted
+        * `request_approve` - Record Request Decided
+        * `request_release` - Authorized Record Release
+        * `record_export` - Official Record Export
+        * `completeness_check` - Completeness Check
+        * `amendment_create` - Immutable Amendment Recorded
+        * `retention_assign` - Retention / Legal Hold Action
+        * `mortuary_clearance` - Mortuary Clearance Action
+    MrdCompletenessCheck:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        check_number:
+          type: string
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        decision:
+          allOf:
+          - $ref: '#/components/schemas/MrdCompletenessDecisionEnum'
+          readOnly: true
+        checklist_snapshot:
+          readOnly: true
+        missing_items:
+          readOnly: true
+        deficiency_notes:
+          type: string
+          readOnly: true
+        discharge_summary_present:
+          type: boolean
+          readOnly: true
+        discharge_summary_finalized:
+          type: boolean
+          readOnly: true
+        checked_by:
+          type: string
+          format: uuid
+          readOnly: true
+        checked_by_username:
+          type: string
+          readOnly: true
+        checked_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - check_number
+      - checked_at
+      - checked_by
+      - checked_by_username
+      - checklist_snapshot
+      - created_at
+      - decision
+      - deficiency_notes
+      - discharge_summary_finalized
+      - discharge_summary_present
+      - id
+      - missing_items
+      - patient
+      - record
+    MrdCompletenessCheckCreateRequest:
+      type: object
+      properties:
+        deficiency_notes:
+          type: string
+        override_decision:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/MrdCompletenessDecisionEnum'
+          - $ref: '#/components/schemas/NullEnum'
+    MrdCompletenessDecisionEnum:
+      enum:
+      - incomplete
+      - complete
+      - waived_with_note
+      type: string
+      description: |-
+        * `incomplete` - Incomplete / Deficiencies Found
+        * `complete` - Complete
+        * `waived_with_note` - Exception Noted by MRD
+    MrdCompletenessStatusEnum:
+      enum:
+      - incomplete
+      - partially_complete
+      - complete
+      type: string
+      description: |-
+        * `incomplete` - Incomplete
+        * `partially_complete` - Partially Complete
+        * `complete` - Complete
+    MrdDischargeTrackingStatusEnum:
+      enum:
+      - not_applicable
+      - pending_discharge
+      - awaiting_chart_assembly
+      - deficiency_flagged
+      - complete_verified
+      type: string
+      description: |-
+        * `not_applicable` - Not Applicable (Outpatient / Dossier)
+        * `pending_discharge` - Active Inpatient / Pending Clinical Discharge
+        * `awaiting_chart_assembly` - Discharged / Awaiting Chart Assembly
+        * `deficiency_flagged` - Deficiency Flagged by MRD
+        * `complete_verified` - Discharge Record Complete & Verified
+    MrdDocumentCategoryEnum:
+      enum:
+      - discharge_summary
+      - opd_case_sheet
+      - ipd_case_file
+      - consent_form
+      - investigation_report
+      - mlc_record
+      - birth_summary
+      - death_summary
+      - referral_letter
+      - external_scan
+      - other
+      type: string
+      description: |-
+        * `discharge_summary` - Discharge Summary
+        * `opd_case_sheet` - OPD Case Sheet
+        * `ipd_case_file` - Inpatient Case File
+        * `consent_form` - Signed Consent Form
+        * `investigation_report` - Diagnostic Investigation Report
+        * `mlc_record` - Medico-Legal (MLC) Record
+        * `birth_summary` - Birth / Newborn Record
+        * `death_summary` - Death Summary / Cause Documentation
+        * `referral_letter` - Referral / Transfer Letter
+        * `external_scan` - External Scanned Document
+        * `other` - Other Clinical Record
+    MrdDocumentCreateRequest:
+      type: object
+      properties:
+        document_category:
+          $ref: '#/components/schemas/MrdDocumentCategoryEnum'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        classification_tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        source_reference_type:
+          type: string
+          maxLength: 60
+        source_reference_id:
+          type: string
+          format: uuid
+          nullable: true
+        document_file_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_confidential:
+          type: boolean
+          default: false
+      required:
+      - document_category
+      - title
+    MrdDocumentRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        document_number:
+          type: string
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        document_category:
+          allOf:
+          - $ref: '#/components/schemas/MrdDocumentCategoryEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        classification_tags:
+          readOnly: true
+        source_reference_type:
+          type: string
+          readOnly: true
+        source_reference_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        document_file_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        storage_status:
+          allOf:
+          - $ref: '#/components/schemas/MrdDocumentStorageStatusEnum'
+          readOnly: true
+        original_filename:
+          type: string
+          readOnly: true
+        mime_type:
+          type: string
+          readOnly: true
+        file_size_bytes:
+          type: integer
+          readOnly: true
+          nullable: true
+        sha256_checksum:
+          type: string
+          readOnly: true
+        is_confidential:
+          type: boolean
+          readOnly: true
+        classified_by:
+          type: string
+          format: uuid
+          readOnly: true
+        classified_by_username:
+          type: string
+          readOnly: true
+        classified_at:
+          type: string
+          format: date-time
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - classification_tags
+      - classified_at
+      - classified_by
+      - classified_by_username
+      - created_at
+      - department
+      - document_category
+      - document_file_id
+      - document_number
+      - file_size_bytes
+      - id
+      - is_confidential
+      - mime_type
+      - original_filename
+      - patient
+      - record
+      - sha256_checksum
+      - source_reference_id
+      - source_reference_type
+      - storage_status
+      - title
+      - version
+    MrdDocumentStorageStatusEnum:
+      enum:
+      - canonical_link_only
+      - pending_document_service
+      - stored_external
+      - rejected
+      type: string
+      description: |-
+        * `canonical_link_only` - Canonical Clinical Reference Only
+        * `pending_document_service` - Pending DocumentFile Service
+        * `stored_external` - Stored in Authorized DocumentFile Service
+        * `rejected` - Rejected
+    MrdDocumentUploadRequest:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+        document_category:
+          $ref: '#/components/schemas/MrdDocumentCategoryEnum'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        classification_tags:
+          type: string
+        is_confidential:
+          type: boolean
+          default: false
+        sha256_checksum:
+          type: string
+          maxLength: 64
+      required:
+      - document_category
+      - file
+      - title
+    MrdMortuaryClearance:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        clearance_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+        record_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        encounter:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        emergency_visit:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        clearance_status:
+          allOf:
+          - $ref: '#/components/schemas/MrdMortuaryClearanceStatusEnum'
+          readOnly: true
+        blocking_reasons:
+          readOnly: true
+        death_documentation_verified:
+          type: boolean
+          readOnly: true
+        identity_verified:
+          type: boolean
+          readOnly: true
+        mlc_clearance_verified:
+          type: boolean
+          readOnly: true
+        clearance_notes:
+          type: string
+          readOnly: true
+        cleared_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        cleared_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admission
+      - blocking_reasons
+      - clearance_notes
+      - clearance_number
+      - clearance_status
+      - cleared_at
+      - cleared_by
+      - created_at
+      - death_documentation_verified
+      - emergency_visit
+      - encounter
+      - hospital
+      - id
+      - identity_verified
+      - mlc_clearance_verified
+      - patient
+      - patient_uhid
+      - record
+      - record_number
+      - updated_at
+    MrdMortuaryClearanceCreateRequest:
+      type: object
+      properties:
+        record_id:
+          type: string
+          format: uuid
+        emergency_visit_id:
+          type: string
+          format: uuid
+          nullable: true
+        mlc_clearance_verified:
+          type: boolean
+          default: false
+        clearance_notes:
+          type: string
+      required:
+      - record_id
+    MrdMortuaryClearanceDecideRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/MrdMortuaryDecisionEnum'
+        mlc_clearance_verified:
+          type: boolean
+        clearance_notes:
+          type: string
+      required:
+      - decision
+    MrdMortuaryClearanceStatusEnum:
+      enum:
+      - pending_review
+      - blocked
+      - cleared
+      - revoked
+      type: string
+      description: |-
+        * `pending_review` - Pending MRD Review
+        * `blocked` - Blocked Pending Documentation / Verification
+        * `cleared` - Cleared by MRD for FR-MOR Handoff
+        * `revoked` - Revoked / Superseded
+    MrdMortuaryDecisionEnum:
+      enum:
+      - clear
+      - block
+      - revoke
+      type: string
+      description: |-
+        * `clear` - clear
+        * `block` - block
+        * `revoke` - revoke
+    MrdRecordAmendment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        amendment_number:
+          type: string
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        version_number:
+          type: integer
+          readOnly: true
+        amendment_reason:
+          type: string
+          readOnly: true
+        previous_snapshot:
+          readOnly: true
+        new_snapshot:
+          readOnly: true
+        emr_note_version:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        amended_by:
+          type: string
+          format: uuid
+          readOnly: true
+        amended_by_username:
+          type: string
+          readOnly: true
+        amended_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amended_at
+      - amended_by
+      - amended_by_username
+      - amendment_number
+      - amendment_reason
+      - created_at
+      - emr_note_version
+      - id
+      - new_snapshot
+      - patient
+      - previous_snapshot
+      - record
+      - version_number
+    MrdRecordAmendmentCreateRequest:
+      type: object
+      properties:
+        amendment_reason:
+          type: string
+          minLength: 3
+        storage_location_label:
+          type: string
+          maxLength: 120
+        completeness_notes:
+          type: string
+        is_mlc:
+          type: boolean
+        mlc_number:
+          type: string
+          maxLength: 60
+        emr_note_version_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - amendment_reason
+    MrdRecordExport:
+      type: object
+      properties:
+        request:
+          $ref: '#/components/schemas/MrdRecordRequest'
+        record:
+          $ref: '#/components/schemas/MedicalRecordIndex'
+        patient_summary:
+          type: object
+          additionalProperties: {}
+        clinical_summary:
+          type: object
+          additionalProperties: {}
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/MrdDocumentRecord'
+        amendments:
+          type: array
+          items:
+            $ref: '#/components/schemas/MrdRecordAmendment'
+        exported_at:
+          type: string
+          format: date-time
+        completeness_status:
+          $ref: '#/components/schemas/MrdCompletenessStatusEnum'
+        discharge_tracking_status:
+          $ref: '#/components/schemas/MrdDischargeTrackingStatusEnum'
+        record_status:
+          $ref: '#/components/schemas/MrdRecordStatusEnum'
+      required:
+      - amendments
+      - clinical_summary
+      - completeness_status
+      - discharge_tracking_status
+      - documents
+      - exported_at
+      - patient_summary
+      - record
+      - record_status
+      - request
+    MrdRecordRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_number:
+          type: string
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+        record_number:
+          type: string
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        requester_user:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        requester_name:
+          type: string
+          readOnly: true
+        requester_type:
+          allOf:
+          - $ref: '#/components/schemas/MrdRequestPurposeEnum'
+          readOnly: true
+        requested_scope:
+          allOf:
+          - $ref: '#/components/schemas/MrdRequestScopeEnum'
+          readOnly: true
+        justification:
+          type: string
+          readOnly: true
+        consent_record:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        identity_verified:
+          type: boolean
+          readOnly: true
+        authority_verified:
+          type: boolean
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MrdRequestStatusEnum'
+          readOnly: true
+        reviewed_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        decision_notes:
+          type: string
+          readOnly: true
+        released_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        released_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        release_notes:
+          type: string
+          readOnly: true
+        export_count:
+          type: integer
+          readOnly: true
+        last_exported_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - authority_verified
+      - consent_record
+      - created_at
+      - decision_notes
+      - department
+      - export_count
+      - hospital
+      - id
+      - identity_verified
+      - justification
+      - last_exported_at
+      - patient
+      - patient_uhid
+      - record
+      - record_number
+      - release_notes
+      - released_at
+      - released_by
+      - request_number
+      - requested_scope
+      - requester_name
+      - requester_type
+      - requester_user
+      - reviewed_at
+      - reviewed_by
+      - status
+      - updated_at
+    MrdRecordRequestCreateRequest:
+      type: object
+      properties:
+        record_id:
+          type: string
+          format: uuid
+        requester_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        requester_type:
+          $ref: '#/components/schemas/MrdRequestPurposeEnum'
+        requested_scope:
+          allOf:
+          - $ref: '#/components/schemas/MrdRequestScopeEnum'
+          default: full_record
+        justification:
+          type: string
+          minLength: 3
+        consent_record_id:
+          type: string
+          format: uuid
+          nullable: true
+        identity_verified:
+          type: boolean
+          default: false
+        authority_verified:
+          type: boolean
+          default: false
+      required:
+      - justification
+      - record_id
+      - requester_name
+      - requester_type
+    MrdRecordRequestDecideRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/ApproveRejectDecisionEnum'
+        identity_verified:
+          type: boolean
+        authority_verified:
+          type: boolean
+        decision_notes:
+          type: string
+      required:
+      - decision
+    MrdRecordRequestReleaseRequest:
+      type: object
+      properties:
+        identity_verified:
+          type: boolean
+        authority_verified:
+          type: boolean
+        release_notes:
+          type: string
+    MrdRecordSourceTypeEnum:
+      enum:
+      - opd_encounter
+      - ipd_admission
+      - er_visit
+      - patient_dossier
+      - historical_scan
+      type: string
+      description: |-
+        * `opd_encounter` - OPD Encounter Record
+        * `ipd_admission` - IPD Admission Chart
+        * `er_visit` - Emergency / Casualty Record
+        * `patient_dossier` - Master Patient Dossier
+        * `historical_scan` - Historical Archived Chart
+    MrdRecordStatusEnum:
+      enum:
+      - active_incomplete
+      - pending_verification
+      - verified_complete
+      - released
+      - archived
+      - retention_hold
+      type: string
+      description: |-
+        * `active_incomplete` - Active / Incomplete
+        * `pending_verification` - Pending MRD Verification
+        * `verified_complete` - Verified Complete
+        * `released` - Released Copy Issued
+        * `archived` - Archived Under Retention Policy
+        * `retention_hold` - Retention / Legal Hold
+    MrdRequestPurposeEnum:
+      enum:
+      - patient_copy
+      - insurance_claim
+      - medicolegal
+      - referral_transfer
+      - clinical_review
+      - internal_audit
+      type: string
+      description: |-
+        * `patient_copy` - Patient / Authorized Guardian Copy
+        * `insurance_claim` - Insurance / TPA Claim Verification
+        * `medicolegal` - Medico-Legal / Court Authority
+        * `referral_transfer` - Clinical Referral / Transfer
+        * `clinical_review` - Internal Clinical Review
+        * `internal_audit` - Internal Quality / Compliance Audit
+    MrdRequestScopeEnum:
+      enum:
+      - full_record
+      - discharge_summary
+      - clinical_notes
+      - diagnostic_reports
+      - admission_summary
+      type: string
+      description: |-
+        * `full_record` - Complete Indexed Record
+        * `discharge_summary` - Discharge Summary
+        * `clinical_notes` - Clinical Notes & Diagnoses
+        * `diagnostic_reports` - Released Diagnostic Summaries
+        * `admission_summary` - Admission & Course Summary
+    MrdRequestStatusEnum:
+      enum:
+      - submitted
+      - approved
+      - rejected
+      - released
+      - cancelled
+      type: string
+      description: |-
+        * `submitted` - Submitted
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `released` - Released
+        * `cancelled` - Cancelled
+    MrdRetentionActionEnum:
+      enum:
+      - assign_policy
+      - set_legal_hold
+      - release_legal_hold
+      - archive
+      type: string
+      description: |-
+        * `assign_policy` - Assign Policy
+        * `set_legal_hold` - Set Legal Hold
+        * `release_legal_hold` - Release Legal Hold
+        * `archive` - Archive
+    MrdRetentionActionRequest:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/MrdRetentionActionEnum'
+        retention_policy_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - action
+    MrdRetentionPolicy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        policy_code:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        record_category:
+          allOf:
+          - $ref: '#/components/schemas/MrdRecordSourceTypeEnum'
+          readOnly: true
+        retention_years:
+          type: integer
+          readOnly: true
+        policy_basis:
+          type: string
+          readOnly: true
+        requires_legal_hold_review:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        approved_by:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_at
+      - approved_by
+      - created_at
+      - hospital
+      - id
+      - is_active
+      - name
+      - policy_basis
+      - policy_code
+      - record_category
+      - requires_legal_hold_review
+      - retention_years
+      - updated_at
+      - version
+    MrdRetentionPolicyUpsertRequest:
+      type: object
+      properties:
+        policy_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        record_category:
+          $ref: '#/components/schemas/MrdRecordSourceTypeEnum'
+        retention_years:
+          type: integer
+          maximum: 100
+          minimum: 1
+        policy_basis:
+          type: string
+          minLength: 1
+          maxLength: 240
+        requires_legal_hold_review:
+          type: boolean
+          default: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - name
+      - policy_basis
+      - policy_code
+      - record_category
+      - retention_years
     NewbornCareStatusEnum:
       enum:
       - rooming_in_stable
@@ -34019,6 +36667,11 @@ components:
       - lab.order_created
       - lab.report_released
       - lab.result_critical
+      - mrd.completeness_deficiency
+      - mrd.mortuary_clearance_updated
+      - mrd.record_released
+      - mrd.request_decided
+      - mrd.request_submitted
       - nur.completed
       - nur.mar_exception
       - nur.senior_approval_decided
@@ -34065,6 +36718,11 @@ components:
         * `lab.order_created` - lab.order_created
         * `lab.report_released` - lab.report_released
         * `lab.result_critical` - lab.result_critical
+        * `mrd.completeness_deficiency` - mrd.completeness_deficiency
+        * `mrd.mortuary_clearance_updated` - mrd.mortuary_clearance_updated
+        * `mrd.record_released` - mrd.record_released
+        * `mrd.request_decided` - mrd.request_decided
+        * `mrd.request_submitted` - mrd.request_submitted
         * `nur.completed` - nur.completed
         * `nur.mar_exception` - nur.mar_exception
         * `nur.senior_approval_decided` - nur.senior_approval_decided

@@ -121,6 +121,12 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "NewbornRecord": "newborn_record",
     "maternity_postnatal": "maternity_postnatal",
     "MaternityPostnatalCheck": "maternity_postnatal",
+    "mrd_record": "mrd_record",
+    "MedicalRecordIndex": "mrd_record",
+    "mrd_record_request": "mrd_record_request",
+    "MrdRecordRequest": "mrd_record_request",
+    "mrd_mortuary_clearance": "mrd_mortuary_clearance",
+    "MrdMortuaryClearance": "mrd_mortuary_clearance",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -177,6 +183,9 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "maternity.labour.updated": frozenset({"maternity_labour"}),
     "maternity.newborn.updated": frozenset({"newborn_record"}),
     "maternity.postnatal.updated": frozenset({"maternity_postnatal"}),
+    "mrd.record.updated": frozenset({"mrd_record"}),
+    "mrd.request.updated": frozenset({"mrd_record_request"}),
+    "mrd.mortuary_clearance.updated": frozenset({"mrd_mortuary_clearance"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -320,6 +329,22 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
         }
     ),
     "maternity_postnatal": frozenset({"recorded", "escalated"}),
+    "mrd_record": frozenset(
+        {
+            "active_incomplete",
+            "pending_verification",
+            "verified_complete",
+            "released",
+            "archived",
+            "retention_hold",
+        }
+    ),
+    "mrd_record_request": frozenset(
+        {"submitted", "approved", "rejected", "released", "cancelled"}
+    ),
+    "mrd_mortuary_clearance": frozenset(
+        {"pending_review", "blocked", "cleared", "revoked"}
+    ),
 }
 
 
