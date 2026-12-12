@@ -127,6 +127,12 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "MrdRecordRequest": "mrd_record_request",
     "mrd_mortuary_clearance": "mrd_mortuary_clearance",
     "MrdMortuaryClearance": "mrd_mortuary_clearance",
+    "rural_camp": "rural_camp",
+    "HealthCamp": "rural_camp",
+    "rural_referral": "rural_referral",
+    "RuralReferralTrack": "rural_referral",
+    "rural_sync_batch": "rural_sync_batch",
+    "DowntimeSyncBatch": "rural_sync_batch",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -186,6 +192,9 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "mrd.record.updated": frozenset({"mrd_record"}),
     "mrd.request.updated": frozenset({"mrd_record_request"}),
     "mrd.mortuary_clearance.updated": frozenset({"mrd_mortuary_clearance"}),
+    "rur.camp.updated": frozenset({"rural_camp"}),
+    "rur.referral.updated": frozenset({"rural_referral"}),
+    "rur.sync_batch.updated": frozenset({"rural_sync_batch"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -344,6 +353,19 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     ),
     "mrd_mortuary_clearance": frozenset(
         {"pending_review", "blocked", "cleared", "revoked"}
+    ),
+    "rural_camp": frozenset({"planned", "active", "completed", "cancelled"}),
+    "rural_referral": frozenset(
+        {
+            "pending_arrival",
+            "arrived_checked_in",
+            "completed",
+            "lost_to_followup",
+            "cancelled",
+        }
+    ),
+    "rural_sync_batch": frozenset(
+        {"received", "reconciled", "partial_conflicts", "failed"}
     ),
 }
 

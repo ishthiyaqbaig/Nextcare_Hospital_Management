@@ -82,6 +82,9 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "mrd.record_released",
         "mrd.completeness_deficiency",
         "mrd.mortuary_clearance_updated",
+        "rur.camp_registered",
+        "rur.downtime_conflict",
+        "rur.referral_created",
     }
 )
 

@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.maternity.apps.MaternityConfig",
     "apps.website.apps.WebsiteConfig",
     "apps.medical_records.apps.MedicalRecordsConfig",
+    "apps.rural_healthcare.apps.RuralHealthcareConfig",
     # NextCare clinical EMR (B5)
     "apps.emr",
     # NextCare clinical nursing (A5)
@@ -348,6 +349,29 @@ SPECTACULAR_SETTINGS = {
             ("clear", "clear"),
             ("block", "block"),
             ("revoke", "revoke"),
+        ),
+        "RuralHealthCampStatusEnum": "apps.rural_healthcare.models.HealthCampStatus",
+        "RuralHealthCampTransitionStatusEnum": (
+            ("active", "Active"),
+            ("completed", "Completed"),
+            ("cancelled", "Cancelled"),
+        ),
+        "RuralReferralStatusEnum": "apps.rural_healthcare.models.RuralReferralStatus",
+        "RuralConcessionCategoryEnum": "apps.rural_healthcare.models.ConcessionCategory",
+        "RuralConcessionVerificationStatusEnum": "apps.rural_healthcare.models.ConcessionVerificationStatus",
+        "RuralConcessionReviewStatusEnum": (
+            ("documented_pending_billing", "documented_pending_billing"),
+            ("rejected", "rejected"),
+            ("verified_external_gov", "verified_external_gov"),
+        ),
+        "RuralTelemedicineAssistStatusEnum": "apps.rural_healthcare.models.TelemedicineAssistStatus",
+        "RuralDowntimeBatchStatusEnum": "apps.rural_healthcare.models.DowntimeBatchStatus",
+        "RuralDowntimeItemTypeEnum": "apps.rural_healthcare.models.DowntimeItemType",
+        "RuralDowntimeItemStatusEnum": "apps.rural_healthcare.models.DowntimeItemStatus",
+        "RuralDowntimeReconcileActionEnum": (
+            ("link_existing_patient", "Link Existing Patient"),
+            ("create_distinct_patient", "Create Distinct Patient"),
+            ("reject_duplicate", "Reject Duplicate"),
         ),
     },
 }
