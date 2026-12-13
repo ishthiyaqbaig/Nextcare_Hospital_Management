@@ -52,53 +52,74 @@ from config.asgi import application
 @pytest.mark.db
 def test_hospital_profile_read_update_authorization_and_atomic_audit(db):
     now = timezone.now()
+    suffix = uuid.uuid4().hex[:10].upper()
     profile = HospitalProfile.objects.create(
-        hospital_code="PROFILE-TEST",
+        hospital_code=f"PROFILE-{suffix}",
         hospital_name="Profile Test Hospital",
         currency_code="INR",
         timezone_name="Asia/Kolkata",
     )
-    role = Role.objects.create(code="R-01", name="Hospital Administrator")
-    permission = Permission.objects.create(
+    profile_department = Department.objects.create(
+        hospital=profile,
+        code=f"PROFILE-{suffix}-ADM",
+        name="Profile Administration",
+    )
+    role, _ = Role.objects.get_or_create(
+        code="R-01", defaults={"name": "Hospital Administrator"}
+    )
+    permission, _ = Permission.objects.get_or_create(
         module_code="FR-ADM",
         resource_code="master_data",
         action=PermissionAction.VIEW,
     )
-    configure = Permission.objects.create(
+    configure, _ = Permission.objects.get_or_create(
         module_code="FR-ADM",
         resource_code="master_data",
         action=PermissionAction.CONFIGURE,
     )
-    RolePermission.objects.create(role=role, permission=permission, scope_type=ScopeType.HOSPITAL)
-    RolePermission.objects.create(role=role, permission=configure, scope_type=ScopeType.HOSPITAL)
+    RolePermission.objects.get_or_create(
+        role=role, permission=permission, scope_type=ScopeType.HOSPITAL
+    )
+    RolePermission.objects.get_or_create(
+        role=role, permission=configure, scope_type=ScopeType.HOSPITAL
+    )
     admin_user = User.objects.create_superuser(
-        username="profile-admin", password="ProfileAdmin!2026", first_name="Profile"
+        username=f"profile-admin-{suffix}",
+        password="ProfileAdmin!2026",
+        first_name="Profile",
     )
     assignment = UserRole.objects.create(
         user=admin_user,
         role=role,
+        department=profile_department,
         valid_from=now - timedelta(minutes=5),
         assigned_by=admin_user,
     )
-    workspace = Workspace.objects.create(
-        portal_index=0,
+    workspace, _ = Workspace.objects.get_or_create(
         slug="administration",
-        name="Administration",
-        audience="staff",
-        requires_grant=True,
+        defaults={
+            "portal_index": 0,
+            "name": "Administration",
+            "audience": "staff",
+            "requires_grant": True,
+        },
     )
-    WorkspaceGrant.objects.create(
+    WorkspaceGrant.objects.get_or_create(
         user_role=assignment,
         workspace=workspace,
-        valid_from=now - timedelta(minutes=5),
-        approved_by=admin_user,
+        defaults={
+            "valid_from": now - timedelta(minutes=5),
+            "approved_by": admin_user,
+        },
     )
-    client = _login_client("profile-admin", "administration", password="ProfileAdmin!2026")
+    client = _login_client(
+        admin_user.username, "administration", password="ProfileAdmin!2026"
+    )
 
     assert APIClient().get("/api/v1/admin/hospital-profile/").status_code == 401
     read = client.get("/api/v1/admin/hospital-profile/")
     assert read.status_code == 200
-    assert read.data["data"]["hospital_code"] == "PROFILE-TEST"
+    assert read.data["data"]["hospital_code"] == f"PROFILE-{suffix}"
     assert client.patch(
         "/api/v1/admin/hospital-profile/",
         {"hospital_code": "CHANGED"},
@@ -151,22 +172,18 @@ def test_hospital_profile_read_update_authorization_and_atomic_audit(db):
     assert profile.address_line == "10 Hospital Road"
 
     other_hospital = HospitalProfile.objects.create(
-        hospital_code="PROFILE-OTHER",
+        hospital_code=f"PROFILE-OTHER-{suffix}",
         hospital_name="Other Profile Hospital",
         currency_code="INR",
         timezone_name="Asia/Kolkata",
     )
-    # A department-free grant cannot silently resolve to the first hospital when
-    # more than one active hospital exists.
-    assert client.get("/api/v1/admin/hospital-profile/").status_code == 403
-
     other_department = Department.objects.create(
         hospital=other_hospital,
-        code="PROFILE-OTHER-ADM",
+        code=f"PROFILE-OTHER-{suffix}-ADM",
         name="Other Administration",
     )
     other_admin = User.objects.create_superuser(
-        username="profile-other-admin",
+        username=f"profile-other-admin-{suffix}",
         password="OtherProfileAdmin!2026",
         first_name="Other",
         identity_type=IdentityType.STAFF,
@@ -178,18 +195,50 @@ def test_hospital_profile_read_update_authorization_and_atomic_audit(db):
         valid_from=now - timedelta(minutes=5),
         assigned_by=admin_user,
     )
-    WorkspaceGrant.objects.create(
+    WorkspaceGrant.objects.get_or_create(
         user_role=other_assignment,
         workspace=workspace,
-        valid_from=now - timedelta(minutes=5),
-        approved_by=admin_user,
+        defaults={
+            "valid_from": now - timedelta(minutes=5),
+            "approved_by": admin_user,
+        },
     )
     other_client = _login_client(
-        "profile-other-admin", "administration", password="OtherProfileAdmin!2026"
+        other_admin.username,
+        "administration",
+        password="OtherProfileAdmin!2026",
     )
     other_read = other_client.get("/api/v1/admin/hospital-profile/")
     assert other_read.status_code == 200
-    assert other_read.data["data"]["hospital_code"] == "PROFILE-OTHER"
+    assert other_read.data["data"]["hospital_code"] == f"PROFILE-OTHER-{suffix}"
+
+    # A department-free grant cannot silently resolve to one hospital when the
+    # database contains multiple active hospital profiles.
+    unscoped_admin = User.objects.create_superuser(
+        username=f"profile-unscoped-admin-{suffix}",
+        password="UnscopedProfileAdmin!2026",
+        first_name="Unscoped",
+    )
+    unscoped_assignment = UserRole.objects.create(
+        user=unscoped_admin,
+        role=role,
+        valid_from=now - timedelta(minutes=5),
+        assigned_by=admin_user,
+    )
+    WorkspaceGrant.objects.get_or_create(
+        user_role=unscoped_assignment,
+        workspace=workspace,
+        defaults={
+            "valid_from": now - timedelta(minutes=5),
+            "approved_by": admin_user,
+        },
+    )
+    unscoped_client = _login_client(
+        unscoped_admin.username,
+        "administration",
+        password="UnscopedProfileAdmin!2026",
+    )
+    assert unscoped_client.get("/api/v1/admin/hospital-profile/").status_code == 403
 
 
 def _login_client(username: str, workspace_slug: str, password: str = "NextCareDev!2026") -> APIClient:
