@@ -5,7 +5,8 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.utils.dateparse import parse_date, parse_datetime
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
@@ -580,7 +581,42 @@ class BillingInvoiceHistoryView(APIView):
             OpenApiParameter(name="page", type=int, required=False),
             OpenApiParameter(name="page_size", type=int, required=False),
         ],
-        responses={200: AuditEventReadSerializer(many=True), 401: dict, 403: dict, 404: dict},
+        responses={
+            200: inline_serializer(
+                name="BillingInvoiceHistoryResponse",
+                fields={
+                    "data": AuditEventReadSerializer(many=True),
+                    "meta": inline_serializer(
+                        name="BillingInvoiceHistoryMeta",
+                        fields={
+                            "request_id": serializers.UUIDField(allow_null=True),
+                            "timestamp": serializers.DateTimeField(),
+                            "pagination": inline_serializer(
+                                name="BillingInvoiceHistoryPagination",
+                                fields={
+                                    "page": serializers.IntegerField(),
+                                    "page_size": serializers.IntegerField(),
+                                    "count": serializers.IntegerField(),
+                                    "total_pages": serializers.IntegerField(),
+                                    "next": serializers.URLField(allow_null=True),
+                                    "previous": serializers.URLField(allow_null=True),
+                                },
+                            ),
+                        },
+                    ),
+                    "links": inline_serializer(
+                        name="BillingInvoiceHistoryLinks",
+                        fields={
+                            "next": serializers.URLField(allow_null=True),
+                            "previous": serializers.URLField(allow_null=True),
+                        },
+                    ),
+                },
+            ),
+            401: dict,
+            403: dict,
+            404: dict,
+        },
         tags=["Billing"],
     )
     def get(self, request, invoice_id):

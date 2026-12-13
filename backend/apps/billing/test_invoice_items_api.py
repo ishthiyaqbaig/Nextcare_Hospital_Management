@@ -428,6 +428,9 @@ def test_invoice_history_returns_redacted_lifecycle_and_item_events():
     ]
     assert all("before_snapshot" not in event for event in events)
     assert all("after_snapshot" not in event for event in events)
+    assert response.json()["meta"]["pagination"]["page"] == 1
+    assert response.json()["meta"]["pagination"]["count"] == 5
+    assert response.json()["links"] == {"next": None, "previous": None}
 
 
 @pytest.mark.django_db

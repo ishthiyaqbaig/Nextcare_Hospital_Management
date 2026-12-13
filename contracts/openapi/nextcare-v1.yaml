@@ -4365,7 +4365,7 @@ paths:
   /api/v1/billing/invoices/{invoice_id}/history/:
     get:
       operationId: api_v1_billing_invoices_history_retrieve
-      summary: List redacted invoice lifecycle and line-item history
+      summary: List redacted invoice, line-item, payment, and refund history
       parameters:
       - in: path
         name: invoice_id
@@ -4382,9 +4382,70 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AuditEventRead'
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEventRead'
+                  meta:
+                    type: object
+                    properties:
+                      request_id:
+                        type: string
+                        format: uuid
+                        nullable: true
+                      timestamp:
+                        type: string
+                        format: date-time
+                      pagination:
+                        type: object
+                        properties:
+                          page:
+                            type: integer
+                          page_size:
+                            type: integer
+                          count:
+                            type: integer
+                          total_pages:
+                            type: integer
+                          next:
+                            type: string
+                            format: uri
+                            nullable: true
+                          previous:
+                            type: string
+                            format: uri
+                            nullable: true
+                        required:
+                        - page
+                        - page_size
+                        - count
+                        - total_pages
+                        - next
+                        - previous
+                    required:
+                    - request_id
+                    - timestamp
+                    - pagination
+                  links:
+                    type: object
+                    properties:
+                      next:
+                        type: string
+                        format: uri
+                        nullable: true
+                      previous:
+                        type: string
+                        format: uri
+                        nullable: true
+                    required:
+                    - next
+                    - previous
+                required:
+                - data
+                - meta
+                - links
           description: ''
         '401':
           content:
