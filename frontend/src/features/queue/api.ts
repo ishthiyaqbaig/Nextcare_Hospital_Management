@@ -2,8 +2,6 @@ import { apiRequest, type ApiSuccessEnvelope } from "@/lib/api/client";
 
 import type {
   EnsureWalkInEncounterResponse,
-  PublicQueueDisplayBoard,
-  QueueDepartmentItem,
   QueueDisplayBoard,
   QueueTokenItem,
 } from "./types";
@@ -17,11 +15,8 @@ function extractCount(res: ApiSuccessEnvelope<unknown[]>): number {
 export async function listQueueTokensApi(params: {
   department_id?: string;
   doctor_id?: string;
-  patient_id?: string;
   queue_date?: string;
   status?: string;
-  active_only?: boolean;
-  search?: string;
   ordering?: string;
   page?: number;
   page_size?: number;
@@ -29,11 +24,8 @@ export async function listQueueTokensApi(params: {
   const query = new URLSearchParams();
   if (params.department_id) query.set("department_id", params.department_id);
   if (params.doctor_id) query.set("doctor_id", params.doctor_id);
-  if (params.patient_id) query.set("patient_id", params.patient_id);
   if (params.queue_date) query.set("queue_date", params.queue_date);
   if (params.status) query.set("status", params.status);
-  if (params.active_only) query.set("active_only", "true");
-  if (params.search) query.set("search", params.search);
   if (params.ordering) query.set("ordering", params.ordering);
   if (params.page) query.set("page", String(params.page));
   if (params.page_size) query.set("page_size", String(params.page_size));
@@ -101,66 +93,6 @@ export async function skipQueueTokenApi(
   );
 }
 
-export async function cancelQueueTokenApi(
-  tokenId: string,
-  payload: { reason: string; expected_version?: number },
-  idempotencyKey?: string,
-): Promise<ApiSuccessEnvelope<QueueTokenItem>> {
-  return apiRequest<QueueTokenItem>(
-    `/queue/tokens/${encodeURIComponent(tokenId)}/cancel/`,
-    {
-      method: "POST",
-      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function updateQueueTokenPriorityApi(
-  tokenId: string,
-  payload: { priority: number; reason?: string; expected_version?: number },
-): Promise<ApiSuccessEnvelope<QueueTokenItem>> {
-  return apiRequest<QueueTokenItem>(
-    `/queue/tokens/${encodeURIComponent(tokenId)}/priority/`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function startQueueTokenApi(
-  tokenId: string,
-  payload: { expected_version?: number } = {},
-): Promise<ApiSuccessEnvelope<QueueTokenItem>> {
-  return apiRequest<QueueTokenItem>(
-    `/queue/tokens/${encodeURIComponent(tokenId)}/start/`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function completeQueueTokenApi(
-  tokenId: string,
-  payload: { expected_version?: number } = {},
-): Promise<ApiSuccessEnvelope<QueueTokenItem>> {
-  return apiRequest<QueueTokenItem>(
-    `/queue/tokens/${encodeURIComponent(tokenId)}/complete/`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function listQueueDepartmentsApi(): Promise<
-  ApiSuccessEnvelope<QueueDepartmentItem[]>
-> {
-  return apiRequest<QueueDepartmentItem[]>("/queue/departments/");
-}
-
 export async function ensureWalkInEncounterApi(
   tokenId: string,
   payload: {
@@ -191,17 +123,6 @@ export async function getQueueDisplayApi(params: {
   const qs = query.toString();
   return apiRequest<QueueDisplayBoard>(
     qs ? `/queue/display/?${qs}` : "/queue/display/",
-  );
-}
-
-export async function getPublicQueueDisplayApi(params: {
-  department_id?: string;
-} = {}): Promise<ApiSuccessEnvelope<PublicQueueDisplayBoard>> {
-  const query = new URLSearchParams();
-  if (params.department_id) query.set("department_id", params.department_id);
-  const qs = query.toString();
-  return apiRequest<PublicQueueDisplayBoard>(
-    qs ? `/queue/public-display/?${qs}` : "/queue/public-display/",
   );
 }
 

@@ -203,82 +203,6 @@ export interface PatientPortalOverview {
   active_queue_token: PatientPortalQueueToken | null;
 }
 
-export interface PatientPortalClinicalRecords {
-  patient_id: string;
-  uhid: string;
-  has_active_allergies: boolean;
-  allergies: Array<{
-    id: string;
-    substance: string;
-    reaction: string | null;
-    severity: string | null;
-    status: string;
-  }>;
-  completed_encounters: Array<{
-    id: string;
-    encounter_number: string;
-    department_name: string;
-    doctor_name: string | null;
-    visit_type: string;
-    reason: string;
-    follow_up: string;
-    completed_at_ist: string | null;
-    diagnoses: Array<{
-      id: string;
-      diagnosis_code: string | null;
-      diagnosis_text: string;
-      diagnosis_type: string;
-      is_primary: boolean;
-    }>;
-    clinical_notes: Array<{
-      id: string;
-      note_type: string;
-      note_status: string;
-      current_version: number;
-      finalized_at_ist: string | null;
-      content: Record<string, unknown>;
-    }>;
-    follow_up_plan: {
-      follow_up_date: string;
-      follow_up_department_name: string | null;
-      instructions: string;
-      warning_signs: string;
-      status: string;
-    } | null;
-  }>;
-  follow_up_history: Array<{
-    id: string;
-    encounter_id: string;
-    encounter_number: string;
-    follow_up_date: string;
-    follow_up_department_name: string | null;
-    instructions: string;
-    warning_signs: string;
-    status: string;
-  }>;
-  referrals: Array<{
-    id: string;
-    referral_number: string;
-    encounter_number: string;
-    referral_type: string;
-    target_department_name: string | null;
-    target_doctor_name: string | null;
-    external_facility_name: string;
-    urgency: string;
-    status: string;
-  }>;
-  certificates: Array<{
-    id: string;
-    certificate_number: string;
-    encounter_number: string;
-    certificate_type: string;
-    valid_from: string;
-    valid_to: string | null;
-    status: string;
-    issued_at_ist: string;
-  }>;
-}
-
 export interface PaginatedResult<T> {
   items: T[];
   totalCount: number;
@@ -418,23 +342,4 @@ export function downloadPatientInvoicePdf(invoiceId: string, download = true) {
 
 export function downloadPatientPaymentPdf(paymentId: string, download = true) {
   return downloadProtectedPdf(`/patient/payments/${paymentId}/pdf/`, download);
-}
-
-export async function getPatientPortalClinicalRecords(): Promise<PatientPortalClinicalRecords> {
-  const res = await apiRequest<PatientPortalClinicalRecords>("/patient/clinical-records/");
-  return res.data;
-}
-
-export function downloadPatientDischargeSummaryPdf(encounterId: string, download = true) {
-  return downloadProtectedPdf(
-    `/patient/encounters/${encodeURIComponent(encounterId)}/discharge-summary-pdf/`,
-    download,
-  );
-}
-
-export function downloadPatientCertificatePdf(certificateId: string, download = true) {
-  return downloadProtectedPdf(
-    `/patient/certificates/${encodeURIComponent(certificateId)}/pdf/`,
-    download,
-  );
 }

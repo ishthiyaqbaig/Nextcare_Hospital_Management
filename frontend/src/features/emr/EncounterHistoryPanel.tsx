@@ -1,23 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, ClipboardList, Download, FileText, Pill } from "lucide-react";
+import { Activity, AlertTriangle, ClipboardList, FileText, Pill } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { RadiologyReportEntry } from "./RadiologyReportEntry";
 import type { NursingAssessment } from "@/features/nursing/types";
-import { triggerBlobDownload } from "@/features/payments/paymentUtils";
 import type { PrescriptionRecord } from "@/features/prescriptions/types";
 import type { PreferredLanguage } from "@/features/patients/types";
 import type { ApiErrorEnvelope } from "@/lib/api/client";
 
-import {
-  downloadEmrDischargeSummaryPdf,
-  downloadEmrPatientClinicalRecordPdf,
-  getEmrPatientTimelineApi,
-  listPatientEncounterHistoryApi,
-} from "./api";
+import { getEmrPatientTimelineApi, listPatientEncounterHistoryApi } from "./api";
 import type {
   EmrIntegrationFeed,
   EmrLaboratoryReport,
@@ -51,12 +44,6 @@ const LABELS = {
     completedLabel: "Completed",
     observationsLabel: "Observations",
     handoffLabel: "Handoff",
-    downloadRecordPdf: "Clinical Record PDF",
-    downloadDischargePdf: "Discharge Summary PDF",
-    followUpHistoryHeading: "Follow-Up History",
-    referralsHeading: "Specialist Referrals",
-    admissionAdviceHeading: "Admission Recommendations",
-    warningSignsLabel: "Warning Signs",
     fallbackNotice:
       "Showing canonical OPD Encounter summary; full structured EMR timeline feed is unavailable.",
   },
@@ -85,12 +72,6 @@ const LABELS = {
     completedLabel: "పూర్తయింది",
     observationsLabel: "పరిశీలనలు",
     handoffLabel: "హ్యాండోవర్",
-    downloadRecordPdf: "క్లినికల్ రికార్డ్ PDF",
-    downloadDischargePdf: "డిశ్చార్జ్ సారాంశం PDF",
-    followUpHistoryHeading: "తదుపరి సందర్శన చరిత్ర",
-    referralsHeading: "స్పెషలిస్ట్ రెఫరల్స్",
-    admissionAdviceHeading: "అడ్మిషన్ సిఫార్సులు",
-    warningSignsLabel: "హెచ్చరిక లక్షణాలు",
     fallbackNotice:
       "ప్రామాణిక OPD ఎన్కౌంటర్ చరిత్ర చూపబడుతోంది; పూర్తి EMR ఫీడ్ ప్రస్తుతం అందుబాటులో లేదు.",
   },
@@ -426,19 +407,6 @@ export function EncounterHistoryPanel({
   const [fallbackNotice, setFallbackNotice] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
-
-  const handleDownloadPdf = async (key: string, filename: string, fetcher: () => Promise<Blob>) => {
-    setDownloadingKey(key);
-    try {
-      const blob = await fetcher();
-      triggerBlobDownload(blob, filename);
-    } catch (err) {
-      setError(extractErr(err));
-    } finally {
-      setDownloadingKey(null);
-    }
-  };
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
@@ -522,26 +490,7 @@ export function EncounterHistoryPanel({
           <ClipboardList className="h-4 w-4 text-primary" aria-hidden="true" />
           <h4 className="text-base font-semibold text-ink">{t.heading}</h4>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {timeline ? (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={downloadingKey === "patient-record"}
-              onClick={() =>
-                void handleDownloadPdf(
-                  "patient-record",
-                  `${timeline.uhid || patientId}-clinical-record.pdf`,
-                  () => downloadEmrPatientClinicalRecordPdf(patientId, true),
-                )
-              }
-            >
-              <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-              {t.downloadRecordPdf}
-            </Button>
-          ) : null}
-          <StatusBadge label="B5 EMR • Canonical Encounter" tone="neutral" />
-        </div>
+        <StatusBadge label="B5 EMR • Canonical Encounter" tone="neutral" />
       </div>
       <p className="text-xs text-muted">{t.subtitle}</p>
 
@@ -564,64 +513,6 @@ export function EncounterHistoryPanel({
             labels={t}
           />
           <LaboratoryIntegrationSection feed={timeline.laboratory_integration ?? { integration_status: "integrated", dependency: null, items: [] }} />
-          {timeline.follow_up_history && timeline.follow_up_history.length > 0 ? (
-            <div className="rounded-lg border border-line bg-canvas p-3 text-xs space-y-1.5 sm:col-span-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-ink">{t.followUpHistoryHeading}</span>
-                <StatusBadge label={`${timeline.follow_up_history.length} plan(s)`} tone="ok" />
-              </div>
-              <ul className="space-y-1">
-                {timeline.follow_up_history.map((f) => (
-                  <li key={f.id} className="rounded border border-line bg-surface px-2.5 py-1.5">
-                    <span className="font-mono font-semibold text-ink">{f.follow_up_date}</span>{" "}
-                    <span className="text-muted">({f.encounter_number})</span>
-                    {f.follow_up_department_name ? ` • ${f.follow_up_department_name}` : ""}
-                    {" — "}
-                    <span className="text-ink">{f.instructions}</span>
-                    {f.warning_signs ? (
-                      <span className="block text-amber-700 dark:text-amber-300">
-                        {t.warningSignsLabel}: {f.warning_signs}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {timeline.referrals && timeline.referrals.length > 0 ? (
-            <div className="rounded-lg border border-line bg-canvas p-3 text-xs space-y-1.5 sm:col-span-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-ink">{t.referralsHeading}</span>
-                <StatusBadge label={`${timeline.referrals.length} referral(s)`} tone="ok" />
-              </div>
-              <ul className="space-y-1">
-                {timeline.referrals.map((r) => (
-                  <li key={r.id} className="rounded border border-line bg-surface px-2.5 py-1.5">
-                    <span className="font-mono font-semibold text-ink">{r.referral_number}</span>{" "}
-                    ({r.status}) →{" "}
-                    {r.target_doctor_name || r.target_department_name || r.external_facility_name || r.external_specialist_name}
-                    : {r.reason}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {timeline.admission_recommendations && timeline.admission_recommendations.length > 0 ? (
-            <div className="rounded-lg border border-line bg-canvas p-3 text-xs space-y-1.5 sm:col-span-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-ink">{t.admissionAdviceHeading}</span>
-                <StatusBadge label="IPD Pending Phase 3" tone="neutral" />
-              </div>
-              <ul className="space-y-1">
-                {timeline.admission_recommendations.map((a) => (
-                  <li key={a.id} className="rounded border border-line bg-surface px-2.5 py-1.5">
-                    <span className="font-mono font-semibold text-ink">{a.recommendation_number}</span>{" "}
-                    ({a.status}) • {a.recommended_department_name} ({a.preferred_ward_type}): {a.provisional_diagnosis}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
         </div>
       ) : null}
 
@@ -654,26 +545,9 @@ export function EncounterHistoryPanel({
                     <StatusBadge label={enc.status} tone={statusTone(enc.status)} />
                     {isActive ? <StatusBadge label="Active" tone="ok" /> : null}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={downloadingKey === enc.id}
-                      onClick={() =>
-                        void handleDownloadPdf(
-                          enc.id,
-                          `${enc.encounter_number}-discharge-summary.pdf`,
-                          () => downloadEmrDischargeSummaryPdf(enc.id, true),
-                        )
-                      }
-                    >
-                      <Download className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                      {t.downloadDischargePdf}
-                    </Button>
-                    <span className="text-muted">
-                      {new Date(enc.created_at).toLocaleString()}
-                    </span>
-                  </div>
+                  <span className="text-muted">
+                    {new Date(enc.created_at).toLocaleString()}
+                  </span>
                 </div>
                 <div className="mt-1 grid gap-1 text-muted sm:grid-cols-2">
                   <span>

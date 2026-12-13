@@ -1,9 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NursingAssessment } from "@/features/nursing/types";
 import * as opdApi from "@/features/opd/api";
-import * as paymentUtils from "@/features/payments/paymentUtils";
 import * as emrApi from "./api";
 import { EncounterHistoryPanel } from "./EncounterHistoryPanel";
 
@@ -404,126 +403,5 @@ describe("EncounterHistoryPanel (B5 EMR)", () => {
     expect(screen.getByText(/Montelukast \(Montair Demo\) \(10 mg\)/i)).toBeInTheDocument();
     expect(screen.getByText("Non-Formulary")).toBeInTheDocument();
     expect(screen.getByText(/NF Reason: Special dose unavailable in catalogue/i)).toBeInTheDocument();
-  });
-
-  it("renders follow-up history, referrals, admission advice, PDF downloads, and Telugu labels", async () => {
-    const recPdfBlob = new Blob(["%PDF-1.4\n"], { type: "application/pdf" });
-    const discPdfBlob = new Blob(["%PDF-1.4\n"], { type: "application/pdf" });
-    const recPdfSpy = vi
-      .spyOn(emrApi, "downloadEmrPatientClinicalRecordPdf")
-      .mockResolvedValue(recPdfBlob);
-    const discPdfSpy = vi
-      .spyOn(emrApi, "downloadEmrDischargeSummaryPdf")
-      .mockResolvedValue(discPdfBlob);
-    const dlSpy = vi
-      .spyOn(paymentUtils, "triggerBlobDownload")
-      .mockImplementation(() => {});
-
-    vi.spyOn(emrApi, "getEmrPatientTimelineApi").mockResolvedValue({
-      totalCount: 1,
-      page: 1,
-      totalPages: 1,
-      timeline: {
-        patient_id: "pat-1",
-        uhid: "NC-2026-001001",
-        patient_name: "Kiran Rao",
-        identity_status: "active",
-        has_active_allergies: false,
-        allergies: [],
-        encounters: [
-          {
-            id: "enc-1",
-            encounter_number: "ENC-2026-000101",
-            patient_id: "pat-1",
-            uhid: "NC-2026-001001",
-            patient_name: "Kiran Rao",
-            doctor_id: "doc-1",
-            doctor_name: "Dr. Arjun Sharma",
-            department_id: "dept-opd",
-            department_code: "OPD-GEN",
-            department_name: "General Medicine",
-            consultation_service_code: "CONS-OPD-GEN",
-            consultation_service_name: "General Medicine OPD",
-            consultation_service_snapshot_status: "captured",
-            visit_type: "new",
-            status: "completed",
-            reason: "Viral fever",
-            follow_up: "2026-12-20: Review",
-            started_at: "2026-12-06T03:05:00Z",
-            completed_at: "2026-12-06T03:30:00Z",
-            created_at: "2026-12-06T03:00:00Z",
-            diagnoses: [],
-            clinical_notes: [],
-          },
-        ],
-        nursing_integration: { integration_status: "integrated", dependency: null, items: [] },
-        prescription_integration: { integration_status: "integrated", dependency: null, items: [] },
-        follow_up_history: [
-          {
-            id: "fu-1",
-            encounter_id: "enc-1",
-            encounter_number: "ENC-2026-000101",
-            follow_up_date: "2026-12-20",
-            follow_up_department_name: "General Medicine",
-            instructions: "Repeat CBC after 5 days",
-            warning_signs: "High fever > 102F",
-            status: "scheduled",
-            updated_at: "2026-12-06T03:25:00Z",
-          },
-        ],
-        referrals: [
-          {
-            id: "ref-1",
-            referral_number: "REF-2026-000011",
-            encounter_id: "enc-1",
-            encounter_number: "ENC-2026-000101",
-            referral_type: "internal_department",
-            target_department_name: "Cardiology",
-            target_doctor_name: null,
-            external_specialist_name: "",
-            external_facility_name: "",
-            urgency: "routine",
-            reason: "Cardiac screening",
-            status: "active",
-            created_at: "2026-12-06T03:20:00Z",
-          },
-        ],
-        admission_recommendations: [
-          {
-            id: "adm-1",
-            recommendation_number: "ADMREC-2026-000009",
-            encounter_id: "enc-1",
-            encounter_number: "ENC-2026-000101",
-            recommended_department_name: "General Medicine",
-            admission_type: "elective",
-            preferred_ward_type: "general",
-            provisional_diagnosis: "Observation",
-            status: "recommended",
-            created_at: "2026-12-06T03:22:00Z",
-          },
-        ],
-      },
-    });
-
-    const { rerender } = render(<EncounterHistoryPanel patientId="pat-1" language="en" />);
-    expect(await screen.findByText(/Repeat CBC after 5 days/i)).toBeInTheDocument();
-    expect(screen.getByText(/High fever > 102F/i)).toBeInTheDocument();
-    expect(screen.getByText(/REF-2026-000011/i)).toBeInTheDocument();
-    expect(screen.getByText(/ADMREC-2026-000009/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Clinical Record PDF" }));
-    await waitFor(() => {
-      expect(recPdfSpy).toHaveBeenCalledWith("pat-1", true);
-      expect(dlSpy).toHaveBeenCalledWith(recPdfBlob, "NC-2026-001001-clinical-record.pdf");
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Discharge Summary PDF" }));
-    await waitFor(() => {
-      expect(discPdfSpy).toHaveBeenCalledWith("enc-1", true);
-      expect(dlSpy).toHaveBeenCalledWith(discPdfBlob, "ENC-2026-000101-discharge-summary.pdf");
-    });
-
-    rerender(<EncounterHistoryPanel patientId="pat-1" language="te" />);
-    expect(await screen.findByText("తదుపరి సందర్శన చరిత్ర")).toBeInTheDocument();
   });
 });

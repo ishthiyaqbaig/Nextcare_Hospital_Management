@@ -1,0 +1,10 @@
+/* Keep the ecosystem caption outside its radial controls at desktop widths. */
+.hub { padding-bottom: 42px; }
+.hub > b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.hub > button { left: 50%; top: 50%; margin-left: -31px; margin-top: -31px; }
+.hub p { bottom: -14px; left: 0; width: 100%; }
+.hub button { transform: rotate(var(--angle)) translateY(-116px) rotate(calc(-1 * var(--angle))); }
+
+@media (max-width: 560px) {
+  .hub p { bottom: -34px; }
+}

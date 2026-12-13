@@ -254,7 +254,7 @@ describe("EmrClinicalPanel (B5 EMR)", () => {
     );
   });
 
-  it("shows auto-finalization hint and allows explicit finalization of draft clinical notes", async () => {
+  it("shows auto-finalization hint for draft clinical notes", async () => {
     vi.spyOn(emrApi, "listPatientAllergiesApi").mockResolvedValueOnce({
       items: [],
       totalCount: 0,
@@ -263,49 +263,23 @@ describe("EmrClinicalPanel (B5 EMR)", () => {
       items: [],
       totalCount: 0,
     });
-    vi.spyOn(emrApi, "listEncounterNotesApi")
-      .mockResolvedValueOnce({
-        items: [
-          {
-            ...finalizedNote,
-            id: "note-draft-1",
-            note_status: "draft",
-            finalized_by_id: null,
-            finalized_by_name: null,
-            finalized_at: null,
-          },
-        ],
-        totalCount: 1,
-      })
-      .mockResolvedValue({
-        items: [{ ...finalizedNote, id: "note-draft-1" }],
-        totalCount: 1,
-      });
-    vi.spyOn(emrApi, "listPatientAllergiesApi").mockResolvedValue({
-      items: [],
-      totalCount: 0,
-    });
-    vi.spyOn(emrApi, "listEncounterDiagnosesApi").mockResolvedValue({
-      items: [],
-      totalCount: 0,
-    });
-    const finSpy = vi.spyOn(emrApi, "finalizeClinicalNoteApi").mockResolvedValue({
-      data: { ...finalizedNote, id: "note-draft-1", current_version: 1 },
-      meta: { request_id: "fin-1", timestamp: "", pagination: null },
-      links: null,
+    vi.spyOn(emrApi, "listEncounterNotesApi").mockResolvedValueOnce({
+      items: [
+        {
+          ...finalizedNote,
+          id: "note-draft-1",
+          note_status: "draft",
+          finalized_by_id: null,
+          finalized_by_name: null,
+          finalized_at: null,
+        },
+      ],
+      totalCount: 1,
     });
 
     render(<EmrClinicalPanel encounter={activeEncounter} />);
     expect(
       await screen.findByText(/Draft — finalizes automatically when consultation is completed/i),
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Finalize draft note" }));
-    await waitFor(() => {
-      expect(finSpy).toHaveBeenCalledWith("note-draft-1", 1);
-    });
-    expect(
-      await screen.findByText(/Finalized clinical note v1 cleanly\./i),
     ).toBeInTheDocument();
   });
 });
