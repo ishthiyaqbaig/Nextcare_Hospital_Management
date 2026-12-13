@@ -58,7 +58,7 @@ def _build_opd_null_service_payload(
         "source_record_id": str(enc_id),
         "charge_key": charge_key,
         "patient_id": str(patient_id or uuid.uuid4()),
-        "encounter_id": str(encounter_id) if encounter_id is not None else None,
+        "encounter_id": str(enc_id),
         "admission_id": None,
         "service_code": None,
         "description": "OPD Consultation (default service unconfigured)",
@@ -72,6 +72,30 @@ def _build_opd_null_service_payload(
         "idempotency_key": idempotency_key or f"opd-enc-{enc_id}",
         "correlation_id": str(correlation_id or uuid.uuid4()),
     }
+
+
+def _seed_authorized_opd_payer_context():
+    """Create the canonical encounter and explicit payer used by positive replay tests."""
+    from apps.appointments.tests import seed_appointment_fixtures
+    from apps.billing.services import configure_outpatient_payer_selection
+    from apps.opd.models import Encounter, EncounterStatus
+
+    fixture = seed_appointment_fixtures()
+    encounter = Encounter.objects.create(
+        encounter_number=f"INT02-{uuid.uuid4().hex[:10].upper()}",
+        patient=fixture["patient_1"],
+        department=fixture["opd_dept"],
+        doctor=fixture["doc_profile_1"],
+        status=EncounterStatus.COMPLETED,
+        created_by=fixture["doc_user_1"],
+    )
+    configure_outpatient_payer_selection(
+        hospital_id=fixture["hospital"].id,
+        encounter_id=encounter.id,
+        actor_user=fixture["doc_user_1"],
+        self_pay=True,
+    )
+    return encounter.id, fixture["patient_1"].id
 
 
 def test_schema_validation_allows_opd_null_and_rejects_invalid_variants():
@@ -213,8 +237,7 @@ def test_int02_t01_to_t12_t14_t15_missing_service_validation_reconciliation_and_
         assert r_t07.reason_code == "VALIDATION_ERROR"
 
     # T03: Valid FR-OPD event with service_code=None -> durable SERVICE_NOT_CONFIGURED inbox
-    enc_id = uuid.uuid4()
-    pat_opd_id = uuid.uuid4()
+    enc_id, pat_opd_id = _seed_authorized_opd_payer_context()
     corr_id = uuid.uuid4()
     opd_null_payload = _build_opd_null_service_payload(
         encounter_id=enc_id,
@@ -351,9 +374,11 @@ def test_int02_t01_to_t12_t14_t15_missing_service_validation_reconciliation_and_
     )
 
     # T12: Replay with valid zero-value tariff creates one legitimate zero-value charge
-    enc_zero = uuid.uuid4()
+    enc_zero, pat_zero_id = _seed_authorized_opd_payer_context()
     r_zero = consume_billing_charge_requested_event(
-        _build_opd_null_service_payload(encounter_id=enc_zero)
+        _build_opd_null_service_payload(
+            encounter_id=enc_zero, patient_id=pat_zero_id
+        )
     )
     assert r_zero.status == "rejected" and r_zero.reason_code == "SERVICE_NOT_CONFIGURED"
     rep_zero = adm_client.post(
@@ -412,9 +437,11 @@ class ConcurrentInt02MissingServiceReplayPGTests(TransactionTestCase):
         password = _seed_dev_users(django_settings.REPO_ROOT)
         _seed_service_and_tariff(service_code="CONS-OPD-GEN", unit_price=Decimal("500.00"))
 
-        enc_id = uuid.uuid4()
+        enc_id, patient_id = _seed_authorized_opd_payer_context()
         r_rej = consume_billing_charge_requested_event(
-            _build_opd_null_service_payload(encounter_id=enc_id)
+            _build_opd_null_service_payload(
+                encounter_id=enc_id, patient_id=patient_id
+            )
         )
         assert r_rej.status == "rejected"
         assert r_rej.reason_code == "SERVICE_NOT_CONFIGURED"

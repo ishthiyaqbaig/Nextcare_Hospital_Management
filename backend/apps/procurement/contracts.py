@@ -26,7 +26,7 @@ from .models import (
 )
 
 FR_PRO_DEFERRED_DEPENDENCIES = (
-    "FR-FIN (Finance / Accounts Payable GL Consumer): apps.finance is not installed on this branch; "
+    "FR-FIN (Finance / Accounts Payable GL Consumer): no approved AP ledger consumer contract is registered; "
     "FR-PRO emits verified AccountsPayableHandoff rows and IntegrationOutbox(procurement.ap_invoice_ready.v1) "
     "events with status='pending_finance_integration' without fabricating GL journal entries, and fails closed "
     "with HTTP 424 PROCUREMENT_FINANCE_CONTRACT_UNAVAILABLE for direct GL posting settlement.",
@@ -76,26 +76,25 @@ def acknowledge_ap_posting_contract(
 ) -> dict[str, Any]:
     """INT-04C/FIN callback: fail closed unless FR-FIN or approved finance contract exists."""
     now = timezone.now()
-    if not django_apps.is_installed("apps.finance"):
-        cfg = (
-            SystemConfiguration.objects.filter(
-                config_key="procurement.approved_finance_contract",
-                is_active=True,
-                effective_from__lte=now,
-            )
-            .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=now))
-            .first()
+    cfg = (
+        SystemConfiguration.objects.filter(
+            config_key="procurement.approved_finance_contract",
+            is_active=True,
+            effective_from__lte=now,
         )
-        if (
-            cfg is None
-            or not isinstance(cfg.config_value, dict)
-            or not cfg.config_value.get("contract_approved")
-        ):
-            raise NextCareApiError(
-                code="PROCUREMENT_FINANCE_CONTRACT_UNAVAILABLE",
-                message="FR-FIN accounts payable ledger consumer is unavailable; cannot mark invoice posted.",
-                status_code=424,
-            )
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=now))
+        .first()
+    )
+    if (
+        cfg is None
+        or not isinstance(cfg.config_value, dict)
+        or not cfg.config_value.get("contract_approved")
+    ):
+        raise NextCareApiError(
+            code="PROCUREMENT_FINANCE_CONTRACT_UNAVAILABLE",
+            message="An explicitly approved FR-FIN accounts payable ledger consumer contract is required; cannot mark invoice posted.",
+            status_code=424,
+        )
 
     actor_user = User.objects.filter(id=actor_user_id, is_active=True).first()
     if actor_user is None:

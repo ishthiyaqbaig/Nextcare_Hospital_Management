@@ -887,6 +887,10 @@ def get_inventory_valuation_and_alert_summary(
         expiry_date__gte=today,
         expiry_date__lte=horizon,
     ).count()
+    quarantined = batch_qs.filter(
+        status=StockBatchStatus.QUARANTINED,
+        quantity_on_hand__gt=QTY_ZERO,
+    ).count()
     available = batch_qs.filter(
         status=StockBatchStatus.AVAILABLE, store__is_active=True, inventory_item__is_active=True,
     ).filter(Q(expiry_date__isnull=True) | Q(expiry_date__gte=today))
@@ -909,6 +913,7 @@ def get_inventory_valuation_and_alert_summary(
         "active_skus_in_stock": active_skus,
         "low_stock_alerts_count": low_stock,
         "near_expiry_batches_count": near_expiry,
+        "quarantined_batches_count": quarantined,
         "valuation": valuation,
         "deferred_dependencies": list(FR_INV_DEFERRED_DEPENDENCIES),
     }

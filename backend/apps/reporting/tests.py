@@ -1130,16 +1130,17 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
     assert d_lab["released_reports"] == 1
     assert d_lab["average_turnaround_minutes"] == "30.00"
 
-    # 6. Pharmacy & stock (partial status with explicit unavailable ledgers)
+    # 6. Pharmacy & stock status reflects registered prescription and inventory sources.
     r_phm = dir_client.get(
         f"/api/v1/reports/pharmacy-stock/?date_from={target_d}&date_to={target_d}"
     )
     assert r_phm.status_code == 200, _err_ctx(r_phm)
     d_phm = _data(r_phm)
-    assert d_phm["source_status"] == ReportSourceStatus.PARTIAL
+    assert d_phm["source_status"] == ReportSourceStatus.COMPLETE
     assert d_phm["medicine_catalog"]["active_medicines"] >= 1
     assert d_phm["prescription_metrics"]["finalized_prescriptions_in_period"] == 1
-    assert d_phm["stock_and_dispensing_metrics"]["status"] == "partial"
+    assert d_phm["stock_and_dispensing_metrics"]["status"] == "complete"
+    assert d_phm["stock_and_dispensing_metrics"]["dispensed_prescriptions_count"] == 0
     assert d_phm["stock_and_dispensing_metrics"]["total_skus_in_stock"] == 0
     assert d_phm["procurement_summary"]["purchase_orders_count"] == 0
 
@@ -1403,7 +1404,7 @@ def test_rpt_financial_reconciliation_and_double_counting_prevention():
     )
     assert resp.status_code == 200, _err_ctx(resp)
     d = _data(resp)
-    assert d["source_status"] == ReportSourceStatus.PARTIAL
+    assert d["source_status"] == ReportSourceStatus.COMPLETE
     assert d["revenue"]["finalized_invoice_count"] == 3
     assert d["revenue"]["net_billed_inr"] == "2100.00"
     assert d["revenue"]["uninvoiced_pending_charges"]["net_amount_inr"] == "250.00"

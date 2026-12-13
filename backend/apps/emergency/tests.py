@@ -520,6 +520,7 @@ def _setup_er_env():
         "er_nurse_client": er_nurse_client,
         "rec_client": rec_client,
         "admin_client": admin_client,
+        "billing_payer_client": fx["bil_client"],
         "bil_client": bil_client,
         "opd_doc_client": opd_doc_client,
         "pat_client": pat_client,
@@ -776,6 +777,16 @@ def test_er_temp_identity_billing_exception_stat_orders_and_reconciliation_merge
     assert temp_pat.patient_type == PatientType.TEMPORARY
     assert temp_pat.uhid.startswith("TMP-")
     assert visit.reconciliation_status == ErReconciliationStatus.PENDING_RECONCILIATION
+
+    # Emergency billing exceptions authorize urgent care, not an inferred payer.
+    payer_selection = env["billing_payer_client"].post(
+        f"/api/v1/billing/encounters/{visit.encounter_id}/payer-selection/",
+        {"self_pay": True},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"er-payer-{uuid.uuid4().hex}",
+    )
+    assert payer_selection.status_code == 200, payer_selection.content
+    assert payer_selection.json()["data"]["payer_category"] == "SELF_PAY"
 
     # STAT Lab order without approved billing exception fails closed 409
     no_exc = env["er_doc_client"].post(

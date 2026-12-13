@@ -1078,14 +1078,16 @@ def build_pharmacy_stock_report(
 
     med_qs = Medicine.objects.all()
     missing_sources: list[dict[str, str]] = []
-    fr_phm_installed = django_apps.is_installed("apps.pharmacy")
+    # FR-PHM currently lives in apps.prescriptions; there is no standalone
+    # apps.pharmacy application in this backend.
+    fr_phm_installed = django_apps.is_installed("apps.prescriptions")
     fr_inv_installed = django_apps.is_installed("apps.inventory")
     fr_pro_installed = django_apps.is_installed("apps.procurement")
     if not fr_phm_installed:
         missing_sources.append(
             {
                 "module_code": "FR-PHM",
-                "app_label": "apps.pharmacy",
+                "app_label": "apps.prescriptions",
                 "status": "unavailable",
                 "reason": "Pharmacy dispensing & batch stock ledger is not installed on this branch.",
             }
@@ -1119,6 +1121,30 @@ def build_pharmacy_stock_report(
                 "status": "unavailable",
                 "reason": "Procurement & vendor GRN ledger is not installed on this branch.",
             }
+        )
+
+    dispensed_prescriptions_count = None
+    if fr_phm_installed and fr_inv_installed:
+        from apps.inventory.models import StockMovement, StockMovementType
+
+        dispensed_item_ids = StockMovement.objects.filter(
+            source_module="FR-PHM",
+            movement_type=StockMovementType.ISSUE,
+            reference_type="Dispensation",
+            occurred_at__gte=start_dt,
+            occurred_at__lt=end_dt,
+        ).values_list("reference_id", flat=True)
+        dispensed_items = PrescriptionItem.objects.filter(
+            id__in=dispensed_item_ids,
+            prescription__department__hospital=actor.hospital,
+        )
+        if department is not None:
+            dispensed_items = dispensed_items.filter(prescription__department=department)
+        dispensed_prescriptions_count = (
+            dispensed_items
+            .values("prescription_id")
+            .distinct()
+            .count()
         )
 
     src_status = ReportSourceStatus.PARTIAL if missing_sources else ReportSourceStatus.COMPLETE
@@ -1155,12 +1181,13 @@ def build_pharmacy_stock_report(
     }
     data["procurement_summary"] = procurement
     data["stock_and_dispensing_metrics"] = {
-        "status": "partial" if stock else "unavailable",
+        "status": "complete" if stock and dispensed_prescriptions_count is not None else "partial" if stock else "unavailable",
         "as_of_date": stock.get("as_of_date"),
         "total_skus_in_stock": stock.get("active_skus_in_stock"),
         "low_stock_alerts_count": stock.get("low_stock_alerts_count"),
         "near_expiry_batches_count": stock.get("near_expiry_batches_count"),
-        "dispensed_prescriptions_count": None,
+        "quarantined_batches_count": stock.get("quarantined_batches_count"),
+        "dispensed_prescriptions_count": dispensed_prescriptions_count,
         "stock_valuation_inr": stock.get("valuation", {}).get("total_stock_value_inr"),
         "unavailable_sources": missing_sources,
         "note": (
@@ -1961,7 +1988,7 @@ def build_role_scoped_dashboard(
         {"module_code": mod, "app_label": app_lbl, "status": "unavailable"}
         for mod, app_lbl in (
             ("FR-FIN", "apps.finance"),
-            ("FR-PHM", "apps.pharmacy"),
+            ("FR-PHM", "apps.prescriptions"),
             ("FR-INV", "apps.inventory"),
             ("FR-PRO", "apps.procurement"),
             ("FR-HR", "apps.hr"),
@@ -2270,6 +2297,7 @@ def _report_to_export_tables(
             ("Stock SKUs", "total_skus_in_stock"),
             ("Low stock alerts", "low_stock_alerts_count"),
             ("Near expiry batches", "near_expiry_batches_count"),
+            ("Quarantined batches", "quarantined_batches_count"),
             ("Stock valuation (INR)", "stock_valuation_inr"),
         ):
             if stk.get(key) is not None:

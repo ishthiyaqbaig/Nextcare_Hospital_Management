@@ -264,7 +264,13 @@ def _err_ctx(response) -> str:
 
 
 def _data(response):
-    return response.json()["data"]
+    payload = response.json()
+    if "data" not in payload:
+        raise AssertionError(
+            f"Expected API data envelope; status={response.status_code} "
+            f"body={response.content.decode('utf-8', errors='replace')[:800]}"
+        )
+    return payload["data"]
 
 
 def _inv_client(user, role_code: str, workspace_slug: str = "supply-chain", department=None):
@@ -936,6 +942,12 @@ def test_inv_fefo_reservations_requests_expiry_quarantine_and_low_stock_alert():
         HTTP_IDEMPOTENCY_KEY="q-ok-1",
     )
     assert q_ok.status_code == 200, _err_ctx(q_ok)
+    from apps.inventory.contracts import get_inventory_valuation_and_alert_summary
+
+    inventory_summary = get_inventory_valuation_and_alert_summary(
+        hospital_id=env["hospital"].id
+    )
+    assert inventory_summary["quarantined_batches_count"] == 1
     disp_ok = k1_c.post(
         f"/api/v1/inventory/batches/{b1_id}/dispose/",
         {"reason": "Damaged seal"},
@@ -1363,7 +1375,7 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
         store_id=phm_store["id"],
         item_code="AMOX-500",
         batch_number="GRN-01",
-        expiry_date=timezone.now().date() + timedelta(days=90),
+        expiry_date=timezone.now().date() + timedelta(days=20),
         unit_cost=Decimal("5.00"),
         quantity=Decimal("10.000"),
         grn_reference="GRN-001",
@@ -1386,7 +1398,7 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
             store_id=phm_store["id"],
             item_code="AMOX-500",
             batch_number="GRN-01",
-            expiry_date=timezone.now().date() + timedelta(days=90),
+            expiry_date=timezone.now().date() + timedelta(days=20),
             unit_cost=Decimal("7.50"),
             quantity=Decimal("5.000"),
             grn_reference="GRN-002",
@@ -1403,6 +1415,7 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
     summary = get_inventory_valuation_and_alert_summary(hospital_id=env["hospital"].id)
     assert summary["active_skus_in_stock"] == 2
     assert summary["near_expiry_batches_count"] >= 1
+    assert summary["quarantined_batches_count"] == 1
 
 
 @pytest.mark.django_db(transaction=True)
@@ -1554,6 +1567,7 @@ def test_inv_idempotency_rollback_concurrency_and_seed_demo(settings, monkeypatc
                 "item_name": "Concurrent test medicine",
                 "category": "Medication",
                 "unit_of_measure": "tablet",
+                "reorder_level": "1.000",
                 "is_batch_tracked": True,
                 "is_expiry_tracked": True,
             },

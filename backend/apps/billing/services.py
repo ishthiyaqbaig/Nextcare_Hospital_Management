@@ -753,14 +753,13 @@ def _event_payer_category(*, cleaned: dict[str, Any]) -> str:
     if (
         admission is None
         and cleaned["encounter_id"] is not None
-        and cleaned["service_code"] is not None
+        and cleaned.get("service_code") is not None
     ):
-        outpatient_selection = (
-            OutpatientPayerSelection.objects.select_for_update()
-            .select_related("insurance_policy__insurer")
-            .filter(encounter_id=cleaned["encounter_id"], patient_id=cleaned["patient_id"])
-            .first()
-        )
+        outpatient_selection = OutpatientPayerSelection.objects.select_for_update(
+            of=("self",)
+        ).filter(
+            encounter_id=cleaned["encounter_id"], patient_id=cleaned["patient_id"]
+        ).first()
         if outpatient_selection is None:
             raise ConsumerRejectionError(
                 reason_code="PAYER_CONTEXT_REQUIRED",
@@ -768,12 +767,19 @@ def _event_payer_category(*, cleaned: dict[str, Any]) -> str:
                 http_status=422,
             )
         if outpatient_selection.insurance_policy_id:
-            policy = outpatient_selection.insurance_policy
+            from apps.insurance.models import InsurerMaster, PatientInsurancePolicy
+
+            policy = PatientInsurancePolicy.objects.select_for_update(of=("self",)).get(
+                id=outpatient_selection.insurance_policy_id
+            )
+            insurer = InsurerMaster.objects.select_for_update(of=("self",)).get(
+                id=policy.insurer_id
+            )
             if (
                 policy.status != "active"
                 or policy.valid_from > timezone.localdate()
                 or policy.valid_to < timezone.localdate()
-                or not policy.insurer.is_active
+                or not insurer.is_active
                 or policy.hospital_id != outpatient_selection.hospital_id
             ):
                 raise ConsumerRejectionError(

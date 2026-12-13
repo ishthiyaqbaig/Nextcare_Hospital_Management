@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -76,8 +77,8 @@ class BackupConfigurationTests(SimpleTestCase):
                     FR_SYS_BACKUP_ENCRYPTION_KEY=secret,
                     FR_SYS_DOCUMENT_BACKUP_SOURCES='[{"name":"docs","storage_alias":"source"}]',
                     STORAGES={"default": {}, "backup": {}, "source": {}},
-                    DATABASES={"default": {"ENGINE": "django.db.backends.postgresql", "NAME": "app"}},
                 ),
+                patch.object(settings, "DATABASES", {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": "app"}}),
                 patch("apps.audit.backup_services.storages", {"backup": TamperedStorage()}),
                 self.assertRaises(NextCareApiError) as raised,
             ):
@@ -121,8 +122,8 @@ class BackupConfigurationTests(SimpleTestCase):
             override_settings(
                 FR_SYS_RESTORE_TARGETS=__import__("json").dumps(raw_targets),
                 STORAGES={"default": {}, "isolated-docs": {}},
-                DATABASES={"default": {"NAME": "nextcare_test", "HOST": "127.0.0.1", "PORT": "5432"}},
             ),
+            patch.object(settings, "DATABASES", {"default": {"NAME": "nextcare_test", "HOST": "127.0.0.1", "PORT": "5432"}}),
         ):
             for key in ("production", "regular", "same-db"):
                 with self.subTest(target=key), self.assertRaises(NextCareApiError):
@@ -149,8 +150,8 @@ class BackupConfigurationTests(SimpleTestCase):
             override_settings(
                 FR_SYS_RESTORE_TARGETS=__import__("json").dumps(targets),
                 STORAGES={"default": {}, "isolated-docs": {}},
-                DATABASES={"default": {"NAME": "application", "HOST": "app-db", "PORT": "5432"}},
             ),
+            patch.object(settings, "DATABASES", {"default": {"NAME": "application", "HOST": "app-db", "PORT": "5432"}}),
         ):
             resolved = resolve_restore_target("ci-isolated")
         self.assertEqual(resolved["environment"], "ci")
