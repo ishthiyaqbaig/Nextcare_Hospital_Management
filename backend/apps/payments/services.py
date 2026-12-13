@@ -202,11 +202,12 @@ def _validate_method_and_reference(
 ) -> tuple[str, str]:
     method = (payment_method or "").strip().lower()
     if method not in PaymentMethod.values:
+        allowed_methods = ", ".join(PaymentMethod.values)
         raise NextCareApiError(
             code="VALIDATION_ERROR",
-            message=f"Unsupported method '{payment_method}'. Allowed: cash, card, upi.",
+            message=f"Unsupported method '{payment_method}'. Allowed: {allowed_methods}.",
             status_code=400,
-            field_errors={"payment_method": ["Choose one of: cash, card, upi."]},
+            field_errors={"payment_method": [f"Choose one of: {allowed_methods}."]},
         )
 
     ref = (raw_reference or "").strip()
@@ -217,12 +218,12 @@ def _validate_method_and_reference(
             status_code=400,
             field_errors={"transaction_reference": ["Ensure this value has at most 120 characters."]},
         )
-    if method in (PaymentMethod.CARD, PaymentMethod.UPI) and not ref:
+    if method != PaymentMethod.CASH and not ref:
         raise NextCareApiError(
             code="VALIDATION_ERROR",
-            message=f"Transaction reference is required for {method.upper()} transactions.",
+            message=f"Transaction reference is required for {method.replace('_', ' ').upper()} transactions.",
             status_code=400,
-            field_errors={"transaction_reference": ["Transaction reference is required for card and UPI transactions."]},
+            field_errors={"transaction_reference": ["Transaction reference is required for non-cash transactions."]},
         )
     digits_collapsed = re.sub(r"[\s-]+", "", ref)
     if RAW_CARD_PAN_RE.search(digits_collapsed) or FORBIDDEN_REF_TOKEN_RE.search(ref):
@@ -1231,6 +1232,20 @@ def compute_collections_summary(
             output_field=out_field,
         ),
         upi_count=Count("id", filter=Q(payment_method=PaymentMethod.UPI)),
+        bank_transfer_amount=Coalesce(
+            Sum("amount", filter=Q(payment_method=PaymentMethod.BANK_TRANSFER)),
+            zero,
+            output_field=out_field,
+        ),
+        bank_transfer_count=Count(
+            "id", filter=Q(payment_method=PaymentMethod.BANK_TRANSFER)
+        ),
+        cheque_amount=Coalesce(
+            Sum("amount", filter=Q(payment_method=PaymentMethod.CHEQUE)),
+            zero,
+            output_field=out_field,
+        ),
+        cheque_count=Count("id", filter=Q(payment_method=PaymentMethod.CHEQUE)),
     )
 
     ref_qs = Refund.objects.filter(
@@ -1259,6 +1274,20 @@ def compute_collections_summary(
             output_field=out_field,
         ),
         upi_count=Count("id", filter=Q(refund_method=PaymentMethod.UPI)),
+        bank_transfer_amount=Coalesce(
+            Sum("amount", filter=Q(refund_method=PaymentMethod.BANK_TRANSFER)),
+            zero,
+            output_field=out_field,
+        ),
+        bank_transfer_count=Count(
+            "id", filter=Q(refund_method=PaymentMethod.BANK_TRANSFER)
+        ),
+        cheque_amount=Coalesce(
+            Sum("amount", filter=Q(refund_method=PaymentMethod.CHEQUE)),
+            zero,
+            output_field=out_field,
+        ),
+        cheque_count=Count("id", filter=Q(refund_method=PaymentMethod.CHEQUE)),
     )
 
     gross_dec = Decimal(pay_agg["gross_collected"]).quantize(Decimal("0.01"))
@@ -1297,6 +1326,14 @@ def compute_collections_summary(
                 "amount": str(Decimal(pay_agg["upi_amount"]).quantize(Decimal("0.01"))),
                 "count": int(pay_agg["upi_count"]),
             },
+            "bank_transfer": {
+                "amount": str(Decimal(pay_agg["bank_transfer_amount"]).quantize(Decimal("0.01"))),
+                "count": int(pay_agg["bank_transfer_count"]),
+            },
+            "cheque": {
+                "amount": str(Decimal(pay_agg["cheque_amount"]).quantize(Decimal("0.01"))),
+                "count": int(pay_agg["cheque_count"]),
+            },
         },
         "refund_methods": {
             "cash": {
@@ -1311,12 +1348,22 @@ def compute_collections_summary(
                 "amount": str(Decimal(ref_agg["upi_amount"]).quantize(Decimal("0.01"))),
                 "count": int(ref_agg["upi_count"]),
             },
+            "bank_transfer": {
+                "amount": str(Decimal(ref_agg["bank_transfer_amount"]).quantize(Decimal("0.01"))),
+                "count": int(ref_agg["bank_transfer_count"]),
+            },
+            "cheque": {
+                "amount": str(Decimal(ref_agg["cheque_amount"]).quantize(Decimal("0.01"))),
+                "count": int(ref_agg["cheque_count"]),
+            },
         },
         "net_methods": {
             "cash": _method_net("cash"),
             "card": _method_net("card"),
             "upi": _method_net("upi"),
+            "bank_transfer": _method_net("bank_transfer"),
+            "cheque": _method_net("cheque"),
         },
         "refund_adjusted": True,
-        "note": "IST-dated cash/card/UPI collections: gross valid payments by paid_at less completed refunds by completed_at (not accrual revenue).",
+        "note": "IST-dated cash, card, UPI, bank-transfer, and cheque collections: gross valid payments by paid_at less completed refunds by completed_at (not accrual revenue).",
     }
