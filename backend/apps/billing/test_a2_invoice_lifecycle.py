@@ -284,6 +284,7 @@ def test_invoice_cancellation_lifecycle_charge_release_and_rejections():
     )
     assert history_response.status_code == 200
     assert [row["action"] for row in history_response.json()["data"]] == [
+        "billing.charge.created",
         "billing.invoice.created",
         "billing.invoice.cancelled",
     ]

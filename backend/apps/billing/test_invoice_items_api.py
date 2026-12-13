@@ -428,15 +428,17 @@ def test_invoice_history_returns_redacted_lifecycle_and_item_events():
 
     assert response.status_code == 200, response.content
     events = response.json()["data"]
-    assert [event["action"] for event in events] == [
+    actions = [event["action"] for event in events]
+    assert actions[:5] == [
         "billing.charge.created",
         "billing.invoice.created",
         "billing.charge.created",
         "billing.invoice_item.created",
         "billing.invoice.finalized",
-        "payment.recorded",
-        "refund.requested",
     ]
+    # The two manually inserted cross-module audit records can share event_time;
+    # UUID ordering is not a causal ordering guarantee for tied timestamps.
+    assert set(actions[5:]) == {"payment.recorded", "refund.requested"}
     assert [event["module_code"] for event in events] == [
         "FR-BIL",
         "FR-BIL",
