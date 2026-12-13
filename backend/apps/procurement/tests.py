@@ -824,6 +824,27 @@ def test_explicit_hospital_scope_retains_cross_department_procurement_access(
         format="json",
     )
     assert hospital_receipt.status_code == 201, hospital_receipt.content
+    hospital_receipt_id = hospital_receipt.data["data"]["id"]
+    hospital_receipt_line = GoodsReceiptLine.objects.get(
+        goods_receipt_id=hospital_receipt_id,
+        purchase_order_line=context.other_order_line,
+    )
+    accepted_inspection = hospital_client.post(
+        f"{receipts_url}{hospital_receipt_id}/inspect/",
+        {
+            "post_to_inventory": False,
+            "lines": [
+                {
+                    "receipt_line_id": str(hospital_receipt_line.id),
+                    "result": "passed",
+                }
+            ],
+        },
+        format="json",
+    )
+    assert accepted_inspection.status_code == 200, accepted_inspection.content
+    hospital_receipt_line.refresh_from_db()
+    assert hospital_receipt_line.effective_accepted_quantity() == Decimal("1.000")
 
     invoices_url = "/api/v1/procurement/supplier-invoices/"
     invoice_list = hospital_client.get(invoices_url)
@@ -838,11 +859,11 @@ def test_explicit_hospital_scope_retains_cross_department_procurement_access(
             "purchase_order_id": str(context.other_order.id),
             "invoice_number": "HOSPITAL-SCOPE-INVOICE",
             "invoice_date": "2026-12-12",
-            "submitted_amount": "5.00",
+            "submitted_amount": "2.50",
             "lines": [
                 {
                     "purchase_order_line_id": str(context.other_order_line.id),
-                    "invoiced_quantity": "2.000",
+                    "invoiced_quantity": "1.000",
                     "unit_price": "2.50",
                 }
             ],
