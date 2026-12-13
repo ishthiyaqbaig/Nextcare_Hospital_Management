@@ -320,7 +320,64 @@ const receptionDemo = {
 };
 const doctorDemo = [{ id: "enc-1001", encounter_number: "ENC-1001", patient_id: "pat-ananya", uhid: "LKSH-10021", patient_name: "Ananya Rao", appointment_id: "apt-1001", appointment_status: "checked_in", appointment_start_at: "2026-12-13T09:30:00+05:30", origin_queue_token_id: "token-1", doctor_id: "doc-1", doctor_name: "Dr. K. Sharma", department_id: "dept-gen", department_code: "GENMED", department_name: "General Medicine", consultation_service_code: "GEN-CONSULT", consultation_service_name: "General consultation", consultation_service_snapshot_status: "captured", consultation_service_snapshot_at: "2026-12-13T09:31:00+05:30", visit_type: "new", status: "draft", reason: "Fever and fatigue for two days", follow_up: "", queue_token_id: "token-1", queue_token_number: "A-001", queue_token_status: "waiting", started_at: null, completed_at: null, created_by_id: "mock-R-05", created_at: "2026-12-13T09:31:00+05:30", updated_at: "2026-12-13T09:31:00+05:30" }];
 const bloodDemo: Array<{ id: string; patient_uhid: string; encounter_number: string; clinician: string; component: string; quantity: number; indication: string; priority: "routine" | "urgent"; created_at: string }> = [{ id: "blood-1001", patient_uhid: "LKSH-10021", encounter_number: "ENC-1001", clinician: "Dr. K. Sharma", component: "Packed red cells", quantity: 1, indication: "Review if clinically indicated after assessment.", priority: "routine", created_at: "2026-12-13T09:34:00+05:30" }];
-const nursingDemo = [{ id: "nur-1001", assessment_number: "NUR-1001", encounter_id: "enc-1001", encounter_number: "ENC-1001", encounter_status: "draft", patient_id: "pat-ananya", patient_uhid: "LKSH-10021", patient_name: "Ananya Rao", patient_date_of_birth: "1987-05-14", patient_approximate_age: null, patient_sex: "female", department_id: "dept-gen", department_code: "GENMED", department_name: "General Medicine", assigned_doctor_id: "doc-1", assigned_doctor_name: "Dr. K. Sharma", recorded_by_id: "mock-R-04", recorded_by_name: "Nurse Priya", completed_by_id: "mock-R-04", completed_by_name: "Nurse Priya", assessment_type: "outpatient_vitals", status: "completed" as const, temperature_c: "98.6", pulse_bpm: 84, respiratory_rate: 18, systolic_bp_mmhg: 118, diastolic_bp_mmhg: 76, spo2_percent: "98", weight_kg: "57", height_cm: "162", pain_score: 2, observations: "Patient alert and comfortable.", escalation_flag: false, escalation_note: "", handoff_confirmed: true, handoff_note: "Vitals handed off to the assigned doctor.", recorded_at: "2026-12-13T09:33:00+05:30", completed_at: "2026-12-13T09:34:00+05:30", version: 1, created_at: "2026-12-13T09:33:00+05:30", updated_at: "2026-12-13T09:34:00+05:30" }];
+const bloodUnitDemo = [
+  { unit_reference: "DEMO-UNIT-001", component: "Packed red cells", blood_group: "O+", status: "available", screening_status: "Not cleared", expires_on: "2027-02-15" },
+  { unit_reference: "DEMO-UNIT-002", component: "Platelets", blood_group: "A+", status: "quarantined", screening_status: "Screening pending", expires_on: "2027-01-04" },
+  { unit_reference: "DEMO-UNIT-003", component: "Fresh frozen plasma", blood_group: "B+", status: "reserved", screening_status: "Demo scenario only", request_reference: "DEMO-REQ-002", expires_on: "2027-02-28" },
+  { unit_reference: "DEMO-UNIT-004", component: "Packed red cells", blood_group: "AB+", status: "issued", screening_status: "Demo scenario only", request_reference: "DEMO-REQ-003", expires_on: "2027-01-18" },
+  { unit_reference: "DEMO-UNIT-005", component: "Platelets", blood_group: "O-", status: "returned", screening_status: "Awaiting review", expires_on: "2027-03-01" },
+] as const;
+type BloodDemoAction = "doctor_review" | "lab_process" | "lab_verify" | "doctor_authorize" | "reserve" | "issue" | "return" | "reset";
+type BloodDemoActor = "doctor" | "lab_technician" | "lab_approver" | "blood_bank";
+const bloodWorkflowActions: Array<{ action: Exclude<BloodDemoAction, "reset">; actor: BloodDemoActor }> = [
+  { action: "doctor_review", actor: "doctor" },
+  { action: "lab_process", actor: "lab_technician" },
+  { action: "lab_verify", actor: "lab_approver" },
+  { action: "doctor_authorize", actor: "doctor" },
+  { action: "reserve", actor: "blood_bank" },
+  { action: "issue", actor: "blood_bank" },
+  { action: "return", actor: "blood_bank" },
+];
+let bloodWorkflowStep = 0;
+let bloodWorkflowUnitStatus: "available" | "reserved" | "issued" | "returned" = "available";
+let bloodWorkflowTimeline: Array<{ actor: BloodDemoActor; action: Exclude<BloodDemoAction, "reset">; at: string }> = [];
+function getBloodDemoWorkflow() {
+  return {
+    request_reference: "DEMO-REQ-001",
+    unit_reference: "DEMO-UNIT-001",
+    patient_label: "Synthetic patient",
+    component: "Packed red cells",
+    quantity: 1,
+    unit_blood_group: "O+",
+    unit_status: bloodWorkflowUnitStatus,
+    steps: bloodWorkflowActions.map((step, index) => ({ ...step, complete: index < bloodWorkflowStep })),
+    next_action: bloodWorkflowActions[bloodWorkflowStep]?.action ?? null,
+    timeline: bloodWorkflowTimeline.map((event) => ({ ...event })),
+  };
+}
+function runBloodDemoAction(action: BloodDemoAction) {
+  if (action === "reset") {
+    bloodWorkflowStep = 0;
+    bloodWorkflowUnitStatus = "available";
+    bloodWorkflowTimeline = [];
+    return getBloodDemoWorkflow();
+  }
+  const expected = bloodWorkflowActions[bloodWorkflowStep];
+  if (!expected || expected.action !== action) {
+    throw { error: { code: "DEMO_STEP_OUT_OF_ORDER", message: "Complete the previous demo approval step first." } };
+  }
+  bloodWorkflowStep += 1;
+  if (action === "reserve") bloodWorkflowUnitStatus = "reserved";
+  if (action === "issue") bloodWorkflowUnitStatus = "issued";
+  if (action === "return") bloodWorkflowUnitStatus = "returned";
+  bloodWorkflowTimeline.push({ actor: expected.actor, action, at: new Date().toISOString() });
+  return getBloodDemoWorkflow();
+}
+function getBloodDemoUnits() {
+  return bloodUnitDemo.map((unit) => unit.unit_reference === "DEMO-UNIT-001"
+    ? { ...unit, status: bloodWorkflowUnitStatus, screening_status: "Demo simulation only", request_reference: "DEMO-REQ-001" }
+    : unit);
+}const nursingDemo = [{ id: "nur-1001", assessment_number: "NUR-1001", encounter_id: "enc-1001", encounter_number: "ENC-1001", encounter_status: "draft", patient_id: "pat-ananya", patient_uhid: "LKSH-10021", patient_name: "Ananya Rao", patient_date_of_birth: "1987-05-14", patient_approximate_age: null, patient_sex: "female", department_id: "dept-gen", department_code: "GENMED", department_name: "General Medicine", assigned_doctor_id: "doc-1", assigned_doctor_name: "Dr. K. Sharma", recorded_by_id: "mock-R-04", recorded_by_name: "Nurse Priya", completed_by_id: "mock-R-04", completed_by_name: "Nurse Priya", assessment_type: "outpatient_vitals", status: "completed" as const, temperature_c: "98.6", pulse_bpm: 84, respiratory_rate: 18, systolic_bp_mmhg: 118, diastolic_bp_mmhg: 76, spo2_percent: "98", weight_kg: "57", height_cm: "162", pain_score: 2, observations: "Patient alert and comfortable.", escalation_flag: false, escalation_note: "", handoff_confirmed: true, handoff_note: "Vitals handed off to the assigned doctor.", recorded_at: "2026-12-13T09:33:00+05:30", completed_at: "2026-12-13T09:34:00+05:30", version: 1, created_at: "2026-12-13T09:33:00+05:30", updated_at: "2026-12-13T09:34:00+05:30" }];
 const pharmacyMedicines = [
   { id: "med-paracetamol", medicine_code: "PARA-500", generic_name: "Paracetamol", brand_name: "Dolo-500", strength: "500 mg", dosage_form: "tablet", applicable_routes: ["oral"], default_route: "oral", manufacturer: "Micro Labs", schedule_category: "General", is_active: true, created_at: "2026-12-13T09:00:00+05:30", updated_at: "2026-12-13T09:00:00+05:30" },
   { id: "med-pantoprazole", medicine_code: "PANTO-40", generic_name: "Pantoprazole", brand_name: "Pantocid", strength: "40 mg", dosage_form: "tablet", applicable_routes: ["oral"], default_route: "oral", manufacturer: "Sun Pharma", schedule_category: "General", is_active: true, created_at: "2026-12-13T09:00:00+05:30", updated_at: "2026-12-13T09:00:00+05:30" },
@@ -411,6 +468,8 @@ const roleByIdentifier: Record<string, { slug: string; code: string; name: strin
   "demo.icu": { slug: "icu", code: "R-22", name: "ICU Coordinator", identity: "staff" },
   "demo.ot": { slug: "operation-theatre", code: "R-23", name: "OT Coordinator", identity: "staff" },
   "demo.maternity": { slug: "maternity", code: "R-24", name: "Maternity Coordinator", identity: "staff" },
+  "demo.bloodbank": { slug: "blood-bank", code: "DEMO-BBK", name: "Blood Bank Staff", identity: "staff" },
+  "demo.insurance": { slug: "insurance", code: "DEMO-INS", name: "Insurance Staff", identity: "staff" },
   "demo.patient": { slug: "patient", code: "R-14", name: "Patient", identity: "patient" },
   "demo.auditor": { slug: "administration", code: "R-15", name: "Auditor", identity: "staff" },
   "demo.it": { slug: "administration", code: "R-16", name: "IT Administrator", identity: "staff" },
@@ -435,6 +494,8 @@ const roleByIdentifier: Record<string, { slug: string; code: string; name: strin
   "icu@gmail": { slug: "icu", code: "R-22", name: "ICU Coordinator", identity: "staff" },
   "ot@gmail": { slug: "operation-theatre", code: "R-23", name: "OT Coordinator", identity: "staff" },
   "maternity@gmail": { slug: "maternity", code: "R-24", name: "Maternity Coordinator", identity: "staff" },
+  "bloodbank@gmail": { slug: "blood-bank", code: "DEMO-BBK", name: "Blood Bank Staff", identity: "staff" },
+  "insurance@gmail": { slug: "insurance", code: "DEMO-INS", name: "Insurance Staff", identity: "staff" },
   "patient@gmail": { slug: "patient", code: "R-14", name: "Patient", identity: "patient" },
   "auditor@gmail": { slug: "administration", code: "R-15", name: "Auditor", identity: "staff" },
   "itadmin@gmail": { slug: "administration", code: "R-16", name: "IT Administrator", identity: "staff" },
@@ -547,6 +608,13 @@ export async function mockApiRequest<T>(path: string, options: RequestInit = {})
   else if (method === "POST" && route === "/radiology/orders/") data = { id: `rad-${Date.now()}`, order_number: "RAD-2026-1001" };
   else if (method === "GET" && route === "/nursing/assessments/") data = nursingDemo;
   else if (method === "GET" && route === "/nursing/worklist/") data = [];
+  else if (method === "GET" && route === "/blood-bank/demo-workflow/") data = getBloodDemoWorkflow();
+  else if (method === "POST" && route === "/blood-bank/demo-workflow/actions/") {
+    const payload = JSON.parse(String(options.body || "{}")) as { action?: BloodDemoAction };
+    if (!payload.action) throw { error: { code: "DEMO_ACTION_REQUIRED", message: "A demo action is required." } };
+    data = runBloodDemoAction(payload.action);
+  }
+  else if (method === "GET" && route === "/blood-bank/units/") data = getBloodDemoUnits();
   else if (method === "GET" && (route === "/blood-bank/requests/" || (route.startsWith("/blood-bank/encounters/") && route.endsWith("/requests/")))) data = bloodDemo;
   else if (method === "POST" && (route === "/blood-bank/requests/" || (route.startsWith("/blood-bank/encounters/") && route.endsWith("/requests/")))) {
     const payload = JSON.parse(String(options.body || "{}")) as { component?: string; quantity?: number; indication?: string; priority?: "routine" | "urgent" };

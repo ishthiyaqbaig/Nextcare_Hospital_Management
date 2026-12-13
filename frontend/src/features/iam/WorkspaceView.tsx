@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useState, type CSSProperties } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/shared/AppShell";
@@ -34,6 +34,11 @@ import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { BloodBankOverview } from "@/features/blood-bank/BloodBankOverview";
+import { BloodBankUnits } from "@/features/blood-bank/BloodBankUnits";
+import { BloodBankWorkflowDependencies } from "@/features/blood-bank/BloodBankWorkflowDependencies";
+import { PreferencesContext } from "@/app/preferencesContext";
+import type { DashboardLanguage } from "@/lib/i18n/translations";
 import { PublicCare } from "@/app/PublicCare";
 import { ModuleDashboard, ModuleDirectory } from "@/features/modules/ModuleDashboards";
 import { MODULE_BY_CODE, moduleRouteIsAuthorized } from "@/features/modules/moduleRegistry";
@@ -69,6 +74,8 @@ export function WorkspaceView({
   const location = useLocation();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
+  const uiLanguageIndex = useContext(PreferencesContext)?.lang ?? 0;
+  const dashboardLanguage = (["en", "te", "hi", "ur"][uiLanguageIndex] ?? "en") as DashboardLanguage;
   let portal = findPortalBySlug(slug);
   if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
     portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
@@ -234,10 +241,12 @@ export function WorkspaceView({
           consultationId={encounterId}
           onOpenConsultation={(id) => navigate(`/portal/doctor/consultation/${id}`)}
         />
+      ) : portal.slug === "blood-bank" && safeActiveTab === "Overview" ? (
+        <BloodBankOverview language={dashboardLanguage} onNavigateTab={setActiveTab} />
+      ) : portal.slug === "blood-bank" && safeActiveTab === "Units" ? (
+        <div className="space-y-4"><BloodBankUnits language={dashboardLanguage} /><BloodBankWorkflowDependencies language={dashboardLanguage} /></div>
       ) : portal.slug === "blood-bank" ? (
-        safeActiveTab === "Units" ? (
-          <Card>{language === "te" ? "రక్త యూనిట్ల నిర్వహణకు ఆమోదిత విధానాలు అవసరం." : "Unit management requires approved screening, quarantine and release policies."}</Card>
-        ) : <BloodRequests language={language} />
+        <div className="space-y-4"><BloodRequests language={dashboardLanguage} /><BloodBankWorkflowDependencies language={dashboardLanguage} /></div>
       ) : portal.slug === "nursing" ? (
         <NursingWorkspace
           portal={portal}
@@ -274,8 +283,6 @@ export function WorkspaceView({
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "laboratory" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
-      ) : portal.slug === "facilities" ? (
-        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "facilities" && safeActiveTab === "Assets" ? (
         <AssetWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
@@ -286,6 +293,8 @@ export function WorkspaceView({
         <CssdWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "Ambulance" ? (
         <AmbulanceWorkspace portal={portal} />
+      ) : portal.slug === "facilities" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "radiology" ? (
         <RadiologyWorkspace activeTab={safeActiveTab} />
       ) : portal.slug === "patient" ? (

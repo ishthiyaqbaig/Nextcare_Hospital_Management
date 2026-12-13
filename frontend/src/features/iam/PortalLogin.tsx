@@ -15,6 +15,8 @@ const roleLabelByIdentifier: Record<string, string> = {
   "labtech@gmail": "Laboratory login",
   "labapprover@gmail": "Laboratory approver login",
   "radiologist@gmail": "Radiology login",
+  "bloodbank@gmail": "Blood Bank login",
+  "insurance@gmail": "Insurance login",
   "billing@gmail": "Billing login",
   "accountant@gmail": "Finance login",
   "hr@gmail": "HR login",
