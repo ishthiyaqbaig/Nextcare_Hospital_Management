@@ -959,6 +959,28 @@ def consume_billing_charge_requested_event(
                             ]
                         )
 
+                        record_audit_event(
+                            actor_user=None,
+                            action="billing.charge.accepted",
+                            module_code="FR-BIL",
+                            resource_type="BillingChargeRequest",
+                            resource_id=charge.id,
+                            outcome=AuditOutcome.SUCCESS,
+                            after_snapshot={
+                                "event_id": str(inbox.event_id),
+                                "source_module": charge.source_module,
+                                "source_record_id": str(charge.source_record_id),
+                                "charge_key": charge.charge_key,
+                                "service_code": charge.service_code,
+                                "tariff_id": str(charge.tariff_id),
+                                "quantity": str(charge.quantity),
+                                "unit_price": str(charge.unit_price),
+                                "discount_amount": str(charge.discount_amount),
+                                "tax_amount": str(charge.tax_amount),
+                                "net_amount": str(charge.net_amount),
+                            },
+                        )
+
                         transaction.on_commit(
                             lambda ch=charge, cid=str(cleaned["correlation_id"]): _safe_emit_billing_realtime(
                                 event_type="billing.charge.accepted",

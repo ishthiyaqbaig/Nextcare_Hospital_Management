@@ -645,6 +645,15 @@ class BillingInvoiceHistoryView(APIView):
             action="billing.invoice_item.created",
             after_snapshot__invoice_id=str(invoice.id),
         )
+        invoice_charge_ids = InvoiceItem.objects.filter(
+            invoice=invoice, charge_request_id__isnull=False
+        ).values_list("charge_request_id", flat=True)
+        history_filter |= Q(
+            module_code="FR-BIL",
+            resource_type="BillingChargeRequest",
+            resource_id__in=invoice_charge_ids,
+            action__in=("billing.charge.created", "billing.charge.accepted"),
+        )
         if django_apps.is_installed("apps.payments"):
             history_filter |= Q(
                 module_code="FR-PAY",

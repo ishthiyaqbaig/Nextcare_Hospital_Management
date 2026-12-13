@@ -333,6 +333,22 @@ def test_invoice_item_preserves_charge_event_traceability():
     assert item.charge_request_id == charge.id
     assert item.source_event_id == event_id
     assert item.charge_request.inbox_record.event_id == event_id
+    charge_audit = AuditEvent.objects.get(
+        module_code="FR-BIL",
+        action="billing.charge.accepted",
+        resource_type="BillingChargeRequest",
+        resource_id=charge.id,
+    )
+    assert charge_audit.after_snapshot["event_id"] == str(event_id)
+    history_response = billing_client.get(
+        f"/api/v1/billing/invoices/{invoice_id}/history/"
+    )
+    assert history_response.status_code == 200
+    assert any(
+        event["action"] == "billing.charge.accepted"
+        and event["resource_id"] == str(charge.id)
+        for event in history_response.json()["data"]
+    )
 
 
 @pytest.mark.django_db
@@ -413,7 +429,9 @@ def test_invoice_history_returns_redacted_lifecycle_and_item_events():
     assert response.status_code == 200, response.content
     events = response.json()["data"]
     assert [event["action"] for event in events] == [
+        "billing.charge.created",
         "billing.invoice.created",
+        "billing.charge.created",
         "billing.invoice_item.created",
         "billing.invoice.finalized",
         "payment.recorded",
@@ -423,13 +441,15 @@ def test_invoice_history_returns_redacted_lifecycle_and_item_events():
         "FR-BIL",
         "FR-BIL",
         "FR-BIL",
+        "FR-BIL",
+        "FR-BIL",
         "FR-PAY",
         "FR-PAY",
     ]
     assert all("before_snapshot" not in event for event in events)
     assert all("after_snapshot" not in event for event in events)
     assert response.json()["meta"]["pagination"]["page"] == 1
-    assert response.json()["meta"]["pagination"]["count"] == 5
+    assert response.json()["meta"]["pagination"]["count"] == 7
     assert response.json()["links"] == {"next": None, "previous": None}
 
 
