@@ -25,3 +25,10 @@ export async function actOnDemoClaim(id: string, action: InsuranceClaimAction, o
     body: JSON.stringify({ action, outcome }),
   })).data;
 }
+export async function recordDemoAuthorizationResponse(reference: string, outcome: InsurancePayerOutcome): Promise<InsuranceAuthorization> {
+  assertDemoMode();
+  return (await apiRequest<InsuranceAuthorization>(`${BASE}authorizations/${encodeURIComponent(reference)}/actions/`, {
+    method: "POST",
+    body: JSON.stringify({ outcome }),
+  })).data;
+}

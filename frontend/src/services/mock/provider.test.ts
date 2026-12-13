@@ -49,10 +49,14 @@ describe("mock Blood Bank approval simulation", () => {
   });
 });
 describe("mock Insurance claim lifecycle", () => {
-  it("rejects invalid transitions and preserves the fixed demo amount through a full claim cycle", async () => {
+  it("requires billing and pre-authorization approvals and preserves the fixed demo amount", async () => {
     const claimPath = "/insurance/demo/claims/insurance-demo-1002/actions/";
-    const act = (action: string, outcome?: string) => mockApiRequest<{ status: string; total_amount: string }>(claimPath, { method: "POST", body: JSON.stringify({ action, outcome }) });
+    const act = (action: string, outcome?: string) => mockApiRequest<{ status: string; total_amount: string; billing_review_status: string }>(claimPath, { method: "POST", body: JSON.stringify({ action, outcome }) });
     await expect(act("close")).rejects.toMatchObject({ error: { code: "INVALID_DEMO_CLAIM_TRANSITION" } });
+    await expect(act("submit")).rejects.toMatchObject({ error: { code: "BILLING_REVIEW_REQUIRED" } });
+    expect((await act("billing_approve")).data.billing_review_status).toBe("approved");
+    await expect(act("submit")).rejects.toMatchObject({ error: { code: "PREAUTHORIZATION_REQUIRED" } });
+    await mockApiRequest("/insurance/demo/authorizations/AUTH-DEMO-2042/actions/", { method: "POST", body: JSON.stringify({ outcome: "approved" }) });
     expect((await act("submit")).data.status).toBe("submitted");
     expect((await act("record_response", "correction_requested")).data.status).toBe("correction_requested");
     expect((await act("resubmit")).data.status).toBe("resubmitted");

@@ -21,6 +21,7 @@ import {
 } from "@/lib/i18n/translations";
 
 import { listPatientsApi } from "./api";
+import { ReceptionContactInbox } from "./ReceptionContactInbox";
 
 function todayIstIso(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -255,6 +256,7 @@ export function ReceptionOverviewPanel({
               />
             )}
           </Card>
+          <ReceptionContactInbox language={lang} />
         </>
       )}
     </div>

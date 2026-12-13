@@ -380,37 +380,58 @@ function getBloodDemoUnits() {
     : unit);
 }let insuranceDemoClaims: InsuranceClaim[] = [
   {
-    id: "insurance-demo-1001", claim_reference: "CLM-DEMO-1001", patient_label: "Demo Patient A", insurer_name: "Northstar Health TPA", authorization_reference: "AUTH-DEMO-2041", total_amount: "18400.00", currency: "INR", submitted_at: "2026-12-11T09:30:00+05:30", status: "correction_requested", document_references: ["DEMO-DOC-1001", "DEMO-DOC-1002"], services: [{ service: "Inpatient care bundle", service_date: "2026-12-10", amount: "16000.00" }, { service: "Diagnostic services", service_date: "2026-12-10", amount: "2400.00" }], payer_response: "Demo payer requested an itemized service note.", resubmission_reason: "Attach the requested itemized service note before resubmission.", history: [{ action: "Claim submitted", actor: "Demo Insurance Staff", occurred_at: "2026-12-11T09:30:00+05:30", detail: "Sent to the simulated payer queue." }, { action: "Correction requested", actor: "Demo Payer", occurred_at: "2026-12-12T10:00:00+05:30", detail: "An itemized service note was requested." }],
+    id: "insurance-demo-1001", claim_reference: "CLM-DEMO-1001", patient_label: "Demo Patient A", insurer_name: "Northstar Health TPA", authorization_reference: "AUTH-DEMO-2041", billing_review_status: "approved", billing_review_note: "Demo billing review cleared the service lines and total.", billing_reviewed_at: "2026-12-11T08:45:00+05:30", total_amount: "18400.00", currency: "INR", submitted_at: "2026-12-11T09:30:00+05:30", status: "correction_requested", document_references: ["DEMO-DOC-1001", "DEMO-DOC-1002"], services: [{ service: "Inpatient ward care", service_date: "2026-12-10", amount: "16000.00", treatment_summary: "Two-day demo admission with routine ward monitoring and nursing care.", charge_breakdown: [{ item: "Ward accommodation", amount: "10000.00" }, { item: "Nursing and monitoring", amount: "6000.00" }] }, { service: "Diagnostic services", service_date: "2026-12-10", amount: "2400.00", treatment_summary: "Demo blood count and metabolic panel ordered during the stay.", charge_breakdown: [{ item: "Blood count panel", amount: "900.00" }, { item: "Metabolic panel", amount: "1500.00" }] }], payer_response: "Demo payer requested an itemized service note.", resubmission_reason: "Attach the requested itemized service note before resubmission.", history: [{ action: "Billing review approved", actor: "Demo Billing", occurred_at: "2026-12-11T08:45:00+05:30", detail: "Demo billing review cleared the service lines and total." }, { action: "Claim submitted", actor: "Demo Insurance Staff", occurred_at: "2026-12-11T09:30:00+05:30", detail: "Sent to the simulated payer queue." }, { action: "Correction requested", actor: "Demo Payer", occurred_at: "2026-12-12T10:00:00+05:30", detail: "An itemized service note was requested." }],
   },
   {
-    id: "insurance-demo-1002", claim_reference: "CLM-DEMO-1002", patient_label: "Demo Patient B", insurer_name: "Cedar Mutual Health", authorization_reference: "AUTH-DEMO-2042", total_amount: "6200.00", currency: "INR", submitted_at: null, status: "draft", document_references: ["DEMO-DOC-1003"], services: [{ service: "Day care procedure", service_date: "2026-12-12", amount: "6200.00" }], payer_response: null, resubmission_reason: null, history: [],
+    id: "insurance-demo-1002", claim_reference: "CLM-DEMO-1002", patient_label: "Demo Patient B", insurer_name: "Cedar Mutual Health", authorization_reference: "AUTH-DEMO-2042", billing_review_status: "pending", billing_review_note: null, billing_reviewed_at: null, total_amount: "6200.00", currency: "INR", submitted_at: null, status: "draft", document_references: ["DEMO-DOC-1003"], services: [{ service: "Day care procedure", service_date: "2026-12-12", amount: "6200.00", treatment_summary: "Demo short-stay procedure with observation and routine recovery monitoring.", charge_breakdown: [{ item: "Procedure and consumables", amount: "4200.00" }, { item: "Day-care observation", amount: "1500.00" }, { item: "Medication", amount: "500.00" }] }], payer_response: null, resubmission_reason: null, history: [],
   },
   {
-    id: "insurance-demo-1003", claim_reference: "CLM-DEMO-1003", patient_label: "Demo Patient C", insurer_name: "Northstar Health TPA", authorization_reference: "AUTH-DEMO-2039", total_amount: "9800.00", currency: "INR", submitted_at: "2026-12-08T11:15:00+05:30", status: "approved", document_references: ["DEMO-DOC-0991"], services: [{ service: "Emergency consultation and imaging", service_date: "2026-12-07", amount: "9800.00" }], payer_response: "Demo payer approved the submitted claim.", resubmission_reason: null, history: [{ action: "Claim submitted", actor: "Demo Insurance Staff", occurred_at: "2026-12-08T11:15:00+05:30", detail: "Sent to the simulated payer queue." }, { action: "Approved", actor: "Demo Payer", occurred_at: "2026-12-09T14:20:00+05:30", detail: "Demo response only; no payment or settlement was created." }],
+    id: "insurance-demo-1003", claim_reference: "CLM-DEMO-1003", patient_label: "Demo Patient C", insurer_name: "Northstar Health TPA", authorization_reference: "AUTH-DEMO-2039", billing_review_status: "approved", billing_review_note: "Demo billing review cleared the service lines and total.", billing_reviewed_at: "2026-12-08T10:30:00+05:30", total_amount: "9800.00", currency: "INR", submitted_at: "2026-12-08T11:15:00+05:30", status: "approved", document_references: ["DEMO-DOC-0991"], services: [{ service: "Emergency consultation and imaging", service_date: "2026-12-07", amount: "9800.00", treatment_summary: "Demo emergency assessment followed by physician consultation, chest imaging, and laboratory checks.", charge_breakdown: [{ item: "Emergency assessment", amount: "2800.00" }, { item: "Physician consultation", amount: "1800.00" }, { item: "Chest imaging", amount: "3200.00" }, { item: "Laboratory checks", amount: "2000.00" }] }], payer_response: "Demo payer approved the submitted claim.", resubmission_reason: null, history: [{ action: "Billing review approved", actor: "Demo Billing", occurred_at: "2026-12-08T10:30:00+05:30", detail: "Demo billing review cleared the service lines and total." }, { action: "Claim submitted", actor: "Demo Insurance Staff", occurred_at: "2026-12-08T11:15:00+05:30", detail: "Sent to the simulated payer queue." }, { action: "Approved", actor: "Demo Payer", occurred_at: "2026-12-09T14:20:00+05:30", detail: "Demo response only; no payment or settlement was created." }],
   },
 ];
 const insuranceDemoAuthorizations: InsuranceAuthorization[] = [
+  { reference: "AUTH-DEMO-2039", patient_label: "Demo Patient C", insurer_name: "Northstar Health TPA", service_summary: "Emergency consultation and imaging", requested_amount: "9800.00", requested_at: "2026-12-07T08:00:00+05:30", status: "approved" },
   { reference: "AUTH-DEMO-2041", patient_label: "Demo Patient A", insurer_name: "Northstar Health TPA", service_summary: "Inpatient care bundle", requested_amount: "18400.00", requested_at: "2026-12-10T15:00:00+05:30", status: "approved" },
   { reference: "AUTH-DEMO-2042", patient_label: "Demo Patient B", insurer_name: "Cedar Mutual Health", service_summary: "Day care procedure", requested_amount: "6200.00", requested_at: "2026-12-12T09:10:00+05:30", status: "pending" },
   { reference: "AUTH-DEMO-2043", patient_label: "Demo Patient C", insurer_name: "Northstar Health TPA", service_summary: "Follow-up imaging", requested_amount: "3200.00", requested_at: "2026-12-13T08:45:00+05:30", status: "correction_requested" },
 ];
 function createInsuranceDemoClaim(): InsuranceClaim {
   const serial = insuranceDemoClaims.length + 1001;
+  const authorizationReference = `AUTH-DEMO-${serial + 1040}`;
+  if (!insuranceDemoAuthorizations.some((authorization) => authorization.reference === authorizationReference)) insuranceDemoAuthorizations.unshift({ reference: authorizationReference, patient_label: "Demo Patient D", insurer_name: "Cedar Mutual Health", service_summary: "Outpatient service bundle", requested_amount: "3200.00", requested_at: new Date().toISOString(), status: "pending" });
   const claim: InsuranceClaim = {
-    id: `insurance-demo-${serial}`, claim_reference: `CLM-DEMO-${serial}`, patient_label: "Demo Patient D", insurer_name: "Cedar Mutual Health", authorization_reference: "AUTH-DEMO-2044", total_amount: "3200.00", currency: "INR", submitted_at: null, status: "draft", document_references: ["DEMO-DOC-1004"], services: [{ service: "Outpatient service bundle", service_date: "2026-12-13", amount: "3200.00" }], payer_response: null, resubmission_reason: null, history: [],
+    id: `insurance-demo-${serial}`, claim_reference: `CLM-DEMO-${serial}`, patient_label: "Demo Patient D", insurer_name: "Cedar Mutual Health", authorization_reference: authorizationReference, billing_review_status: "pending", billing_review_note: null, billing_reviewed_at: null, total_amount: "3200.00", currency: "INR", submitted_at: null, status: "draft", document_references: ["DEMO-DOC-1004"], services: [{ service: "Outpatient service bundle", service_date: "2026-12-13", amount: "3200.00", treatment_summary: "Demo outpatient evaluation with a diagnostic panel and routine procedure supplies.", charge_breakdown: [{ item: "Outpatient evaluation", amount: "1200.00" }, { item: "Diagnostic panel", amount: "800.00" }, { item: "Procedure supplies", amount: "1200.00" }] }], payer_response: null, resubmission_reason: null, history: [],
   };
   insuranceDemoClaims.unshift(claim);
   return claim;
+}
+function recordInsuranceDemoAuthorizationResponse(reference: string, outcome: InsurancePayerOutcome): InsuranceAuthorization {
+  const authorization = insuranceDemoAuthorizations.find((entry) => entry.reference === reference);
+  if (!authorization) throw { error: { code: "AUTHORIZATION_NOT_FOUND", message: "The demo authorization was not found." } };
+  if (!["pending", "correction_requested"].includes(authorization.status)) throw { error: { code: "INVALID_AUTHORIZATION_TRANSITION", message: "Only pending demo authorizations can receive a response." } };
+  authorization.status = outcome;
+  return authorization;
 }
 function actOnInsuranceDemoClaim(id: string, action: InsuranceClaimAction, outcome?: InsurancePayerOutcome): InsuranceClaim {
   const claim = insuranceDemoClaims.find((entry) => entry.id === id);
   if (!claim) throw { error: { code: "CLAIM_NOT_FOUND", message: "The demo claim was not found." } };
   const now = new Date().toISOString();
-  if (action === "submit" && claim.status === "draft") {
+  const billingAction = action === "billing_approve" || action === "billing_request_correction";
+  if (action === "billing_approve" && claim.billing_review_status !== "approved") {
+    claim.billing_review_status = "approved"; claim.billing_reviewed_at = now; claim.billing_review_note = "Demo billing review cleared the service lines and total.";
+  } else if (action === "billing_request_correction" && claim.billing_review_status !== "approved") {
+    claim.billing_review_status = "correction_requested"; claim.billing_reviewed_at = now; claim.billing_review_note = "Demo billing review requested a service-line correction.";
+  } else if (action === "submit" && claim.status === "draft") {
+    const authorization = insuranceDemoAuthorizations.find((entry) => entry.reference === claim.authorization_reference);
+    if (claim.billing_review_status !== "approved") throw { error: { code: "BILLING_REVIEW_REQUIRED", message: "Demo billing review must approve the claim before submission." } };
+    if (authorization?.status !== "approved") throw { error: { code: "PREAUTHORIZATION_REQUIRED", message: "A demo payer pre-authorization must be approved before submission." } };
     claim.status = "submitted"; claim.submitted_at = now; claim.payer_response = "Awaiting demo payer response.";
   } else if (action === "request_correction" && ["submitted", "resubmitted"].includes(claim.status)) {
     claim.status = "correction_requested"; claim.payer_response = "Demo payer requested an itemized service note."; claim.resubmission_reason = "Attach the requested itemized service note before resubmission.";
   } else if (action === "resubmit" && claim.status === "correction_requested") {
+    const authorization = insuranceDemoAuthorizations.find((entry) => entry.reference === claim.authorization_reference);
+    if (claim.billing_review_status !== "approved") throw { error: { code: "BILLING_REVIEW_REQUIRED", message: "Demo billing review must approve the claim before resubmission." } };
+    if (authorization?.status !== "approved") throw { error: { code: "PREAUTHORIZATION_REQUIRED", message: "A demo payer pre-authorization must be approved before resubmission." } };
     claim.status = "resubmitted"; claim.submitted_at = now; claim.payer_response = "Updated demo claim returned to payer review."; claim.resubmission_reason = "Attached the requested demo service note.";
   } else if (action === "record_response" && ["submitted", "resubmitted"].includes(claim.status) && outcome) {
     claim.status = outcome;
@@ -421,8 +442,8 @@ function actOnInsuranceDemoClaim(id: string, action: InsuranceClaimAction, outco
   } else {
     throw { error: { code: "INVALID_DEMO_CLAIM_TRANSITION", message: "That action is not available for the current demo claim status." } };
   }
-  const actionLabels: Record<InsuranceClaimAction, string> = { submit: "Claim submitted", request_correction: "Correction requested", resubmit: "Claim resubmitted", record_response: `Demo payer response recorded${outcome ? `: ${outcome}` : ""}`, close: "Claim closed" };
-  claim.history.push({ action: actionLabels[action], actor: action === "request_correction" || action === "record_response" ? "Demo Payer" : "Demo Insurance Staff", occurred_at: now, detail: "Simulated demo event; no payer system was contacted." });
+  const actionLabels: Record<InsuranceClaimAction, string> = { submit: "Claim submitted", request_correction: "Correction requested", resubmit: "Claim resubmitted", record_response: `Demo payer response recorded${outcome ? `: ${outcome}` : ""}`, close: "Claim closed", billing_approve: "Billing review approved", billing_request_correction: "Billing correction requested" };
+  claim.history.push({ action: actionLabels[action], actor: billingAction ? "Demo Billing" : action === "request_correction" || action === "record_response" ? "Demo Payer" : "Demo Insurance Staff", occurred_at: now, detail: billingAction ? claim.billing_review_note ?? "Simulated billing review event." : "Simulated demo event; no payer system was contacted." });
   return claim;
 }const nursingDemo = [{ id: "nur-1001", assessment_number: "NUR-1001", encounter_id: "enc-1001", encounter_number: "ENC-1001", encounter_status: "draft", patient_id: "pat-ananya", patient_uhid: "LKSH-10021", patient_name: "Ananya Rao", patient_date_of_birth: "1987-05-14", patient_approximate_age: null, patient_sex: "female", department_id: "dept-gen", department_code: "GENMED", department_name: "General Medicine", assigned_doctor_id: "doc-1", assigned_doctor_name: "Dr. K. Sharma", recorded_by_id: "mock-R-04", recorded_by_name: "Nurse Priya", completed_by_id: "mock-R-04", completed_by_name: "Nurse Priya", assessment_type: "outpatient_vitals", status: "completed" as const, temperature_c: "98.6", pulse_bpm: 84, respiratory_rate: 18, systolic_bp_mmhg: 118, diastolic_bp_mmhg: 76, spo2_percent: "98", weight_kg: "57", height_cm: "162", pain_score: 2, observations: "Patient alert and comfortable.", escalation_flag: false, escalation_note: "", handoff_confirmed: true, handoff_note: "Vitals handed off to the assigned doctor.", recorded_at: "2026-12-13T09:33:00+05:30", completed_at: "2026-12-13T09:34:00+05:30", version: 1, created_at: "2026-12-13T09:33:00+05:30", updated_at: "2026-12-13T09:34:00+05:30" }];
 const pharmacyMedicines = [
@@ -553,8 +574,52 @@ const patientPortalDemoProfile = {
 };
 let patientPortalDemoAppointments = [{ id: "demo-appointment-001", appointment_number: "APT-DEMO-1001", appointment_date: "2026-12-15", start_at: "2026-12-15T10:00:00+05:30", end_at: "2026-12-15T10:15:00+05:30", start_at_ist: "15 Dec 2026, 10:00 AM IST", end_at_ist: "15 Dec 2026, 10:15 AM IST", visit_type: "follow_up", booking_source: "patient_portal", status: "confirmed", remarks: "", cancel_reason: "", department_name: "General Medicine", doctor_name: "Demo Doctor", consultation_room_label: "OPD Room 1" }];
 const patientPortalDemoQueue = [{ id: "demo-queue-001", token_number: "D-001", sequence_number: 1, queue_date: "2026-12-13", department_name: "General Medicine", doctor_name: "Demo Doctor", counter_label: "OPD Desk 1", status: "waiting", called_at: null, called_at_ist: null, started_at: null, started_at_ist: null, completed_at: null, completed_at_ist: null }];
-const patientPortalDemoDoctors = [{ id: "demo-doctor-001", display_name: "Demo Doctor", department_id: "demo-dept-general", department_name: "General Medicine", specialization_name: "General Medicine", consultation_duration_minutes: 15, consultation_room_label: "OPD Room 1" }];
-const patientPortalDemoSlots = [{ schedule_id: "demo-schedule-001", start_at: "2026-12-16T10:00:00+05:30", end_at: "2026-12-16T10:15:00+05:30", start_ist: "10:00 AM", end_ist: "10:15 AM", status: "available", remaining_capacity: 1 }];
+const patientPortalDemoDoctors = [
+  { id: "demo-doctor-001", display_name: "Dr. Asha Rao", department_id: "demo-dept-general", department_name: "General Medicine", specialization_name: "General Medicine", consultation_duration_minutes: 15, consultation_room_label: "OPD Room 1" },
+  { id: "demo-doctor-002", display_name: "Dr. Meera Reddy", department_id: "demo-dept-cardio", department_name: "Cardiology", specialization_name: "Cardiology", consultation_duration_minutes: 20, consultation_room_label: "OPD Room 3" },
+  { id: "demo-doctor-003", display_name: "Dr. Naveen Kumar", department_id: "demo-dept-pediatrics", department_name: "Pediatrics", specialization_name: "Pediatrics", consultation_duration_minutes: 15, consultation_room_label: "OPD Room 5" },
+];
+const patientPortalDemoSlots = [{ schedule_id: "demo-schedule-general", start_at: "2026-12-16T10:00:00+05:30", end_at: "2026-12-16T10:15:00+05:30", start_ist: "10:00 AM", end_ist: "10:15 AM", status: "available", remaining_capacity: 1 }];
+const patientPortalDemoSlotsByDoctor: Record<string, typeof patientPortalDemoSlots> = {
+  "demo-doctor-001": patientPortalDemoSlots,
+  "demo-doctor-002": [{ schedule_id: "demo-schedule-cardio", start_at: "2026-12-16T11:00:00+05:30", end_at: "2026-12-16T11:20:00+05:30", start_ist: "11:00 AM", end_ist: "11:20 AM", status: "available", remaining_capacity: 1 }],
+  "demo-doctor-003": [{ schedule_id: "demo-schedule-pediatrics", start_at: "2026-12-16T12:00:00+05:30", end_at: "2026-12-16T12:15:00+05:30", start_ist: "12:00 PM", end_ist: "12:15 PM", status: "available", remaining_capacity: 1 }],
+};
+const patientPortalDemoSlotTimes: Record<string, string[]> = {
+  "demo-doctor-001": ["09:00", "10:30", "12:00", "14:00", "15:30"],
+  "demo-doctor-002": ["09:30", "11:00", "13:00", "14:30", "16:00"],
+  "demo-doctor-003": ["09:00", "10:30", "12:00", "14:00", "15:30"],
+};
+function getPatientPortalDemoSlots(doctorId: string, dateIst: string) {
+  const doctor = patientPortalDemoDoctors.find((item) => item.id === doctorId) ?? patientPortalDemoDoctors[0];
+  const schedule = patientPortalDemoSlotsByDoctor[doctor.id] ?? patientPortalDemoSlots;
+  const times = patientPortalDemoSlotTimes[doctor.id] ?? ["09:00", "10:30", "12:00", "14:00", "15:30"];
+  return times.map((time, index) => {
+    const start = new Date(`${dateIst}T${time}:00+05:30`);
+    const end = new Date(start.getTime() + doctor.consultation_duration_minutes * 60_000);
+    const timeLabel = (value: Date) => value.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+    return {
+      schedule_id: schedule[0]?.schedule_id ?? `demo-schedule-${doctor.id}`,
+      start_at: start.toISOString(),
+      end_at: end.toISOString(),
+      start_ist: timeLabel(start),
+      end_ist: timeLabel(end),
+      status: "available" as const,
+      remaining_capacity: 1,
+      demo_slot_id: `${doctor.id}-${dateIst}-${index + 1}`,
+    };
+  });
+}
+const patientPortalDemoCoverage = { payer_name: "Cedar Mutual Health (Demo)", plan_name: "Silver Family Demo Plan", policy_number: "POL-DEMO-3001", member_id: "MEM-DEMO-001", status: "active (demo only)", valid_from: "2026-01-01", valid_to: "2026-12-31", coverage_limit_inr: "500000.00", note: "Synthetic demo coverage only. This is not an eligibility check, approval, or payment guarantee." };
+const patientPortalDemoHealthProgress = [
+  { id: "progress-demo-004", occurred_at: "2026-12-14T10:30:00+05:30", category: "Follow-up", title: "Demo recovery check", summary: "Sample follow-up note: patient reports improved energy; continue the clinician's documented plan and return for the listed review. No real clinical decision is represented.", provider: "Dr. Asha Rao", status: "completed" },
+  { id: "progress-demo-005", occurred_at: "2026-12-13T09:20:00+05:30", category: "Treatment", title: "Demo treatment plan reviewed", summary: "The sample consultation includes hydration guidance, a finalized prescription record, and follow-up instructions. Review the Prescription section for the synthetic medication list.", provider: "Dr. Asha Rao", status: "documented" },
+  { id: "progress-demo-006", occurred_at: "2026-12-12T12:15:00+05:30", category: "Billing", title: "Demo visit charge recorded", summary: "Sample outpatient consultation charge: ₹650.00. This demo amount is not an invoice or a payable balance; use Bills & Receipts for finalized billing records.", provider: "Demo Billing", status: "sample only" },
+  { id: "progress-demo-001", occurred_at: "2026-12-13T09:00:00+05:30", category: "Consultation", title: "General Medicine follow-up", summary: "Demo visit recorded; finalized prescription is available in Prescriptions.", provider: "Dr. Asha Rao", status: "completed" },
+  { id: "progress-demo-002", occurred_at: "2026-12-12T09:00:00+05:30", category: "Laboratory", title: "Demo blood count", summary: "A released demo result is available in Laboratory Reports.", provider: "Demo Laboratory", status: "released" },
+  { id: "progress-demo-003", occurred_at: "2026-12-12T11:00:00+05:30", category: "Radiology", title: "Demo chest imaging", summary: "A released demo report is available in Radiology Reports.", provider: "Demo Radiology", status: "released" },
+];
+const patientPortalDemoContactRequests: Array<{ id: string; reference: string; patient_uhid: string; patient_name: string; category: string; message: string; status: "received" | "under_review" | "resolved"; created_at: string; created_at_ist: string }> = [];
 const patientPortalDemoPrescriptions = [{ id: "demo-prescription-001", prescription_number: "RX-DEMO-1001", status: "finalized", prescriber_name_snapshot: "Demo Doctor", department_name_snapshot: "General Medicine", clinical_instructions: "Demo prescription record.", valid_until: "2027-01-13", finalized_at: "2026-12-13T09:00:00+05:30", finalized_at_ist: "13 Dec 2026, 09:00 AM IST", items: [{ id: "demo-prescription-item-001", line_number: 1, medicine_name_snapshot: "Demo medicine", generic_name_snapshot: "Demo generic", strength_snapshot: "500 mg", dosage_form_snapshot: "tablet", dose: "1", dose_unit: "tablet", route: "oral", frequency: "once daily", duration: 3, duration_unit: "days", instructions: "Demo only." }] }];
 const patientPortalDemoLabs = [{ id: "demo-lab-report-001", report_number: "LAB-DEMO-1001", order_number: "LAB-ORDER-DEMO-1001", encounter_id: null, status: "released", released_at: "2026-12-12T09:00:00+05:30", release_date_ist: "12 Dec 2026, 09:00 AM IST", results: [{ result_id: "demo-lab-result-001", test_code: "DEMO-CBC", test_name: "Demo blood count", result_value: "Demo result", numeric_value: null, unit: "", reference_range: {}, abnormal_flag: "", is_critical: false, entered_at: "2026-12-12T08:45:00+05:30" }] }];
 const patientPortalDemoRadiology = [{ id: "00000000-0000-4000-8000-000000000101", report_number: "RAD-DEMO-1001", order_number: "RAD-ORDER-DEMO-1001", procedure: "Demo chest imaging", modality: "X-ray", released_at: "2026-12-12T11:00:00+05:30", version: 1 }];
@@ -566,7 +631,14 @@ function requirePatientDemoSession() {
     throw { error: { code: "PATIENT_PORTAL_FORBIDDEN", message: "Sign in to your own patient demo account." } };
   }
   return session;
-}function activeSession() { const raw = localStorage.getItem(mockSessionKey); return raw ? JSON.parse(raw) as { username: string; profile: typeof roleByIdentifier[string]; active_slug?: string } : null; }
+}function requireReceptionDemoSession() {
+  const session = activeSession();
+  if (!session || session.profile.identity !== "staff" || session.active_slug !== "reception") {
+    throw { error: { code: "RECEPTION_DEMO_FORBIDDEN", message: "Sign in to the Reception demo workspace." } };
+  }
+  return session;
+}
+function activeSession() { const raw = localStorage.getItem(mockSessionKey); return raw ? JSON.parse(raw) as { username: string; profile: typeof roleByIdentifier[string]; active_slug?: string } : null; }
 function activeProfile(session: NonNullable<ReturnType<typeof activeSession>>) {
   return session.profile.slug === "pharmacy" && session.active_slug === "billing"
     ? roleByIdentifier["demo.billing"]
@@ -586,12 +658,14 @@ export async function mockApiRequest<T>(path: string, options: RequestInit = {})
     else if (method === "GET" && route === "/patient/doctors/") data = patientPortalDemoDoctors;
     else if (method === "GET" && route === "/patient/availability/") {
       const query = new URLSearchParams(path.split("?")[1] ?? "");
-      data = { doctor_id: query.get("doctor_id") ?? patientPortalDemoDoctors[0].id, doctor_name: patientPortalDemoDoctors[0].display_name, department_id: patientPortalDemoDoctors[0].department_id, department_name: patientPortalDemoDoctors[0].department_name, date_ist: query.get("date") ?? "2026-12-16", timezone: "Asia/Kolkata", slots: patientPortalDemoSlots };
+      const doctor = patientPortalDemoDoctors.find((item) => item.id === query.get("doctor_id")) ?? patientPortalDemoDoctors[0];
+      const dateIst = query.get("date") ?? "2026-12-16";
+      data = { doctor_id: doctor.id, doctor_name: doctor.display_name, department_id: doctor.department_id, department_name: doctor.department_name, date_ist: dateIst, timezone: "Asia/Kolkata", slots: getPatientPortalDemoSlots(doctor.id, dateIst) };
     } else if (method === "GET" && route === "/patient/appointments/") data = patientPortalDemoAppointments;
     else if (method === "POST" && route === "/patient/appointments/") {
       const payload = JSON.parse(String(options.body || "{}")) as { doctor_id?: string; start_at?: string; end_at?: string; visit_type?: string; remarks?: string };
       if (!patientPortalDemoDoctors.some((doctor) => doctor.id === payload.doctor_id) || !payload.start_at) throw { error: { code: "INVALID_DEMO_APPOINTMENT", message: "Choose an available demo slot." } };
-      const created = { id: `demo-appointment-${Date.now()}`, appointment_number: `APT-DEMO-${Date.now()}`, appointment_date: payload.start_at.slice(0, 10), start_at: payload.start_at, end_at: payload.end_at ?? payload.start_at, start_at_ist: new Date(payload.start_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }), end_at_ist: new Date(payload.end_at ?? payload.start_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }), visit_type: payload.visit_type ?? "new", booking_source: "patient_portal", status: "requested", remarks: payload.remarks ?? "", cancel_reason: "", department_name: patientPortalDemoDoctors[0].department_name, doctor_name: patientPortalDemoDoctors[0].display_name, consultation_room_label: patientPortalDemoDoctors[0].consultation_room_label ?? "" };
+      const created = { id: `demo-appointment-${Date.now()}`, appointment_number: `APT-DEMO-${Date.now()}`, appointment_date: payload.start_at.slice(0, 10), start_at: payload.start_at, end_at: payload.end_at ?? payload.start_at, start_at_ist: new Date(payload.start_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }), end_at_ist: new Date(payload.end_at ?? payload.start_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }), visit_type: payload.visit_type ?? "new", booking_source: "patient_portal", status: "requested", remarks: payload.remarks ?? "", cancel_reason: "", department_name: (patientPortalDemoDoctors.find((doctor) => doctor.id === payload.doctor_id) ?? patientPortalDemoDoctors[0]).department_name, doctor_name: (patientPortalDemoDoctors.find((doctor) => doctor.id === payload.doctor_id) ?? patientPortalDemoDoctors[0]).display_name, consultation_room_label: (patientPortalDemoDoctors.find((doctor) => doctor.id === payload.doctor_id) ?? patientPortalDemoDoctors[0]).consultation_room_label ?? "" };
       patientPortalDemoAppointments.unshift(created); data = created;
     } else if (method === "POST" && /^\/patient\/appointments\/[^/]+\/cancel\/$/.test(route)) {
       const appointmentId = route.split("/").filter(Boolean)[2];
@@ -605,11 +679,33 @@ export async function mockApiRequest<T>(path: string, options: RequestInit = {})
     else if (method === "GET" && route === "/patient/radiology-reports/") data = patientPortalDemoRadiology;
     else if (method === "GET" && route === "/patient/invoices/") data = patientPortalDemoInvoices;
     else if (method === "GET" && route === "/patient/payments/") data = patientPortalDemoPayments;
+    else if (method === "GET" && route === "/patient/insurance/") data = patientPortalDemoCoverage;
+    else if (method === "GET" && route === "/patient/health-progress/") data = patientPortalDemoHealthProgress;
+    else if (method === "GET" && route === "/patient/contact-requests/") data = patientPortalDemoContactRequests.filter((request) => request.patient_uhid === patientPortalDemoProfile.uhid);
+    else if (method === "POST" && route === "/patient/contact-requests/") {
+      const payload = JSON.parse(String(options.body || "{}")) as { category?: string; message?: string };
+      const message = payload.message?.trim() ?? "";
+      if (!message || message.length > 1000) throw { error: { code: "INVALID_CONTACT_REQUEST", message: "Enter a message up to 1000 characters." } };
+      const createdAt = new Date().toISOString();
+      const request = { id: `demo-contact-${Date.now()}`, reference: `REC-DEMO-${Date.now()}`, patient_uhid: patientPortalDemoProfile.uhid, patient_name: patientPortalDemoProfile.full_name, category: payload.category ?? "other", message, status: "received" as const, created_at: createdAt, created_at_ist: new Date(createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) };
+      patientPortalDemoContactRequests.unshift(request); data = request;
+    }
     else if (method === "GET" && /\/pdf\/$/.test(route)) {
       const recordId = route.split("/").filter(Boolean).at(-2);
       const allowedIds = [...patientPortalDemoPrescriptions, ...patientPortalDemoLabs, ...patientPortalDemoRadiology, ...patientPortalDemoInvoices, ...patientPortalDemoPayments].map((item) => item.id);
       if (!recordId || !allowedIds.includes(recordId)) throw { error: { code: "PATIENT_DOCUMENT_NOT_FOUND", message: "Released demo document not found." } };
       data = { allowed: true };
+    }
+  }
+  if (route.startsWith("/reception/patient-contact-requests/")) {
+    requireReceptionDemoSession();
+    if (method === "GET" && route === "/reception/patient-contact-requests/") data = patientPortalDemoContactRequests;
+    else if (method === "POST" && /^\/reception\/patient-contact-requests\/[^/]+\/acknowledge\/$/.test(route)) {
+      const requestId = route.split("/").filter(Boolean)[2];
+      const request = patientPortalDemoContactRequests.find((item) => item.id === requestId);
+      if (!request) throw { error: { code: "CONTACT_REQUEST_NOT_FOUND", message: "The demo contact request was not found." } };
+      if (request.status === "received") request.status = "under_review";
+      data = request;
     }
   }
   if (method === "GET" && route === "/patients/") data = receptionDemo.patients;
@@ -710,6 +806,12 @@ export async function mockApiRequest<T>(path: string, options: RequestInit = {})
   else if (method === "GET" && route === "/insurance/demo/claims/") data = insuranceDemoClaims;
   else if (method === "GET" && route === "/insurance/demo/authorizations/") data = insuranceDemoAuthorizations;
   else if (method === "POST" && route === "/insurance/demo/claims/") data = createInsuranceDemoClaim();
+  else if (method === "POST" && /^\/insurance\/demo\/authorizations\/[^/]+\/actions\/$/.test(route)) {
+    const reference = decodeURIComponent(route.split("/").filter(Boolean)[3]);
+    const payload = JSON.parse(String(options.body || "{}")) as { outcome?: InsurancePayerOutcome };
+    if (!payload.outcome) throw { error: { code: "AUTHORIZATION_OUTCOME_REQUIRED", message: "A demo authorization outcome is required." } };
+    data = recordInsuranceDemoAuthorizationResponse(reference, payload.outcome);
+  }
   else if (method === "POST" && /^\/insurance\/demo\/claims\/[^/]+\/actions\/$/.test(route)) {
     const claimId = decodeURIComponent(route.split("/").filter(Boolean)[3]);
     const payload = JSON.parse(String(options.body || "{}")) as { action?: InsuranceClaimAction; outcome?: InsurancePayerOutcome };

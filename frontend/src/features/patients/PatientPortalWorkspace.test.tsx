@@ -185,7 +185,7 @@ describe("PatientPortalWorkspace", () => {
     expect(screen.getByText("NC-2026-009999")).toBeInTheDocument();
     expect(screen.getByText("APT-2026-001001")).toBeInTheDocument();
     expect(screen.getByText("Q-001")).toBeInTheDocument();
-    expect(container.querySelectorAll(".v4-hero")).toHaveLength(1);
+    expect(container.querySelectorAll(".v4-hero")).toHaveLength(0);
   });
 
   it("renders Prescriptions and Bills & Receipts tabs with PDF download handlers and no v4-hero", async () => {

@@ -11,7 +11,7 @@ import {
   RefreshCw,
   User as UserIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { CurrencyDisplay, FormField } from "@/components/shared/FormControls";
@@ -20,10 +20,10 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { extractApiErrorMessage } from "@/features/administration/api";
-import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import { triggerBlobDownload } from "@/features/payments/paymentUtils";
-import { useI18n, type UiLanguage } from "@/lib/i18n/translations";
+import { getTabDisplayLabel, useI18n, type DashboardLanguage } from "@/lib/i18n/translations";
+import { PatientPortalDependencyPanel } from "./PatientPortalDependencyPanel";
 
 import {
   cancelPatientPortalAppointment,
@@ -75,11 +75,21 @@ const TEXT = {
     openQueue: "Queue Status",
     openPrescriptions: "Prescriptions",
     openBills: "Bills & Receipts",
+    openHealthProgress: "Health Progress",
+    openInsurance: "Insurance Information",
+    openReception: "Contact Reception",
+    contactChannelsNote: "Verified Reception phone and email are not configured in this preview. Use the demo request form below.",
+    callReception: "Call Reception",
+    emailReception: "Email Reception",
     nextAppointmentTitle: "Next Scheduled Appointment",
     activeTokenTitle: "Today's Queue Token",
     noUpcomingAppointment: "No upcoming confirmed appointments found.",
     noActiveToken: "No active queue token issued for today.",
     profileTitle: "My Profile & Health Identifier",
+    editContact: "Edit mobile and address",
+    saveContact: "Save demo changes",
+    cancelEdit: "Cancel",
+    demoEditNote: "These edits are saved only in this preview session.",
     nameField: "Full Name",
     dobAgeField: "Date of Birth / Age",
     sexField: "Gender",
@@ -149,11 +159,21 @@ const TEXT = {
     openQueue: "క్యూ స్థితి",
     openPrescriptions: "ప్రిస్క్రిప్షన్లు",
     openBills: "బిల్లులు & రసీదులు",
+    openHealthProgress: "ఆరోగ్య పురోగతి",
+    openInsurance: "బీమా సమాచారం",
+    openReception: "రిసెప్షన్‌ను సంప్రదించండి",
+    contactChannelsNote: "ఈ ప్రివ్యూలో ధృవీకరించిన రిసెప్షన్ ఫోన్, ఇమెయిల్ ఏర్పాటు చేయలేదు. క్రింది డెమో ఫారమ్ ఉపయోగించండి.",
+    callReception: "రిసెప్షన్‌కు కాల్ చేయండి",
+    emailReception: "రిసెప్షన్‌కు ఇమెయిల్ చేయండి",
     nextAppointmentTitle: "తదుపరి అపాయింట్‌మెంట్",
     activeTokenTitle: "నేటి క్యూ టోకెన్",
     noUpcomingAppointment: "రాబోయే అపాయింట్‌మెంట్లు లేవు.",
     noActiveToken: "నేటి కోసం యాక్టివ్ క్యూ టోకెన్ లేదు.",
     profileTitle: "నా వివరాలు & ఆరోగ్య గుర్తింపు (UHID)",
+    editContact: "మొబైల్, చిరునామా సవరించండి",
+    saveContact: "డెమో మార్పులు సేవ్ చేయండి",
+    cancelEdit: "రద్దు చేయండి",
+    demoEditNote: "ఈ మార్పులు ఈ ప్రివ్యూ సెషన్‌లో మాత్రమే ఉంటాయి.",
     nameField: "పూర్తి పేరు",
     dobAgeField: "పుట్టిన తేదీ / వయస్సు",
     sexField: "లింగం",
@@ -207,6 +227,29 @@ const TEXT = {
   },
 };
 
+const PATIENT_HI = {
+  eyebrow: "मेरी स्वास्थ्य सेवाएँ", welcomePrefix: "स्वागत है,", heroDesc: "आगामी अपॉइंटमेंट, कतार की स्थिति, सत्यापित नुस्खे और बिल रसीदें देखें।", refresh: "रीफ़्रेश", loading: "स्वास्थ्य रिकॉर्ड लोड हो रहे हैं…", loadErrorTitle: "मरीज के रिकॉर्ड लोड नहीं हो सके",
+  kpiAppointments: "आगामी अपॉइंटमेंट", kpiQueue: "सक्रिय कतार टोकन", kpiPrescriptions: "अंतिम नुस्खे", kpiOutstanding: "बकाया राशि", nextAppointmentTitle: "अगला तय अपॉइंटमेंट", activeTokenTitle: "आज का कतार टोकन", noUpcomingAppointment: "कोई आगामी पुष्ट अपॉइंटमेंट नहीं है।", noActiveToken: "आज के लिए सक्रिय कतार टोकन जारी नहीं हुआ।",
+  openHealthProgress: "स्वास्थ्य प्रगति", openInsurance: "बीमा जानकारी", openReception: "रिसेप्शन से संपर्क",
+  contactChannelsNote: "इस प्रीव्यू के लिए सत्यापित रिसेप्शन फोन और ईमेल उपलब्ध नहीं हैं। नीचे डेमो अनुरोध फ़ॉर्म का उपयोग करें।",
+  callReception: "रिसेप्शन को कॉल करें", emailReception: "रिसेप्शन को ईमेल करें",
+  profileTitle: "मेरी प्रोफ़ाइल और स्वास्थ्य पहचान", editContact: "मोबाइल और पता संपादित करें", saveContact: "डेमो बदलाव सहेजें", cancelEdit: "रद्द करें", demoEditNote: "ये बदलाव केवल इस प्रीव्यू सत्र में सहेजे जाते हैं।", nameField: "पूरा नाम", dobAgeField: "जन्म तिथि / आयु", sexField: "लिंग", bloodField: "रक्त समूह", phoneField: "पंजीकृत मोबाइल", emailField: "ईमेल", addressField: "पता", languageField: "पसंदीदा भाषा", registeredAtField: "पंजीकरण तिथि (IST)", notRecorded: "दर्ज नहीं",
+  appointmentsTitle: "मेरे अपॉइंटमेंट", appointmentsEmpty: "प्रोफ़ाइल में अभी कोई अपॉइंटमेंट दर्ज नहीं है।", requestHeading: "अपॉइंटमेंट का अनुरोध", requestNotice: "अनुरोध रिसेप्शन की समीक्षा और स्वीकृति तक लंबित रहेगा।", requestDoctor: "डॉक्टर और विभाग", requestDate: "पसंदीदा तारीख (IST)", requestVisitType: "विज़िट का प्रकार", requestSlots: "उपलब्ध समय (IST)", requestRemarks: "लक्षण / कारण (वैकल्पिक)", submitRequestBtn: "अपॉइंटमेंट अनुरोध भेजें", submittingRequestBtn: "भेज रहे हैं…", cancelSelfBtn: "रद्द करें", cancelReasonPrompt: "रद्द करने का कारण", confirmCancelSelfBtn: "रद्द करना पक्का करें",
+  queueTitle: "मेरी कतार स्थिति", queueEmpty: "आपकी प्रोफ़ाइल पर कोई कतार टोकन जारी नहीं हुआ।", prescriptionsTitle: "मेरे अंतिम नुस्खे", prescriptionsEmpty: "अभी कोई अंतिम नुस्खा उपलब्ध नहीं है।", nonFormularyBadge: "सूची-बाह्य दवा", nfReasonPrefix: "कारण", downloadPdf: "PDF डाउनलोड", downloading: "PDF तैयार हो रहा है…", invoicesTitle: "मेरे अंतिम बिल", invoicesEmpty: "कोई अंतिम बिल दर्ज नहीं है।", paymentsTitle: "मेरे भुगतान और रसीदें", paymentsEmpty: "अभी कोई पूर्ण भुगतान या रसीद दर्ज नहीं है।", downloadInvoicePdf: "बिल PDF", downloadReceiptPdf: "रसीद PDF",
+  helpTitle: "अस्पताल सहायता", helpHospital: "लक्ष्मी किशोर सुपर स्पेशियलिटी अस्पताल", helpLocation: "आंध्र प्रदेश, भारत", helpGuidance: "नई बुकिंग, प्रोफ़ाइल सुधार, जांच संबंधी प्रश्न या भुगतान सहायता के लिए रिसेप्शन या बिलिंग डेस्क से संपर्क करें।", helpPortalNote: "यहाँ केवल अंतिम नुस्खे, बिल और पूर्ण भुगतान रसीदें दिखाई जाती हैं।", publicSiteLink: "अस्पताल की सार्वजनिक वेबसाइट देखें", unavailableNoticeTitle: "अस्पताल काउंटर पर उपलब्ध सेवाएँ", unavailableNoticeBody: "ऑनलाइन भुगतान और भर्ती रिकॉर्ड काउंटर से उपलब्ध हैं। अपॉइंटमेंट अनुरोध और जारी जांच रिपोर्ट पोर्टल में उपलब्ध हैं।",
+} satisfies Partial<typeof TEXT.en>;
+const PATIENT_UR = {
+  eyebrow: "میری صحت کی خدمات", welcomePrefix: "خوش آمدید،", heroDesc: "آنے والی اپائنٹمنٹس، قطار کی حالت، تصدیق شدہ نسخے اور بل رسیدیں دیکھیں۔", refresh: "ریفریش", loading: "صحت کے ریکارڈ لوڈ ہو رہے ہیں…", loadErrorTitle: "مریض کا ریکارڈ لوڈ نہیں ہو سکا",
+  kpiAppointments: "آنے والی اپائنٹمنٹس", kpiQueue: "فعال قطار ٹوکن", kpiPrescriptions: "حتمی نسخے", kpiOutstanding: "بقایا رقم", nextAppointmentTitle: "اگلی طے شدہ اپائنٹمنٹ", activeTokenTitle: "آج کا قطار ٹوکن", noUpcomingAppointment: "کوئی آنے والی تصدیق شدہ اپائنٹمنٹ نہیں۔", noActiveToken: "آج کے لیے فعال قطار ٹوکن جاری نہیں ہوا۔",
+  openHealthProgress: "صحت کی پیش رفت", openInsurance: "انشورنس کی معلومات", openReception: "ریسیپشن سے رابطہ",
+  contactChannelsNote: "اس پیش نظارہ کے لیے تصدیق شدہ ریسیپشن فون اور ای میل موجود نہیں۔ نیچے ڈیمو درخواست فارم استعمال کریں۔",
+  callReception: "ریسیپشن کو کال کریں", emailReception: "ریسیپشن کو ای میل کریں",
+  profileTitle: "میری پروفائل اور صحت شناخت", editContact: "موبائل اور پتہ ترمیم کریں", saveContact: "ڈیمو تبدیلیاں محفوظ کریں", cancelEdit: "منسوخ کریں", demoEditNote: "یہ تبدیلیاں صرف اسی پیش نظارہ سیشن میں محفوظ ہوتی ہیں۔", nameField: "پورا نام", dobAgeField: "تاریخ پیدائش / عمر", sexField: "جنس", bloodField: "بلڈ گروپ", phoneField: "رجسٹرڈ موبائل", emailField: "ای میل", addressField: "پتہ", languageField: "پسندیدہ زبان", registeredAtField: "رجسٹریشن کی تاریخ (IST)", notRecorded: "درج نہیں",
+  appointmentsTitle: "میری اپائنٹمنٹس", appointmentsEmpty: "پروفائل پر ابھی کوئی اپائنٹمنٹ درج نہیں۔", requestHeading: "اپائنٹمنٹ کی درخواست", requestNotice: "درخواست ریسیپشن کی منظوری تک زیرِ التوا رہے گی۔", requestDoctor: "ڈاکٹر اور شعبہ", requestDate: "پسندیدہ تاریخ (IST)", requestVisitType: "ملاقات کی قسم", requestSlots: "دستیاب اوقات (IST)", requestRemarks: "علامات / وجہ (اختیاری)", submitRequestBtn: "اپائنٹمنٹ درخواست بھیجیں", submittingRequestBtn: "بھیجا جا رہا ہے…", cancelSelfBtn: "منسوخ کریں", cancelReasonPrompt: "منسوخی کی وجہ", confirmCancelSelfBtn: "منسوخی کی تصدیق",
+  queueTitle: "میری قطار کی حالت", queueEmpty: "آپ کی پروفائل پر کوئی قطار ٹوکن جاری نہیں ہوا۔", prescriptionsTitle: "میرے حتمی نسخے", prescriptionsEmpty: "ابھی کوئی حتمی نسخہ دستیاب نہیں۔", nonFormularyBadge: "غیر فہرستی", nfReasonPrefix: "وجہ", downloadPdf: "PDF ڈاؤن لوڈ", downloading: "PDF تیار ہو رہا ہے…", invoicesTitle: "میرے حتمی بل", invoicesEmpty: "کوئی حتمی بل درج نہیں۔", paymentsTitle: "میری ادائیگیاں اور رسیدیں", paymentsEmpty: "ابھی کوئی مکمل ادائیگی یا رسید درج نہیں۔", downloadInvoicePdf: "بل PDF", downloadReceiptPdf: "رسید PDF",
+  helpTitle: "ہسپتال مدد اور معاونت", helpHospital: "لکشمی کشور سپر اسپیشلٹی ہسپتال", helpLocation: "آندھرا پردیش، بھارت", helpGuidance: "نئی بکنگ، پروفائل کی درستگی، تشخیصی سوالات یا ادائیگی کی مدد کے لیے ریسیپشن یا بلنگ ڈیسک سے رابطہ کریں۔", helpPortalNote: "یہاں صرف حتمی نسخے، بل اور مکمل ادائیگی کی رسیدیں دکھائی جاتی ہیں۔", publicSiteLink: "ہسپتال کی عوامی ویب سائٹ دیکھیں", unavailableNoticeTitle: "ہسپتال کاؤنٹر پر دستیاب خدمات", unavailableNoticeBody: "آن لائن ادائیگیاں اور داخلے کے ریکارڈ کاؤنٹر پر دستیاب ہیں۔ اپائنٹمنٹ درخواستیں اور جاری شدہ رپورٹیں پورٹل میں ہیں۔",
+} satisfies Partial<typeof TEXT.en>;
+
 function todayIstIso(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -235,12 +278,18 @@ export function PatientPortalWorkspace({
 }: {
   portal: V4PortalMeta;
   activeTab: string;
-  language?: UiLanguage;
+  language?: DashboardLanguage;
   onNavigateTab?: (tab: string) => void;
 }) {
   const { language: ctxLang } = useI18n();
-  const lang = language ?? ctxLang;
-  const t = TEXT[lang];
+  const lang: DashboardLanguage = language ?? (ctxLang === "te" ? "te" : "en");
+  const t = { ...TEXT[lang === "te" ? "te" : "en"], ...(lang === "hi" ? PATIENT_HI : lang === "ur" ? PATIENT_UR : {}) };
+  const [editingContact, setEditingContact] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [addressDraft, setAddressDraft] = useState("");
+  const [phoneOverride, setPhoneOverride] = useState<string | null>(null);
+  const [addressOverride, setAddressOverride] = useState<string | null>(null);
+  const [contactSaved, setContactSaved] = useState(false);
 
   const [overview, setOverview] = useState<PatientPortalOverview | null>(null);
   const [appointments, setAppointments] = useState<PatientPortalAppointment[] | null>(null);
@@ -469,70 +518,24 @@ export function PatientPortalWorkspace({
 
       {activeTab === "Overview" && (
         <>
-          <section
-            className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 text-white"
-            style={{ "--nc-accent": portal.accent } as CSSProperties}
-          >
-            <div className="max-w-2xl space-y-2">
-              <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-                {t.eyebrow}
-              </small>
-              <h2 className="text-2xl font-bold">
-                {profile
-                  ? `${t.welcomePrefix} ${profile.full_name}`
-                  : portal.name}
-              </h2>
-              {profile && (
-                <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
-                  <span>{t.uhidLabel}:</span>
-                  <span className="font-mono">{profile.uhid}</span>
-                </div>
-              )}
-              <p className="text-sm text-[#e1f6f6]">{t.heroDesc}</p>
-              <div className="pt-2 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={loading}
-                  onClick={() => void loadData()}
-                >
-                  <RefreshCw
-                    className={`mr-1.5 h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                  {t.refresh}
-                </Button>
-                {onNavigateTab && (
-                  <>
-                    <Button type="button" onClick={() => onNavigateTab("Appointments")}>
-                      {t.openAppointments}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => onNavigateTab("Prescriptions")}
-                    >
-                      {t.openPrescriptions}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => onNavigateTab("Bills & Receipts")}
-                    >
-                      {t.openBills}
-                    </Button>
-                  </>
-                )}
-              </div>
+          <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">{t.eyebrow}</p>
+              <h2 className="text-xl font-bold text-ink">{profile ? `${t.welcomePrefix} ${profile.full_name}` : portal.name}</h2>
+              {profile && <p className="text-sm text-muted">{t.uhidLabel}: <span className="font-mono">{profile.uhid}</span></p>}
+              <p className="text-sm text-muted">{t.heroDesc}</p>
             </div>
-            <PortalArt portal={portal} />
-          </section>
+            <Button type="button" variant="secondary" disabled={loading} onClick={() => void loadData()}>
+              <RefreshCw className={`mr-1.5 h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              {t.refresh}
+            </Button>
+          </Card>
 
           {loading ? (
             <LoadingState message={t.loading} />
           ) : overview ? (
             <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Card className="space-y-1 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted">
                     {t.kpiAppointments}
@@ -555,14 +558,6 @@ export function PatientPortalWorkspace({
                   </p>
                   <p className="text-2xl font-bold text-ink">
                     {overview.finalized_prescriptions_count}
-                  </p>
-                </Card>
-                <Card className="space-y-1 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                    {t.kpiOutstanding}
-                  </p>
-                  <p className="text-2xl font-bold text-ink">
-                    <CurrencyDisplay amount={overview.outstanding_balance_inr} />
                   </p>
                 </Card>
               </div>
@@ -627,6 +622,10 @@ export function PatientPortalWorkspace({
                   )}
                 </Card>
               </div>
+              {onNavigateTab && <div className="flex flex-wrap gap-2">
+                <Button type="button" onClick={() => onNavigateTab("Appointments")}>{t.openAppointments}</Button>
+                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Help & Contact")}>{t.openReception}</Button>
+              </div>}
             </>
           ) : null}
         </>
@@ -639,7 +638,7 @@ export function PatientPortalWorkspace({
               <UserIcon className="h-5 w-5 text-primary" aria-hidden="true" />
               {t.profileTitle}
             </h2>
-            {profile && <StatusBadge label={profile.uhid} tone="ok" />}
+            {profile && <div className="flex items-center gap-2"><StatusBadge label={profile.uhid} tone="ok" /><Button type="button" variant="secondary" onClick={() => { setPhoneDraft(phoneOverride ?? profile.phone ?? ""); setAddressDraft(addressOverride ?? [profile.address_line, profile.village, profile.district, profile.state].filter(Boolean).join(", ")); setEditingContact((value) => !value); setContactSaved(false); }}>{editingContact ? t.cancelEdit : t.editContact}</Button></div>}
           </div>
           {loading ? (
             <LoadingState message={t.loading} />
@@ -670,7 +669,7 @@ export function PatientPortalWorkspace({
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase text-muted">{t.phoneField}</dt>
-                <dd className="mt-0.5 text-ink">{profile.phone ?? t.notRecorded}</dd>
+                {editingContact ? <input className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" type="tel" maxLength={20} aria-label={t.phoneField} value={phoneDraft} onChange={(event) => setPhoneDraft(event.target.value)} /> : <dd className="mt-0.5 text-ink">{phoneOverride ?? profile.phone ?? t.notRecorded}</dd>}
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase text-muted">{t.emailField}</dt>
@@ -678,11 +677,7 @@ export function PatientPortalWorkspace({
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase text-muted">{t.addressField}</dt>
-                <dd className="mt-0.5 text-ink">
-                  {[profile.address_line, profile.village, profile.district, profile.state]
-                    .filter(Boolean)
-                    .join(", ") || t.notRecorded}
-                </dd>
+                {editingContact ? <textarea className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" rows={2} maxLength={300} aria-label={t.addressField} value={addressDraft} onChange={(event) => setAddressDraft(event.target.value)} /> : <dd className="mt-0.5 text-ink">{addressOverride ?? ([profile.address_line, profile.village, profile.district, profile.state].filter(Boolean).join(", ") || t.notRecorded)}</dd>}
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase text-muted">{t.languageField}</dt>
@@ -696,6 +691,8 @@ export function PatientPortalWorkspace({
               </div>
             </dl>
           ) : null}
+          {editingContact && <div className="space-y-2 border-t border-line pt-4"><p className="text-xs text-muted">{t.demoEditNote}</p><Button type="button" onClick={() => { setPhoneOverride(phoneDraft.trim()); setAddressOverride(addressDraft.trim()); setEditingContact(false); setContactSaved(true); }}>{t.saveContact}</Button></div>}
+          {contactSaved && <p role="status" className="text-sm text-emerald-700">{t.demoEditNote}</p>}
         </Card>
       )}
 
@@ -1031,10 +1028,10 @@ export function PatientPortalWorkspace({
           {prescriptionCount > 25 && (
             <div className="flex items-center gap-2">
               <Button variant="secondary" disabled={loading || prescriptionLoading || prescriptionPage === 1}
-                onClick={() => void loadPrescriptionPage(prescriptionPage - 1)}>{lang === "te" ? "మునుపటి" : "Previous"}</Button>
+                onClick={() => void loadPrescriptionPage(prescriptionPage - 1)}>{lang === "te" ? "మునుపటి" : lang === "hi" ? "पिछला" : lang === "ur" ? "پچھلا" : "Previous"}</Button>
               <span className="text-sm">{prescriptionPage} / {Math.ceil(prescriptionCount / 25)}</span>
               <Button variant="secondary" disabled={loading || prescriptionLoading || prescriptionPage * 25 >= prescriptionCount}
-                onClick={() => void loadPrescriptionPage(prescriptionPage + 1)}>{lang === "te" ? "తదుపరి" : "Next"}</Button>
+                onClick={() => void loadPrescriptionPage(prescriptionPage + 1)}>{lang === "te" ? "తదుపరి" : lang === "hi" ? "अगला" : lang === "ur" ? "اگلا" : "Next"}</Button>
             </div>
           )}
         </Card>
@@ -1044,12 +1041,12 @@ export function PatientPortalWorkspace({
         <Card className="space-y-4 p-6">
           <h2 className="text-lg font-bold text-ink flex items-center gap-2">
             <FileText className="h-5 w-5 text-primary" aria-hidden="true" />
-            Laboratory Reports
+            {getTabDisplayLabel("Laboratory Reports", lang)}
           </h2>
           {loading ? (
             <LoadingState message={t.loading} />
           ) : !labReports || labReports.length === 0 ? (
-            <EmptyState title="Laboratory Reports" description="No released laboratory reports are available." />
+            <EmptyState title={getTabDisplayLabel("Laboratory Reports", lang)} description={lang === "te" ? "విడుదలైన ల్యాబ్ నివేదికలు అందుబాటులో లేవు." : lang === "hi" ? "कोई जारी प्रयोगशाला रिपोर्ट उपलब्ध नहीं है।" : lang === "ur" ? "کوئی جاری شدہ لیبارٹری رپورٹ دستیاب نہیں۔" : "No released laboratory reports are available."} />
           ) : (
             <div className="space-y-4">
               {labReports.map((report) => (
@@ -1107,14 +1104,14 @@ export function PatientPortalWorkspace({
         <Card className="space-y-4 p-6">
           <h2 className="text-lg font-bold text-ink flex items-center gap-2">
             <FileText className="h-5 w-5 text-primary" aria-hidden="true" />
-            {lang === "te" ? "రేడియాలజీ నివేదికలు" : "Radiology Reports"}
+            {getTabDisplayLabel("Radiology Reports", lang)}
           </h2>
           {loading ? (
             <LoadingState message={t.loading} />
           ) : !radiologyReports || radiologyReports.length === 0 ? (
             <EmptyState
-              title={lang === "te" ? "రేడియాలజీ నివేదికలు" : "Radiology Reports"}
-              description={lang === "te" ? "విడుదలైన రేడియాలజీ నివేదికలు అందుబాటులో లేవు." : "No released radiology reports are available."}
+              title={getTabDisplayLabel("Radiology Reports", lang)}
+              description={lang === "te" ? "విడుదలైన రేడియాలజీ నివేదికలు అందుబాటులో లేవు." : lang === "hi" ? "कोई जारी रेडियोलॉजी रिपोर्ट उपलब्ध नहीं है।" : lang === "ur" ? "کوئی جاری شدہ ریڈیولوجی رپورٹ دستیاب نہیں۔" : "No released radiology reports are available."}
             />
           ) : (
             <div className="space-y-3">
@@ -1295,6 +1292,13 @@ export function PatientPortalWorkspace({
             <p className="text-sm leading-relaxed text-muted">{t.unavailableNoticeBody}</p>
           </Card>
         </div>
+      )}
+
+      {(activeTab === "Health Progress" || activeTab === "Insurance Information" || activeTab === "Help & Contact") && (
+        <>
+          {activeTab === "Help & Contact" && <Card className="space-y-3 p-5"><div><h2 className="text-lg font-bold text-ink">{t.helpTitle}</h2><p className="mt-1 font-medium">{t.helpHospital}</p><p className="text-sm text-muted">{t.helpLocation}</p></div><p className="text-sm text-muted">{t.contactChannelsNote}</p><div className="flex flex-wrap gap-2">{import.meta.env.VITE_HOSPITAL_RECEPTION_PHONE ? <a className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-primary" href={`tel:${String(import.meta.env.VITE_HOSPITAL_RECEPTION_PHONE).replace(/[^+\d]/g, "")}`}>{t.callReception}</a> : <Button type="button" variant="secondary" disabled>{t.callReception}</Button>}{import.meta.env.VITE_HOSPITAL_RECEPTION_EMAIL ? <a className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-primary" href={`mailto:${import.meta.env.VITE_HOSPITAL_RECEPTION_EMAIL}`}>{t.emailReception}</a> : <Button type="button" variant="secondary" disabled>{t.emailReception}</Button>}</div></Card>}
+          <PatientPortalDependencyPanel tab={activeTab} language={lang} />
+        </>
       )}
     </div>
   );

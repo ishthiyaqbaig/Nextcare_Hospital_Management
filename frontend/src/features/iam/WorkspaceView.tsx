@@ -78,9 +78,13 @@ export function WorkspaceView({
   const uiLanguageIndex = useContext(PreferencesContext)?.lang ?? 0;
   const dashboardLanguage = (["en", "te", "hi", "ur"][uiLanguageIndex] ?? "en") as DashboardLanguage;
   let portal = findPortalBySlug(slug);
-  if (portal?.slug === "patient" && (!portal.tabs.includes("Laboratory Reports") || !portal.tabs.includes("Radiology Reports"))) {
-    const reportTabs = ["Laboratory Reports", "Radiology Reports"].filter((tab) => !portal!.tabs.includes(tab));
-    portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), ...reportTabs, ...portal.tabs.slice(5)] };
+  if (portal?.slug === "patient") {
+    const tabs = portal.tabs.filter((tab) => tab !== "Help & Support" && tab !== "Contact Reception");
+    const patientAdditions = ["Laboratory Reports", "Radiology Reports", "Health Progress", "Insurance Information", "Help & Contact"]
+      .filter((tab) => !tabs.includes(tab));
+    const helpIndex = tabs.indexOf("Help & Contact");
+    tabs.splice(helpIndex < 0 ? tabs.length : helpIndex, 0, ...patientAdditions);
+    portal = { ...portal, tabs };
   }
   if (portal?.slug === "facilities" && !portal.tabs.includes("Ambulance")) {
     portal = { ...portal, tabs: [...portal.tabs, "Ambulance"] };
@@ -305,7 +309,7 @@ export function WorkspaceView({
         <PatientPortalWorkspace
           portal={portal}
           activeTab={safeActiveTab}
-          language={language}
+          language={dashboardLanguage}
           onNavigateTab={setActiveTab}
         />
       ) : portal.slug === "supply-chain" ? (

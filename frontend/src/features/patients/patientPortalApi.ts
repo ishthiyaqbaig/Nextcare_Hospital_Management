@@ -200,6 +200,39 @@ export interface PatientPortalPayment {
   notes: string;
 }
 
+export type PatientContactCategory = "appointment" | "profile" | "records" | "billing" | "other";
+export type PatientContactRequest = {
+  id: string;
+  reference: string;
+  patient_uhid: string;
+  patient_name: string;
+  category: PatientContactCategory;
+  message: string;
+  status: "received" | "under_review" | "resolved";
+  created_at: string;
+  created_at_ist: string;
+};
+export type PatientPortalCoverage = {
+  payer_name: string;
+  plan_name: string;
+  policy_number: string;
+  member_id: string;
+  status: string;
+  valid_from: string;
+  valid_to: string;
+  coverage_limit_inr: string;
+  note: string;
+};
+export type PatientHealthProgressEvent = {
+  id: string;
+  occurred_at: string;
+  category: string;
+  title: string;
+  summary: string;
+  provider: string;
+  status: string;
+};
+
 export interface PatientPortalOverview {
   profile: PatientPortalProfile;
   upcoming_appointments_count: number;
@@ -363,6 +396,39 @@ export function listPatientPortalInvoices(page = 1) {
 
 export function listPatientPortalPayments(page = 1) {
   return listPaginated<PatientPortalPayment>("/patient/payments/", page);
+}
+
+export function listPatientPortalContactRequests(page = 1) {
+  return listPaginated<PatientContactRequest>("/patient/contact-requests/", page);
+}
+
+export async function getPatientPortalCoverage() {
+  if (!isMockMode) throw new Error("Demo coverage details are available only in mock preview mode.");
+  return (await apiRequest<PatientPortalCoverage>("/patient/insurance/")).data;
+}
+
+export async function listPatientPortalHealthProgress() {
+  if (!isMockMode) throw new Error("Demo health progress is available only in mock preview mode.");
+  return (await apiRequest<PatientHealthProgressEvent[]>("/patient/health-progress/")).data;
+}
+
+export async function createPatientContactRequest(payload: { category: PatientContactCategory; message: string }) {
+  if (!isMockMode) throw new Error("Reception contact requests are available only in the connected demo preview.");
+  const response = await apiRequest<PatientContactRequest>("/patient/contact-requests/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+}
+
+export async function listReceptionPatientContactRequests() {
+  if (!isMockMode) return [] as PatientContactRequest[];
+  return (await apiRequest<PatientContactRequest[]>("/reception/patient-contact-requests/")).data;
+}
+
+export async function acknowledgeReceptionPatientContactRequest(requestId: string) {
+  if (!isMockMode) throw new Error("Reception demo inbox is available only in mock preview mode.");
+  return (await apiRequest<PatientContactRequest>(`/reception/patient-contact-requests/${encodeURIComponent(requestId)}/acknowledge/`, { method: "POST", body: JSON.stringify({}) })).data;
 }
 
 export function downloadPatientPrescriptionPdf(prescriptionId: string, download = true) {
