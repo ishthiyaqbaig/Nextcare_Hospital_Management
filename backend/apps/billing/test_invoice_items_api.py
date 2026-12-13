@@ -270,6 +270,70 @@ def test_invoice_item_list_and_create_authorization_and_totals():
 
 
 @pytest.mark.django_db
+def test_invoice_item_preserves_charge_event_traceability():
+    _, clients, users, service_code = _seed_invoice_item_context()
+    billing_client = clients["invoice-item-billing"]
+    patient_id = uuid.uuid4()
+    initial_charge = _create_pending_charge(
+        billing_client, patient_id=patient_id, service_code=service_code
+    )
+    draft_response = billing_client.post(
+        "/api/v1/billing/invoices/",
+        data={
+            "patient_id": str(patient_id),
+            "invoice_type": "OPD",
+            "charge_request_ids": [initial_charge["id"]],
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"trace-draft-{uuid.uuid4()}",
+    )
+    assert draft_response.status_code == 201, draft_response.content
+    invoice_id = draft_response.json()["data"]["id"]
+
+    event_id = uuid.uuid4()
+    source_record_id = uuid.uuid4()
+    consume_result = consume_billing_charge_requested_event(
+        {
+            "event_id": str(event_id),
+            "source_module": "FR-LAB",
+            "source_record_id": str(source_record_id),
+            "charge_key": "lab-panel",
+            "patient_id": str(patient_id),
+            "encounter_id": None,
+            "admission_id": None,
+            "service_code": service_code,
+            "description": "Traceability regression test charge",
+            "quantity": "1.000",
+            "unit_price": "0.01",
+            "discount_amount": "0.00",
+            "tax_code": None,
+            "performed_at": timezone.now().isoformat(),
+            "ordered_by_user_id": str(users["invoice-item-billing"].id),
+            "approved_by_user_id": None,
+            "idempotency_key": f"trace-event-{uuid.uuid4()}",
+            "correlation_id": str(uuid.uuid4()),
+        }
+    )
+    assert consume_result.status == "processed"
+    charge = consume_result.charge_request
+    assert charge is not None
+    assert charge.inbox_record.event_id == event_id
+
+    response = billing_client.post(
+        f"/api/v1/billing/invoices/{invoice_id}/items/",
+        data={"charge_request_id": str(charge.id)},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"trace-item-{uuid.uuid4()}",
+    )
+
+    assert response.status_code == 201, response.content
+    item = InvoiceItem.objects.get(id=response.json()["data"]["id"])
+    assert item.charge_request_id == charge.id
+    assert item.source_event_id == event_id
+    assert item.charge_request.inbox_record.event_id == event_id
+
+
+@pytest.mark.django_db
 def test_invoice_item_rejects_charge_linked_to_another_encounter_or_admission():
     _, clients, _, service_code = _seed_invoice_item_context()
     billing_client = clients["invoice-item-billing"]
