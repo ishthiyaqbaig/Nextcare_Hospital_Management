@@ -380,14 +380,7 @@ def record_inpatient_charge_internal(
             status_code=409,
         )
 
-    # Billing v1 always resolves SELF_PAY and cannot carry payer tariff identity.
     payer_cat = (admission.insurance_payer_category or "SELF_PAY").strip() or "SELF_PAY"
-    if payer_cat != "SELF_PAY":
-        raise NextCareApiError(
-            code="PAYER_BILLING_CONTRACT_REQUIRED",
-            message="Billing cannot yet honor the admission payer tariff.",
-            status_code=424,
-        )
     resolve_active_tariff(service_code=service.service_code, payer_category=payer_cat)
 
     now = timezone.now()
@@ -428,6 +421,7 @@ def record_inpatient_charge_internal(
             "patient_id": str(admission.patient_id),
             "encounter_id": str(admission.encounter_id),
             "admission_id": str(admission.id),
+            "payer_category": payer_cat,
             "service_code": service.service_code,
             "description": desc_clean,
             "quantity": qty_str,

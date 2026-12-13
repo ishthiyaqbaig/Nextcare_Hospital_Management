@@ -27,7 +27,11 @@ from apps.common.realtime import emit_workspace_event, validate_realtime_envelop
 from apps.emr.models import ClinicalNote
 from apps.iam.models import PermissionAction, RolePermission, ScopeType, User
 from apps.iam.services import active_grants_for_user, has_scoped_permission
-from apps.insurance.contracts import remaining_invoice_balance, settled_invoice_credit
+from apps.insurance.contracts import (
+    reconcile_invoice_settlement_balance,
+    remaining_invoice_balance,
+    settled_invoice_credit,
+)
 from apps.insurance.models import InsuranceClaim, InsurerMaster, InsurerType
 from apps.integration.models import IntegrationOutbox
 from apps.integration.services import schedule_outbox_dispatch
@@ -2244,6 +2248,7 @@ def settle_gov_claim(
                     settled_by=actor.user,
                     notes=(data.get("notes") or "").strip(),
                 )
+            reconcile_invoice_settlement_balance(invoice=invoice)
         except IntegrityError as exc:
             if _is_constraint(exc, "claim_id", "gov_settlements_claim_id_key"):
                 raise NextCareApiError(

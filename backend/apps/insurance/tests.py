@@ -1557,6 +1557,9 @@ def test_settled_ipd_invoice_blocks_additional_patient_payment():
         HTTP_IDEMPOTENCY_KEY="settlement-full-01",
     )
     assert response.status_code == 201, response.content
+    invoice.refresh_from_db()
+    assert invoice.balance_due == Decimal("0.00")
+    assert invoice.status == InvoiceStatus.PAID
     with pytest.raises(NextCareApiError) as denied:
         record_payment(
             invoice_id=invoice.id,

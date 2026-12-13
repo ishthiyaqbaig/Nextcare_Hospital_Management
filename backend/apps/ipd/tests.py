@@ -296,6 +296,15 @@ def _setup_ipd_env():
             "is_active": True,
         },
     )
+    Tariff.objects.get_or_create(
+        service=proc_svc,
+        payer_category="PMJAY",
+        defaults={
+            "unit_price": Decimal("325.00"),
+            "effective_from": now - timedelta(days=1),
+            "is_active": True,
+        },
+    )
 
     ward_gen = Ward.objects.create(
         hospital=hospital,
@@ -1279,17 +1288,6 @@ def test_specialty_contracts_insurance_inbox_and_zero_phi_realtime(
     )
     assert validated.id == adm_id
 
-    from apps.common.exceptions import NextCareApiError
-
-    with pytest.raises(NextCareApiError) as unsupported:
-        post_external_inpatient_charge(
-            admission_id=adm_id, service_code=env["proc_svc"].service_code,
-            charge_key="ot-proc-01", quantity=Decimal("1.000"),
-            description="Specialty bedside intervention", actor_user=env["doc_user_1"],
-        )
-    assert unsupported.value.code == "PAYER_BILLING_CONTRACT_REQUIRED"
-    assert not AdmissionChargeRecord.objects.filter(admission_id=adm_id).exists()
-    Admission.objects.filter(pk=adm_id).update(insurance_payer_category="SELF_PAY")
     chg = post_external_inpatient_charge(
         admission_id=adm_id,
         service_code=env["proc_svc"].service_code,
@@ -1299,6 +1297,12 @@ def test_specialty_contracts_insurance_inbox_and_zero_phi_realtime(
         actor_user=env["doc_user_1"],
     )
     assert chg.service_code == env["proc_svc"].service_code
+    charge_event = IntegrationOutbox.objects.get(event_id=chg.outbox_event_id)
+    assert charge_event.payload["payer_category"] == "PMJAY"
+    consumed = consume_billing_charge_requested_event(charge_event.payload)
+    assert consumed.status == "processed"
+    assert consumed.charge_request.payer_category == "PMJAY"
+    assert consumed.charge_request.unit_price == Decimal("325.00")
 
     # Insurance preauth IntegrationInbox idempotent consumption
     ins_event_id = str(uuid.uuid4())

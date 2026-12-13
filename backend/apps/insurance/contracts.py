@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
+from apps.common.exceptions import NextCareApiError
 from apps.ipd.contracts import sync_ipd_admission_preauth as sync_ipd_admission_preauth
 
 FR_INS_OUTBOX_EVENTS = (
@@ -26,7 +27,7 @@ FR_INS_REALTIME_CONTRACT = {
 
 FR_INS_PENDING_DEPENDENCY_GAPS = (
     "External Payer / TPA Gateway Adapter: No live third-party TPA/insurer portal credentials or API SDKs exist by default; external eligibility verification and electronic payer submission fail closed with HTTP 424 INSURANCE_PAYER_ADAPTER_UNAVAILABLE without fabricating insurer approvals.",
-    "Abhiram FR-FIN (apps.finance): Insurance settlements persist durably with outbox events (ins.claim.settled.v1, ins.receivable.recognized.v1, ins.invoice_reconciliation_requested.v1) for ledger consumer ingestion; direct GL journal posting fails closed with HTTP 424 FR_FIN_LEDGER_UNAVAILABLE when post_to_finance=true.",
+    "FR-FIN settlement adapter and approved account mapping are not defined: settlements persist durable INS outbox events for ingestion, while direct GL posting fails closed with HTTP 424 until a settlement-specific ledger contract is available.",
     "Developer A DocumentFile (apps.documents): Claim document metadata and canonical EMR ClinicalNote / MRD index references are supported; external DocumentFile binary attachments fail closed with HTTP 424 DOCUMENT_SERVICE_UNAVAILABLE.",
 )
 
@@ -57,7 +58,8 @@ def remaining_invoice_balance(*, invoice) -> Decimal:
 
     paid = sum(
         Payment.objects.select_for_update().filter(
-            invoice=invoice, status=PaymentStatus.COMPLETED
+            invoice=invoice,
+            status__in=(PaymentStatus.COMPLETED, PaymentStatus.REFUNDED),
         ).order_by("id").values_list("amount", flat=True)
     )
     refunded = sum(
@@ -66,6 +68,28 @@ def remaining_invoice_balance(*, invoice) -> Decimal:
         ).order_by("id").values_list("amount", flat=True)
     )
     return invoice.net_amount - paid + refunded - settled_invoice_credit(invoice_id=invoice.id)
+
+
+def reconcile_invoice_settlement_balance(*, invoice) -> Decimal:
+    """Persist payer settlements/withholding in the locked invoice's canonical balance."""
+    from apps.billing.models import InvoiceStatus
+
+    balance = remaining_invoice_balance(invoice=invoice).quantize(Decimal("0.01"))
+    if balance < Decimal("0.00"):
+        raise NextCareApiError(
+            code="INVOICE_SETTLEMENT_CREDIT_EXCEEDS_BALANCE",
+            message="Completed payer credits exceed the canonical invoice balance.",
+            status_code=409,
+        )
+    invoice.balance_due = balance
+    if balance == Decimal("0.00"):
+        invoice.status = InvoiceStatus.PAID
+    elif balance < invoice.net_amount:
+        invoice.status = InvoiceStatus.PART_PAID
+    else:
+        invoice.status = InvoiceStatus.FINAL
+    invoice.save(update_fields=["balance_due", "status", "updated_at"])
+    return balance
 
 
 def build_finance_receivable_event_payload(

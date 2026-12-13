@@ -682,6 +682,13 @@ class Command(BaseCommand):
             ("FR-PRO", "supplier_invoices", PermissionAction.APPROVE),
             ("FR-PRO", "reports", PermissionAction.VIEW),
             ("FR-SYS", "audit", PermissionAction.VIEW),
+            ("FR-SYS", "backup", PermissionAction.VIEW),
+            ("FR-SYS", "backup", PermissionAction.CREATE),
+            ("FR-SYS", "backup", PermissionAction.UPDATE),
+            ("FR-SYS", "backup", PermissionAction.CONFIGURE),
+            ("FR-SYS", "restore", PermissionAction.VIEW),
+            ("FR-SYS", "restore", PermissionAction.CREATE),
+            ("FR-SYS", "restore", PermissionAction.APPROVE),
             ("FR-HR", "employee", PermissionAction.VIEW),
             ("FR-HR", "employee", PermissionAction.CREATE),
             ("FR-HR", "employee", PermissionAction.UPDATE),
@@ -765,6 +772,16 @@ class Command(BaseCommand):
             ("FR-PRL", "payment", PermissionAction.VIEW),
             ("FR-PRL", "payment", PermissionAction.CREATE),
             ("FR-PRL", "report", PermissionAction.VIEW),
+            # FR-FIN permission catalog. Role/scope bindings remain explicit IAM configuration.
+            ("FR-FIN", "account", PermissionAction.VIEW),
+            ("FR-FIN", "account", PermissionAction.CONFIGURE),
+            ("FR-FIN", "period", PermissionAction.VIEW),
+            ("FR-FIN", "period", PermissionAction.CONFIGURE),
+            ("FR-FIN", "journal_entry", PermissionAction.VIEW),
+            ("FR-FIN", "journal_entry", PermissionAction.CREATE),
+            ("FR-FIN", "journal_entry", PermissionAction.UPDATE),
+            ("FR-FIN", "journal_entry", PermissionAction.APPROVE),
+            ("FR-FIN", "report", PermissionAction.VIEW),
             ("FR-AST", "master_data", PermissionAction.VIEW),
             ("FR-AST", "master_data", PermissionAction.CONFIGURE),
             ("FR-AST", "asset", PermissionAction.VIEW),
@@ -1022,6 +1039,10 @@ class Command(BaseCommand):
             ("R-11", ("FR-ADM", "tariff_resolve", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-BIL", "charge", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-BIL", "invoice", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-FIN", "account", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-FIN", "period", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-FIN", "journal_entry", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-11", ("FR-FIN", "report", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-PAY", "payment", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-PAY", "refund", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-11", ("FR-PAY", "refund", PermissionAction.APPROVE), ScopeType.HOSPITAL),
@@ -2352,15 +2373,20 @@ class Command(BaseCommand):
                 },
             )
             services_by_code[svc_code] = svc
-            Tariff.objects.get_or_create(
-                service=svc,
-                payer_category="SELF_PAY",
-                defaults={
-                    "unit_price": price,
-                    "effective_from": now,
-                    "is_active": True,
-                },
-            )
+            # Tariffs have no uniqueness constraint; old development databases may
+            # contain multiple rows for a service/payer pair. Reuse an existing
+            # tariff without changing financial data, and create only when absent.
+            existing_tariff = Tariff.objects.filter(
+                service=svc, payer_category="SELF_PAY"
+            ).order_by("effective_from", "id").first()
+            if existing_tariff is None:
+                Tariff.objects.create(
+                    service=svc,
+                    payer_category="SELF_PAY",
+                    unit_price=price,
+                    effective_from=now,
+                    is_active=True,
+                )
 
         # 8. Synthetic System Configuration
         SystemConfiguration.objects.get_or_create(

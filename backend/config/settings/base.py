@@ -77,6 +77,8 @@ INSTALLED_APPS = [
     "apps.payroll",
     # NextCare Asset & Equipment Management (FR-AST)
     "apps.assets",
+    # Finance general ledger and accounting boundary (FR-FIN)
+    "apps.finance.apps.FinanceConfig",
     # NextCare Dietary & Kitchen Management (FR-DIE)
     "apps.dietary",
     # NextCare Ambulance Management (FR-AMB)
@@ -628,12 +630,29 @@ CELERY_BEAT_SCHEDULE_FILENAME = (
 )
 CELERY_TASK_ROUTES = {
     "apps.billing.tasks.*": {"queue": CELERY_TASK_DEFAULT_QUEUE},
+    "apps.audit.tasks.*": {"queue": CELERY_TASK_DEFAULT_QUEUE},
 }
+FR_SYS_BACKUP_STORAGE_ALIAS = os.environ.get("NEXTCARE_FR_SYS_BACKUP_STORAGE_ALIAS", "").strip()
+FR_SYS_BACKUP_ENCRYPTION_KEY = os.environ.get("NEXTCARE_FR_SYS_BACKUP_ENCRYPTION_KEY", "")
+FR_SYS_DOCUMENT_BACKUP_SOURCES = os.environ.get("NEXTCARE_FR_SYS_DOCUMENT_BACKUP_SOURCES", "")
+FR_SYS_RESTORE_TARGETS = os.environ.get("NEXTCARE_FR_SYS_RESTORE_TARGETS", "")
+FR_SYS_OPENSSL_BINARY = os.environ.get("NEXTCARE_FR_SYS_OPENSSL_BINARY", "openssl").strip()
+FR_SYS_PG_DUMP_BINARY = os.environ.get("NEXTCARE_FR_SYS_PG_DUMP_BINARY", "pg_dump").strip()
+FR_SYS_PG_RESTORE_BINARY = os.environ.get("NEXTCARE_FR_SYS_PG_RESTORE_BINARY", "pg_restore").strip()
+FR_SYS_PSQL_BINARY = os.environ.get("NEXTCARE_FR_SYS_PSQL_BINARY", "psql").strip()
+FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS = _positive_int_env(
+    "NEXTCARE_FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS", 60
+)
 CELERY_BEAT_SCHEDULE = {
     "recover-pending-billing-charge-outbox": {
         "task": "apps.billing.tasks.consume_pending_charge_outbox",
         "schedule": float(OUTBOX_RECOVERY_INTERVAL_SECONDS),
         "kwargs": {"limit": OUTBOX_RECOVERY_BATCH_SIZE},
+        "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
+    },
+    "enqueue-due-fr-sys-backup": {
+        "task": "apps.audit.tasks.enqueue_due_fr_sys_backup",
+        "schedule": float(FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS),
         "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
     },
 }

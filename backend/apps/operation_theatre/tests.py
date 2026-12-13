@@ -1458,7 +1458,30 @@ def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu(monkeypatc
     assert env["ot_room_1"].status == OtRoomStatus.CLEANING_REQUIRED
     assert AdmissionChargeRecord.objects.filter(admission=adm).count() == 2
     assert IntegrationOutbox.objects.filter(event_type="billing.charge_requested.v1").count() >= 2
-    assert BillingChargeRequest.objects.filter(patient_id=pat.id).count() >= 0
+    # Consume both OT-originated inpatient charges through canonical FR-BIL and
+    # prove event replay cannot create a duplicate persisted charge.
+    from apps.billing.tasks import consume_pending_charge_outbox
+
+    ot_charge_events = list(
+        IntegrationOutbox.objects.filter(
+            event_type="billing.charge_requested.v1",
+            payload__source_module="FR-IPD",
+            payload__source_record_id=str(adm.id),
+            payload__charge_key__startswith="ot-",
+        ).order_by("occurred_at", "id")
+    )
+    assert len(ot_charge_events) == 2
+    for event in ot_charge_events:
+        assert consume_pending_charge_outbox(outbox_id=str(event.id))["processed"] == 1
+        assert consume_pending_charge_outbox(outbox_id=str(event.id))["processed"] == 0
+    ot_billing_charges = BillingChargeRequest.objects.filter(
+        source_module="FR-IPD",
+        source_record_id=adm.id,
+        patient_id=pat.id,
+        charge_key__startswith="ot-",
+    )
+    assert ot_billing_charges.count() == 2
+    assert all(charge.tariff_id is not None for charge in ot_billing_charges)
 
     # PACU monitoring + deferred ICU handoff check + ward discharge
     assert (

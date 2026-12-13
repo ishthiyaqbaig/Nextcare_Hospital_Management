@@ -119,6 +119,37 @@ def _create_finalized_invoice(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("persisted_balance", ["0.00", "600.00"])
+def test_pay_rejects_collection_when_invoice_balance_drifts_from_payment_history(
+    persisted_balance,
+):
+    password = _seed_pay_fixtures()
+    bil_client = _login_client("demo.billing", password, "billing")
+    _, invoice_data, _ = _create_finalized_invoice(bil_client)
+    invoice = Invoice.objects.get(id=invoice_data["id"])
+    invoice.balance_due = Decimal(persisted_balance)
+    invoice.save(update_fields=["balance_due"])
+
+    response = bil_client.post(
+        "/api/v1/payments/",
+        data={
+            "invoice_id": str(invoice.id),
+            "amount": "100.00",
+            "payment_method": "cash",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"pay-d04-drift-{uuid.uuid4()}",
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "INVOICE_BALANCE_RECONCILIATION_REQUIRED"
+    assert Payment.objects.filter(invoice=invoice).count() == 0
+    invoice.refresh_from_db()
+    assert invoice.balance_due == Decimal(persisted_balance)
+    assert invoice.status == InvoiceStatus.FINAL
+
+
+@pytest.mark.django_db(transaction=True)
 def test_pay_t01_to_t04_t14_t16_full_partial_multi_and_immutability():
     """PAY-T01..T04, PAY-T14, PAY-T16: Full/partial/multi settlements, numbers, and snapshots."""
     password = _seed_pay_fixtures()

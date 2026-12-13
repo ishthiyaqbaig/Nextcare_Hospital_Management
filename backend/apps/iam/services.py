@@ -23,6 +23,7 @@ from .models import (
     RolePermission,
     ScopeType,
     User,
+    UserRole,
     UserSession,
     Workspace,
     WorkspaceGrant,
@@ -570,27 +571,157 @@ def _emit_iam_grant_changed(
 
 def _revoke_grant_sessions(grant: WorkspaceGrant, *, reason: str) -> None:
     now = timezone.now()
-    sessions = list(
+    session_hashes = tuple(
         UserSession.objects.filter(active_grant=grant, revoked_at__isnull=True).values_list(
             "session_hash", flat=True
         )
     )
-    if not sessions:
+    if not session_hashes:
         return
     UserSession.objects.filter(active_grant=grant, revoked_at__isnull=True).update(
         revoked_at=now, revoked_reason=reason
     )
-    try:
-        channel_layer = get_channel_layer()
-        if channel_layer is not None:
-            for session_hash in sessions:
+    _schedule_session_disconnect(session_hashes)
+
+
+def _revoke_user_sessions(user: User, *, reason: str) -> None:
+    """Atomically revoke all tracked sessions and disconnect sockets after commit."""
+    now = timezone.now()
+    session_hashes = tuple(
+        UserSession.objects.filter(user=user, revoked_at__isnull=True).values_list(
+            "session_hash", flat=True
+        )
+    )
+    if not session_hashes:
+        return
+
+    UserSession.objects.filter(
+        user=user, revoked_at__isnull=True
+    ).update(revoked_at=now, revoked_reason=reason)
+
+    _schedule_session_disconnect(session_hashes)
+
+
+def _schedule_session_disconnect(session_hashes: tuple[str, ...]) -> None:
+    def disconnect_sessions():
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer is None:
+                return
+            for session_hash in session_hashes:
                 async_to_sync(channel_layer.group_send)(
                     f"session_{session_hash[:24]}",
                     {"type": "force_disconnect", "code": 4403},
                 )
-    except Exception:
-        # Session rows are already revoked in DB; realtime disconnect failure is non-fatal.
-        pass
+        except Exception:
+            # Persistent revocation is authoritative if realtime disconnect fails.
+            pass
+
+    transaction.on_commit(disconnect_sessions)
+
+
+def admin_save_user_role(
+    *,
+    actor_user: User | None,
+    user_role: UserRole,
+    active_grant: WorkspaceGrant | None = None,
+    request=None,
+) -> UserRole:
+    """Create a user-role assignment with an immutable IAM audit event."""
+    actor_role_code = _assert_iam_admin_actor(actor_user, active_grant=active_grant)
+    assert actor_user is not None
+    with transaction.atomic():
+        user_role.assigned_by = actor_user
+        user_role.save()
+        _record_audit(
+            request,
+            actor_user=actor_user,
+            actor_role_code=actor_role_code,
+            action="iam.user_role_assigned",
+            resource_type="UserRole",
+            resource_id=user_role.id,
+            outcome=AuditOutcome.SUCCESS,
+            reason=f"role:{user_role.role.code}",
+        )
+    return user_role
+
+
+def admin_revoke_user_role(
+    *,
+    actor_user: User | None,
+    user_role: UserRole,
+    active_grant: WorkspaceGrant | None = None,
+    request=None,
+) -> UserRole:
+    """Deactivate an assignment, revoke its workspace grants, and audit atomically."""
+    actor_role_code = _assert_iam_admin_actor(actor_user, active_grant=active_grant)
+    assert actor_user is not None
+    with transaction.atomic():
+        locked_role = UserRole.objects.select_for_update().select_related("role").get(
+            id=user_role.id
+        )
+        if not locked_role.is_active:
+            return locked_role
+        grants = list(
+            WorkspaceGrant.objects.select_for_update()
+            .filter(user_role=locked_role, revoked_at__isnull=True)
+            .select_related("workspace", "user_role__role", "user_role__user")
+        )
+        for grant in grants:
+            admin_save_workspace_grant(
+                actor_user=actor_user,
+                grant=grant,
+                change=True,
+                revoke=True,
+                active_grant=active_grant,
+                request=request,
+            )
+        locked_role.is_active = False
+        locked_role.save(update_fields=["is_active"])
+        _record_audit(
+            request,
+            actor_user=actor_user,
+            actor_role_code=actor_role_code,
+            action="iam.user_role_revoked",
+            resource_type="UserRole",
+            resource_id=locked_role.id,
+            outcome=AuditOutcome.SUCCESS,
+            reason=f"role:{locked_role.role.code}",
+        )
+    return locked_role
+
+
+def admin_revoke_user_session(
+    *,
+    actor_user: User | None,
+    user: User,
+    user_session: UserSession,
+    active_grant: WorkspaceGrant | None = None,
+    request=None,
+) -> UserSession:
+    """Revoke one tracked session without returning or recording its token hash."""
+    actor_role_code = _assert_iam_admin_actor(actor_user, active_grant=active_grant)
+    assert actor_user is not None
+    with transaction.atomic():
+        session = UserSession.objects.select_for_update().get(id=user_session.id, user=user)
+        if session.revoked_at is not None:
+            return session
+        session.revoked_at = timezone.now()
+        session.revoked_reason = "administrator_revocation"
+        session.save(update_fields=["revoked_at", "revoked_reason"])
+        _record_audit(
+            request,
+            actor_user=actor_user,
+            actor_role_code=actor_role_code,
+            action="iam.session_revoked",
+            resource_type="UserSession",
+            resource_id=session.id,
+            outcome=AuditOutcome.SUCCESS,
+            reason="administrator_revocation",
+        )
+        if session.session_hash:
+            _schedule_session_disconnect((session.session_hash,))
+    return session
 
 
 def admin_save_workspace_grant(
@@ -702,6 +833,12 @@ def admin_save_user_state(
             or previous_state != target_user.account_state
             or previous_is_active != target_user.is_active
         )
+        was_active = (
+            previous_is_active is True
+            or (previous_is_active is None and previous_state == AccountState.ACTIVE)
+        )
+        if was_active and not target_user.is_active:
+            _revoke_user_sessions(target_user, reason="account_deactivated")
         _record_audit(
             request,
             actor_user=actor_user,

@@ -18,6 +18,7 @@ from apps.administration.models import (
     SystemConfiguration,
     Tariff,
 )
+from apps.audit.models import AuditEvent
 from apps.billing.models import BillingChargeRequest
 from apps.billing.services import (
     LEGACY_CHARGE_KEY_COMPATIBILITY,
@@ -174,6 +175,44 @@ def test_charge_key_strict_acceptance_and_rejections():
 
 
 @pytest.mark.django_db
+def test_charge_event_rejects_values_outside_billing_decimal_field_precision():
+    _seed_service_and_tariff(service_code="PRECISION-QTY", unit_price=Decimal("1.00"))
+    quantity_payload = _build_payload(
+        service_code="PRECISION-QTY", quantity="1000000000.000"
+    )
+    quantity_overflow = consume_billing_charge_requested_event(quantity_payload)
+    assert quantity_overflow.status == "rejected"
+    assert quantity_overflow.reason_code == "VALIDATION_ERROR"
+
+    _seed_service_and_tariff(
+        service_code="PRECISION-DISCOUNT", unit_price=Decimal("1.00")
+    )
+    discount_payload = _build_payload(
+        service_code="PRECISION-DISCOUNT",
+        discount_amount="1000000000000.00",
+    )
+    discount_overflow = consume_billing_charge_requested_event(discount_payload)
+    assert discount_overflow.status == "rejected"
+    assert discount_overflow.reason_code == "VALIDATION_ERROR"
+
+    _seed_service_and_tariff(
+        service_code="PRECISION-GROSS", unit_price=Decimal("999999999999.99")
+    )
+    gross_payload = _build_payload(service_code="PRECISION-GROSS", quantity="2.000")
+    gross_overflow = consume_billing_charge_requested_event(gross_payload)
+    assert gross_overflow.status == "rejected"
+    assert gross_overflow.reason_code == "VALIDATION_ERROR"
+    tested_source_ids = [
+        quantity_payload["source_record_id"],
+        discount_payload["source_record_id"],
+        gross_payload["source_record_id"],
+    ]
+    assert not BillingChargeRequest.objects.filter(
+        source_record_id__in=tested_source_ids
+    ).exists()
+
+
+@pytest.mark.django_db
 def test_db_check_constraint_blocks_unconditional_default_or_invalid_charge_key():
     service, tariff = _seed_service_and_tariff(
         service_code="DB-CK-SVC", unit_price=Decimal("100.00")
@@ -289,6 +328,11 @@ def test_transport_dedup_event_id_and_idempotency_key_and_payload_conflict():
     assert dup_key.status == "idempotent"
     assert dup_key.deduplicated_by == "idempotency_key"
     assert dup_key.charge_request.id == first.charge_request.id
+    assert AuditEvent.objects.filter(
+        action="billing.charge.accepted",
+        module_code="FR-BIL",
+        resource_id=first.charge_request.id,
+    ).count() == 1
 
     # Different event_id, SAME idempotency_key + CONFLICTING payload -> rejected conflict
     conflict_payload = dict(base)
@@ -298,6 +342,31 @@ def test_transport_dedup_event_id_and_idempotency_key_and_payload_conflict():
     assert conflict.status == "rejected"
     assert conflict.reason_code == "IDEMPOTENCY_PAYLOAD_CONFLICT"
     assert BillingChargeRequest.objects.filter(source_record_id=src_id).count() == 1
+
+
+@pytest.mark.django_db
+def test_charge_acceptance_audit_failure_rolls_back_charge_and_processed_inbox():
+    _seed_service_and_tariff(service_code="CONS-OPD-GEN", unit_price=Decimal("500.00"))
+    payload = _build_payload()
+
+    with (
+        patch(
+            "apps.billing.services.record_audit_event",
+            side_effect=RuntimeError("audit store unavailable"),
+        ),
+        pytest.raises(RuntimeError, match="audit store unavailable"),
+    ):
+        consume_billing_charge_requested_event(payload)
+
+    assert not BillingChargeRequest.objects.filter(
+        source_record_id=uuid.UUID(payload["source_record_id"])
+    ).exists()
+    inbox = IntegrationInbox.objects.get(
+        consumer_name="FR-BIL", event_id=uuid.UUID(payload["event_id"])
+    )
+    assert inbox.status == InboxStatus.RECEIVED
+    assert "TRANSIENT_FAILURE" in inbox.failure_reason
+    assert not AuditEvent.objects.filter(resource_type="BillingChargeRequest").exists()
 
 
 @pytest.mark.django_db

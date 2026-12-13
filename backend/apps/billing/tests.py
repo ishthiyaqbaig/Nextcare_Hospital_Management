@@ -953,13 +953,17 @@ def test_billing_realtime_events_on_commit_scope_zero_phi_and_no_duplicates(sett
 
 
 @pytest.mark.django_db
-def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog):
+def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog, settings):
+    with override_settings(DEBUG=True):
+        _seed_dev_users(settings.REPO_ROOT)
+    hospital_id = Department.objects.get(code="BIL").hospital_id
     # Genuine Redis/network error is handled safely and logged as transport warning
     with patch("apps.billing.services.emit_workspace_event", side_effect=ConnectionError("redis down")):
         _safe_emit_billing_realtime(
             event_type="billing.charge.accepted",
             resource_id=str(uuid.uuid4()),
             status="pending",
+            hospital_id=hospital_id,
         )
     assert any(
         "transport failure" in rec.message for rec in caplog.records
@@ -971,6 +975,7 @@ def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog)
             event_type="billing.charge.invalid_event",
             resource_id=str(uuid.uuid4()),
             status="pending",
+            hospital_id=hospital_id,
         )
 
 

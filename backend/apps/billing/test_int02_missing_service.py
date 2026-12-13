@@ -89,6 +89,11 @@ def test_schema_validation_allows_opd_null_and_rejects_invalid_variants():
     )
     valid_int01["encounter_id"] = None
     validator.validate(valid_int01)
+    valid_payer_context = dict(valid_int01, payer_category="PMJAY")
+    validator.validate(valid_payer_context)
+    invalid_payer_context = dict(valid_int01, payer_category=" ")
+    with pytest.raises(jsonschema.ValidationError):
+        validator.validate(invalid_payer_context)
 
     valid_opd_service = _build_payload(
         source_module="FR-OPD",

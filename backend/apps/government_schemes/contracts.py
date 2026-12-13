@@ -26,7 +26,7 @@ FR_GOV_REALTIME_CONTRACT = {
 
 FR_GOV_PENDING_DEPENDENCY_GAPS = (
     "External Government Scheme Portal Gateway (PM-JAY / NHA BIS / TMS / State Aarogyasri / EHS): No official agency API credentials or signed portal adapters exist by default; external beneficiary verification and electronic portal submission fail closed with HTTP 424 GOV_EXTERNAL_PORTAL_UNAVAILABLE / FR_GOV_SERVICE_UNAVAILABLE without fabricating scheme eligibility or government package tariffs.",
-    "Abhiram FR-FIN (apps.finance): Scheme settlements record durably with outbox contracts (gov.claim.settled.v1, gov.receivable.recognized.v1, gov.invoice_reconciliation_requested.v1) for ledger ingestion; direct automated GL posting fails closed with HTTP 424 FR_FIN_LEDGER_UNAVAILABLE when post_to_finance=true.",
+    "FR-FIN settlement adapter and approved account mapping are not defined: scheme settlements persist durable GOV outbox events for ingestion, while direct GL posting fails closed with HTTP 424 until a settlement-specific ledger contract is available.",
     "Developer A DocumentFile (apps.documents): Claim document metadata and canonical EMR ClinicalNote / MRD index references are supported; external DocumentFile binary attachments fail closed with HTTP 424 DOCUMENT_SERVICE_UNAVAILABLE.",
 )
 

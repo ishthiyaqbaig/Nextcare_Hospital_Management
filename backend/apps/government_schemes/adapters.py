@@ -36,13 +36,12 @@ def assert_document_file_available_for_external_attachment() -> None:
 
 
 def assert_finance_posting_available() -> None:
-    """Fail closed with HTTP 424 until Abhiram FR-FIN (apps.finance) ledger posting exists."""
-    if not django_apps.is_installed("apps.finance"):
-        raise NextCareApiError(
-            code="FR_FIN_LEDGER_UNAVAILABLE",
-            message=(
-                "Automated Finance & Accounting ledger posting requires FR-FIN (apps.finance), "
-                "which is not yet available."
-            ),
-            status_code=424,
-        )
+    """Fail closed while settlement-to-ledger posting and account mapping remain unwired."""
+    raise NextCareApiError(
+        code="FR_FIN_LEDGER_UNAVAILABLE",
+        message=(
+            "Automated settlement posting requires an integrated FR-FIN claim settlement "
+            "consumer and approved account mapping; the general ledger module does not define it."
+        ),
+        status_code=424,
+    )

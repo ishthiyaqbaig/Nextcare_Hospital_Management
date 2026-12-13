@@ -325,6 +325,95 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/admin/hospital-profile/:
+    get:
+      operationId: api_v1_admin_hospital_profile_retrieve
+      summary: Get active hospital profile
+      tags:
+      - Administration
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HospitalProfile'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_admin_hospital_profile_partial_update
+      summary: Update active hospital profile contact and address fields
+      tags:
+      - Administration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedHospitalProfilePatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedHospitalProfilePatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedHospitalProfilePatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HospitalProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/admin/service-catalog/:
     get:
       operationId: api_v1_admin_service_catalog_list
@@ -4043,6 +4132,149 @@ paths:
               schema:
                 $ref: '#/components/schemas/ShiftDefinition'
           description: ''
+  /api/v1/audit/backups/:
+    get:
+      operationId: api_v1_audit_backups_list
+      summary: List encrypted system backup history
+      tags:
+      - FR-SYS Backup
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SystemBackupRun'
+          description: ''
+    post:
+      operationId: api_v1_audit_backups_create
+      summary: Queue an encrypted system backup
+      tags:
+      - FR-SYS Backup
+      security:
+      - cookieAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemBackupRun'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/audit/backups/{backup_id}/verify/:
+    post:
+      operationId: api_v1_audit_backups_verify_create
+      summary: Queue checksum, authentication and archive verification
+      parameters:
+      - in: path
+        name: backup_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-SYS Backup
+      security:
+      - cookieAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/audit/backups/schedule/:
+    get:
+      operationId: api_v1_audit_backups_schedule_retrieve
+      summary: Read the configured system backup schedule
+      tags:
+      - FR-SYS Backup
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemBackupSchedule'
+          description: ''
+    put:
+      operationId: api_v1_audit_backups_schedule_update
+      summary: Configure or disable scheduled backups
+      tags:
+      - FR-SYS Backup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemBackupScheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SystemBackupScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SystemBackupScheduleRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemBackupSchedule'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/audit/events/:
     get:
       operationId: api_v1_audit_events_list
@@ -4101,6 +4333,194 @@ paths:
                 additionalProperties: {}
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/audit/restores/:
+    get:
+      operationId: api_v1_audit_restores_list
+      summary: List controlled restore requests
+      tags:
+      - FR-SYS Backup
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SystemRestoreRequest'
+          description: ''
+    post:
+      operationId: api_v1_audit_restores_create
+      summary: Request restore to an allowlisted isolated target
+      tags:
+      - FR-SYS Backup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreRequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreRequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreRequestCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemRestoreRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/audit/restores/{restore_id}/approve/:
+    post:
+      operationId: api_v1_audit_restores_approve_create
+      summary: Approve a restore with independent reviewer authorization
+      parameters:
+      - in: path
+        name: restore_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-SYS Backup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemRestoreRequest'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/audit/restores/{restore_id}/reject/:
+    post:
+      operationId: api_v1_audit_restores_reject_create
+      summary: Reject a pending restore request
+      parameters:
+      - in: path
+        name: restore_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - FR-SYS Backup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SystemRestoreDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemRestoreRequest'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -5517,6 +5937,13 @@ paths:
     get:
       operationId: api_v1_billing_invoices_list
       summary: List billing invoices
+      parameters:
+      - in: query
+        name: outstanding_only
+        schema:
+          type: boolean
+        description: When true, return only final or part-paid invoices with a positive
+          balance_due.
       tags:
       - Billing
       security:
@@ -5744,6 +6171,183 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvoiceDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/billing/invoices/{invoice_id}/history/:
+    get:
+      operationId: api_v1_billing_invoices_history_retrieve
+      summary: List redacted invoice lifecycle and line-item history
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - Billing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingInvoiceHistoryResponse'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/billing/invoices/{invoice_id}/items/:
+    get:
+      operationId: api_v1_billing_invoice_items_list
+      summary: List invoice line items
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InvoiceItem'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_billing_invoice_items_create
+      summary: Add an approved pending charge to a draft invoice
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceItemAddRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InvoiceItemAddRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InvoiceItemAddRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceItem'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceItem'
           description: ''
         '400':
           content:
@@ -8990,6 +9594,313 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/finance/accounts/:
+    get:
+      operationId: api_v1_finance_accounts_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+    post:
+      operationId: api_v1_finance_accounts_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinanceAccountRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FinanceAccountRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FinanceAccountRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+  /api/v1/finance/accounts/{account_id}/:
+    get:
+      operationId: api_v1_finance_accounts_retrieve
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+    patch:
+      operationId: api_v1_finance_accounts_partial_update
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedFinanceAccountPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedFinanceAccountPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedFinanceAccountPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+  /api/v1/finance/journal-entries/:
+    get:
+      operationId: api_v1_finance_journal_entries_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JournalEntry'
+          description: ''
+    post:
+      operationId: api_v1_finance_journal_entries_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JournalEntryCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/JournalEntryCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/JournalEntryCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/journal-entries/{entry_id}/:
+    patch:
+      operationId: api_v1_finance_journal_entries_partial_update
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedJournalEntryUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedJournalEntryUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedJournalEntryUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/journal-entries/{entry_id}/post/:
+    post:
+      operationId: api_v1_finance_journal_entries_post_create
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/ledger/{account_id}/:
+    get:
+      operationId: api_v1_finance_ledger_retrieve
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/finance/payroll-batches/{batch_id}/post/:
+    post:
+      operationId: api_v1_finance_payroll_batches_post_create
+      parameters:
+      - in: path
+        name: batch_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/periods/:
+    get:
+      operationId: api_v1_finance_periods_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FinancialPeriod'
+          description: ''
+    post:
+      operationId: api_v1_finance_periods_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinancialPeriodRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FinancialPeriodRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FinancialPeriodRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialPeriod'
+          description: ''
+  /api/v1/finance/periods/{period_id}/close/:
+    post:
+      operationId: api_v1_finance_periods_close_create
+      parameters:
+      - in: path
+        name: period_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialPeriod'
+          description: ''
+  /api/v1/finance/trial-balance/:
+    get:
+      operationId: api_v1_finance_trial_balance_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/government-schemes/authorizations/:
     get:
       operationId: api_v1_government_schemes_authorizations_list
@@ -11865,6 +12776,639 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RoleCatalog'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/:
+    get:
+      operationId: api_v1_iam_users_list
+      description: List user profiles only for an authorized Administration IAM administrator.
+      summary: List IAM user profiles
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_iam_users_create
+      description: List user profiles only for an authorized Administration IAM administrator.
+      summary: Create an invited IAM staff identity
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/:
+    get:
+      operationId: api_v1_iam_users_retrieve
+      description: Read or safely update one IAM user without exposing credentials
+        or grants.
+      summary: Get IAM user profile
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_iam_users_partial_update
+      description: Read or safely update one IAM user without exposing credentials
+        or grants.
+      summary: Update safe IAM user profile or account state
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserProfilePatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserProfilePatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserProfilePatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/roles/:
+    get:
+      operationId: api_v1_iam_users_roles_list
+      summary: List IAM role assignments for a user
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserRoleAssignmentSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_iam_users_roles_create
+      summary: Assign an IAM role to a user
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRoleAssignmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserRoleAssignmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserRoleAssignmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRoleAssignmentSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/roles/{user_role_id}/:
+    delete:
+      operationId: api_v1_iam_users_roles_destroy
+      summary: Remove an IAM role assignment from a user
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRoleAssignmentSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/roles/{user_role_id}/workspaces/:
+    get:
+      operationId: api_v1_iam_users_roles_workspaces_list
+      summary: List workspace grants for a user-role assignment
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminWorkspaceGrantSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_iam_users_roles_workspaces_create
+      summary: Grant a workspace to a user-role assignment
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceGrantCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WorkspaceGrantCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WorkspaceGrantCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminWorkspaceGrantSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/roles/{user_role_id}/workspaces/{grant_id}/:
+    delete:
+      operationId: api_v1_iam_users_roles_workspaces_destroy
+      summary: Revoke a user workspace grant
+      parameters:
+      - in: path
+        name: grant_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminWorkspaceGrantSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/sessions/:
+    get:
+      operationId: api_v1_iam_users_sessions_list
+      summary: List a user's tracked sessions without exposing token secrets
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSessionSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/sessions/{session_id}/revoke/:
+    post:
+      operationId: api_v1_iam_users_sessions_revoke_create
+      summary: Revoke a user's tracked session
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSessionSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/workspaces/:
+    get:
+      operationId: api_v1_iam_workspaces_list
+      summary: List workspaces eligible for an IAM access grant
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminWorkspaceCatalog'
           description: ''
         '401':
           content:
@@ -43247,6 +44791,20 @@ components:
         * `low` - Low
         * `high` - High
         * `critical` - Critical
+    AccountTypeEnum:
+      enum:
+      - asset
+      - liability
+      - equity
+      - revenue
+      - expense
+      type: string
+      description: |-
+        * `asset` - Asset
+        * `liability` - Liability
+        * `equity` - Equity
+        * `revenue` - Revenue
+        * `expense` - Expense
     AccountsPayableHandoff:
       type: object
       properties:
@@ -43531,6 +45089,96 @@ components:
       - mobile_number
       - subject
       - updated_at
+    AdminWorkspaceCatalog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        portal_index:
+          type: integer
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          readOnly: true
+        audience:
+          allOf:
+          - $ref: '#/components/schemas/AdminWorkspaceCatalogAudienceEnum'
+          readOnly: true
+        requires_grant:
+          type: boolean
+          readOnly: true
+      required:
+      - audience
+      - id
+      - name
+      - portal_index
+      - requires_grant
+      - slug
+    AdminWorkspaceCatalogAudienceEnum:
+      enum:
+      - staff
+      - patient
+      - public
+      type: string
+      description: |-
+        * `staff` - Staff
+        * `patient` - Patient
+        * `public` - Public
+    AdminWorkspaceGrantSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        workspace:
+          type: string
+          format: uuid
+          readOnly: true
+        workspace_slug:
+          type: string
+          readOnly: true
+        workspace_name:
+          type: string
+          readOnly: true
+        valid_from:
+          type: string
+          format: date-time
+          readOnly: true
+        valid_until:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        approved_by:
+          type: string
+          format: uuid
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_by
+      - created_at
+      - id
+      - revoked_at
+      - valid_from
+      - valid_until
+      - workspace
+      - workspace_name
+      - workspace_slug
     Admission:
       type: object
       properties:
@@ -47213,14 +48861,6 @@ components:
       - total_overtime_minutes
       - total_worked_minutes
       - week_off_days
-    AudienceEnum:
-      enum:
-      - patient
-      - staff
-      type: string
-      description: |-
-        * `patient` - patient
-        * `staff` - staff
     AuditEventRead:
       type: object
       description: PHI-safe, redacted read serializer for Administration Audit Trail
@@ -48137,6 +49777,77 @@ components:
         * `invoiced` - Invoiced
         * `reversed` - Reversed
         * `on_hold_tariff` - On Hold (Tariff)
+    BillingInvoiceHistoryLinks:
+      type: object
+      properties:
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+      required:
+      - next
+      - previous
+    BillingInvoiceHistoryMeta:
+      type: object
+      properties:
+        request_id:
+          type: string
+          format: uuid
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        pagination:
+          $ref: '#/components/schemas/BillingInvoiceHistoryPagination'
+      required:
+      - pagination
+      - request_id
+      - timestamp
+    BillingInvoiceHistoryPagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        page_size:
+          type: integer
+        count:
+          type: integer
+        total_pages:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+      required:
+      - count
+      - next
+      - page
+      - page_size
+      - previous
+      - total_pages
+    BillingInvoiceHistoryResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEventRead'
+        meta:
+          $ref: '#/components/schemas/BillingInvoiceHistoryMeta'
+        links:
+          $ref: '#/components/schemas/BillingInvoiceHistoryLinks'
+      required:
+      - data
+      - links
+      - meta
     BillingInvoiceStatusEnum:
       enum:
       - draft
@@ -49399,9 +51110,15 @@ components:
           $ref: '#/components/schemas/PaymentMethodSummary'
         upi:
           $ref: '#/components/schemas/PaymentMethodSummary'
+        bank_transfer:
+          $ref: '#/components/schemas/PaymentMethodSummary'
+        cheque:
+          $ref: '#/components/schemas/PaymentMethodSummary'
       required:
+      - bank_transfer
       - card
       - cash
+      - cheque
       - upi
     ComChannelEnum:
       enum:
@@ -55350,6 +57067,141 @@ components:
         * `verified` - verified
         * `rejected` - rejected
         * `additional_documentation` - additional_documentation
+    FinanceAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 200
+        account_type:
+          $ref: '#/components/schemas/AccountTypeEnum'
+        parent:
+          type: string
+          format: uuid
+          nullable: true
+        is_postable:
+          type: boolean
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - account_type
+      - code
+      - created_at
+      - id
+      - name
+      - updated_at
+    FinanceAccountRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        account_type:
+          $ref: '#/components/schemas/AccountTypeEnum'
+        parent:
+          type: string
+          format: uuid
+          nullable: true
+        is_postable:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - account_type
+      - code
+      - name
+    FinancialPeriod:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        status:
+          allOf:
+          - $ref: '#/components/schemas/FinancialPeriodStatusEnum'
+          readOnly: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        closed_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - closed_at
+      - closed_by_id
+      - created_at
+      - ends_on
+      - id
+      - is_active
+      - name
+      - starts_on
+      - status
+    FinancialPeriodRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+      required:
+      - ends_on
+      - name
+      - starts_on
+    FinancialPeriodStatusEnum:
+      enum:
+      - open
+      - closed
+      type: string
+      description: |-
+        * `open` - Open
+        * `closed` - Closed
     FoodQualityInspection:
       type: object
       properties:
@@ -57803,6 +59655,65 @@ components:
       required:
       - message
       - title
+    HospitalProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_code:
+          type: string
+          readOnly: true
+        hospital_name:
+          type: string
+          readOnly: true
+        registration_number:
+          type: string
+          readOnly: true
+        address_line:
+          type: string
+          readOnly: true
+        district:
+          type: string
+          readOnly: true
+        state:
+          type: string
+          readOnly: true
+        pin_code:
+          type: string
+          readOnly: true
+        contact_number:
+          type: string
+          readOnly: true
+        emergency_number:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        website:
+          type: string
+          format: uri
+          readOnly: true
+        tax_registration:
+          type: string
+          readOnly: true
+      required:
+      - address_line
+      - contact_number
+      - district
+      - email
+      - emergency_number
+      - hospital_code
+      - hospital_name
+      - id
+      - pin_code
+      - registration_number
+      - state
+      - tax_registration
+      - website
     HousekeepingIncident:
       type: object
       properties:
@@ -59703,6 +61614,14 @@ components:
         * `unverified` - Unverified
         * `verified` - Verified
         * `merged` - Merged
+    IdentityTypeEnum:
+      enum:
+      - staff
+      - patient
+      type: string
+      description: |-
+        * `staff` - Staff
+        * `patient` - Patient
     ImagingModality:
       type: object
       properties:
@@ -62533,6 +64452,15 @@ components:
       - quantity
       - service_code
       - unit_price
+    InvoiceItemAddRequest:
+      type: object
+      description: Attach one already-priced pending charge to an existing draft invoice.
+      properties:
+        charge_request_id:
+          type: string
+          format: uuid
+      required:
+      - charge_request_id
     InvoiceList:
       type: object
       properties:
@@ -62659,6 +64587,159 @@ components:
         * `consultant_review` - Specialist Consultation Review
         * `clinical_progress` - Clinical Progress Note
         * `procedure_note` - Inpatient Procedure Note
+    JournalEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        entry_number:
+          type: string
+          maxLength: 80
+        period:
+          type: string
+          format: uuid
+        entry_date:
+          type: string
+          format: date
+        description:
+          type: string
+          maxLength: 500
+        source_system:
+          type: string
+          maxLength: 60
+        source_reference:
+          type: string
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/JournalEntryStatusEnum'
+        total_debit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        total_credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - description
+      - entry_date
+      - entry_number
+      - id
+      - lines
+      - period
+    JournalEntryCreateRequest:
+      type: object
+      properties:
+        entry_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        period_id:
+          type: string
+          format: uuid
+        entry_date:
+          type: string
+          format: date
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        source_system:
+          type: string
+          minLength: 1
+          default: manual
+          maxLength: 60
+        source_reference:
+          type: string
+          default: ''
+          maxLength: 160
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalLineInputRequest'
+      required:
+      - description
+      - entry_date
+      - entry_number
+      - lines
+      - period_id
+    JournalEntryStatusEnum:
+      enum:
+      - draft
+      - posted
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `posted` - Posted
+    JournalLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        account:
+          type: string
+          format: uuid
+        account_code:
+          type: string
+          readOnly: true
+        account_name:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          maxLength: 300
+        debit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - account
+      - account_code
+      - account_name
+      - id
+    JournalLineInputRequest:
+      type: object
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+          maxLength: 300
+        debit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          default: '0.00'
+        credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          default: '0.00'
+      required:
+      - account_id
     KitchenBatch:
       type: object
       properties:
@@ -72104,6 +74185,17 @@ components:
           type: string
         is_active:
           type: boolean
+    PatchedFinanceAccountPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        is_postable:
+          type: boolean
+        is_active:
+          type: boolean
     PatchedGuardianPatchRequest:
       type: object
       properties:
@@ -72140,6 +74232,42 @@ components:
           $ref: '#/components/schemas/ActiveCompletedCancelledStatusEnum'
         notes:
           type: string
+    PatchedHospitalProfilePatchRequest:
+      type: object
+      properties:
+        hospital_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        registration_number:
+          type: string
+          maxLength: 100
+        address_line:
+          type: string
+        district:
+          type: string
+          maxLength: 100
+        state:
+          type: string
+          maxLength: 100
+        pin_code:
+          type: string
+          maxLength: 12
+        contact_number:
+          type: string
+          maxLength: 20
+        emergency_number:
+          type: string
+          maxLength: 20
+        email:
+          type: string
+          format: email
+        website:
+          type: string
+          format: uri
+        tax_registration:
+          type: string
+          maxLength: 80
     PatchedHousekeepingIncidentRequest:
       type: object
       properties:
@@ -72254,6 +74382,34 @@ components:
           type: boolean
         is_active:
           type: boolean
+    PatchedJournalEntryUpdateRequest:
+      type: object
+      properties:
+        entry_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        period_id:
+          type: string
+          format: uuid
+        entry_date:
+          type: string
+          format: date
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        source_system:
+          type: string
+          minLength: 1
+          maxLength: 60
+        source_reference:
+          type: string
+          maxLength: 160
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalLineInputRequest'
     PatchedLabResultUpdateRequest:
       type: object
       properties:
@@ -73010,6 +75166,28 @@ components:
           nullable: true
         is_active:
           type: boolean
+    PatchedUserProfilePatchRequest:
+      type: object
+      description: Allow only safe profile fields and existing account-state values.
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        phone:
+          type: string
+          nullable: true
+          maxLength: 20
+        account_state:
+          $ref: '#/components/schemas/UserProfilePatchAccountStateEnum'
     PatchedWardPatchRequest:
       type: object
       properties:
@@ -75460,11 +77638,15 @@ components:
       - cash
       - card
       - upi
+      - bank_transfer
+      - cheque
       type: string
       description: |-
         * `cash` - Cash
         * `card` - Card
         * `upi` - UPI
+        * `bank_transfer` - Bank Transfer
+        * `cheque` - Cheque
     PaymentMethodSummary:
       type: object
       properties:
@@ -84906,6 +87088,239 @@ components:
       - quantity
       - requisition_line_id
       - unit_price
+    SystemBackupRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        trigger:
+          allOf:
+          - $ref: '#/components/schemas/TriggerEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SystemBackupRunStatusEnum'
+          readOnly: true
+        source_database:
+          type: string
+          readOnly: true
+        byte_size:
+          type: integer
+          readOnly: true
+          nullable: true
+        sha256:
+          type: string
+          readOnly: true
+        document_count:
+          type: integer
+          readOnly: true
+        retention_expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_verified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        verification_status:
+          type: string
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        failure_code:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - byte_size
+      - completed_at
+      - created_at
+      - document_count
+      - failure_code
+      - id
+      - last_verified_at
+      - retention_expires_at
+      - sha256
+      - source_database
+      - started_at
+      - status
+      - trigger
+      - verification_status
+    SystemBackupRunStatusEnum:
+      enum:
+      - queued
+      - running
+      - succeeded
+      - failed
+      type: string
+      description: |-
+        * `queued` - Queued
+        * `running` - Running
+        * `succeeded` - Succeeded
+        * `failed` - Failed
+    SystemBackupSchedule:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        interval_seconds:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        retention_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        next_run_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - next_run_at
+      - updated_at
+    SystemBackupScheduleRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        interval_seconds:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        retention_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+    SystemRestoreDecisionRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - reason
+    SystemRestoreRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        backup_id:
+          type: string
+          format: uuid
+          readOnly: true
+        target_key:
+          type: string
+          readOnly: true
+        requested_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+        approved_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SystemRestoreStatusEnum'
+          readOnly: true
+        approval_reason:
+          type: string
+          readOnly: true
+        requested_at:
+          type: string
+          format: date-time
+          readOnly: true
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        verification_evidence:
+          readOnly: true
+        failure_code:
+          type: string
+          readOnly: true
+      required:
+      - approval_reason
+      - approved_at
+      - approved_by_id
+      - backup_id
+      - completed_at
+      - failure_code
+      - id
+      - requested_at
+      - requested_by_id
+      - started_at
+      - status
+      - target_key
+      - verification_evidence
+    SystemRestoreRequestCreateRequest:
+      type: object
+      properties:
+        backup_id:
+          type: string
+          format: uuid
+        target_key:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - backup_id
+      - target_key
+    SystemRestoreStatusEnum:
+      enum:
+      - pending_approval
+      - approved
+      - rejected
+      - running
+      - succeeded
+      - failed
+      type: string
+      description: |-
+        * `pending_approval` - Pending Approval
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `running` - Running
+        * `succeeded` - Succeeded
+        * `failed` - Failed
     Tariff:
       type: object
       properties:
@@ -85806,6 +88221,14 @@ components:
       description: |-
         * `icu_bed_transfer` - Within-ICU Bed Transfer
         * `step_down_ward` - Step-Down Transfer to General / IPD Ward
+    TriggerEnum:
+      enum:
+      - manual
+      - scheduled
+      type: string
+      description: |-
+        * `manual` - Manual
+        * `scheduled` - Scheduled
     TripTransitionRequest:
       type: object
       properties:
@@ -85828,6 +88251,14 @@ components:
           default: ''
       required:
       - status
+    UnifiedLoginRequestAudienceEnum:
+      enum:
+      - patient
+      - staff
+      type: string
+      description: |-
+        * `patient` - patient
+        * `staff` - staff
     UnifiedLoginRequestRequest:
       type: object
       description: Email/username sign-in that lets the server select an authorised
@@ -85842,10 +88273,239 @@ components:
           writeOnly: true
           minLength: 1
         audience:
-          $ref: '#/components/schemas/AudienceEnum'
+          $ref: '#/components/schemas/UnifiedLoginRequestAudienceEnum'
       required:
       - identifier
       - password
+    UserCreateRequest:
+      type: object
+      description: Create an invited, credential-free staff identity; onboarding is
+        separate.
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          default: ''
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        phone:
+          type: string
+          nullable: true
+          maxLength: 20
+      required:
+      - first_name
+      - username
+    UserProfilePatchAccountStateEnum:
+      enum:
+      - active
+      - suspended
+      - disabled
+      type: string
+      description: |-
+        * `active` - Active
+        * `suspended` - Suspended
+        * `disabled` - Disabled
+    UserRoleAssignmentCreateRequest:
+      type: object
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - role_id
+      - valid_from
+    UserRoleAssignmentSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        role:
+          type: string
+          format: uuid
+          readOnly: true
+        role_code:
+          type: string
+          readOnly: true
+        role_name:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+          nullable: true
+        valid_from:
+          type: string
+          format: date-time
+          readOnly: true
+        valid_until:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        assigned_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_by
+      - created_at
+      - department
+      - department_name
+      - id
+      - is_active
+      - role
+      - role_code
+      - role_name
+      - valid_from
+      - valid_until
+    UserSessionSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        workspace_slug:
+          type: string
+          readOnly: true
+          nullable: true
+        auth_strength:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        last_seen_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        revoked_reason:
+          type: string
+          readOnly: true
+      required:
+      - auth_strength
+      - created_at
+      - expires_at
+      - id
+      - last_seen_at
+      - revoked_at
+      - revoked_reason
+      - workspace_slug
+    UserSummary:
+      type: object
+      description: Explicit, credential-free representation for IAM user administration.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          nullable: true
+        phone:
+          type: string
+          readOnly: true
+          nullable: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        identity_type:
+          allOf:
+          - $ref: '#/components/schemas/IdentityTypeEnum'
+          readOnly: true
+        account_state:
+          allOf:
+          - $ref: '#/components/schemas/UserSummaryAccountStateEnum'
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - account_state
+      - created_at
+      - email
+      - first_name
+      - id
+      - identity_type
+      - is_active
+      - last_name
+      - phone
+      - updated_at
+      - username
+    UserSummaryAccountStateEnum:
+      enum:
+      - invited
+      - active
+      - suspended
+      - disabled
+      type: string
+      description: |-
+        * `invited` - Invited
+        * `active` - Active
+        * `suspended` - Suspended
+        * `disabled` - Disabled
     VerificationSourceEnum:
       enum:
       - none
@@ -86654,6 +89314,22 @@ components:
           default: ''
       required:
       - work_performed
+    WorkspaceGrantCreateRequest:
+      type: object
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - valid_from
+      - workspace_id
     WorkspaceGrantSummary:
       type: object
       properties:

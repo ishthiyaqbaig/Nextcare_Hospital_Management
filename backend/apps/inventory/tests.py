@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from django.utils import timezone
@@ -1087,6 +1088,7 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
 
     from apps.common.exceptions import NextCareApiError
 
+    from . import contracts as inventory_contracts
     from .contracts import (
         consume_stock_for_ot,
         get_inventory_valuation_and_alert_summary,
@@ -1185,6 +1187,22 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
     )
     assert avail["total_available_quantity"] == "20.000"
 
+    # Pharmacy availability must exclude an otherwise in-stock expired batch.
+    pharmacy_batch = StockBatch.objects.get(
+        store_id=phm_store["id"], inventory_item_id=med_item["id"]
+    )
+    eligible_expiry = pharmacy_batch.expiry_date
+    pharmacy_batch.expiry_date = timezone.now().date() - timedelta(days=1)
+    pharmacy_batch.save(update_fields=["expiry_date"])
+    expired_avail = get_pharmacy_stock_availability(
+        hospital_id=env["hospital"].id,
+        store_id=uuid.UUID(phm_store["id"]),
+        item_code="AMOX-500",
+    )
+    assert expired_avail["total_available_quantity"] == "0.000"
+    pharmacy_batch.expiry_date = eligible_expiry
+    pharmacy_batch.save(update_fields=["expiry_date"])
+
     res_out = reserve_stock_for_pharmacy_fefo(
         hospital_id=env["hospital"].id,
         store_id=phm_store["id"],
@@ -1203,6 +1221,49 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
         reference_number="DISP-001",
     )
     assert iss_out["quantity_issued"] == "6.000"
+
+    # A failure after the locked balance update must roll back both stock and reservation.
+    rollback_reservation = reserve_stock_for_pharmacy_fefo(
+        hospital_id=env["hospital"].id,
+        store_id=uuid.UUID(phm_store["id"]),
+        item_code="AMOX-500",
+        quantity=Decimal("1.000"),
+        reference_id=uuid.uuid4(),
+        reference_number="RX-ROLLBACK-001",
+        actor_user_id=env["admin_user"].id,
+        correlation_id=uuid.uuid4(),
+    )
+    reservation_id = uuid.UUID(rollback_reservation["reservation_ids"][0])
+    pharmacy_batch.refresh_from_db()
+    from .models import StockReservation
+
+    reservation_row = StockReservation.objects.get(id=reservation_id)
+    qoh_before, reserved_before = pharmacy_batch.quantity_on_hand, pharmacy_batch.reserved_quantity
+    with monkeypatch.context() as patcher:
+        patcher.setattr(
+            inventory_contracts,
+            "_record_batch_movement",
+            Mock(side_effect=RuntimeError("simulated pharmacy movement write failure")),
+        )
+        with pytest.raises(RuntimeError, match="simulated pharmacy movement write failure"):
+            issue_reserved_stock_for_pharmacy(
+                reservation_id=reservation_id,
+                quantity=Decimal("1.000"),
+                actor_user_id=env["admin_user"].id,
+                correlation_id=uuid.uuid4(),
+            )
+    pharmacy_batch.refresh_from_db()
+    reservation_row.refresh_from_db()
+    assert pharmacy_batch.quantity_on_hand == qoh_before
+    assert pharmacy_batch.reserved_quantity == reserved_before
+    assert reservation_row.fulfilled_quantity == Decimal("0.000")
+    retry_issue = issue_reserved_stock_for_pharmacy(
+        reservation_id=reservation_id,
+        quantity=Decimal("1.000"),
+        actor_user_id=env["admin_user"].id,
+        correlation_id=uuid.uuid4(),
+    )
+    assert retry_issue["quantity_issued"] == "1.000"
 
     reversal = dict(
         idempotency_key="pharmacy-return-001",
@@ -1226,6 +1287,24 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
     with pytest.raises(NextCareApiError) as excessive:
         reverse_pharmacy_issue_contract(**reversal)
     assert excessive.value.code == "RETURN_EXCEEDS_ISSUED"
+
+    # Quarantine disposition is replay-safe and removes the returned lot from availability.
+    quarantine_return = {
+        **reversal,
+        "idempotency_key": "pharmacy-return-quarantine-001",
+        "quantity": Decimal("1.000"),
+        "disposition": "quarantine",
+        "reason": "Returned package requires inspection",
+        "correlation_id": uuid.uuid4(),
+    }
+    quarantine_result = reverse_pharmacy_issue_contract(**quarantine_return)
+    quarantine_return["correlation_id"] = uuid.uuid4()
+    assert reverse_pharmacy_issue_contract(**quarantine_return) == quarantine_result
+    assert get_pharmacy_stock_availability(
+        hospital_id=env["hospital"].id,
+        store_id=uuid.UUID(phm_store["id"]),
+        item_code="AMOX-500",
+    )["total_available_quantity"] == "0.000"
 
     # INT-04B: Live OT stock consumption + unstocked 424 fail-closed check
     ot_out = consume_stock_for_ot(
@@ -1328,6 +1407,7 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
 
 @pytest.mark.django_db(transaction=True)
 def test_inv_idempotency_rollback_concurrency_and_seed_demo(settings, monkeypatch):
+    import uuid
     from concurrent.futures import ThreadPoolExecutor
 
     from django.core.management import call_command
@@ -1457,6 +1537,73 @@ def test_inv_idempotency_rollback_concurrency_and_seed_demo(settings, monkeypatc
     rec_check = k1_c.get(f"/api/v1/inventory/reconciliation/?store_id={store['id']}")
     assert rec_check.status_code == 200
     assert _data(rec_check)["is_reconciled"] is True
+
+    # FR-PHM reservation concurrency must not allocate the same pharmacy balance twice.
+    phm_store = _data(
+        admin_c.post(
+            "/api/v1/inventory/stores/",
+            {"store_code": "CONC-PHM", "name": "Concurrent Pharmacy", "store_type": "pharmacy"},
+            format="json",
+        )
+    )
+    phm_item = _data(
+        admin_c.post(
+            "/api/v1/inventory/items/",
+            {
+                "item_code": "CONC-MED",
+                "item_name": "Concurrent test medicine",
+                "category": "Medication",
+                "unit_of_measure": "tablet",
+                "is_batch_tracked": True,
+                "is_expiry_tracked": True,
+            },
+            format="json",
+        )
+    )
+    receipt = admin_c.post(
+        "/api/v1/inventory/receipts/",
+        {
+            "store_id": phm_store["id"],
+            "inventory_item_id": phm_item["id"],
+            "batch_number": "CONC-MED-LOT",
+            "expiry_date": (timezone.now().date() + timedelta(days=60)).isoformat(),
+            "unit_cost": "1.00",
+            "quantity": "10.000",
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="conc-phm-receipt-001",
+    )
+    assert receipt.status_code == 201, _err_ctx(receipt)
+
+    from apps.common.exceptions import NextCareApiError
+    from apps.inventory.contracts import reserve_stock_for_pharmacy_fefo
+
+    def reserve_pharmacy(idx: int) -> int:
+        try:
+            reserve_stock_for_pharmacy_fefo(
+                hospital_id=env["hospital"].id,
+                store_id=uuid.UUID(phm_store["id"]),
+                item_code="CONC-MED",
+                quantity=Decimal("7.000"),
+                reference_id=uuid.uuid4(),
+                reference_number=f"RX-CONC-{idx}",
+                actor_user_id=env["admin_user"].id,
+                correlation_id=uuid.uuid4(),
+            )
+            return 201
+        except NextCareApiError as exc:
+            return exc.status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        phm_statuses = list(pool.map(reserve_pharmacy, range(2)))
+    assert phm_statuses.count(201) == 1, f"Expected one pharmacy reservation, got {phm_statuses}"
+    assert all(code in (201, 409) for code in phm_statuses)
+    pharmacy_batch = StockBatch.objects.get(
+        store_id=phm_store["id"], inventory_item_id=phm_item["id"]
+    )
+    assert pharmacy_batch.reserved_quantity == Decimal("7.000")
 
     # seed_demo idempotency + R-03 DEPARTMENT scope invariant
     with override_settings(DEBUG=True):

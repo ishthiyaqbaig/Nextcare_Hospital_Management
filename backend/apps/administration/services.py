@@ -332,6 +332,24 @@ def sequence_snapshot(seq: DocumentNumberSequence) -> dict:
     }
 
 
+def hospital_profile_snapshot(profile: HospitalProfile) -> dict:
+    return {
+        "id": str(profile.id),
+        "hospital_code": profile.hospital_code,
+        "hospital_name": profile.hospital_name,
+        "registration_number": profile.registration_number,
+        "address_line": profile.address_line,
+        "district": profile.district,
+        "state": profile.state,
+        "pin_code": profile.pin_code,
+        "contact_number": profile.contact_number,
+        "emergency_number": profile.emergency_number,
+        "email": profile.email,
+        "website": profile.website,
+        "tax_registration": profile.tax_registration,
+    }
+
+
 def _active_hospital() -> HospitalProfile:
     hospital = (
         HospitalProfile.objects.filter(is_active=True)
@@ -343,6 +361,64 @@ def _active_hospital() -> HospitalProfile:
             {"hospital": "Active HospitalProfile record must exist before creating departments."}
         )
     return hospital
+
+
+def active_hospital_for_grant(grant) -> HospitalProfile:
+    """Resolve the active hospital from the authorized grant, failing closed if ambiguous."""
+    if grant is None:
+        raise NextCareApiError(
+            code="HOSPITAL_SCOPE_REQUIRED",
+            message="A hospital-scoped Administration grant is required.",
+            status_code=403,
+        )
+
+    department = getattr(getattr(grant, "user_role", None), "department", None)
+    if department is not None:
+        hospital_id = department.hospital_id
+    else:
+        active_hospital_ids = list(
+            HospitalProfile.objects.filter(is_active=True)
+            .order_by("created_at")
+            .values_list("id", flat=True)[:2]
+        )
+        if len(active_hospital_ids) != 1:
+            raise NextCareApiError(
+                code="HOSPITAL_SCOPE_UNRESOLVED",
+                message="The active hospital scope could not be resolved.",
+                status_code=403,
+            )
+        hospital_id = active_hospital_ids[0]
+
+    hospital = HospitalProfile.objects.filter(id=hospital_id, is_active=True).first()
+    if hospital is None:
+        raise ValidationError(
+            {"hospital": "No active HospitalProfile exists for the authorized grant."}
+        )
+    return hospital
+
+
+def update_hospital_profile(*, request, hospital: HospitalProfile, validated_data: dict) -> HospitalProfile:
+    actor = request.user
+    with transaction.atomic():
+        locked = HospitalProfile.objects.select_for_update().get(id=hospital.id)
+        before = hospital_profile_snapshot(locked)
+        for field_name, value in validated_data.items():
+            setattr(locked, field_name, value)
+        locked.updated_by_id = actor.id
+        locked.full_clean()
+        locked.save()
+        after = hospital_profile_snapshot(locked)
+        record_audit_event(
+            request=request,
+            actor_user=actor,
+            action="adm.hospital_profile.updated",
+            module_code="FR-ADM",
+            resource_type="HospitalProfile",
+            resource_id=locked.id,
+            before_snapshot=before,
+            after_snapshot=after,
+        )
+    return locked
 
 
 def _sync_department_specializations(
