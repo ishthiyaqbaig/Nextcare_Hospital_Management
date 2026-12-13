@@ -1,5 +1,6 @@
 import uuid
 
+from django.apps import apps as django_apps
 from django.db.models import Q
 from django.http import HttpResponse
 from django.utils.dateparse import parse_date, parse_datetime
@@ -9,12 +10,17 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
-from apps.audit.models import AuditOutcome
+from apps.audit.models import AuditEvent, AuditOutcome
+from apps.audit.serializers import AuditEventReadSerializer
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
 from apps.common.idempotency import execute_idempotent_operation
 from apps.common.pdf import PdfBinaryRenderer
-from apps.common.queries import paginate_queryset, parse_ordering_param
+from apps.common.queries import (
+    paginate_queryset,
+    parse_bool_param,
+    parse_ordering_param,
+)
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 from apps.iam.permissions import PortalPermission, check_portal_permission
@@ -377,12 +383,30 @@ class BillingInvoiceListCreateView(APIView):
 
     @extend_schema(
         summary="List billing invoices",
+        parameters=[
+            OpenApiParameter(
+                name="outstanding_only",
+                type=bool,
+                required=False,
+                description=(
+                    "When true, return only final or part-paid invoices with a positive "
+                    "balance_due."
+                ),
+            )
+        ],
         responses={200: InvoiceListSerializer(many=True), 401: dict, 403: dict},
         tags=["Billing"],
     )
     def get(self, request):
         hospital_id = request_hospital_id(request)
         queryset = Invoice.objects.filter(hospital_id=hospital_id)
+
+        outstanding_only = parse_bool_param(request, "outstanding_only")
+        if outstanding_only:
+            queryset = queryset.filter(
+                status__in=(InvoiceStatus.FINAL, InvoiceStatus.PART_PAID),
+                balance_due__gt=0,
+            )
 
         patient_uuid = _parse_uuid_query_param(
             request.query_params.get("patient_id"), param_name="patient_id"
@@ -540,6 +564,72 @@ class BillingInvoiceDetailView(APIView):
             resource_id=invoice.id,
         )
         return api_success(InvoiceDetailSerializer(invoice).data, request=request)
+
+
+class BillingInvoiceHistoryView(APIView):
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-BIL", "invoice", PermissionAction.VIEW)]
+    allowed_workspaces = ("billing", "finance", "management")
+    allowed_role_codes = ("R-10", "R-11", "R-15")
+    audit_module_code = "FR-BIL"
+    audit_resource_type = "Invoice"
+
+    @extend_schema(
+        summary="List redacted invoice lifecycle and line-item history",
+        parameters=[
+            OpenApiParameter(name="page", type=int, required=False),
+            OpenApiParameter(name="page_size", type=int, required=False),
+        ],
+        responses={200: AuditEventReadSerializer(many=True), 401: dict, 403: dict, 404: dict},
+        tags=["Billing"],
+    )
+    def get(self, request, invoice_id):
+        hospital_id = request_hospital_id(request)
+        invoice = Invoice.objects.filter(
+            id=invoice_id, hospital_id=hospital_id
+        ).first()
+        if invoice is None:
+            _billing_resource_not_found(
+                request, resource_type="Invoice", resource_id=invoice_id
+            )
+
+        history_filter = Q(
+            module_code="FR-BIL",
+            resource_type="Invoice",
+            resource_id=invoice.id,
+            action__in=(
+                "billing.invoice.created",
+                "billing.invoice.finalized",
+                "billing.invoice.cancelled",
+            ),
+        )
+        history_filter |= Q(
+            module_code="FR-BIL",
+            resource_type="InvoiceItem",
+            action="billing.invoice_item.created",
+            after_snapshot__invoice_id=str(invoice.id),
+        )
+        if django_apps.is_installed("apps.payments"):
+            history_filter |= Q(
+                module_code="FR-PAY",
+                resource_type="Payment",
+                resource_id__in=invoice.payments.values_list("id", flat=True),
+            ) | Q(
+                module_code="FR-PAY",
+                resource_type="Refund",
+                resource_id__in=invoice.refunds.values_list("id", flat=True),
+            )
+
+        events = AuditEvent.objects.select_related("actor_user").filter(
+            history_filter
+        ).order_by("event_time", "id")
+        _audit_billing_read(
+            request,
+            action="billing.invoice.history_viewed",
+            resource_type="Invoice",
+            resource_id=invoice_id,
+        )
+        return paginate_queryset(events, request, AuditEventReadSerializer)
 
 
 class BillingInvoiceItemListCreateView(APIView):

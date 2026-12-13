@@ -279,6 +279,14 @@ def test_invoice_cancellation_lifecycle_charge_release_and_rejections():
     assert c_data["cancelled_at"] is not None
     mock_ws.assert_called_once()
     assert mock_ws.call_args.kwargs["event_type"] == "billing.invoice.cancelled"
+    history_response = bil_client.get(
+        f"/api/v1/billing/invoices/{inv_id}/history/"
+    )
+    assert history_response.status_code == 200
+    assert [row["action"] for row in history_response.json()["data"]] == [
+        "billing.invoice.created",
+        "billing.invoice.cancelled",
+    ]
 
     # Historical invoice and inactive item preserved (no hard delete) while charge is released
     inv_obj = Invoice.objects.get(id=inv_id)

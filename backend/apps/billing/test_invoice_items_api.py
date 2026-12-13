@@ -18,6 +18,7 @@ from apps.billing.models import (
     BillingChargeStatus,
     Invoice,
     InvoiceItem,
+    InvoiceStatus,
 )
 from apps.billing.services import (
     add_charge_to_draft_invoice,
@@ -37,6 +38,7 @@ from apps.iam.models import (
     WorkspaceGrant,
 )
 from apps.patients.models import Patient
+from apps.payments.models import Payment, Refund
 
 
 def _seed_invoice_item_context():
@@ -331,6 +333,140 @@ def test_invoice_item_preserves_charge_event_traceability():
     assert item.charge_request_id == charge.id
     assert item.source_event_id == event_id
     assert item.charge_request.inbox_record.event_id == event_id
+
+
+@pytest.mark.django_db
+def test_invoice_history_returns_redacted_lifecycle_and_item_events():
+    _, clients, users, service_code = _seed_invoice_item_context()
+    billing_client = clients["invoice-item-billing"]
+    finance_client = clients["invoice-item-finance"]
+    reception_client = clients["invoice-item-reception"]
+    patient_id, draft = _create_charge_and_draft(billing_client, service_code)
+    added_charge = _create_pending_charge(
+        billing_client, patient_id=patient_id, service_code=service_code
+    )
+    items_url = f"/api/v1/billing/invoices/{draft['id']}/items/"
+    add_response = billing_client.post(
+        items_url,
+        data={"charge_request_id": added_charge["id"]},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"history-item-{uuid.uuid4()}",
+    )
+    assert add_response.status_code == 201, add_response.content
+
+    finalize_response = billing_client.post(
+        f"/api/v1/billing/invoices/{draft['id']}/finalize/",
+        data={},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"history-finalize-{uuid.uuid4()}",
+    )
+    assert finalize_response.status_code == 200, finalize_response.content
+    invoice = Invoice.objects.get(id=draft["id"])
+    actor = users["invoice-item-billing"]
+    paid_at = timezone.now()
+    payment = Payment.objects.create(
+        payment_number=f"HIST-PAY-{uuid.uuid4().hex[:12].upper()}",
+        receipt_number=f"HIST-REC-{uuid.uuid4().hex[:12].upper()}",
+        invoice=invoice,
+        patient_id=patient_id,
+        payment_method="cash",
+        amount=Decimal("10.00"),
+        status="completed",
+        invoice_net_amount_snapshot=invoice.net_amount,
+        invoice_balance_before=invoice.balance_due,
+        invoice_balance_after=invoice.balance_due - Decimal("10.00"),
+        recorded_by=actor,
+        paid_at=paid_at,
+    )
+    refund = Refund.objects.create(
+        refund_number=f"HIST-REF-{uuid.uuid4().hex[:12].upper()}",
+        payment=payment,
+        invoice=invoice,
+        patient_id=patient_id,
+        amount=Decimal("5.00"),
+        reason="History regression test",
+        requested_by=actor,
+        requested_at=paid_at,
+    )
+    AuditEvent.objects.create(
+        actor_user=actor,
+        action="payment.recorded",
+        module_code="FR-PAY",
+        resource_type="Payment",
+        resource_id=payment.id,
+        outcome="success",
+    )
+    AuditEvent.objects.create(
+        actor_user=actor,
+        action="refund.requested",
+        module_code="FR-PAY",
+        resource_type="Refund",
+        resource_id=refund.id,
+        outcome="success",
+    )
+
+    history_url = f"/api/v1/billing/invoices/{draft['id']}/history/"
+    assert APIClient().get(history_url).status_code == 401
+    assert reception_client.get(history_url).status_code == 403
+    response = finance_client.get(history_url)
+
+    assert response.status_code == 200, response.content
+    events = response.json()["data"]
+    assert [event["action"] for event in events] == [
+        "billing.invoice.created",
+        "billing.invoice_item.created",
+        "billing.invoice.finalized",
+        "payment.recorded",
+        "refund.requested",
+    ]
+    assert [event["module_code"] for event in events] == [
+        "FR-BIL",
+        "FR-BIL",
+        "FR-BIL",
+        "FR-PAY",
+        "FR-PAY",
+    ]
+    assert all("before_snapshot" not in event for event in events)
+    assert all("after_snapshot" not in event for event in events)
+
+
+@pytest.mark.django_db
+def test_invoice_list_outstanding_only_filters_to_payable_positive_balances():
+    _, clients, _, service_code = _seed_invoice_item_context()
+    billing_client = clients["invoice-item-billing"]
+    invoices = []
+    for _ in range(4):
+        _, invoice = _create_charge_and_draft(billing_client, service_code)
+        invoices.append(invoice)
+
+    draft_id, final_id, part_paid_id, paid_id = (
+        invoice["id"] for invoice in invoices
+    )
+    finalize_response = billing_client.post(
+        f"/api/v1/billing/invoices/{final_id}/finalize/",
+        data={},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"outstanding-finalize-{uuid.uuid4()}",
+    )
+    assert finalize_response.status_code == 200, finalize_response.content
+    Invoice.objects.filter(id=part_paid_id).update(
+        status=InvoiceStatus.PART_PAID, balance_due=Decimal("125.00")
+    )
+    Invoice.objects.filter(id=paid_id).update(
+        status=InvoiceStatus.PAID, balance_due=Decimal("0.00")
+    )
+
+    response = billing_client.get("/api/v1/billing/invoices/?outstanding_only=true")
+    assert response.status_code == 200
+    assert {row["id"] for row in response.json()["data"]} == {
+        final_id,
+        part_paid_id,
+    }
+    assert all(Decimal(row["balance_due"]) > 0 for row in response.json()["data"])
+    assert (
+        billing_client.get("/api/v1/billing/invoices/?outstanding_only=unsure").status_code
+        == 400
+    )
 
 
 @pytest.mark.django_db
@@ -645,6 +781,12 @@ def test_billing_records_and_mutations_are_isolated_by_hospital_and_audited():
     other_items_url = f"/api/v1/billing/invoices/{invoice_b.id}/items/"
     assert client_a.get(other_invoice_url).status_code == 404
     assert client_a.get(other_items_url).status_code == 404
+    assert (
+        client_a.get(
+            f"/api/v1/billing/invoices/{invoice_b.id}/history/"
+        ).status_code
+        == 404
+    )
     assert client_a.get(f"/api/v1/billing/invoices/{invoice_b.id}/pdf/").status_code == 404
     assert client_a.post(
         other_items_url,

@@ -4219,6 +4219,12 @@ paths:
     get:
       operationId: api_v1_billing_invoices_list
       summary: List billing invoices
+      parameters:
+      - in: query
+        name: outstanding_only
+        schema:
+          type: boolean
+        description: When true, return only final or part-paid invoices with a positive balance_due.
       tags:
       - Billing
       security:
@@ -4334,6 +4340,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvoiceDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/billing/invoices/{invoice_id}/history/:
+    get:
+      operationId: api_v1_billing_invoices_history_retrieve
+      summary: List redacted invoice lifecycle and line-item history
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEventRead'
           description: ''
         '401':
           content:
