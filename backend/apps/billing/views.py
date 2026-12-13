@@ -54,6 +54,7 @@ from .serializers import (
 from .services import (
     add_charge_to_draft_invoice,
     cancel_invoice,
+    configure_outpatient_payer_selection,
     create_draft_invoice,
     create_manual_charge,
     finalize_invoice,
@@ -110,6 +111,37 @@ def _billing_resource_not_found(request, *, resource_type, resource_id):
         message="The requested billing resource was not found.",
         status_code=404,
     )
+
+
+class OutpatientPayerSelectionSerializer(serializers.Serializer):
+    self_pay = serializers.BooleanField(required=False, default=False)
+    insurance_policy_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if bool(attrs.get("self_pay")) == bool(attrs.get("insurance_policy_id")):
+            raise serializers.ValidationError("Choose exactly one explicit self-pay selection or active insurance policy.")
+        return attrs
+
+
+class OutpatientPayerSelectionView(APIView):
+    permission_classes = [PortalPermission]
+    permission_map = {"POST": [("FR-BIL", "payer_selection", PermissionAction.CONFIGURE)]}
+    allowed_workspaces = ("billing", "insurance")
+    allowed_role_codes = ("R-01", "R-10")
+    audit_module_code = "FR-BIL"
+    audit_resource_type = "OutpatientPayerSelection"
+
+    @extend_schema(request=OutpatientPayerSelectionSerializer, responses={200: dict, 400: dict, 403: dict, 422: dict}, tags=["Billing"])
+    def post(self, request, encounter_id):
+        serializer = OutpatientPayerSelectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        selection = configure_outpatient_payer_selection(
+            hospital_id=request_hospital_id(request), encounter_id=encounter_id,
+            actor_user=request.user, **serializer.validated_data,
+        )
+        return api_success({"id": str(selection.id), "encounter_id": str(selection.encounter_id),
+            "payer_category": selection.payer_category,
+            "insurance_policy_id": str(selection.insurance_policy_id) if selection.insurance_policy_id else None}, request=request)
 
 
 class BillingChargeListCreateView(APIView):

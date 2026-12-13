@@ -5933,6 +5933,60 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/billing/encounters/{encounter_id}/payer-selection/:
+    post:
+      operationId: api_v1_billing_encounters_payer_selection_create
+      parameters:
+      - in: path
+        name: encounter_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Billing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutpatientPayerSelectionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OutpatientPayerSelectionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OutpatientPayerSelectionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/billing/invoices/:
     get:
       operationId: api_v1_billing_invoices_list
@@ -9885,6 +9939,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FinancialPeriod'
+          description: ''
+  /api/v1/finance/posting-mappings/:
+    get:
+      operationId: api_v1_finance_posting_mappings_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FinancePostingMapping'
+          description: ''
+    put:
+      operationId: api_v1_finance_posting_mappings_update
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinancePostingMappingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FinancePostingMappingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FinancePostingMappingRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancePostingMapping'
           description: ''
   /api/v1/finance/trial-balance/:
     get:
@@ -35734,6 +35829,68 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/prescriptions/pharmacy-billing-mappings/:
+    get:
+      operationId: api_v1_prescriptions_pharmacy_billing_mappings_retrieve
+      tags:
+      - Pharmacy
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: api_v1_prescriptions_pharmacy_billing_mappings_update
+      tags:
+      - Pharmacy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PharmacyBillingMappingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PharmacyBillingMappingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PharmacyBillingMappingRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/procurement/ap-handoffs/:
     get:
       operationId: api_v1_procurement_ap_handoffs_list
@@ -57130,6 +57287,67 @@ components:
       - account_type
       - code
       - name
+    FinancePostingMapping:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        source_system:
+          type: string
+          maxLength: 40
+        component:
+          type: string
+          maxLength: 80
+        debit_account:
+          type: string
+          format: uuid
+        credit_account:
+          type: string
+          format: uuid
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - component
+      - created_at
+      - credit_account
+      - debit_account
+      - id
+      - source_system
+      - updated_at
+    FinancePostingMappingRequest:
+      type: object
+      properties:
+        source_system:
+          type: string
+          minLength: 1
+          maxLength: 40
+        component:
+          type: string
+          minLength: 1
+          maxLength: 80
+        debit_account:
+          type: string
+          format: uuid
+        credit_account:
+          type: string
+          format: uuid
+        is_active:
+          type: boolean
+      required:
+      - component
+      - credit_account
+      - debit_account
+      - source_system
     FinancialPeriod:
       type: object
       properties:
@@ -73860,6 +74078,16 @@ components:
         * `elective` - Elective
         * `urgent` - Urgent
         * `emergency` - Emergency
+    OutpatientPayerSelectionRequest:
+      type: object
+      properties:
+        self_pay:
+          type: boolean
+          default: false
+        insurance_policy_id:
+          type: string
+          format: uuid
+          nullable: true
     OxygenDeliveryModeEnum:
       enum:
       - room_air
@@ -78313,6 +78541,22 @@ components:
       - description
       - received_at
       - record
+    PharmacyBillingMappingRequest:
+      type: object
+      properties:
+        medicine_id:
+          type: string
+          format: uuid
+        service_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - medicine_id
+      - service_code
     PharmacyDispenseRequest:
       type: object
       properties:

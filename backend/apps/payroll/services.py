@@ -698,26 +698,22 @@ def approve_payroll_run(*, payroll_run: PayrollRun, actor_user, request=None) ->
     batch_ref, _, _ = allocate_sequence_number("PRL_GL", default_prefix="PRLGL", default_padding=6)
     journal_lines = [
         {
-            "account_code": "5100-SALARIES-GROSS",
-            "account_name": "Hospital Staff Salaries & Wages Expense",
+            "mapping_key": "gross_expense",
             "debit": str(run.total_gross),
             "credit": "0.00",
         },
         {
-            "account_code": "5110-EMPLOYER-STAT",
-            "account_name": "Employer Statutory Contributions Expense",
+            "mapping_key": "employer_contribution_expense",
             "debit": str(run.total_employer_contributions),
             "credit": "0.00",
         },
         {
-            "account_code": "2100-SALARY-PAYABLE",
-            "account_name": "Net Salaries Payable",
+            "mapping_key": "salary_payable",
             "debit": "0.00",
             "credit": str(run.total_net_pay),
         },
         {
-            "account_code": "2110-STATUTORY-PAYABLE",
-            "account_name": "Statutory & Recovery Deductions Payable",
+            "mapping_key": "statutory_payable",
             "debit": "0.00",
             "credit": str(_q2(run.total_deductions + run.total_employer_contributions)),
         },

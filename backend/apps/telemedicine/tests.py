@@ -17,7 +17,10 @@ from apps.administration.models import DocumentNumberSequence, ServiceCatalog, T
 from apps.appointments.models import Appointment, AppointmentStatus
 from apps.appointments.tests import _attach_session, seed_appointment_fixtures
 from apps.audit.models import AuditEvent, AuditOutcome
-from apps.billing.services import consume_billing_charge_requested_event
+from apps.billing.services import (
+    configure_outpatient_payer_selection,
+    consume_billing_charge_requested_event,
+)
 from apps.emr.models import ClinicalNote, NoteStatus
 from apps.iam.constants import V4_PORTALS
 from apps.iam.models import (
@@ -849,6 +852,10 @@ def test_tel_live_session_join_tokens_emr_rx_billing_followup_and_rural_handoff(
     s2_start = doc1.post(f"/api/v1/telemedicine/sessions/{s2_id}/start/", format="json")
     assert s2_start.status_code == 200, _err_ctx(s2_start)
     s2_enc_id = str(_data(s2_start)["encounter"])
+    configure_outpatient_payer_selection(
+        hospital_id=env["hospital"].id, encounter_id=s2_enc_id,
+        actor_user=env["doc_user_1"], self_pay=True,
+    )
 
     note_res = doc1.post(
         f"/api/v1/telemedicine/sessions/{s2_id}/clinical-note/",

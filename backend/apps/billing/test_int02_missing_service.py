@@ -58,7 +58,7 @@ def _build_opd_null_service_payload(
         "source_record_id": str(enc_id),
         "charge_key": charge_key,
         "patient_id": str(patient_id or uuid.uuid4()),
-        "encounter_id": str(enc_id),
+        "encounter_id": str(encounter_id) if encounter_id is not None else None,
         "admission_id": None,
         "service_code": None,
         "description": "OPD Consultation (default service unconfigured)",

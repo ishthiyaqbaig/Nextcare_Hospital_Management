@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     MedicineCollectionView,
     MedicineDetailView,
+    PharmacyBillingMappingView,
     PrescriptionCancelView,
     PrescriptionCollectionView,
     PrescriptionDetailView,
@@ -12,6 +13,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("pharmacy-billing-mappings/", PharmacyBillingMappingView.as_view(), name="pharmacy-billing-mappings"),
     path("medicines/", MedicineCollectionView.as_view(), name="rx-medicines-collection"),
     path(
         "medicines/<str:medicine_id>/",

@@ -630,6 +630,7 @@ CELERY_BEAT_SCHEDULE_FILENAME = (
 )
 CELERY_TASK_ROUTES = {
     "apps.billing.tasks.*": {"queue": CELERY_TASK_DEFAULT_QUEUE},
+    "apps.finance.tasks.*": {"queue": CELERY_TASK_DEFAULT_QUEUE},
     "apps.audit.tasks.*": {"queue": CELERY_TASK_DEFAULT_QUEUE},
 }
 FR_SYS_BACKUP_STORAGE_ALIAS = os.environ.get("NEXTCARE_FR_SYS_BACKUP_STORAGE_ALIAS", "").strip()
@@ -646,6 +647,12 @@ FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS = _positive_int_env(
 CELERY_BEAT_SCHEDULE = {
     "recover-pending-billing-charge-outbox": {
         "task": "apps.billing.tasks.consume_pending_charge_outbox",
+        "schedule": float(OUTBOX_RECOVERY_INTERVAL_SECONDS),
+        "kwargs": {"limit": OUTBOX_RECOVERY_BATCH_SIZE},
+        "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
+    },
+    "recover-pending-finance-settlement-outbox": {
+        "task": "apps.finance.tasks.consume_pending_settlement_outbox",
         "schedule": float(OUTBOX_RECOVERY_INTERVAL_SECONDS),
         "kwargs": {"limit": OUTBOX_RECOVERY_BATCH_SIZE},
         "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},

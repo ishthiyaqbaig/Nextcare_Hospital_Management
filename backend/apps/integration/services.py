@@ -11,6 +11,8 @@ logger = logging.getLogger("nextcare.integration")
 
 SUPPORTED_OUTBOX_EVENT_TYPES = {
     "billing.charge_requested.v1": "apps.billing.tasks.consume_pending_charge_outbox",
+    "ins.claim.settled.v1": "apps.finance.tasks.consume_pending_settlement_outbox",
+    "gov.claim.settled.v1": "apps.finance.tasks.consume_pending_settlement_outbox",
 }
 
 

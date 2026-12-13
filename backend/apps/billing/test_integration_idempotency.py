@@ -53,6 +53,7 @@ def _build_payload(
     discount_amount: str = "0.00",
     performed_at: str | None = None,
     ordered_by_user_id: uuid.UUID | None = None,
+    encounter_id: uuid.UUID | None = None,
 ) -> dict:
     src_id = source_record_id or uuid.uuid4()
     ck_suffix = str(charge_key)[:30] if isinstance(charge_key, str) else "invalid"
@@ -62,7 +63,7 @@ def _build_payload(
         "source_record_id": str(src_id),
         "charge_key": charge_key,
         "patient_id": str(patient_id or uuid.uuid4()),
-        "encounter_id": str(src_id),
+        "encounter_id": str(encounter_id) if encounter_id else None,
         "admission_id": None,
         "service_code": service_code,
         "description": f"Synthetic charge for {service_code}",

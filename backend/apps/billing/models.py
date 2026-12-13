@@ -297,3 +297,20 @@ class InvoiceItem(BaseUUIDModel):
                 name="ck_invoice_item_amounts_non_negative",
             ),
         ]
+
+
+class OutpatientPayerSelection(BaseUUIDModel):
+    """Explicit, auditable outpatient payer choice; no implicit self-pay default."""
+
+    encounter = models.OneToOneField("opd.Encounter", on_delete=models.PROTECT, related_name="payer_selection")
+    patient = models.ForeignKey("patients.Patient", on_delete=models.PROTECT, related_name="outpatient_payer_selections")
+    hospital = models.ForeignKey("administration.HospitalProfile", on_delete=models.PROTECT, related_name="outpatient_payer_selections")
+    payer_category = models.CharField(max_length=40)
+    insurance_policy = models.ForeignKey("insurance.PatientInsurancePolicy", null=True, blank=True, on_delete=models.PROTECT, related_name="outpatient_payer_selections")
+    selected_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="outpatient_payer_selections")
+
+    class Meta:
+        db_table = "billing_outpatient_payer_selections"
+        constraints = [
+            models.CheckConstraint(condition=(Q(insurance_policy__isnull=True, payer_category="SELF_PAY") | Q(insurance_policy__isnull=False, payer_category__gt="")), name="ck_billing_outpatient_payer_source"),
+        ]

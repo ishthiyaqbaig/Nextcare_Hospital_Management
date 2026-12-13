@@ -44,7 +44,6 @@ from apps.payments.services import record_payment
 
 from .adapters import (
     assert_document_file_available_for_external_attachment,
-    assert_finance_posting_available,
     get_external_payer_adapter,
 )
 from .contracts import (
@@ -1986,15 +1985,22 @@ def settle_insurance_claim(
         audit_resource_type="InsuranceClaim",
         audit_resource_id=cid,
     )
-    if data.get("post_to_finance"):
-        assert_finance_posting_available()
-
     claim = InsuranceClaim.objects.select_related("insurer", "invoice").filter(
         id=cid, hospital=actor.hospital
     ).first()
     if claim is None:
         raise NextCareApiError(
             code="RESOURCE_NOT_FOUND", message="Insurance claim was not found.", status_code=404
+        )
+
+    if data.get("post_to_finance"):
+        from apps.finance.services import assert_settlement_posting_configured
+
+        assert_settlement_posting_configured(
+            hospital_id=actor.hospital.id, source_system="FR-INS",
+            components={"settled_amount": data["settled_amount"],
+                "tds_deducted_amount": data.get("tds_deducted_amount", Decimal("0.00")),
+                "disallowed_amount": data.get("disallowed_amount", Decimal("0.00"))},
         )
 
     payload_for_hash = {

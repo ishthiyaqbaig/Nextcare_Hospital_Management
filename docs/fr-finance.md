@@ -9,6 +9,7 @@ All routes require an authenticated finance workspace grant and the listed FR-FI
 | Route | Methods | Permission |
 |---|---|---|
 | `/api/v1/finance/accounts/` | GET, POST | `account:view`, `account:configure` |
+| `/api/v1/finance/posting-mappings/` | GET, PUT | `account:view`, `account:configure` |
 | `/api/v1/finance/periods/` | GET, POST | `period:view`, `period:configure` |
 | `/api/v1/finance/periods/{period_id}/close/` | POST | `period:configure` |
 | `/api/v1/finance/journal-entries/` | GET, POST | `journal_entry:view`, `journal_entry:create` |
@@ -22,7 +23,8 @@ Draft journal entries can be corrected before posting. Journal posting is atomic
 
 ## Integration boundaries and pending configuration
 
-- **Payroll:** consumes the documented immutable `PayrollAccountingBatch` emitted by FR-PRL. Posting requires each supplied account code to exist as an active, postable account and exactly one open FR-FIN period to contain the batch date. It fails closed otherwise. Payroll has no hospital foreign key; the consumer therefore refuses posting unless exactly one active hospital exists.
+- **Payroll:** consumes the documented immutable `PayrollAccountingBatch` emitted by FR-PRL. New payroll batches contain mapping keys, not embedded account codes. FR-FIN operators configure hospital-scoped debit/credit account pairs at `/posting-mappings/` for each payroll component. Posting requires active, postable accounts and exactly one open FR-FIN period to contain the batch date. It fails closed otherwise. Payroll has no hospital foreign key; the consumer therefore refuses posting unless exactly one active hospital exists.
+- **INS/GOV settlements:** `ins.claim.settled.v1` and `gov.claim.settled.v1` have durable FR-FIN consumers. Each nonzero settlement, withholding, and disallowance component requires a hospital-scoped mapping; missing configuration leaves the outbox event pending and retryable. FR-FIN mappings explicitly select debit and credit accounts; no codes or default accounting entries are seeded.
 - **Billing and payments/refunds:** no approved accounting event/ledger mapping for invoice finalization, collections, refunds, or reversals was found in the committed contracts. These are not auto-posted. An owner-approved source contract and account mapping are required.
 - **Assets:** the committed asset workflow exposes a `finance_posting_reference` but no approved journal amount/line contract. No asset journal is fabricated.
 - **Procurement/AP:** no approved FR-PRO-to-GL posting contract was found in the inspected baseline. AP auto-posting remains pending.

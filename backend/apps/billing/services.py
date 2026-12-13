@@ -36,9 +36,48 @@ from .models import (
     InvoiceItem,
     InvoiceStatus,
     InvoiceType,
+    OutpatientPayerSelection,
 )
 
 logger = logging.getLogger("nextcare.billing")
+
+
+@transaction.atomic
+def configure_outpatient_payer_selection(*, hospital_id, encounter_id, actor_user, self_pay=False, insurance_policy_id=None):
+    """Persist an explicit outpatient payer choice against canonical encounter/policy masters."""
+    from apps.insurance.models import PatientInsurancePolicy, PolicyStatus
+    from apps.opd.models import Encounter
+
+    encounter = Encounter.objects.select_for_update().select_related("patient", "department").filter(id=encounter_id, department__hospital_id=hospital_id).first()
+    if encounter is None:
+        raise NextCareApiError(code="ENCOUNTER_NOT_FOUND", message="Encounter was not found.", status_code=404)
+    if bool(self_pay) == bool(insurance_policy_id):
+        raise NextCareApiError(code="PAYER_SELECTION_INVALID", message="Choose exactly one explicit self-pay selection or active insurance policy.", status_code=400)
+    policy = None
+    if insurance_policy_id:
+        policy = PatientInsurancePolicy.objects.select_for_update().select_related("insurer").filter(
+            id=insurance_policy_id, patient_id=encounter.patient_id,
+            hospital_id=encounter.department.hospital_id, status=PolicyStatus.ACTIVE,
+            valid_from__lte=timezone.localdate(), valid_to__gte=timezone.localdate(),
+            insurer__is_active=True,
+        ).first()
+        if policy is None:
+            raise NextCareApiError(code="PAYER_POLICY_UNAVAILABLE", message="An active, in-date policy for this patient and hospital is required.", status_code=422)
+        category = policy.insurer.payer_category.strip().upper()
+    else:
+        category = "SELF_PAY"
+    selection, _ = OutpatientPayerSelection.objects.update_or_create(
+        encounter=encounter,
+        defaults={"patient_id": encounter.patient_id, "hospital_id": encounter.department.hospital_id,
+            "payer_category": category, "insurance_policy": policy, "selected_by": actor_user},
+    )
+    record_audit_event(
+        actor_user=actor_user, action="billing.outpatient_payer.selected", module_code="FR-BIL",
+        resource_type="OutpatientPayerSelection", resource_id=selection.id,
+        after_snapshot={"encounter_id": str(encounter.id), "payer_category": category,
+            "insurance_policy_id": str(policy.id) if policy else None},
+    )
+    return selection
 
 STRICT_CHARGE_KEY_RE = re.compile(r"\A[a-z0-9][a-z0-9._:-]*\Z")
 QUANTITY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,3})?\Z")
@@ -710,9 +749,44 @@ def _event_payer_category(*, cleaned: dict[str, Any]) -> str:
         if admission is not None:
             cleaned["admission_id"] = admission.id
 
+    outpatient_selection = None
+    if (
+        admission is None
+        and cleaned["encounter_id"] is not None
+        and cleaned["service_code"] is not None
+    ):
+        outpatient_selection = (
+            OutpatientPayerSelection.objects.select_for_update()
+            .select_related("insurance_policy__insurer")
+            .filter(encounter_id=cleaned["encounter_id"], patient_id=cleaned["patient_id"])
+            .first()
+        )
+        if outpatient_selection is None:
+            raise ConsumerRejectionError(
+                reason_code="PAYER_CONTEXT_REQUIRED",
+                message="An authorized outpatient payer selection is required before billing.",
+                http_status=422,
+            )
+        if outpatient_selection.insurance_policy_id:
+            policy = outpatient_selection.insurance_policy
+            if (
+                policy.status != "active"
+                or policy.valid_from > timezone.localdate()
+                or policy.valid_to < timezone.localdate()
+                or not policy.insurer.is_active
+                or policy.hospital_id != outpatient_selection.hospital_id
+            ):
+                raise ConsumerRejectionError(
+                    reason_code="PAYER_CONTEXT_INVALID",
+                    message="The selected outpatient insurance policy is no longer active.",
+                    http_status=422,
+                )
+
     canonical = (
         (admission.insurance_payer_category or "SELF_PAY").strip().upper()
         if admission is not None
+        else outpatient_selection.payer_category.strip().upper()
+        if outpatient_selection is not None
         else "SELF_PAY"
     )
     requested = cleaned["payer_category"]

@@ -27,7 +27,7 @@ FR_INS_REALTIME_CONTRACT = {
 
 FR_INS_PENDING_DEPENDENCY_GAPS = (
     "External Payer / TPA Gateway Adapter: No live third-party TPA/insurer portal credentials or API SDKs exist by default; external eligibility verification and electronic payer submission fail closed with HTTP 424 INSURANCE_PAYER_ADAPTER_UNAVAILABLE without fabricating insurer approvals.",
-    "FR-FIN settlement adapter and approved account mapping are not defined: settlements persist durable INS outbox events for ingestion, while direct GL posting fails closed with HTTP 424 until a settlement-specific ledger contract is available.",
+    "FR-FIN consumes durable INS settlement events using hospital-scoped configurable debit/credit mappings for each nonzero settlement, withholding, and disallowance component; missing mappings keep the event pending and explicitly requested posting fails closed with HTTP 424.",
     "Developer A DocumentFile (apps.documents): Claim document metadata and canonical EMR ClinicalNote / MRD index references are supported; external DocumentFile binary attachments fail closed with HTTP 424 DOCUMENT_SERVICE_UNAVAILABLE.",
 )
 

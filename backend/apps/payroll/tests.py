@@ -441,6 +441,13 @@ def test_prl_end_to_end_calculation_maker_checker_payment_and_pdf():
     batch = PayrollAccountingBatch.objects.get(payroll_run_id=run_id)
     assert batch.status == AccountingBatchStatus.READY_FOR_POSTING
     assert batch.total_debit == batch.total_credit
+    assert {line["mapping_key"] for line in batch.journal_lines} == {
+        "gross_expense",
+        "employer_contribution_expense",
+        "salary_payable",
+        "statutory_payable",
+    }
+    assert all("account_code" not in line for line in batch.journal_lines)
 
     # 6. Payment & duplicate-payment prevention
     pay_resp = checker_client.post(

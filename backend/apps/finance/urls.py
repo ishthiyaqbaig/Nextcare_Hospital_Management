@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     FinanceAccountDetailView,
     FinanceAccountListCreateView,
+    FinancePostingMappingView,
     FinancialPeriodCloseView,
     FinancialPeriodListCreateView,
     GeneralLedgerView,
@@ -14,6 +15,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("posting-mappings/", FinancePostingMappingView.as_view(), name="fin-posting-mappings"),
     path("accounts/", FinanceAccountListCreateView.as_view(), name="fin-accounts"),
     path("accounts/<uuid:account_id>/", FinanceAccountDetailView.as_view(), name="fin-account-detail"),
     path("periods/", FinancialPeriodListCreateView.as_view(), name="fin-periods"),

@@ -51,7 +51,6 @@ from apps.rural_healthcare.models import (
 from .adapters import (
     assert_document_file_available_for_external_attachment,
     assert_external_gov_gateway_available,
-    assert_finance_posting_available,
 )
 from .contracts import build_gov_finance_settlement_payload, sync_ipd_admission_preauth
 from .models import (
@@ -2138,9 +2137,6 @@ def settle_gov_claim(
         audit_resource_type="GovSchemeClaim",
         audit_resource_id=cid,
     )
-    if data.get("post_to_finance"):
-        assert_finance_posting_available()
-
     claim = (
         GovSchemeClaim.objects.select_related("scheme_info", "invoice")
         .filter(id=cid, hospital=actor.hospital)
@@ -2149,6 +2145,16 @@ def settle_gov_claim(
     if claim is None:
         raise NextCareApiError(
             code="RESOURCE_NOT_FOUND", message="Government scheme claim was not found.", status_code=404
+        )
+
+    if data.get("post_to_finance"):
+        from apps.finance.services import assert_settlement_posting_configured
+
+        assert_settlement_posting_configured(
+            hospital_id=actor.hospital.id, source_system="FR-GOV",
+            components={"settled_amount": data["settled_amount"],
+                "tds_or_deduction_amount": data.get("tds_or_deduction_amount", Decimal("0.00")),
+                "disallowed_amount": data.get("disallowed_amount", Decimal("0.00"))},
         )
 
     payload_for_hash = {

@@ -1,15 +1,18 @@
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pytest
 from django.db import DatabaseError, transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.administration.models import HospitalProfile
 from apps.audit.models import AuditEvent
 from apps.iam.models import AccountState, IdentityType, User
+from apps.integration.models import IntegrationInbox, IntegrationOutbox, OutboxStatus
 from apps.payroll.models import (
     AccountingBatchStatus,
     PayrollAccountingBatch,
@@ -21,12 +24,14 @@ from apps.payroll.models import (
 from .models import (
     AccountType,
     FinanceAccount,
+    FinancePostingMapping,
     FinancialPeriod,
     JournalEntry,
     JournalEntryStatus,
     JournalLine,
 )
 from .services import (
+    consume_settlement_outbox,
     create_journal_entry,
     post_journal_entry,
     post_payroll_accounting_batch,
@@ -193,6 +198,78 @@ def test_payroll_batch_requires_explicit_account_mapping_and_is_idempotent(ledge
     assert retry.id == entry.id
     assert JournalEntry.objects.filter(source_system="FR-PRL", source_reference=batch.batch_reference).count() == 1
     assert PayrollAccountingBatch.objects.get(id=batch.id).status == AccountingBatchStatus.POSTED
+
+
+@pytest.mark.django_db
+def test_payroll_batch_uses_hospital_configured_mapping_and_replay_is_single_post(ledger):
+    HospitalProfile.objects.exclude(id=ledger.hospital.id).update(is_active=False)
+    payroll_period = PayrollPeriod.objects.create(
+        code="FIN-MAP-2026-04", name="Mapped April 2026", period_year=2026, period_month=4,
+        start_date=date(2026, 4, 1), end_date=date(2026, 4, 30),
+    )
+    run = PayrollRun.objects.create(run_number="FIN-MAP-RUN", period=payroll_period, status=PayrollRunStatus.APPROVED)
+    expense = FinanceAccount.objects.create(hospital=ledger.hospital, code="OWNER-EXP", name="Configured expense", account_type=AccountType.EXPENSE)
+    liability = FinanceAccount.objects.create(hospital=ledger.hospital, code="OWNER-LIAB", name="Configured liability", account_type=AccountType.LIABILITY)
+    for component in ("gross_expense", "salary_payable"):
+        FinancePostingMapping.objects.create(
+            hospital=ledger.hospital, source_system="FR-PRL", component=component,
+            debit_account=expense, credit_account=liability,
+        )
+    batch = PayrollAccountingBatch.objects.create(
+        batch_reference="FIN-MAP-BATCH", payroll_run=run,
+        journal_lines=[
+            {"mapping_key": "gross_expense", "debit": "125.00", "credit": "0.00"},
+            {"mapping_key": "salary_payable", "debit": "0.00", "credit": "125.00"},
+        ], total_debit=Decimal("125.00"), total_credit=Decimal("125.00"),
+    )
+    entry = post_payroll_accounting_batch(hospital_id=ledger.hospital.id, batch_id=batch.id, actor=ledger.actor, request=None)
+    replay = post_payroll_accounting_batch(hospital_id=ledger.hospital.id, batch_id=batch.id, actor=ledger.actor, request=None)
+    assert replay.id == entry.id
+    assert JournalEntry.objects.filter(hospital=ledger.hospital, source_system="FR-PRL", source_reference=batch.batch_reference).count() == 1
+    assert list(entry.lines.order_by("created_at").values_list("account_id", flat=True)) == [expense.id, liability.id]
+
+
+@pytest.mark.django_db
+def test_settlement_outbox_uses_explicit_mapping_and_replay_posts_once(ledger):
+    import uuid
+
+    from apps.insurance.models import InsuranceSettlement
+
+    debit = FinanceAccount.objects.create(hospital=ledger.hospital, code="INS-CLEARING", name="Configured settlement debit", account_type=AccountType.ASSET)
+    credit = FinanceAccount.objects.create(hospital=ledger.hospital, code="INS-RECEIVABLE", name="Configured receivable credit", account_type=AccountType.ASSET)
+    FinancePostingMapping.objects.create(
+        hospital=ledger.hospital, source_system="FR-INS", component="settled_amount",
+        debit_account=debit, credit_account=credit,
+    )
+    event_id = uuid.uuid4()
+    settlement_id = uuid.uuid4()
+    settlement = SimpleNamespace(
+        id=settlement_id, hospital_id=ledger.hospital.id, outbox_event_id=event_id,
+        settlement_number="INSSET-SYNTH-1", settlement_date=date(2026, 4, 10),
+        settled_amount=Decimal("125.00"), tds_deducted_amount=Decimal("0.00"),
+        disallowed_amount=Decimal("0.00"), settled_by_id=ledger.actor.id,
+        settled_by=ledger.actor, finance_posting_status="pending_fr_fin_posting",
+        save=Mock(),
+    )
+    event = IntegrationOutbox.objects.create(
+        event_id=event_id, event_type="ins.claim.settled.v1", schema_version=1,
+        aggregate_type="InsuranceSettlement", aggregate_id=settlement_id,
+        payload={"event_id": str(event_id), "source_module": "FR-INS", "settlement_id": str(settlement_id)},
+        occurred_at=timezone.now(), available_at=timezone.now(), correlation_id=uuid.uuid4(),
+    )
+    with patch.object(InsuranceSettlement.objects, "select_for_update") as lock:
+        lock.return_value.select_related.return_value.get.return_value = settlement
+        assert consume_settlement_outbox(event.id) == "processed"
+
+    event.refresh_from_db()
+    assert event.status == OutboxStatus.PUBLISHED
+    assert IntegrationInbox.objects.filter(consumer_name="FR-FIN", event_id=event_id, status="processed").exists()
+    posted = JournalEntry.objects.get(hospital=ledger.hospital, source_system="FR-INS", source_reference=str(settlement_id))
+    assert posted.status == JournalEntryStatus.POSTED
+    assert posted.lines.count() == 2
+    # Event replay resolves through the canonical posted journal and cannot double-post.
+    assert consume_settlement_outbox(event.id) == "idempotent"
+    assert JournalEntry.objects.filter(hospital=ledger.hospital, source_system="FR-INS", source_reference=str(settlement_id)).count() == 1
 
 
 @pytest.mark.django_db

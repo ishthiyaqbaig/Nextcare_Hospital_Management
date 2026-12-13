@@ -16,6 +16,8 @@ from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 from apps.iam.permissions import PortalPermission
+from apps.integration.models import IntegrationOutbox
+from apps.integration.services import schedule_outbox_dispatch
 from apps.inventory.contracts import (
     get_pharmacy_stock_availability,
     issue_reserved_stock_for_pharmacy,
@@ -32,7 +34,12 @@ from apps.inventory.models import (
     StoreType,
 )
 
-from .models import Prescription, PrescriptionItem, PrescriptionStatus
+from .models import (
+    PharmacyBillingServiceMapping,
+    Prescription,
+    PrescriptionItem,
+    PrescriptionStatus,
+)
 from .serializers import PrescriptionSerializer
 from .services import list_prescriptions_queryset
 
@@ -46,6 +53,79 @@ def _dispense_remaining_quantity(*, prescribed, issued, reserved, requested):
             status_code=409,
         )
     return remaining
+
+
+def _resolve_pharmacy_payer_context(*, prescription, hospital_id):
+    from apps.billing.models import OutpatientPayerSelection
+    from apps.ipd.models import Admission
+
+    admission = Admission.objects.select_for_update().filter(
+        encounter_id=prescription.encounter_id, patient_id=prescription.patient_id,
+        hospital_id=hospital_id,
+    ).first()
+    if admission:
+        return admission.id, admission.insurance_payer_category.strip().upper()
+    selection = OutpatientPayerSelection.objects.select_for_update().filter(
+        encounter_id=prescription.encounter_id, patient_id=prescription.patient_id,
+        hospital_id=hospital_id,
+    ).first()
+    if selection is None:
+        raise NextCareApiError(
+            code="PAYER_CONTEXT_REQUIRED",
+            message="An authorized outpatient payer selection is required before dispensing medicines for billing.",
+            status_code=424,
+        )
+    if selection.insurance_policy_id:
+        policy = selection.insurance_policy
+        if (
+            policy.status != "active"
+            or policy.valid_from > timezone.localdate()
+            or policy.valid_to < timezone.localdate()
+            or policy.patient_id != prescription.patient_id
+            or policy.hospital_id != hospital_id
+            or not policy.insurer.is_active
+        ):
+            raise NextCareApiError(code="PAYER_CONTEXT_INVALID", message="The selected outpatient insurance policy is no longer active.", status_code=424)
+    return None, selection.payer_category.strip().upper()
+
+
+def _emit_dispense_billing_events(*, issues, item, prescription, mapping, admission_id, payer_category, actor_id, correlation_id):
+    event_ids = []
+    for issue in issues:
+        movement_id = uuid.UUID(issue["movement_id"])
+        movement = StockMovement.objects.only("occurred_at", "performed_by_id", "correlation_id").get(id=movement_id)
+        now = movement.occurred_at
+        event_id = uuid.uuid5(uuid.NAMESPACE_URL, f"nextcare:phm:dispense:{movement_id}")
+        payload = {
+            "event_id": str(event_id), "source_module": "FR-PHM",
+            "source_record_id": str(movement_id), "charge_key": "phm-dispense",
+            "patient_id": str(prescription.patient_id),
+            "encounter_id": str(prescription.encounter_id),
+            "admission_id": str(admission_id) if admission_id else None,
+            "payer_category": payer_category,
+            "service_code": mapping.service.service_code,
+            "description": f"Dispensed {item.medicine_name_snapshot}"[:240],
+            "quantity": str(issue["quantity_issued"]), "unit_price": None,
+            "discount_amount": "0.00", "tax_code": mapping.service.tax_code or None,
+            "performed_at": now.isoformat(),
+            "ordered_by_user_id": str(prescription.prescribed_by_id),
+            "approved_by_user_id": str(movement.performed_by_id or actor_id),
+            "idempotency_key": f"phm-dispense:{movement_id}",
+            "correlation_id": str(movement.correlation_id or correlation_id),
+        }
+        outbox, created = IntegrationOutbox.objects.get_or_create(
+            event_id=event_id,
+            defaults={"event_type": "billing.charge_requested.v1", "schema_version": 1,
+                "aggregate_type": "StockMovement", "aggregate_id": movement_id,
+                "payload": payload, "occurred_at": now, "available_at": now,
+                "correlation_id": correlation_id},
+        )
+        if not created and outbox.payload != payload:
+            raise NextCareApiError(code="PHM_BILLING_EVENT_IDENTITY_CONFLICT", message="Dispense billing replay conflicts with the original event.", status_code=409)
+        if created:
+            transaction.on_commit(lambda outbox_id=str(outbox.id): schedule_outbox_dispatch(outbox_id))
+        event_ids.append(str(event_id))
+    return event_ids
 
 
 class PharmacyQueueView(APIView):
@@ -224,8 +304,21 @@ class PharmacyDispenseView(APIView):
                     "dispensed_quantity": "0",
                     "backorder_quantity": format(quantity, "f"),
                     "issue_movements": [],
-                    "billing_handoff": "deferred_no_authoritative_tariff",
+                    "billing_handoff": "not_required_no_dispense",
                 }
+
+            mapping = PharmacyBillingServiceMapping.objects.select_for_update().select_related("service").filter(
+                hospital_id=department.hospital_id, medicine_id=locked_item.medicine_id, is_active=True
+            ).first()
+            if mapping is None or not mapping.service.is_active:
+                raise NextCareApiError(
+                    code="PHARMACY_BILLING_MAPPING_REQUIRED",
+                    message="An authorized medicine-to-billing-service mapping is required before dispensing.",
+                    status_code=424,
+                )
+            admission_id, payer_category = _resolve_pharmacy_payer_context(
+                prescription=locked_prescription, hospital_id=department.hospital_id
+            )
 
             reservation = reserve_stock_for_pharmacy_fefo(
                 hospital_id=department.hospital_id,
@@ -250,6 +343,11 @@ class PharmacyDispenseView(APIView):
             dispensed = sum(
                 (Decimal(row["quantity_issued"]) for row in issues), Decimal("0")
             )
+            billing_event_ids = _emit_dispense_billing_events(
+                issues=issues, item=locked_item, prescription=locked_prescription,
+                mapping=mapping, admission_id=admission_id, payer_category=payer_category,
+                actor_id=request.user.id, correlation_id=correlation_id,
+            )
             body = {
                 "prescription_id": str(prescription.id),
                 "item_id": str(locked_item.id),
@@ -257,7 +355,8 @@ class PharmacyDispenseView(APIView):
                 "dispensed_quantity": format(dispensed, "f"),
                 "backorder_quantity": format(quantity - dispensed, "f"),
                 "issue_movements": issues,
-                "billing_handoff": "deferred_no_authoritative_tariff",
+                "billing_handoff": "queued_authoritative_tariff_resolution",
+                "billing_event_ids": billing_event_ids,
             }
             return 201, body
 

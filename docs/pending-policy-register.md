@@ -19,3 +19,14 @@ This register records decisions that are not established by the committed source
 - Available: committed `README.md`, `backend/apps/administration/`, `contracts/openapi/nextcare-v1.yaml`, and current tests.
 - Not found in the workspace: original `NextCare Hospital Management & ERP.docx`, `AGENTS.md`, `MEMBER_A.md`, and a separate hospital policy register or current FR-ADM specification.
 - The README's module status is evidence of partial scope only; it does not supply the missing policy details above.
+
+## Cross-module decisions still required
+
+| Dependency | Implemented configurable mechanism | Approval or contract still required | Safe boundary |
+|---|---|---|---|
+| PHM–BIL–PAY | Authorized hospital medicine-to-ServiceCatalog mapping; issued quantities emit canonical BIL outbox events, and BIL resolves tariffs from the configured payer category. | Decide partial/complete return treatment after a charge is invoiced, including credit-note/refund approval and tax reconciliation. | Inventory returns remain recorded; no payment refund or invoice credit is fabricated. |
+| PRL–FIN | Hospital-scoped FR-FIN mapping API accepts explicit debit/credit account pairs; newly generated payroll batches contain mapping keys only. | Finance owner must assign the correct hospital account pairs for payroll components. | Missing or inactive mappings reject posting. |
+| INS/GOV–FIN | Durable settlement outbox consumers and hospital-scoped account mapping support for settled, withholding and disallowance components. | Finance owner must approve each source/component account pair and accounting treatment. | Missing mappings keep events pending; no account codes are seeded. |
+| D18 | Posted journals are immutable; a source-aware clinical cancellation/financial compensating workflow is not yet present. | Approve cancellation eligibility, reviewer separation, destination period treatment, refund/credit-note rules and source-to-ledger mappings. | Do not delete posted history or create guessed compensating entries. |
+| D11 | Authorized encounter payer selection supports explicit self-pay or an active linked insurance policy; unresolved encounter payer context is rejected. | Confirm whether policy activation alone is sufficient for tariff categorization or whether outpatient eligibility/preauthorization must also be required. | No inferred self-pay or policy selection; payer selection is not a coverage guarantee. |
+| MAT–BBK | Existing compatibility, crossmatch, quarantine, expiry, authorization and release gates remain fail-closed. | Approve required screening/compatibility policy, crossmatch authority and blood release criteria. | No blood unit is issued when mandatory approved clinical policy is absent. |

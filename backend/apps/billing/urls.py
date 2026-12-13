@@ -11,9 +11,11 @@ from .views import (
     BillingInvoicePdfView,
     BillingReconciliationRejectedListView,
     BillingReconciliationReplayView,
+    OutpatientPayerSelectionView,
 )
 
 urlpatterns = [
+    path("encounters/<uuid:encounter_id>/payer-selection/", OutpatientPayerSelectionView.as_view(), name="billing-outpatient-payer-selection"),
     path("charges/", BillingChargeListCreateView.as_view(), name="billing-charges"),
     path(
         "reconciliation/rejected/",

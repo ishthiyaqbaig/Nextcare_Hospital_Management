@@ -17,6 +17,15 @@ from apps.appointments.tests import _attach_session, seed_appointment_fixtures
 from apps.audit.models import AuditEvent, AuditOutcome
 from apps.billing.models import Invoice, InvoiceStatus, InvoiceType
 from apps.emr.models import ClinicalNote, NoteStatus, NoteType
+from apps.finance.models import (
+    AccountType,
+    FinanceAccount,
+    FinancePostingMapping,
+    FinancialPeriod,
+    JournalEntry,
+    JournalEntryStatus,
+)
+from apps.finance.services import consume_settlement_outbox
 from apps.iam.constants import V4_PORTALS
 from apps.iam.models import (
     AccountState,
@@ -37,7 +46,7 @@ from apps.insurance.models import (
     InsurerType,
     PatientInsurancePolicy,
 )
-from apps.integration.models import IntegrationOutbox
+from apps.integration.models import IntegrationOutbox, OutboxStatus
 from apps.ipd.models import Admission, AdmissionStatus, InsurancePreauthStatus
 from apps.medical_records.models import MedicalRecordIndex, MrdRecordSourceType
 from apps.opd.models import Encounter, EncounterStatus
@@ -1710,3 +1719,102 @@ def test_gov_concurrent_claim_settlement_and_seed_demo_idempotency(settings):
         == 5
     )
     assert Workspace.objects.count() == len(V4_PORTALS)
+
+
+@pytest.mark.django_db
+def test_gov_settlement_finance_mapping_missing_config_and_replay_are_safe():
+    env = _setup_gov_env()
+    _, admission, invoice, _, _ = _create_admission_and_invoice(
+        env, patient=env["patient_1"], net_amount=Decimal("3250.00")
+    )
+    now = timezone.now()
+    scheme = GovernmentSchemeInfo.objects.create(
+        hospital=env["hospital"], scheme_code=f"FIN-{uuid.uuid4().hex[:8]}",
+        name_en="Synthetic Finance Mapping Scheme", official_authority="Synthetic test authority",
+        eligibility_summary_en="Synthetic persisted integration fixture", approved_by=env["gov_user"],
+        approved_at=now, created_by=env["gov_user"], updated_by=env["gov_user"],
+    )
+    beneficiary = GovBeneficiaryEnrollment.objects.create(
+        beneficiary_record_number=f"GOV-FIN-{uuid.uuid4().hex[:8]}", hospital=env["hospital"],
+        patient=env["patient_1"], scheme_info=scheme,
+        beneficiary_scheme_id=f"SYN-{uuid.uuid4().hex[:8]}",
+        valid_from=date(2098, 1, 1), valid_to=date(2100, 1, 1),
+        verification_status=GovBeneficiaryVerificationStatus.MANUAL_CARD_SIGHTED,
+        is_eligibility_verified=False, checked_at=now, checked_by=env["gov_user"],
+    )
+    claim = GovSchemeClaim.objects.create(
+        claim_number=f"GOV-FIN-{uuid.uuid4().hex[:8]}", hospital=env["hospital"],
+        patient=env["patient_1"], scheme_info=scheme, beneficiary=beneficiary,
+        admission=admission, invoice=invoice, claimed_amount=Decimal("3250.00"),
+        approved_amount=Decimal("3250.00"), status=GovClaimStatus.APPROVED,
+        created_by=env["gov_user"], updated_by=env["gov_user"],
+    )
+    event_id = uuid.uuid4()
+    settlement_id = uuid.uuid4()
+    settlement_date = date(2099, 4, 10)
+    FinancialPeriod.objects.create(
+        hospital=env["hospital"], name=f"Synthetic GOV period {uuid.uuid4().hex[:8]}",
+        starts_on=date(2099, 1, 1), ends_on=date(2099, 12, 31),
+    )
+    settled_debit = FinanceAccount.objects.create(
+        hospital=env["hospital"], code=f"GOV-SET-D-{uuid.uuid4().hex[:6]}",
+        name="Synthetic GOV settlement debit", account_type=AccountType.ASSET,
+    )
+    settled_credit = FinanceAccount.objects.create(
+        hospital=env["hospital"], code=f"GOV-SET-C-{uuid.uuid4().hex[:6]}",
+        name="Synthetic GOV settlement credit", account_type=AccountType.ASSET,
+    )
+    FinancePostingMapping.objects.create(
+        hospital=env["hospital"], source_system="FR-GOV", component="settled_amount",
+        debit_account=settled_debit, credit_account=settled_credit,
+    )
+    IntegrationOutbox.objects.create(
+        event_id=event_id, event_type="gov.claim.settled.v1", schema_version=1,
+        aggregate_type="GovSchemeSettlement", aggregate_id=settlement_id,
+        payload={"event_id": str(event_id), "source_module": "FR-GOV", "settlement_id": str(settlement_id)},
+        occurred_at=now, available_at=now, correlation_id=uuid.uuid4(),
+    )
+    settlement = GovSchemeSettlement.objects.create(
+        id=settlement_id, settlement_number=f"GOVSET-FIN-{uuid.uuid4().hex[:8]}",
+        hospital=env["hospital"], claim=claim, invoice=invoice, scheme_info=scheme,
+        approved_amount_snapshot=Decimal("3250.00"), settled_amount=Decimal("3000.00"),
+        tds_or_deduction_amount=Decimal("250.00"), treasury_payment_reference="SYNTHETIC-TEST-ONLY",
+        settlement_date=settlement_date, outbox_event_id=event_id, settled_by=env["gov_user"],
+    )
+    outbox = IntegrationOutbox.objects.get(event_id=event_id)
+
+    # Missing the nonzero deduction mapping must keep the durable event pending and post nothing.
+    assert consume_settlement_outbox(outbox.id) == "pending"
+    outbox.refresh_from_db()
+    assert outbox.status == OutboxStatus.PENDING
+    assert outbox.attempt_count == 1
+    assert not JournalEntry.objects.filter(
+        hospital=env["hospital"], source_system="FR-GOV", source_reference=str(settlement.id)
+    ).exists()
+
+    deduction_debit = FinanceAccount.objects.create(
+        hospital=env["hospital"], code=f"GOV-TDS-D-{uuid.uuid4().hex[:6]}",
+        name="Synthetic GOV deduction debit", account_type=AccountType.ASSET,
+    )
+    deduction_credit = FinanceAccount.objects.create(
+        hospital=env["hospital"], code=f"GOV-TDS-C-{uuid.uuid4().hex[:6]}",
+        name="Synthetic GOV deduction credit", account_type=AccountType.LIABILITY,
+    )
+    FinancePostingMapping.objects.create(
+        hospital=env["hospital"], source_system="FR-GOV", component="tds_or_deduction_amount",
+        debit_account=deduction_debit, credit_account=deduction_credit,
+    )
+    assert consume_settlement_outbox(outbox.id) == "processed"
+    outbox.refresh_from_db()
+    assert outbox.status == OutboxStatus.PUBLISHED
+    posted = JournalEntry.objects.get(
+        hospital=env["hospital"], source_system="FR-GOV", source_reference=str(settlement.id)
+    )
+    assert posted.status == JournalEntryStatus.POSTED
+    assert posted.total_debit == posted.total_credit == Decimal("3250.00")
+    assert posted.lines.count() == 4
+
+    assert consume_settlement_outbox(outbox.id) == "idempotent"
+    assert JournalEntry.objects.filter(
+        hospital=env["hospital"], source_system="FR-GOV", source_reference=str(settlement.id)
+    ).count() == 1

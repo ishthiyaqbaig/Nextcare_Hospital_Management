@@ -1,21 +1,187 @@
 from decimal import Decimal, InvalidOperation
 
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.administration.models import HospitalProfile
 from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
+from apps.integration.models import (
+    InboxStatus,
+    IntegrationInbox,
+    IntegrationOutbox,
+    OutboxStatus,
+)
 from apps.payroll.models import AccountingBatchStatus, PayrollAccountingBatch
 
 from .models import (
     FinanceAccount,
+    FinancePostingMapping,
     FinancialPeriod,
     FinancialPeriodStatus,
     JournalEntry,
     JournalEntryStatus,
     JournalLine,
 )
+
+
+def consume_settlement_outbox(outbox_id):
+    """Post a persisted INS/GOV settlement only through hospital-configured account pairs."""
+    import hashlib
+    import json
+
+    from django.core.exceptions import ObjectDoesNotExist
+
+    try:
+        with transaction.atomic():
+            event = IntegrationOutbox.objects.select_for_update(skip_locked=True).filter(
+                id=outbox_id, event_type__in=("ins.claim.settled.v1", "gov.claim.settled.v1")
+            ).first()
+            if event is None or event.status == OutboxStatus.PUBLISHED:
+                return "idempotent"
+            payload = event.payload
+            source = payload.get("source_module")
+            if source not in {"FR-INS", "FR-GOV"} or str(payload.get("event_id")) != str(event.event_id):
+                raise ValidationError({"event": "Settlement source identity is invalid."})
+            settlement_id = payload.get("settlement_id")
+            if source == "FR-INS":
+                from apps.insurance.models import (
+                    InsuranceSettlement,
+                    SettlementFinancePostingStatus,
+                )
+
+                settlement = InsuranceSettlement.objects.select_for_update().select_related("claim").get(id=settlement_id)
+                amounts = {
+                    "settled_amount": settlement.settled_amount,
+                    "tds_deducted_amount": settlement.tds_deducted_amount,
+                    "disallowed_amount": settlement.disallowed_amount,
+                }
+                status_field = "finance_posting_status"
+                posted_value = SettlementFinancePostingStatus.POSTED
+                expected_event_type = "ins.claim.settled.v1"
+            else:
+                from apps.government_schemes.models import (
+                    GovSchemeSettlement,
+                    GovSettlementFinancePostingStatus,
+                )
+
+                settlement = GovSchemeSettlement.objects.select_for_update().select_related("claim").get(id=settlement_id)
+                amounts = {
+                    "settled_amount": settlement.settled_amount,
+                    "tds_or_deduction_amount": settlement.tds_or_deduction_amount,
+                    "disallowed_amount": settlement.disallowed_amount,
+                }
+                status_field = "finance_posting_status"
+                posted_value = GovSettlementFinancePostingStatus.POSTED
+                expected_event_type = "gov.claim.settled.v1"
+            if event.event_type != expected_event_type or settlement.outbox_event_id != event.event_id:
+                raise ValidationError({"event": "Settlement event does not match its persisted source record."})
+            entry_ref = str(settlement.id)
+            existing = JournalEntry.objects.filter(
+                hospital_id=settlement.hospital_id, source_system=source, source_reference=entry_ref
+            ).first()
+            if existing:
+                event.status = OutboxStatus.PUBLISHED
+                event.published_at = event.published_at or timezone.now()
+                event.save(update_fields=["status", "published_at"])
+                if getattr(settlement, status_field) != posted_value:
+                    setattr(settlement, status_field, posted_value)
+                    settlement.save(update_fields=[status_field, "updated_at"])
+                return "idempotent"
+
+            settlement_date = settlement.settlement_date
+            periods = FinancialPeriod.objects.select_for_update().filter(
+                hospital_id=settlement.hospital_id, starts_on__lte=settlement_date,
+                ends_on__gte=settlement_date, status=FinancialPeriodStatus.OPEN,
+            )
+            if periods.count() != 1:
+                raise ValidationError({"period": "Exactly one open Finance period must cover the settlement date."})
+            period = periods.first()
+            posting_lines = []
+            for component, raw_amount in amounts.items():
+                amount = _amount(raw_amount, component)
+                if amount == 0:
+                    continue
+                mapping = FinancePostingMapping.objects.select_for_update().select_related(
+                    "debit_account", "credit_account"
+                ).filter(
+                    hospital_id=settlement.hospital_id, source_system=source,
+                    component=component, is_active=True,
+                ).first()
+                if mapping is None:
+                    raise ValidationError({"account_mapping": f"Configure {source} mapping for {component} before posting."})
+                for account in (mapping.debit_account, mapping.credit_account):
+                    if account.hospital_id != settlement.hospital_id or not account.is_active or not account.is_postable:
+                        raise ValidationError({"account_mapping": "Settlement mapping contains an unavailable account."})
+                posting_lines.extend((
+                    {"account": mapping.debit_account, "debit": amount, "credit": Decimal("0.00"), "description": component},
+                    {"account": mapping.credit_account, "debit": Decimal("0.00"), "credit": amount, "description": component},
+                ))
+            if not posting_lines:
+                raise ValidationError({"settlement": "Settlement has no positive accounting components."})
+            entry = JournalEntry.objects.create(
+                hospital_id=settlement.hospital_id, period=period,
+                entry_number=f"{source[3:]}-{settlement.settlement_number}",
+                entry_date=settlement_date, description=f"{source} settlement {settlement.settlement_number}",
+                source_system=source, source_reference=entry_ref,
+                created_by_id=settlement.settled_by_id, updated_by_id=settlement.settled_by_id,
+            )
+            for line in posting_lines:
+                JournalLine.objects.create(
+                    entry=entry, account=line["account"], debit=line["debit"], credit=line["credit"],
+                    description=line["description"], created_by_id=settlement.settled_by_id,
+                    updated_by_id=settlement.settled_by_id,
+                )
+            post_journal_entry(hospital_id=settlement.hospital_id, entry_id=entry.id, actor=settlement.settled_by, request=None)
+            inbox, created = IntegrationInbox.objects.get_or_create(
+                consumer_name="FR-FIN", event_id=event.event_id,
+                defaults={"event_type": event.event_type, "idempotency_key": f"{source}:{entry_ref}",
+                    "payload_sha256": hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
+                    "payload": payload, "correlation_id": event.correlation_id,
+                    "status": InboxStatus.PROCESSED, "processed_at": timezone.now()},
+            )
+            if not created and inbox.status != InboxStatus.PROCESSED:
+                inbox.status = InboxStatus.PROCESSED
+                inbox.processed_at = timezone.now()
+                inbox.save(update_fields=["status", "processed_at"])
+            setattr(settlement, status_field, posted_value)
+            settlement.save(update_fields=[status_field, "updated_at"])
+            event.status = OutboxStatus.PUBLISHED
+            event.published_at = timezone.now()
+            event.save(update_fields=["status", "published_at"])
+            return "processed"
+    except ObjectDoesNotExist:
+        _mark_settlement_event_retry(outbox_id, "SETTLEMENT_SOURCE_NOT_FOUND")
+        return "pending"
+    except ValidationError:
+        _mark_settlement_event_retry(outbox_id, "FINANCE_CONFIGURATION_REQUIRED")
+        return "pending"
+
+
+def _mark_settlement_event_retry(outbox_id, error_code):
+    IntegrationOutbox.objects.filter(id=outbox_id, status=OutboxStatus.PENDING).update(
+        attempt_count=models.F("attempt_count") + 1, last_error_code=error_code[:80]
+    )
+
+
+def assert_settlement_posting_configured(*, hospital_id, source_system, components):
+    """Fail closed before explicitly requested posting when a nonzero component is unmapped."""
+    for component, amount in components.items():
+        if _amount(amount, component) <= 0:
+            continue
+        mapping = FinancePostingMapping.objects.select_related("debit_account", "credit_account").filter(
+            hospital_id=hospital_id, source_system=source_system, component=component, is_active=True
+        ).first()
+        if mapping is None or any(
+            account.hospital_id != hospital_id or not account.is_active or not account.is_postable
+            for account in (mapping.debit_account, mapping.credit_account)
+        ):
+            raise NextCareApiError(
+                code="FR_FIN_LEDGER_UNAVAILABLE",
+                message=f"Configure active FR-FIN account mappings for {source_system} component {component} before settlement posting.",
+                status_code=424,
+            )
 
 
 def _amount(value, field):
@@ -204,8 +370,28 @@ def post_payroll_accounting_batch(*, hospital_id, batch_id, actor, request):
         raise ValidationError({"period": "Finance period configuration is ambiguous."}) from exc
     translated = []
     for line in batch.journal_lines:
-        if not isinstance(line, dict) or not line.get("account_code"):
+        if not isinstance(line, dict) or not (line.get("account_code") or line.get("mapping_key")):
             raise ValidationError({"batch": "Payroll batch contains an invalid journal line."})
+        if line.get("mapping_key"):
+            mapping = FinancePostingMapping.objects.select_for_update().select_related(
+                "debit_account", "credit_account"
+            ).filter(
+                hospital_id=hospital_id,
+                source_system="FR-PRL",
+                component=line["mapping_key"],
+                is_active=True,
+            ).first()
+            if mapping is None:
+                raise ValidationError({"account_mapping": f"Configure an active FR-PRL mapping for {line['mapping_key']} before posting."})
+            debit = _amount(line.get("debit", "0"), "debit")
+            credit = _amount(line.get("credit", "0"), "credit")
+            if (debit > 0) == (credit > 0):
+                raise ValidationError({"batch": "Each payroll journal line must have exactly one positive side."})
+            account = mapping.debit_account if debit > 0 else mapping.credit_account
+            if account.hospital_id != hospital_id or not account.is_active or not account.is_postable:
+                raise ValidationError({"account_mapping": "Configured payroll account is not active and postable in this hospital."})
+            translated.append({"account": account, "debit": debit, "credit": credit})
+            continue
         account = FinanceAccount.objects.filter(hospital_id=hospital_id, code=line["account_code"], is_active=True, is_postable=True).first()
         if account is None:
             raise ValidationError({"account_mapping": f"Configure active postable account {line['account_code']} before posting."})

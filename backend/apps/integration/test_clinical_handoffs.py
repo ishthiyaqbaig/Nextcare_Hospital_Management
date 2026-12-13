@@ -13,6 +13,7 @@ from apps.administration.models import Department, DocumentNumberSequence
 from apps.beds.models import BedAllocation, BedAllocationStatus
 from apps.beds.tests import _grant_bed_permissions
 from apps.billing.models import BillingChargeRequest
+from apps.billing.services import configure_outpatient_payer_selection
 from apps.billing.tasks import consume_pending_charge_outbox
 from apps.emr.services import released_radiology_versions
 from apps.emr.tests import (
@@ -247,6 +248,10 @@ def released_study():
 
 def test_released_study_reaches_emr_and_billing_once(released_study):
     order = released_study.order
+    configure_outpatient_payer_selection(
+        hospital_id=order.hospital_id, encounter_id=order.encounter_id,
+        actor_user=order.ordered_by, self_pay=True,
+    )
     versions = released_radiology_versions(
         patient=order.patient, encounter_ids=[order.encounter_id]
     )

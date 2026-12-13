@@ -3,10 +3,12 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
 from apps.common.exceptions import NextCareApiError
+from apps.integration.models import IntegrationOutbox
 
 from . import pharmacy
 from .models import PrescriptionStatus
@@ -15,6 +17,49 @@ from .pharmacy import (
     PharmacyQueueView,
     _dispense_remaining_quantity,
 )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pharmacy_partial_dispense_emits_persisted_tariff_backed_billing_event_once():
+    from django.utils import timezone
+
+    movement_id = uuid.uuid4()
+    occurred_at = timezone.now()
+    prescription = SimpleNamespace(
+        patient_id=uuid.uuid4(), encounter_id=uuid.uuid4(), prescribed_by_id=uuid.uuid4()
+    )
+    item = SimpleNamespace(medicine_name_snapshot="Synthetic medicine")
+    mapping = SimpleNamespace(service=SimpleNamespace(service_code="MED-SVC-SYNTH", tax_code=""))
+    issue = {"movement_id": str(movement_id), "quantity_issued": "1.250"}
+    with (
+        patch.object(pharmacy.StockMovement.objects, "only") as movement_lookup,
+        patch.object(pharmacy, "schedule_outbox_dispatch") as dispatch,
+    ):
+        persisted_actor = uuid.uuid4()
+        persisted_correlation = uuid.uuid4()
+        movement_lookup.return_value.get.return_value = SimpleNamespace(
+            occurred_at=occurred_at, performed_by_id=persisted_actor,
+            correlation_id=persisted_correlation,
+        )
+        first = pharmacy._emit_dispense_billing_events(
+            issues=[issue], item=item, prescription=prescription, mapping=mapping,
+            admission_id=None, payer_category="SELF_PAY", actor_id=uuid.uuid4(),
+            correlation_id=uuid.uuid4(),
+        )
+        second = pharmacy._emit_dispense_billing_events(
+            issues=[issue], item=item, prescription=prescription, mapping=mapping,
+            admission_id=None, payer_category="SELF_PAY", actor_id=uuid.uuid4(),
+            correlation_id=uuid.uuid4(),
+        )
+    assert first == second
+    assert IntegrationOutbox.objects.filter(event_id=first[0]).count() == 1
+    event = IntegrationOutbox.objects.get(event_id=first[0])
+    assert event.event_type == "billing.charge_requested.v1"
+    assert event.payload["service_code"] == "MED-SVC-SYNTH"
+    assert event.payload["quantity"] == "1.250"
+    assert event.payload["unit_price"] is None
+    assert event.payload["payer_category"] == "SELF_PAY"
+    dispatch.assert_called_once()
 
 
 class PharmacyQueueTests(SimpleTestCase):
@@ -63,6 +108,7 @@ class PharmacyQueueTests(SimpleTestCase):
         )
         item = SimpleNamespace(
             id=item_id,
+            medicine_id=uuid.uuid4(),
             quantity=Decimal("3.000"),
             medicine_code_snapshot="MED-1",
         )
@@ -81,6 +127,9 @@ class PharmacyQueueTests(SimpleTestCase):
         reservations.objects.filter.return_value = []
         reservations.objects.get.return_value = SimpleNamespace(reserved_quantity=Decimal("1.000"))
         issue = {"quantity_issued": "1.000", "movement_id": str(uuid.uuid4())}
+        mapping = Mock(service=SimpleNamespace(is_active=True))
+        billing_mappings = Mock()
+        billing_mappings.objects.select_for_update.return_value.select_related.return_value.filter.return_value.first.return_value = mapping
 
         completed = {}
 
@@ -107,6 +156,9 @@ class PharmacyQueueTests(SimpleTestCase):
             patch.object(pharmacy, "Store", stores),
             patch.object(pharmacy, "StockMovement", movements),
             patch.object(pharmacy, "StockReservation", reservations),
+            patch.object(pharmacy, "PharmacyBillingServiceMapping", billing_mappings),
+            patch.object(pharmacy, "_resolve_pharmacy_payer_context", return_value=(None, "SELF_PAY")),
+            patch.object(pharmacy, "_emit_dispense_billing_events", return_value=[str(uuid.uuid4())]) as billing_events,
             patch.object(pharmacy, "get_pharmacy_stock_availability", side_effect=[{"total_available_quantity": "1.000"}, {"total_available_quantity": "0.000"}]) as availability,
             patch.object(pharmacy, "reserve_stock_for_pharmacy_fefo", return_value={"reservation_ids": [str(reservation_id)]}) as reserve,
             patch.object(pharmacy, "issue_reserved_stock_for_pharmacy", return_value=issue) as issue_stock,
@@ -127,6 +179,8 @@ class PharmacyQueueTests(SimpleTestCase):
         self.assertEqual(api_responses[-1]["dispensed_quantity"], "0")
         self.assertEqual(api_responses[-1]["backorder_quantity"], "2.000")
         self.assertEqual(issue_stock.call_count, 1)
+        self.assertEqual(api_responses[0]["billing_handoff"], "queued_authoritative_tariff_resolution")
+        billing_events.assert_called_once()
         availability.assert_called()
 
     @patch("apps.prescriptions.pharmacy.paginate_queryset")

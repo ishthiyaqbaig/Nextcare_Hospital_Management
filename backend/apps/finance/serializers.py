@@ -1,6 +1,12 @@
 from rest_framework import serializers
 
-from .models import FinanceAccount, FinancialPeriod, JournalEntry, JournalLine
+from .models import (
+    FinanceAccount,
+    FinancePostingMapping,
+    FinancialPeriod,
+    JournalEntry,
+    JournalLine,
+)
 
 
 class FinanceAccountSerializer(serializers.ModelSerializer):
@@ -19,6 +25,25 @@ class FinanceAccountPatchSerializer(serializers.ModelSerializer):
         if self.instance and self.instance.journal_lines.exists() and value != self.instance.name:
             raise serializers.ValidationError("An account referenced by journal lines cannot be renamed.")
         return value
+
+
+class FinancePostingMappingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FinancePostingMapping
+        fields = ["id", "source_system", "component", "debit_account", "credit_account", "is_active", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        hospital_id = self.context["hospital_id"]
+        debit = attrs.get("debit_account", getattr(self.instance, "debit_account", None))
+        credit = attrs.get("credit_account", getattr(self.instance, "credit_account", None))
+        if debit and credit:
+            if debit.id == credit.id:
+                raise serializers.ValidationError("Debit and credit accounts must differ.")
+            for account in (debit, credit):
+                if account.hospital_id != hospital_id or not account.is_active or not account.is_postable:
+                    raise serializers.ValidationError("Mapped accounts must be active, postable accounts in this hospital.")
+        return attrs
 
 
 class FinancialPeriodSerializer(serializers.ModelSerializer):

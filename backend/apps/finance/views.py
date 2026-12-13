@@ -19,6 +19,7 @@ from apps.iam.permissions import PortalPermission
 
 from .models import (
     FinanceAccount,
+    FinancePostingMapping,
     FinancialPeriod,
     JournalEntry,
     JournalEntryStatus,
@@ -27,6 +28,7 @@ from .models import (
 from .serializers import (
     FinanceAccountPatchSerializer,
     FinanceAccountSerializer,
+    FinancePostingMappingSerializer,
     FinancialPeriodSerializer,
     JournalEntryCreateSerializer,
     JournalEntrySerializer,
@@ -242,6 +244,56 @@ class PayrollBatchPostView(FinanceScopedView):
     def post(self, request, batch_id):
         entry = post_payroll_accounting_batch(hospital_id=self.hospital_id(request), batch_id=batch_id, actor=request.user, request=request)
         return api_success(JournalEntrySerializer(entry).data, request=request, status=status.HTTP_201_CREATED)
+
+
+class FinancePostingMappingView(FinanceScopedView):
+    audit_resource_type = "FinancePostingMapping"
+    permission_map = {
+        "GET": [("FR-FIN", "account", PermissionAction.VIEW)],
+        "PUT": [("FR-FIN", "account", PermissionAction.CONFIGURE)],
+    }
+
+    @extend_schema(responses={200: FinancePostingMappingSerializer(many=True)})
+    def get(self, request):
+        rows = FinancePostingMapping.objects.filter(
+            hospital_id=self.hospital_id(request)
+        ).select_related("debit_account", "credit_account").order_by("source_system", "component")
+        return api_success(FinancePostingMappingSerializer(rows, many=True).data, request=request)
+
+    @extend_schema(request=FinancePostingMappingSerializer, responses={200: FinancePostingMappingSerializer})
+    def put(self, request):
+        hospital_id = self.hospital_id(request)
+        serializer = FinancePostingMappingSerializer(data=request.data, context={"hospital_id": hospital_id})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        with transaction.atomic():
+            mapping, created = FinancePostingMapping.objects.select_for_update().get_or_create(
+                hospital_id=hospital_id,
+                source_system=data["source_system"],
+                component=data["component"],
+                defaults={
+                    "debit_account": data["debit_account"],
+                    "credit_account": data["credit_account"],
+                    "is_active": data.get("is_active", True),
+                    "created_by_id": request.user.id,
+                    "updated_by_id": request.user.id,
+                },
+            )
+            if not created:
+                mapping.debit_account = data["debit_account"]
+                mapping.credit_account = data["credit_account"]
+                mapping.is_active = data.get("is_active", True)
+                mapping.updated_by_id = request.user.id
+                mapping.save(update_fields=["debit_account", "credit_account", "is_active", "updated_by_id", "updated_at"])
+            record_audit_event(
+                request=request, actor_user=request.user,
+                action="finance.posting_mapping.configured", module_code="FR-FIN",
+                resource_type="FinancePostingMapping", resource_id=mapping.id,
+                after_snapshot={"source_system": mapping.source_system, "component": mapping.component,
+                    "debit_account_id": str(mapping.debit_account_id), "credit_account_id": str(mapping.credit_account_id),
+                    "is_active": mapping.is_active},
+            )
+        return api_success(FinancePostingMappingSerializer(mapping).data, request=request)
 
 
 class FinancialPeriodCloseView(FinanceScopedView):

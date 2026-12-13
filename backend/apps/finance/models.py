@@ -47,6 +47,23 @@ class FinanceAccount(DecoupledAuditableModel):
         return super().save(*args, **kwargs)
 
 
+class FinancePostingMapping(DecoupledAuditableModel):
+    """Hospital-owned account pair for an explicitly configured source component."""
+
+    hospital = models.ForeignKey(HospitalProfile, on_delete=models.PROTECT, related_name="finance_posting_mappings")
+    source_system = models.CharField(max_length=40)
+    component = models.CharField(max_length=80)
+    debit_account = models.ForeignKey(FinanceAccount, on_delete=models.PROTECT, related_name="debit_posting_mappings")
+    credit_account = models.ForeignKey(FinanceAccount, on_delete=models.PROTECT, related_name="credit_posting_mappings")
+
+    class Meta:
+        db_table = "fin_posting_mappings"
+        constraints = [
+            models.UniqueConstraint(fields=["hospital", "source_system", "component"], name="uq_fin_posting_mapping_component"),
+            models.CheckConstraint(condition=~models.Q(debit_account=models.F("credit_account")), name="ck_fin_posting_mapping_distinct_accounts"),
+        ]
+
+
 class FinancialPeriod(DecoupledAuditableModel):
     hospital = models.ForeignKey(HospitalProfile, on_delete=models.PROTECT, related_name="financial_periods")
     name = models.CharField(max_length=120)
