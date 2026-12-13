@@ -634,15 +634,20 @@ class Command(BaseCommand):
                 },
             )
             services_by_code[svc_code] = svc
-            Tariff.objects.get_or_create(
-                service=svc,
-                payer_category="SELF_PAY",
-                defaults={
-                    "unit_price": price,
-                    "effective_from": now,
-                    "is_active": True,
-                },
-            )
+            # Tariffs have no uniqueness constraint; old development databases may
+            # contain multiple rows for a service/payer pair. Reuse an existing
+            # tariff without changing financial data, and create only when absent.
+            existing_tariff = Tariff.objects.filter(
+                service=svc, payer_category="SELF_PAY"
+            ).order_by("effective_from", "id").first()
+            if existing_tariff is None:
+                Tariff.objects.create(
+                    service=svc,
+                    payer_category="SELF_PAY",
+                    unit_price=price,
+                    effective_from=now,
+                    is_active=True,
+                )
 
         # 8. Synthetic System Configuration
         SystemConfiguration.objects.get_or_create(
