@@ -17085,6 +17085,637 @@ paths:
                 additionalProperties: {}
           description: ''
 
+  /api/v1/iam/users/{user_id}/roles/{user_role_id}/workspaces/:
+    get:
+      operationId: api_v1_iam_users_roles_workspaces_list
+      summary: List workspace grants for a user-role assignment
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminWorkspaceGrantSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_iam_users_roles_workspaces_create
+      summary: Grant a workspace to a user-role assignment
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceGrantCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WorkspaceGrantCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WorkspaceGrantCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminWorkspaceGrantSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/roles/{user_role_id}/workspaces/{grant_id}/:
+    delete:
+      operationId: api_v1_iam_users_roles_workspaces_destroy
+      summary: Revoke a user workspace grant
+      parameters:
+      - in: path
+        name: grant_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminWorkspaceGrantSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/:
+    get:
+      operationId: api_v1_iam_users_retrieve
+      description: Read or safely update one IAM user without exposing credentials or grants.
+      summary: Get IAM user profile
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_iam_users_partial_update
+      description: Read or safely update one IAM user without exposing credentials or grants.
+      summary: Update safe IAM user profile or account state
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserProfilePatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserProfilePatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserProfilePatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/sessions/:
+    get:
+      operationId: api_v1_iam_users_sessions_list
+      summary: List a user's tracked sessions without exposing token secrets
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSessionSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/roles/{user_role_id}/:
+    delete:
+      operationId: api_v1_iam_users_roles_destroy
+      summary: Remove an IAM role assignment from a user
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRoleAssignmentSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/workspaces/:
+    get:
+      operationId: api_v1_iam_workspaces_list
+      summary: List workspaces eligible for an IAM access grant
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminWorkspaceCatalog'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/:
+    get:
+      operationId: api_v1_iam_users_list
+      description: List user profiles only for an authorized Administration IAM administrator.
+      summary: List IAM user profiles
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_iam_users_create
+      description: List user profiles only for an authorized Administration IAM administrator.
+      summary: Create an invited IAM staff identity
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/sessions/{session_id}/revoke/:
+    post:
+      operationId: api_v1_iam_users_sessions_revoke_create
+      summary: Revoke one of a user's tracked sessions
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSessionSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/iam/users/{user_id}/roles/:
+    get:
+      operationId: api_v1_iam_users_roles_list
+      summary: List IAM role assignments for a user
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserRoleAssignmentSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_iam_users_roles_create
+      summary: Assign an IAM role to a user
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - IAM
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRoleAssignmentCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserRoleAssignmentCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserRoleAssignmentCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRoleAssignmentSummary'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
 components:
   schemas:
     AbnormalFlagEnum:
@@ -35578,6 +36209,374 @@ components:
           format: uuid
       required:
       - grant_id
+    AdminWorkspaceCatalog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        portal_index:
+          type: integer
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          readOnly: true
+        audience:
+          allOf:
+          - $ref: '#/components/schemas/AdminWorkspaceCatalogAudienceEnum'
+          readOnly: true
+        requires_grant:
+          type: boolean
+          readOnly: true
+      required:
+      - audience
+      - id
+      - name
+      - portal_index
+      - requires_grant
+      - slug
+    UserProfilePatchAccountStateEnum:
+      enum:
+      - active
+      - suspended
+      - disabled
+      type: string
+      description: '* `active` - Active
+
+        * `suspended` - Suspended
+
+        * `disabled` - Disabled'
+    UserRoleAssignmentSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        role:
+          type: string
+          format: uuid
+          readOnly: true
+        role_code:
+          type: string
+          readOnly: true
+        role_name:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+          nullable: true
+        valid_from:
+          type: string
+          format: date-time
+          readOnly: true
+        valid_until:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        assigned_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_by
+      - created_at
+      - department
+      - department_name
+      - id
+      - is_active
+      - role
+      - role_code
+      - role_name
+      - valid_from
+      - valid_until
+    UserSessionSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        workspace_slug:
+          type: string
+          readOnly: true
+          nullable: true
+        auth_strength:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        last_seen_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        revoked_reason:
+          type: string
+          readOnly: true
+      required:
+      - auth_strength
+      - created_at
+      - expires_at
+      - id
+      - last_seen_at
+      - revoked_at
+      - revoked_reason
+      - workspace_slug
+    UserSummary:
+      type: object
+      description: Explicit, credential-free representation for IAM user administration.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          nullable: true
+        phone:
+          type: string
+          readOnly: true
+          nullable: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        identity_type:
+          allOf:
+          - $ref: '#/components/schemas/IdentityTypeEnum'
+          readOnly: true
+        account_state:
+          allOf:
+          - $ref: '#/components/schemas/UserSummaryAccountStateEnum'
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - account_state
+      - created_at
+      - email
+      - first_name
+      - id
+      - identity_type
+      - is_active
+      - last_name
+      - phone
+      - updated_at
+      - username
+    AdminWorkspaceGrantSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        workspace:
+          type: string
+          format: uuid
+          readOnly: true
+        workspace_slug:
+          type: string
+          readOnly: true
+        workspace_name:
+          type: string
+          readOnly: true
+        valid_from:
+          type: string
+          format: date-time
+          readOnly: true
+        valid_until:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        approved_by:
+          type: string
+          format: uuid
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approved_by
+      - created_at
+      - id
+      - revoked_at
+      - valid_from
+      - valid_until
+      - workspace
+      - workspace_name
+      - workspace_slug
+    UserSummaryAccountStateEnum:
+      enum:
+      - invited
+      - active
+      - suspended
+      - disabled
+      type: string
+      description: '* `invited` - Invited
+
+        * `active` - Active
+
+        * `suspended` - Suspended
+
+        * `disabled` - Disabled'
+    AdminWorkspaceCatalogAudienceEnum:
+      enum:
+      - staff
+      - patient
+      - public
+      type: string
+      description: '* `staff` - Staff
+
+        * `patient` - Patient
+
+        * `public` - Public'
+    IdentityTypeEnum:
+      enum:
+      - staff
+      - patient
+      type: string
+      description: '* `staff` - Staff
+
+        * `patient` - Patient'
+    PatchedUserProfilePatchRequest:
+      type: object
+      description: Allow only safe profile fields and existing account-state values.
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        phone:
+          type: string
+          nullable: true
+          maxLength: 20
+        account_state:
+          $ref: '#/components/schemas/UserProfilePatchAccountStateEnum'
+    UserRoleAssignmentCreateRequest:
+      type: object
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - role_id
+      - valid_from
+    UserCreateRequest:
+      type: object
+      description: Create an invited, credential-free staff identity; onboarding is separate.
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          default: ''
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        phone:
+          type: string
+          nullable: true
+          maxLength: 20
+      required:
+      - first_name
+      - username
+    WorkspaceGrantCreateRequest:
+      type: object
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - valid_from
+      - workspace_id
   securitySchemes:
     cookieAuth:
       type: apiKey
