@@ -1078,18 +1078,35 @@ def build_pharmacy_stock_report(
 
     med_qs = Medicine.objects.all()
     missing_sources: list[dict[str, str]] = []
-    # FR-PHM currently lives in apps.prescriptions; there is no standalone
-    # apps.pharmacy application in this backend.
+    # FR-PHM lives in apps.prescriptions. Registration alone does not make its
+    # inventory-backed dispensing source operational.
     fr_phm_installed = django_apps.is_installed("apps.prescriptions")
     fr_inv_installed = django_apps.is_installed("apps.inventory")
     fr_pro_installed = django_apps.is_installed("apps.procurement")
-    if not fr_phm_installed:
+    fr_phm_operational = False
+    if fr_phm_installed and fr_inv_installed and actor.is_hospital_scoped:
+        from apps.inventory.models import Store, StoreType
+        from apps.prescriptions.models import PharmacyBillingServiceMapping
+
+        fr_phm_operational = (
+            Store.objects.filter(
+                hospital_id=actor.hospital.id,
+                store_type=StoreType.PHARMACY,
+                is_active=True,
+            ).exists()
+            and PharmacyBillingServiceMapping.objects.filter(
+                hospital_id=actor.hospital.id,
+                is_active=True,
+                service__is_active=True,
+            ).exists()
+        )
+    if not fr_phm_operational:
         missing_sources.append(
             {
                 "module_code": "FR-PHM",
                 "app_label": "apps.prescriptions",
                 "status": "unavailable",
-                "reason": "Pharmacy dispensing & batch stock ledger is not installed on this branch.",
+                "reason": "An active hospital pharmacy store and medicine-to-billing service mapping are required for dispensing metrics.",
             }
         )
     stock = {}
@@ -1124,7 +1141,7 @@ def build_pharmacy_stock_report(
         )
 
     dispensed_prescriptions_count = None
-    if fr_phm_installed and fr_inv_installed:
+    if fr_phm_operational:
         from apps.inventory.models import StockMovement, StockMovementType
 
         dispensed_item_ids = StockMovement.objects.filter(
@@ -1586,15 +1603,13 @@ def build_financial_summary_report(
             "net_total_receivables_inr = insurer_claim_receivables_inr + government_scheme_receivables_inr + unclaimed_patient_receivables_inr; covered invoice balances are never added on top of open/settled claims."
         ),
     }
+    # FR-FIN journals do not expose an authoritative expense report contract;
+    # account types alone cannot classify which posted lines represent expenses.
     data["expenses"] = {
-        "status": "unavailable" if missing_fin_modules else "complete",
+        "status": "unavailable",
         "total_expenses_inr": None,
-        "missing_modules": missing_fin_modules,
-        "reason": (
-            "Expense totals require a posted Finance ledger. Procurement commitments are reported separately."
-            if missing_fin_modules
-            else None
-        ),
+        "missing_modules": ["FR-FIN"],
+        "reason": "An authoritative posted-expense reporting contract is not available. Procurement commitments are reported separately.",
     }
     return data
 

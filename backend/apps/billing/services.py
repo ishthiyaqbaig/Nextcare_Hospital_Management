@@ -753,7 +753,6 @@ def _event_payer_category(*, cleaned: dict[str, Any]) -> str:
     if (
         admission is None
         and cleaned["encounter_id"] is not None
-        and cleaned.get("service_code") is not None
     ):
         outpatient_selection = OutpatientPayerSelection.objects.select_for_update(
             of=("self",)

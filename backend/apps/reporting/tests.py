@@ -1130,7 +1130,26 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
     assert d_lab["released_reports"] == 1
     assert d_lab["average_turnaround_minutes"] == "30.00"
 
-    # 6. Pharmacy & stock status reflects registered prescription and inventory sources.
+    # 6. A configured pharmacy store plus billing mapping makes an empty dispense
+    # ledger an authoritative zero rather than an unavailable source.
+    from apps.inventory.models import Store, StoreType
+    from apps.prescriptions.models import PharmacyBillingServiceMapping
+
+    Store.objects.create(
+        hospital=hosp,
+        department=env["phm_dept"],
+        store_code="RPT-PHM-OPERATIONAL",
+        name="Operational Reporting Pharmacy",
+        store_type=StoreType.PHARMACY,
+        is_active=True,
+    )
+    PharmacyBillingServiceMapping.objects.create(
+        hospital=hosp,
+        medicine=med,
+        service=env["svc_gen"],
+        is_active=True,
+        configured_by_id=env["admin_user"].id,
+    )
     r_phm = dir_client.get(
         f"/api/v1/reports/pharmacy-stock/?date_from={target_d}&date_to={target_d}"
     )

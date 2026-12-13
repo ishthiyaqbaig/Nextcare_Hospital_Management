@@ -498,6 +498,18 @@ def _setup_er_env():
     _attach_session(rec_client, fx["rec_user"], rec_er_grant)
     admin_client = APIClient()
     _attach_session(admin_client, admin_user, admin_grant)
+    payer_permission, _ = Permission.objects.get_or_create(
+        module_code="FR-BIL",
+        resource_code="payer_selection",
+        action=PermissionAction.CONFIGURE,
+    )
+    RolePermission.objects.get_or_create(
+        role=fx["bil_grant"].user_role.role,
+        permission=payer_permission,
+        scope_type=ScopeType.HOSPITAL,
+    )
+    billing_payer_client = APIClient()
+    _attach_session(billing_payer_client, fx["bil_user"], fx["bil_grant"])
     bil_client = APIClient()
     _attach_session(bil_client, fx["bil_user"], bil_er_grant)
     opd_doc_client = APIClient()
@@ -520,7 +532,7 @@ def _setup_er_env():
         "er_nurse_client": er_nurse_client,
         "rec_client": rec_client,
         "admin_client": admin_client,
-        "billing_payer_client": fx["bil_client"],
+        "billing_payer_client": billing_payer_client,
         "bil_client": bil_client,
         "opd_doc_client": opd_doc_client,
         "pat_client": pat_client,
