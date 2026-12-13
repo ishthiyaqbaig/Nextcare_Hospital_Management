@@ -5,6 +5,7 @@ from rest_framework import serializers
 from .models import (
     Department,
     DocumentNumberSequence,
+    HospitalProfile,
     ServiceCatalog,
     Specialization,
     Tariff,
@@ -25,6 +26,69 @@ def _reject_unexpected_keys(attrs: dict, *, initial_data, allow_list: set[str]):
                     errors[key] = f"Field '{key}' is immutable or not permitted on PATCH."
             raise serializers.ValidationError(errors)
     return attrs
+
+
+class HospitalProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HospitalProfile
+        fields = (
+            "id",
+            "hospital_code",
+            "hospital_name",
+            "registration_number",
+            "address_line",
+            "district",
+            "state",
+            "pin_code",
+            "contact_number",
+            "emergency_number",
+            "email",
+            "website",
+            "tax_registration",
+        )
+        read_only_fields = fields
+
+
+class HospitalProfilePatchSerializer(serializers.Serializer):
+    PATCH_ALLOW_LIST = {
+        "hospital_name",
+        "registration_number",
+        "address_line",
+        "district",
+        "state",
+        "pin_code",
+        "contact_number",
+        "emergency_number",
+        "email",
+        "website",
+        "tax_registration",
+    }
+    hospital_name = serializers.CharField(max_length=200, required=False)
+    registration_number = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    address_line = serializers.CharField(required=False, allow_blank=True)
+    district = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    state = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    pin_code = serializers.CharField(max_length=12, required=False, allow_blank=True)
+    contact_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    emergency_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    website = serializers.URLField(required=False, allow_blank=True)
+    tax_registration = serializers.CharField(max_length=80, required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        _reject_unexpected_keys(
+            attrs,
+            initial_data=self.initial_data,
+            allow_list=self.PATCH_ALLOW_LIST,
+        )
+        if not attrs:
+            raise serializers.ValidationError("At least one permitted profile field is required.")
+        for key, value in attrs.items():
+            if isinstance(value, str):
+                attrs[key] = value.strip()
+        if "hospital_name" in attrs and not attrs["hospital_name"]:
+            raise serializers.ValidationError({"hospital_name": "This field may not be blank."})
+        return attrs
 
 
 class SpecializationSerializer(serializers.ModelSerializer):

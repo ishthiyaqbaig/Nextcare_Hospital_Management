@@ -47,6 +47,90 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/admin/hospital-profile/:
+    get:
+      operationId: api_v1_admin_hospital_profile_retrieve
+      summary: Get active hospital profile
+      tags:
+      - Administration
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HospitalProfile'
+          description: Active hospital profile
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: Authentication required
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: Permission denied
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: No active hospital profile
+    patch:
+      operationId: api_v1_admin_hospital_profile_partial_update
+      summary: Update active hospital profile contact and address fields
+      tags:
+      - Administration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HospitalProfilePatchRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HospitalProfile'
+          description: Updated hospital profile
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: Invalid or non-editable fields
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: Authentication required
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: Permission denied
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: No active hospital profile
   /api/v1/admin/departments/:
     get:
       operationId: api_v1_admin_departments_list
@@ -21941,6 +22025,100 @@ components:
       - order_code
       - receipt
       - receipt_code
+    HospitalProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        hospital_code:
+          type: string
+          maxLength: 30
+          readOnly: true
+        hospital_name:
+          type: string
+          maxLength: 200
+        registration_number:
+          type: string
+          maxLength: 100
+        address_line:
+          type: string
+        district:
+          type: string
+          maxLength: 100
+        state:
+          type: string
+          maxLength: 100
+        pin_code:
+          type: string
+          maxLength: 12
+        contact_number:
+          type: string
+          maxLength: 20
+        emergency_number:
+          type: string
+          maxLength: 20
+        email:
+          type: string
+          format: email
+        website:
+          type: string
+          format: uri
+        tax_registration:
+          type: string
+          maxLength: 80
+      required:
+      - id
+      - hospital_code
+      - hospital_name
+      - registration_number
+      - address_line
+      - district
+      - state
+      - pin_code
+      - contact_number
+      - emergency_number
+      - email
+      - website
+      - tax_registration
+    HospitalProfilePatchRequest:
+      type: object
+      properties:
+        hospital_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        registration_number:
+          type: string
+          maxLength: 100
+        address_line:
+          type: string
+        district:
+          type: string
+          maxLength: 100
+        state:
+          type: string
+          maxLength: 100
+        pin_code:
+          type: string
+          maxLength: 12
+        contact_number:
+          type: string
+          maxLength: 20
+        emergency_number:
+          type: string
+          maxLength: 20
+        email:
+          type: string
+          format: email
+        website:
+          type: string
+          format: uri
+        tax_registration:
+          type: string
+          maxLength: 80
+      additionalProperties: false
     Department:
       type: object
       properties:
