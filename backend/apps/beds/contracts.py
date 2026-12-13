@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.administration.services import allocate_sequence_number
 from apps.common.exceptions import NextCareApiError
-from apps.integration.models import InboxStatus, IntegrationInbox
+from apps.integration.models import InboxStatus, IntegrationInbox, IntegrationOutbox
 
 from .models import (
     ACTIVE_RESERVATION_OR_ALLOCATION_STATUSES,
@@ -578,7 +578,14 @@ def consume_housekeeping_cleaning_completed_event(
     bed_id_raw = str(payload.get("bed_id") or "").strip()
     task_id_raw = str(payload.get("cleaning_task_id") or "").strip()
     request_id_raw = str(payload.get("cleaning_request_event_id") or "").strip()
-    if not event_id_raw or not bed_id_raw or not task_id_raw or not request_id_raw or payload.get("source_module") != "FR-HSK":
+    if (
+        not event_id_raw
+        or not bed_id_raw
+        or not task_id_raw
+        or not request_id_raw
+        or payload.get("source_module") != "FR-HSK"
+        or payload.get("event_type") != "hsk.bed_cleaning_completed.v1"
+    ):
         raise ValueError("Payload requires event_id, bed_id, cleaning_task_id, and FR-HSK source.")
     event_uuid = uuid.UUID(event_id_raw)
     bed_uuid = uuid.UUID(bed_id_raw)
@@ -642,6 +649,24 @@ def consume_housekeeping_cleaning_completed_event(
             )
             return {"outcome": "rejected", "reason": "invalid_bed_state", "status": bed.status}
 
+        current_request_id = bed.cleaning_request_event_id
+        if current_request_id is None:
+            # Recover a legacy request identity from the persisted outbox event.
+            legacy_request = (
+                IntegrationOutbox.objects.filter(
+                    event_type="bed.cleaning_requested.v1",
+                    aggregate_id=bed.id,
+                )
+                .order_by("-occurred_at", "-id")
+                .first()
+            )
+            if legacy_request is not None:
+                raw_id = (legacy_request.payload or {}).get("event_id")
+                try:
+                    current_request_id = uuid.UUID(str(raw_id))
+                except (TypeError, ValueError):
+                    current_request_id = None
+
         from apps.housekeeping.models import BedCleaningStatus, CleaningTask, TaskStatus
 
         task = (
@@ -662,7 +687,7 @@ def consume_housekeeping_cleaning_completed_event(
             or task.verified_by_id is None
             or task.department.hospital_id != bed.hospital_id
             or (bed.ward_id and task.department_id != bed.ward.department_id)
-            or bed.cleaning_request_event_id != request_uuid
+            or current_request_id != request_uuid
             or actor_user is None
             or task.verified_by_id != actor_user.id
             or payload.get("verified_at") != task.verified_at.isoformat()

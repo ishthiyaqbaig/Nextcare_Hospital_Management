@@ -6,14 +6,11 @@ from decimal import Decimal
 from typing import Any
 
 from django.apps import apps as django_apps
-from django.db.models import Q
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 
-from apps.administration.models import SystemConfiguration
 from apps.common.exceptions import NextCareApiError
 
-from .models import ACTIVE_OT_SLOT_STATUSES, OtSurgery, SterileBatchValidationStatus
+from .models import ACTIVE_OT_SLOT_STATUSES, OtSurgery
 
 
 @dataclass(frozen=True)
@@ -69,80 +66,10 @@ def validate_cssd_sterile_batch_contract(
             details=dict(res.get("details") or {}),
         )
 
-    cfg = (
-        SystemConfiguration.objects.filter(
-            config_key="ot.approved_cssd_sterile_batch_contract",
-            is_active=True,
-            effective_from__lte=ts,
-        )
-        .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=ts))
-        .order_by("-effective_from")
-        .first()
-    )
-    if cfg is None or not isinstance(cfg.config_value, dict):
-        raise NextCareApiError(
-            code="CSSD_CONTRACT_UNAVAILABLE",
-            message="FR-CSSD sterile-batch validation contract is unavailable; surgical safety gate fails closed.",
-            status_code=424,
-        )
-
-    batches = cfg.config_value.get("batches")
-    if not isinstance(batches, dict) or not cfg.config_value.get("contract_approved"):
-        raise NextCareApiError(
-            code="CSSD_CONTRACT_UNAVAILABLE",
-            message="Approved FR-CSSD batch contract is not active.",
-            status_code=424,
-        )
-
-    entry = batches.get(clean_batch)
-    if not isinstance(entry, dict) or (
-        entry.get("instrument_pack_code")
-        and str(entry.get("instrument_pack_code")).strip() != clean_pack
-    ):
-        raise NextCareApiError(
-            code="STERILE_BATCH_NOT_FOUND",
-            message=f"Sterile batch '{clean_batch}' for pack '{clean_pack}' was not found in approved CSSD contract.",
-            status_code=409,
-        )
-
-    raw_status = str(entry.get("status") or "").strip().lower()
-    if raw_status == SterileBatchValidationStatus.RECALLED:
-        raise NextCareApiError(
-            code="STERILE_BATCH_RECALLED",
-            message=f"Sterile batch '{clean_batch}' has been recalled and cannot enter OT.",
-            status_code=409,
-        )
-    if raw_status == SterileBatchValidationStatus.FAILED:
-        raise NextCareApiError(
-            code="STERILE_BATCH_FAILED",
-            message=f"Sterile batch '{clean_batch}' failed biological/sterility validation.",
-            status_code=409,
-        )
-    expires_raw = entry.get("expires_at")
-    expires_at = parse_datetime(str(expires_raw)) if expires_raw else None
-    if raw_status == SterileBatchValidationStatus.EXPIRED or (
-        expires_at is not None and expires_at <= ts
-    ):
-        raise NextCareApiError(
-            code="STERILE_BATCH_EXPIRED",
-            message=f"Sterile batch '{clean_batch}' sterility window has expired.",
-            status_code=409,
-        )
-    if raw_status not in ("verified", "sterile_released", "released"):
-        raise NextCareApiError(
-            code="STERILE_BATCH_INVALID",
-            message=f"Sterile batch '{clean_batch}' status '{raw_status}' is not sterile-released.",
-            status_code=409,
-        )
-
-    sterilized_raw = entry.get("sterilized_at")
-    sterilized_at = parse_datetime(str(sterilized_raw)) if sterilized_raw else None
-    return CssdBatchValidationResult(
-        status=SterileBatchValidationStatus.VERIFIED,
-        contract_source="system_configuration:ot.approved_cssd_sterile_batch_contract",
-        sterilized_at=sterilized_at,
-        expires_at=expires_at,
-        details={"batch_number": clean_batch, "pack_code": clean_pack, "raw_status": raw_status},
+    raise NextCareApiError(
+        code="CSSD_CONTRACT_UNAVAILABLE",
+        message="FR-CSSD sterile-batch validation contract is unavailable; surgical safety gate fails closed.",
+        status_code=424,
     )
 
 

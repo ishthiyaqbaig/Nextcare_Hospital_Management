@@ -968,9 +968,6 @@ def test_housekeeping_integration_inbox_and_opd_admission_handoff():
     cleaning_request_event_id = uuid.uuid4()
     bed_1.cleaning_request_event_id = cleaning_request_event_id
     bed_1.save(update_fields=["cleaning_request_event_id"])
-    cleaning_request_event_id = uuid.uuid4()
-    bed_1.cleaning_request_event_id = cleaning_request_event_id
-    bed_1.save(update_fields=["cleaning_request_event_id"])
     verified_at = timezone.now()
     hsk_category, _ = CleaningCategory.objects.get_or_create(
         code="BED-CLEANING-TEST", defaults={"name": "Bed cleaning"}

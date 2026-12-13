@@ -23,6 +23,11 @@
   ],
   "properties": {
     "event_id": { "type": "string", "format": "uuid" },
+    "cleaning_request_event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Present on current producers; optional for backward compatibility with legacy events."
+    },
     "source_module": { "const": "FR-BED" },
     "bed_id": { "type": "string", "format": "uuid" },
     "bed_code": { "type": "string", "minLength": 1, "maxLength": 40 },

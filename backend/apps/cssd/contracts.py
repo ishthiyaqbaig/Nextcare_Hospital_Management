@@ -8,9 +8,8 @@ from .models import (
     AssemblyStatus,
     CycleStatus,
     IndicatorResult,
-    SetAssemblyPackage,
-    SterilizationBatch,
     SterileDistribution,
+    SterilizationBatch,
 )
 
 
@@ -42,12 +41,18 @@ def validate_sterile_batch_for_ot(
 
     if batch.cycle_status == CycleStatus.RECALLED:
         return {"status": "recalled", "details": {"reason": "BATCH_RECALLED"}}
-    if batch.cycle_status != CycleStatus.RELEASED or not (
+    if (
+        batch.cycle_status != CycleStatus.RELEASED
+        or batch.released_by_id is None
+        or batch.released_at is None
+        or batch.completed_at is None
+        or not (
         batch.physical_params_ok
         and batch.chemical_indicator_result == IndicatorResult.PASS
         and batch.biological_indicator_result
         in {IndicatorResult.PASS, IndicatorResult.NOT_REQUIRED}
         and package.assembly_status == AssemblyStatus.STERILE_STORED
+        )
     ):
         return {
             "status": "failed",
@@ -67,6 +72,11 @@ def validate_sterile_batch_for_ot(
                 "expires_at": expires_at,
                 "details": {"reason": "PACK_EXPIRED"},
             }
+    else:
+        return {
+            "status": "failed",
+            "details": {"reason": "PACK_EXPIRY_NOT_RECORDED"},
+        }
 
     return {
         "status": "verified",

@@ -522,6 +522,62 @@ def _setup_ot_env():
     }
 
 
+def _create_cssd_release(
+    env, *, batch_code: str, package_code: str, now, status="released", expiry=None
+):
+    from apps.cssd.models import (
+        AssemblyStatus,
+        CssdInstrumentCategory,
+        CssdInstrumentSet,
+        CycleStatus,
+        IndicatorResult,
+        SetAssemblyPackage,
+        SterileDistribution,
+        SterilizationBatch,
+        SterilizationEquipment,
+    )
+
+    category, _ = CssdInstrumentCategory.objects.get_or_create(
+        code=f"CAT-{batch_code}", defaults={"name": "OT instruments"}
+    )
+    instrument_set, _ = CssdInstrumentSet.objects.get_or_create(
+        set_code=f"SET-{batch_code}",
+        defaults={"name": "OT instrument set", "category": category},
+    )
+    package = SetAssemblyPackage.objects.create(
+        package_code=package_code,
+        instrument_set=instrument_set,
+        set_composition_snapshot=[],
+        assembly_status=AssemblyStatus.STERILE_STORED,
+        packaged_at=now - timedelta(hours=3),
+        expiry_date=expiry,
+    )
+    equipment, _ = SterilizationEquipment.objects.get_or_create(
+        equipment_code=f"EQ-{batch_code}", defaults={"name": "Autoclave"}
+    )
+    batch = SterilizationBatch.objects.create(
+        batch_code=batch_code,
+        equipment=equipment,
+        completed_at=now - timedelta(hours=2),
+        cycle_status=CycleStatus.RECALLED if status == "recalled" else CycleStatus.RELEASED,
+        physical_params_ok=True,
+        chemical_indicator_result=IndicatorResult.PASS,
+        biological_indicator_result=IndicatorResult.PASS,
+        released_by_id=env["admin_user"].id,
+        released_at=now - timedelta(hours=1),
+    )
+    batch.packages.add(package)
+    SterileDistribution.objects.create(
+        distribution_code=f"DIST-{batch_code}",
+        package=package,
+        batch=batch,
+        destination_department=env["ot_dept"],
+        issued_at=now - timedelta(minutes=50),
+        acknowledged_at=now - timedelta(minutes=40),
+    )
+    return batch
+
+
 def _create_ipd_admission(env, patient: Patient, bed: Bed) -> Admission:
     now = timezone.now()
     with transaction.atomic():
@@ -956,14 +1012,16 @@ def test_ot_safety_gates_cssd_fail_closed_consent_preop_and_who_checklist():
     assert s_res.status_code == 201
     s_id = s_res.data["data"]["id"]
 
-    # 1. Fail-closed CSSD contract before configuration
+    # An unavailable batch is persisted as a failed validation; it never opens the safety gate.
     no_cssd = nurse_client.post(
         f"/api/v1/ot/surgeries/{s_id}/verify-sterile-batch/",
         {"batch_number": "STER-100", "instrument_pack_code": "LAP-SET-1"},
         format="json",
     )
-    assert no_cssd.status_code == 424
-    assert no_cssd.data["error"]["code"] == "CSSD_CONTRACT_UNAVAILABLE"
+    assert no_cssd.status_code == 201
+    assert OtSurgery.objects.get(id=s_id).cssd_sterile_verified is False
+    failed_cssd = OtSterileBatchValidation.objects.get(surgery_id=s_id, batch_number="STER-100")
+    assert failed_cssd.validation_status != "verified"
 
     # 2. Cannot start surgery when gates incomplete
     early_start = surg_client.post(
@@ -1045,36 +1103,23 @@ def test_ot_safety_gates_cssd_fail_closed_consent_preop_and_who_checklist():
         HTTP_IDEMPOTENCY_KEY=f"ot-re-{uuid.uuid4()}",
     )
 
-    # 5. Configure CSSD contract & reject recalled/expired batches while accepting valid batch
-    SystemConfiguration.objects.update_or_create(
-        config_key="ot.approved_cssd_sterile_batch_contract",
-        defaults={
-            "config_value": {
-                "contract_approved": True,
-                "batches": {
-                    "BATCH-RECALL": {"instrument_pack_code": "LAP-SET-1", "status": "recalled"},
-                    "BATCH-EXP": {
-                        "instrument_pack_code": "LAP-SET-1",
-                        "status": "sterile_released",
-                        "expires_at": (now - timedelta(hours=1)).isoformat(),
-                    },
-                    "BATCH-OK": {
-                        "instrument_pack_code": "LAP-SET-1",
-                        "status": "sterile_released",
-                        "sterilized_at": (now - timedelta(hours=2)).isoformat(),
-                        "expires_at": (now + timedelta(days=7)).isoformat(),
-                    },
-                },
-            },
-            "effective_from": now - timedelta(hours=1),
-            "effective_to": None,
-            "is_active": True,
-        },
+    # Actual CSSD records prove release, indicators, pack identity, distribution and expiry.
+    _create_cssd_release(
+        env, batch_code="BATCH-RECALL", package_code="LAP-SET-1-RECALL", now=now,
+        status="recalled", expiry=now.date() + timedelta(days=7),
+    )
+    _create_cssd_release(
+        env, batch_code="BATCH-EXP", package_code="LAP-SET-1-EXP", now=now,
+        expiry=now.date() - timedelta(days=1),
+    )
+    _create_cssd_release(
+        env, batch_code="BATCH-OK", package_code="LAP-SET-1", now=now,
+        expiry=now.date() + timedelta(days=7),
     )
     assert (
         nurse_client.post(
             f"/api/v1/ot/surgeries/{s_id}/verify-sterile-batch/",
-            {"batch_number": "BATCH-RECALL", "instrument_pack_code": "LAP-SET-1"},
+            {"batch_number": "BATCH-RECALL", "instrument_pack_code": "LAP-SET-1-RECALL"},
             format="json",
         ).status_code
         == 409
@@ -1082,7 +1127,7 @@ def test_ot_safety_gates_cssd_fail_closed_consent_preop_and_who_checklist():
     assert (
         nurse_client.post(
             f"/api/v1/ot/surgeries/{s_id}/verify-sterile-batch/",
-            {"batch_number": "BATCH-EXP", "instrument_pack_code": "LAP-SET-1"},
+            {"batch_number": "BATCH-EXP", "instrument_pack_code": "LAP-SET-1-EXP"},
             format="json",
         ).status_code
         == 409
@@ -1170,23 +1215,9 @@ def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu(monkeypatc
         consent_status=ConsentStatus.GRANTED,
         valid_until=now + timedelta(days=5),
     )
-    SystemConfiguration.objects.update_or_create(
-        config_key="ot.approved_cssd_sterile_batch_contract",
-        defaults={
-            "config_value": {
-                "contract_approved": True,
-                "batches": {
-                    "BATCH-E01": {
-                        "instrument_pack_code": "GEN-SET",
-                        "status": "sterile_released",
-                        "expires_at": (now + timedelta(days=5)).isoformat(),
-                    }
-                },
-            },
-            "effective_from": now - timedelta(hours=1),
-            "effective_to": None,
-            "is_active": True,
-        },
+    _create_cssd_release(
+        env, batch_code="BATCH-E01", package_code="GEN-SET", now=now,
+        expiry=now.date() + timedelta(days=5),
     )
 
     s_id = surg_client.post(
