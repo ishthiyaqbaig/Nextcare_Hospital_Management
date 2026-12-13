@@ -3,7 +3,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
 from apps.common.exceptions import NextCareApiError
@@ -141,6 +141,7 @@ class PharmacyQueueTests(SimpleTestCase):
         self.assertIn("valid_until__gte", {field for field, _ in args[0].children})
         self.assertIs(paginate.call_args.args[0], list_prescriptions.return_value.filter.return_value)
 
+class PharmacyReturnContractTests(TestCase):
     @patch("apps.prescriptions.pharmacy.record_audit_event")
     @patch("apps.prescriptions.pharmacy.reverse_pharmacy_issue_contract")
     @patch("apps.prescriptions.pharmacy.StockMovement.objects")

@@ -53,6 +53,7 @@ class MortuaryValidationTests(SimpleTestCase):
         documents = SimpleNamespace(
             filter=lambda **kwargs: SimpleNamespace(values_list=lambda *args, **values: ["release_authorization"])
         )
+        source_encounter_id = "encounter-id"
         record = SimpleNamespace(
             status="in_storage",
             identification_status=IdentificationStatus.IDENTIFIED,
@@ -60,9 +61,13 @@ class MortuaryValidationTests(SimpleTestCase):
             case_status="none",
             patient_id="patient-id",
             admission_id=None,
+            source_encounter_id=source_encounter_id,
             documents=documents,
         )
         self.assertIn("MRD_CLEARANCE_PENDING", release_blockers(record))
+        clearance.assert_called_once_with(
+            patient_id="patient-id", admission_id=None, encounter_id=source_encounter_id
+        )
 
 
 class MortuaryStoragePostgresTests(TransactionTestCase):

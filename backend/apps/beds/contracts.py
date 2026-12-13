@@ -587,10 +587,17 @@ def consume_housekeeping_cleaning_completed_event(
         or payload.get("event_type") != "hsk.bed_cleaning_completed.v1"
     ):
         raise ValueError("Payload requires event_id, bed_id, cleaning_task_id, and FR-HSK source.")
-    event_uuid = uuid.UUID(event_id_raw)
-    bed_uuid = uuid.UUID(bed_id_raw)
-    task_uuid = uuid.UUID(task_id_raw)
-    request_uuid = uuid.UUID(request_id_raw)
+    try:
+        event_uuid = uuid.UUID(event_id_raw)
+        bed_uuid = uuid.UUID(bed_id_raw)
+        task_uuid = uuid.UUID(task_id_raw)
+        request_uuid = uuid.UUID(request_id_raw)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise NextCareApiError(
+            code="INVALID_CLEANING_HANDOFF_ID",
+            message="Cleaning completion event identifiers must be valid UUIDs.",
+            status_code=400,
+        ) from exc
 
     now = timezone.now()
     with transaction.atomic():

@@ -523,7 +523,14 @@ def _setup_ot_env():
 
 
 def _create_cssd_release(
-    env, *, batch_code: str, package_code: str, now, status="released", expiry=None
+    env,
+    *,
+    batch_code: str,
+    package_code: str,
+    now,
+    status="released",
+    expiry=None,
+    chemical_result=None,
 ):
     from apps.cssd.models import (
         AssemblyStatus,
@@ -561,7 +568,7 @@ def _create_cssd_release(
         completed_at=now - timedelta(hours=2),
         cycle_status=CycleStatus.RECALLED if status == "recalled" else CycleStatus.RELEASED,
         physical_params_ok=True,
-        chemical_indicator_result=IndicatorResult.PASS,
+        chemical_indicator_result=chemical_result or IndicatorResult.PASS,
         biological_indicator_result=IndicatorResult.PASS,
         released_by_id=env["admin_user"].id,
         released_at=now - timedelta(hours=1),
@@ -1103,6 +1110,26 @@ def test_ot_safety_gates_cssd_fail_closed_consent_preop_and_who_checklist():
         HTTP_IDEMPOTENCY_KEY=f"ot-re-{uuid.uuid4()}",
     )
 
+    # Every rejected verification is persisted, leaves clearance false, and blocks start.
+    def assert_cssd_rejected(batch_code, pack_code, expected_status):
+        response = nurse_client.post(
+            f"/api/v1/ot/surgeries/{s_id}/verify-sterile-batch/",
+            {"batch_number": batch_code, "instrument_pack_code": pack_code},
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+        validation = OtSterileBatchValidation.objects.get(id=response.data["data"]["id"])
+        assert validation.validation_status == expected_status
+        surgery = OtSurgery.objects.get(id=s_id)
+        assert surgery.cssd_sterile_verified is False
+        blocked = surg_client.post(
+            f"/api/v1/ot/surgeries/{s_id}/start/",
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"ot-cssd-block-{uuid.uuid4()}",
+        )
+        assert blocked.status_code == 409, blocked.data
+        assert blocked.data["error"]["code"] == "STERILE_BATCH_VERIFICATION_REQUIRED"
+
     # Actual CSSD records prove release, indicators, pack identity, distribution and expiry.
     _create_cssd_release(
         env, batch_code="BATCH-RECALL", package_code="LAP-SET-1-RECALL", now=now,
@@ -1116,22 +1143,14 @@ def test_ot_safety_gates_cssd_fail_closed_consent_preop_and_who_checklist():
         env, batch_code="BATCH-OK", package_code="LAP-SET-1", now=now,
         expiry=now.date() + timedelta(days=7),
     )
-    assert (
-        nurse_client.post(
-            f"/api/v1/ot/surgeries/{s_id}/verify-sterile-batch/",
-            {"batch_number": "BATCH-RECALL", "instrument_pack_code": "LAP-SET-1-RECALL"},
-            format="json",
-        ).status_code
-        == 409
+    _create_cssd_release(
+        env, batch_code="BATCH-FAIL", package_code="LAP-SET-1-FAIL", now=now,
+        expiry=now.date() + timedelta(days=7), chemical_result="fail",
     )
-    assert (
-        nurse_client.post(
-            f"/api/v1/ot/surgeries/{s_id}/verify-sterile-batch/",
-            {"batch_number": "BATCH-EXP", "instrument_pack_code": "LAP-SET-1-EXP"},
-            format="json",
-        ).status_code
-        == 409
-    )
+    assert_cssd_rejected("STER-100", "LAP-SET-1", "failed")
+    assert_cssd_rejected("BATCH-RECALL", "LAP-SET-1-RECALL", "recalled")
+    assert_cssd_rejected("BATCH-EXP", "LAP-SET-1-EXP", "expired")
+    assert_cssd_rejected("BATCH-FAIL", "LAP-SET-1-FAIL", "failed")
     ok_sterile = nurse_client.post(
         f"/api/v1/ot/surgeries/{s_id}/verify-sterile-batch/",
         {"batch_number": "BATCH-OK", "instrument_pack_code": "LAP-SET-1"},
