@@ -3,7 +3,7 @@ import uuid
 from django.db import transaction
 from django.utils import timezone
 
-from apps.administration.models import DocumentNumberSequence
+from apps.administration.services import allocate_sequence_number
 from apps.common.exceptions import NextCareApiError
 from apps.integration.models import IntegrationOutbox
 from apps.integration.services import schedule_outbox_dispatch
@@ -29,12 +29,10 @@ def hospital_id_for_grant(grant):
 
 
 def _number(document_type, prefix):
-    seq = DocumentNumberSequence.objects.select_for_update().get(
-        document_type=document_type, financial_year="2026-27"
+    number, _, _ = allocate_sequence_number(
+        document_type, default_prefix=prefix, default_padding=6
     )
-    seq.current_value += 1
-    seq.save(update_fields=["current_value", "updated_at"])
-    return f"{prefix}-{seq.current_value:0{seq.padding_length}d}"
+    return number
 
 
 @transaction.atomic
@@ -95,6 +93,7 @@ def transition(
         "completed": {"reported"},
         "reported": {"approved"},
         "approved": {"released"},
+        "released": {"reported"},
     }
     if to_status not in allowed.get(order.status, set()):
         raise NextCareApiError(
@@ -260,4 +259,5 @@ def amend_report(report, actor, draft):
     ImagingReportVersion.objects.create(
         report=report, version=report.current_version, authored_by=actor, **draft
     )
+    transition(report.order, to_status="reported", actor=actor, reason="report_amended")
     return report
