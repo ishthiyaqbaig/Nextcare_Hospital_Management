@@ -1,6 +1,7 @@
 """Exercise installed clinical producers and their downstream readers."""
 
 import json
+import uuid
 from datetime import timedelta
 
 import pytest
@@ -254,6 +255,10 @@ def test_released_study_reaches_emr_and_billing_once(released_study):
         aggregate_id=released_study.id,
         event_type="billing.charge_requested.v1",
     )
+    assert event.event_id == uuid.UUID(event.payload["event_id"])
+    assert event.payload["source_record_id"] == str(released_study.id)
+    assert event.payload["service_code"] == order.procedure.service.service_code
+    assert "unit_price" not in event.payload
     result = consume_pending_charge_outbox(outbox_id=str(event.id))
     assert result["processed"] == 1, result
     assert consume_pending_charge_outbox(outbox_id=str(event.id))["processed"] == 0
@@ -261,6 +266,10 @@ def test_released_study_reaches_emr_and_billing_once(released_study):
     assert charge.patient_id == order.patient_id
     assert charge.encounter_id == order.encounter_id
     assert charge.service_id == order.procedure.service_id
+    assert charge.source_record_id == released_study.id
+    assert charge.tariff_id is not None
+    assert charge.tariff.service_id == order.procedure.service_id
+    assert BillingChargeRequest.objects.filter(source_module="FR-RAD").count() == 1
 
 
 def test_portal_listing_does_not_renew_old_study_access(released_study):

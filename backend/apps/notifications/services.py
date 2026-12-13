@@ -109,6 +109,12 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "qlt.capa_assigned",
         "qlt.infection_alert",
         "qlt.incident_closed",
+        "amb.request_created",
+        "amb.dispatched",
+        "amb.trip_completed",
+        "amb.trip_cancelled",
+        "amb.maintenance_due",
+        "amb.document_expiry",
     }
 )
 

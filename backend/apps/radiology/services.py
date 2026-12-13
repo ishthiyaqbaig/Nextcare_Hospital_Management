@@ -6,6 +6,7 @@ from django.utils import timezone
 from apps.administration.models import DocumentNumberSequence
 from apps.common.exceptions import NextCareApiError
 from apps.integration.models import IntegrationOutbox
+from apps.integration.services import schedule_outbox_dispatch
 
 from .models import (
     ImagingOrder,
@@ -198,24 +199,43 @@ def release_report(report, actor):
     transition(
         report.order, to_status="released", actor=actor, reason="report_released"
     )
-    IntegrationOutbox.objects.get_or_create(
+    event_id = uuid.uuid4()
+    correlation_id = uuid.uuid4()
+    procedure = report.order.procedure
+    service = procedure.service
+    outbox, created = IntegrationOutbox.objects.get_or_create(
         aggregate_type="ImagingReport",
         aggregate_id=report.id,
         event_type="billing.charge_requested.v1",
         defaults={
+            "event_id": event_id,
             "payload": {
+                "event_id": str(event_id),
                 "source_module": "FR-RAD",
-                "source_reference": report.order.order_number,
+                "source_record_id": str(report.id),
+                "charge_key": "radiology-study",
                 "patient_id": str(report.order.patient_id),
                 "encounter_id": str(report.order.encounter_id),
-                "service_id": str(report.order.procedure.service_id),
-                "idempotency_key": f"rad:{report.order_id}",
+                "service_code": service.service_code,
+                "description": f"Radiology study: {procedure.name}"[:240],
+                "quantity": "1.000",
+                "discount_amount": "0.00",
+                "tax_code": service.tax_code,
+                "performed_at": now.isoformat(),
+                "ordered_by_user_id": str(report.order.ordered_by_id),
+                "approved_by_user_id": (
+                    str(report.approved_by_id) if report.approved_by_id else None
+                ),
+                "idempotency_key": f"rad-report-{report.id}",
+                "correlation_id": str(correlation_id),
             },
             "occurred_at": now,
             "available_at": now,
-            "correlation_id": uuid.uuid4(),
+            "correlation_id": correlation_id,
         },
     )
+    if created:
+        transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
     return report
 
 

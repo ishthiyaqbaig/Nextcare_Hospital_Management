@@ -92,6 +92,13 @@ class BookingSource(models.TextChoices):
     ASSISTED = "assisted", "Assisted"
 
 
+class PhoneBookingRequest(models.Model):
+    phone = models.CharField(max_length=16)
+    doctor = models.ForeignKey("DoctorProfile", null=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    handled = models.BooleanField(default=False)
+
+
 class DoctorProfile(NonDeletableAppointmentModel):
     """Doctor scheduling profile reusing canonical iam.User and FR-ADM masters (`FR-APT`)."""
 

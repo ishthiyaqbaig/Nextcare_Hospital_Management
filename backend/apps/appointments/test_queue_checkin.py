@@ -193,14 +193,17 @@ def test_concurrent_checkin_and_concurrent_token_numbering_under_pg():
 
     def do_checkin(idx: int):
         close_old_connections()
-        c = APIClient()
-        _attach_session(c, fx["rec_user"], fx["rec_grant"])
-        return c.post(
-            f"/api/v1/appointments/{appt.id}/check-in/",
-            data={},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"pg-conc-checkin-{idx}",
-        )
+        try:
+            c = APIClient()
+            _attach_session(c, fx["rec_user"], fx["rec_grant"])
+            return c.post(
+                f"/api/v1/appointments/{appt.id}/check-in/",
+                data={},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"pg-conc-checkin-{idx}",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(do_checkin, [1, 2]))
@@ -213,20 +216,23 @@ def test_concurrent_checkin_and_concurrent_token_numbering_under_pg():
     # Concurrent distinct walk-in token creation produces unique monotonic token numbers
     def do_walkin_token(idx: int):
         close_old_connections()
-        c = APIClient()
-        _attach_session(c, fx["rec_user"], fx["rec_grant"])
-        pat = fx["patient_1"] if idx == 1 else fx["patient_2"]
-        return c.post(
-            "/api/v1/queue/tokens/",
-            data={
-                "patient_id": str(pat.id),
-                "department_id": str(fx["opd_dept"].id),
-                "doctor_id": str(fx["doc_profile_1"].id),
-                "priority": 3,
-            },
-            format="json",
-            HTTP_IDEMPOTENCY_KEY=f"pg-walkin-tok-{idx}",
-        )
+        try:
+            c = APIClient()
+            _attach_session(c, fx["rec_user"], fx["rec_grant"])
+            pat = fx["patient_1"] if idx == 1 else fx["patient_2"]
+            return c.post(
+                "/api/v1/queue/tokens/",
+                data={
+                    "patient_id": str(pat.id),
+                    "department_id": str(fx["opd_dept"].id),
+                    "doctor_id": str(fx["doc_profile_1"].id),
+                    "priority": 3,
+                },
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"pg-walkin-tok-{idx}",
+            )
+        finally:
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         tok_res = list(pool.map(do_walkin_token, [1, 2]))
