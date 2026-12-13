@@ -159,3 +159,36 @@ class TestAuditEventViewerAPI:
         )
         bad_outcome = admin_client.get("/api/v1/audit/events/?outcome=invalid_state")
         assert bad_outcome.status_code == 400
+
+
+@pytest.mark.django_db(transaction=True)
+def test_database_rejects_raw_audit_event_update_and_delete():
+    from django.db import DatabaseError, connection, transaction
+
+    if connection.vendor != "postgresql":
+        pytest.skip("Database-level audit immutability trigger is PostgreSQL-specific.")
+
+    event = AuditEvent.objects.create(
+        action="system.immutability_test",
+        module_code="FR-SYS",
+        resource_type="AuditEvent",
+    )
+
+    with (
+        pytest.raises(DatabaseError, match="append-only"),
+        transaction.atomic(),
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            "UPDATE audit_events SET source_system = %s WHERE id = %s",
+            ["tampered", event.id],
+        )
+
+    with (
+        pytest.raises(DatabaseError, match="append-only"),
+        transaction.atomic(),
+        connection.cursor() as cursor,
+    ):
+        cursor.execute("DELETE FROM audit_events WHERE id = %s", [event.id])
+
+    assert AuditEvent.objects.filter(id=event.id, source_system="nextcare").exists()
