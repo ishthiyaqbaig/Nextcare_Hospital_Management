@@ -4,7 +4,8 @@ on:
   pull_request:
     branches: [main, next_implementations, integration/sprint-02]
   push:
-    branches: [main]
+    branches: [main, 44-modules-backend]
+  workflow_dispatch:
 
 permissions:
   contents: read
