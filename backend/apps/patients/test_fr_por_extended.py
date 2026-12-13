@@ -694,6 +694,12 @@ def test_por_15_day_inactivity_expiry_renewal_and_staff_reactivation():
         released_at=old_release,
     )
 
+    # Reading either list cannot renew access to an older report in either domain.
+    for _ in range(2):
+        assert _data(pat_client.get("/api/v1/patient/radiology-reports/")) == []
+        assert pat_client.get("/api/v1/patient/lab-reports/").data["meta"]["pagination"]["count"] == 1
+    assert not PatientPortalActivity.objects.filter(patient=pat, last_result_viewed_at__isnull=False).exists()
+
     # 1. Simulate 16-day portal inactivity
     PatientPortalActivity.objects.create(
         patient=pat,

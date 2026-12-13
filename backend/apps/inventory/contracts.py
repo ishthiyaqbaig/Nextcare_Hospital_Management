@@ -5,13 +5,14 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from apps.administration.models import HospitalProfile, SystemConfiguration
 from apps.administration.services import allocate_sequence_number
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
+from apps.common.idempotency import execute_idempotent_operation
 from apps.iam.models import User
 
 from .models import (
@@ -41,9 +42,6 @@ from .services import (
 )
 
 FR_INV_DEFERRED_DEPENDENCIES = (
-    "FR-PRO (Procurement & Goods Receipt): apps.procurement is not installed on this branch; "
-    "external GRN intake via INT-04C fails closed (HTTP 424 INVENTORY_PROCUREMENT_CONTRACT_UNAVAILABLE) "
-    "until FR-PRO or an approved procurement contract configuration is active.",
     "FR-PHM (Pharmacy Dispensing): apps.pharmacy is not installed on this branch; "
     "INT-04A availability, FEFO reservation, dispensing issue, and reversal contracts are published in "
     "apps.inventory.contracts ready for FR-PHM integration.",
@@ -338,6 +336,7 @@ def issue_reserved_stock_for_pharmacy(
 def reverse_pharmacy_issue_contract(
     *,
     original_movement_id: uuid.UUID,
+    idempotency_key: str,
     quantity: Decimal,
     disposition: str,
     reason: str,
@@ -358,10 +357,14 @@ def reverse_pharmacy_issue_contract(
             status_code=400,
         )
     actor_user = _resolve_contract_actor(actor_user_id)
-    with transaction.atomic():
+
+    def reverse():
         orig = (
             StockMovement.objects.select_related("store", "inventory_item")
-            .filter(id=original_movement_id, movement_type=StockMovementType.ISSUE)
+            .filter(
+                id=original_movement_id, movement_type=StockMovementType.ISSUE,
+                source_module="FR-PHM",
+            )
             .first()
         )
         if orig is None:
@@ -372,7 +375,10 @@ def reverse_pharmacy_issue_contract(
             )
         _lock_store_pair([orig.store_id])
         batch = StockBatch.objects.select_for_update().get(id=orig.stock_batch_id)
-        if quantity > abs(orig.quantity_delta):
+        returned = StockReturn.objects.filter(original_movement=orig).aggregate(
+            total=Sum("quantity")
+        )["total"] or QTY_ZERO
+        if returned + quantity > abs(orig.quantity_delta):
             raise NextCareApiError(
                 code="RETURN_EXCEEDS_ISSUED",
                 message="Return quantity exceeds original issued quantity.",
@@ -456,81 +462,26 @@ def reverse_pharmacy_issue_contract(
                 reason=reason,
                 occurred_at=now,
             )
-        return {
+        return 201, {
             "return_id": str(ret.id),
             "return_number": ret.return_number,
             "movement_number": mov_in.movement_number,
             "disposition": disposition,
         }
 
+    _, result, _ = execute_idempotent_operation(
+        scope=f"FR-INV:pharmacy-return:{original_movement_id}",
+        actor_user=actor_user,
+        raw_idempotency_key=idempotency_key,
+        payload={"quantity": quantity, "disposition": disposition, "reason": reason},
+        work_fn=reverse,
+    )
+    return result
+
 
 # ---------------------------------------------------------------------------
 # INT-04B: Operation Theatre Consumables Contract (FR-OT)
 # ---------------------------------------------------------------------------
-
-
-def _consume_ot_via_system_config(
-    *,
-    clean_code: str,
-    clean_lot: str,
-    quantity: Decimal,
-    ts,
-) -> dict[str, str]:
-    cfg = (
-        SystemConfiguration.objects.filter(
-            config_key="ot.approved_inventory_contract",
-            is_active=True,
-            effective_from__lte=ts,
-        )
-        .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=ts))
-        .order_by("-effective_from")
-        .first()
-    )
-    if cfg is None or not isinstance(cfg.config_value, dict):
-        raise NextCareApiError(
-            code="INVENTORY_CONTRACT_UNAVAILABLE",
-            message=(
-                f"FR-INV item '{clean_code}' is not stocked and no approved OT inventory "
-                f"contract fallback is active."
-            ),
-            status_code=424,
-        )
-    items = cfg.config_value.get("items")
-    if not isinstance(items, dict) or not cfg.config_value.get("contract_approved"):
-        raise NextCareApiError(
-            code="INVENTORY_CONTRACT_UNAVAILABLE",
-            message="Approved FR-INV inventory contract is not active.",
-            status_code=424,
-        )
-    item_cfg = items.get(clean_code) or items.get(clean_code.upper())
-    if not isinstance(item_cfg, dict) or not item_cfg.get("is_active", True):
-        raise NextCareApiError(
-            code="INVENTORY_ITEM_NOT_APPROVED",
-            message=f"Inventory item '{clean_code}' is not active in approved OT inventory contract.",
-            status_code=409,
-        )
-    allowed_lots = item_cfg.get("lots")
-    if isinstance(allowed_lots, dict) and clean_lot not in allowed_lots:
-        raise NextCareApiError(
-            code="INVENTORY_LOT_NOT_AVAILABLE",
-            message=f"Lot '{clean_lot}' for item '{clean_code}' is not available in approved OT inventory contract.",
-            status_code=409,
-        )
-    if isinstance(allowed_lots, dict):
-        lot_meta = allowed_lots[clean_lot]
-        if isinstance(lot_meta, dict) and lot_meta.get("available_qty") is not None:
-            avail = Decimal(str(lot_meta["available_qty"]))
-            if quantity > avail:
-                raise NextCareApiError(
-                    code="INSUFFICIENT_LOT_STOCK",
-                    message=f"Requested {quantity} exceeds available lot quantity {avail} for '{clean_code}'.",
-                    status_code=409,
-                )
-    return {
-        "issue_reference": f"INV:{clean_code}:{clean_lot}",
-        "item_name": str(item_cfg.get("item_name") or clean_code)[:160],
-        "unit_of_measure": str(item_cfg.get("unit_of_measure") or "unit")[:30],
-    }
 
 
 def consume_stock_for_ot(
@@ -543,7 +494,7 @@ def consume_stock_for_ot(
     actor_user_id: uuid.UUID,
     correlation_id: uuid.UUID,
 ) -> dict[str, str]:
-    """INT-04B: Consume surgical batch stock for FR-OT or fail closed if unstocked & unconfigured."""
+    """INT-04B: Consume surgical batch stock for FR-OT and return the issue movement number."""
     now = timezone.now()
     clean_code = (item_code or "").strip()
     clean_lot = (lot_number or "").strip()
@@ -556,8 +507,10 @@ def consume_stock_for_ot(
 
     item = InventoryItem.objects.filter(item_code__iexact=clean_code, is_active=True).first()
     if item is None:
-        return _consume_ot_via_system_config(
-            clean_code=clean_code, clean_lot=clean_lot, quantity=quantity, ts=now
+        raise NextCareApiError(
+            code="INVENTORY_CONTRACT_UNAVAILABLE",
+            message="An active inventory item is required for surgical consumption.",
+            status_code=424,
         )
 
     actor_user = _resolve_contract_actor(actor_user_id)
@@ -934,8 +887,18 @@ def get_inventory_valuation_and_alert_summary(
         expiry_date__gte=today,
         expiry_date__lte=horizon,
     ).count()
+    available = batch_qs.filter(
+        status=StockBatchStatus.AVAILABLE, store__is_active=True, inventory_item__is_active=True,
+    ).filter(Q(expiry_date__isnull=True) | Q(expiry_date__gte=today))
+    low_stock = (
+        available.filter(inventory_item__reorder_level__gt=QTY_ZERO)
+        .values("store_id", "inventory_item_id", "inventory_item__reorder_level")
+        .annotate(balance=Sum(F("quantity_on_hand") - F("reserved_quantity")))
+        .filter(balance__lte=F("inventory_item__reorder_level"))
+        .count()
+    )
     active_skus = (
-        batch_qs.filter(status=StockBatchStatus.AVAILABLE, quantity_on_hand__gt=QTY_ZERO)
+        available.filter(quantity_on_hand__gt=QTY_ZERO)
         .values("inventory_item_id")
         .distinct()
         .count()
@@ -944,6 +907,7 @@ def get_inventory_valuation_and_alert_summary(
         "hospital_id": str(hospital.id),
         "as_of_date": today.isoformat(),
         "active_skus_in_stock": active_skus,
+        "low_stock_alerts_count": low_stock,
         "near_expiry_batches_count": near_expiry,
         "valuation": valuation,
         "deferred_dependencies": list(FR_INV_DEFERRED_DEPENDENCIES),

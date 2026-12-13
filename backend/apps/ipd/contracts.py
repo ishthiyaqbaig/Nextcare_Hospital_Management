@@ -44,12 +44,50 @@ def get_active_admission_for_patient(
     )
 
 
+def require_specialty_bed_match(admission, episode):
+    patient_id = getattr(episode, "mother_patient_id", None) or getattr(episode, "patient_id", None)
+    if (
+        admission.id != episode.admission_id
+        or admission.current_bed_id != episode.current_bed_id
+        or admission.active_bed_allocation_id != episode.active_bed_allocation_id
+        or admission.patient_id != patient_id
+    ):
+        raise NextCareApiError(
+            code="ADMISSION_BED_CONFLICT",
+            message="Specialty bed and admission must be reconciled before moving this patient.",
+            status_code=409,
+        )
+
+
+def require_ward_ownership(admission: Admission) -> None:
+    """Call under the admission lock, also held when a specialty takes ownership."""
+    from apps.icu.models import ACTIVE_ICU_STAY_STATUSES, IcuStay
+    from apps.maternity.models import (
+        ACTIVE_MATERNITY_EPISODE_STATUSES,
+        MaternityEpisode,
+    )
+
+    if IcuStay.objects.filter(
+        admission=admission, status__in=ACTIVE_ICU_STAY_STATUSES
+    ).exists() or MaternityEpisode.objects.filter(
+        admission=admission, status__in=ACTIVE_MATERNITY_EPISODE_STATUSES
+    ).exists():
+        raise NextCareApiError(
+            code="SPECIALTY_HANDOFF_REQUIRED",
+            message="Change this admission through its active ICU or maternity episode.",
+            status_code=409,
+        )
+
+
 def validate_admission_for_specialty_handoff(
-    *, admission_id: uuid.UUID, hospital_id: uuid.UUID
+    *, admission_id: uuid.UUID, hospital_id: uuid.UUID, take_ownership: bool = False
 ) -> Admission:
     """Validate active admission for Phase 4 ICU/OT/Maternity/Nursing specialty workflows."""
+    qs = Admission.objects.all()
+    if take_ownership:
+        qs = qs.select_for_update(of=("self",))
     adm = (
-        Admission.objects.select_related("patient", "encounter", "department", "current_bed")
+        qs.select_related("patient", "encounter", "department", "current_bed")
         .filter(id=admission_id, hospital_id=hospital_id)
         .first()
     )
@@ -63,9 +101,16 @@ def validate_admission_for_specialty_handoff(
             message=f"Admission {adm.admission_number} is '{adm.status}' and cannot accept new clinical handoffs.",
             status_code=409,
         )
+    if take_ownership:
+        if adm.status == AdmissionStatus.DISCHARGE_INITIATED:
+            raise NextCareApiError(
+                code="DISCHARGE_IN_PROGRESS", message="Admission is being discharged.", status_code=409
+            )
+        require_ward_ownership(adm)
     return adm
 
 
+@transaction.atomic
 def post_external_inpatient_charge(
     *,
     admission_id: uuid.UUID,
@@ -81,7 +126,7 @@ def post_external_inpatient_charge(
     """Idempotently emit an approved inpatient charge event from Nursing/ICU/OT/Maternity."""
     from .services import record_inpatient_charge_internal
 
-    adm = Admission.objects.select_related("patient", "hospital").filter(id=admission_id).first()
+    adm = Admission.objects.select_for_update(of=("self",)).select_related("patient", "hospital").filter(id=admission_id).first()
     if adm is None:
         raise NextCareApiError(
             code="RESOURCE_NOT_FOUND", message="Inpatient admission was not found.", status_code=404
@@ -257,7 +302,11 @@ def admit_patient_from_emergency_contract(
         AdmissionTeamMember,
         AdmissionTeamRole,
     )
-    from .services import _safe_emit_ipd_realtime, _try_notify_ipd_event
+    from .services import (
+        _emit_ipd_admission_outbox,
+        _safe_emit_ipd_realtime,
+        _try_notify_ipd_event,
+    )
 
     if admission_category not in AdmissionCategory.values:
         raise ValidationError({"admission_category": ["Unsupported admission_category."]})
@@ -382,6 +431,13 @@ def admit_patient_from_emergency_contract(
             "er_referral_reference": er_referral_reference,
             "bed_id": str(adm.current_bed_id) if adm.current_bed_id else None,
         },
+    )
+    _emit_ipd_admission_outbox(
+        event_action="admitted",
+        admission=adm,
+        actor_user_id=actor_user.id,
+        correlation_id=correlation_id,
+        occurred_at=now,
     )
     _try_notify_ipd_event(
         workspace_slug="ipd",
@@ -764,7 +820,7 @@ def sync_admission_bed_from_icu_contract(
     admission.save()
 
     _emit_ipd_admission_outbox(
-        event_action=event_action,
+        event_action="bed_transferred",
         admission=admission,
         actor_user_id=actor_user.id,
         correlation_id=correlation_id,
@@ -858,6 +914,7 @@ def _complete_ipd_discharge_from_specialty_contract(
             hospital_id=admission.hospital_id,
             bed_id=admission.current_bed_id,
             allocation_id=admission.active_bed_allocation_id,
+            admission_id=admission.id,
             actor_user=actor_user,
             reason=f"{specialty_label}/IPD Discharge {admission.admission_number} ({discharge_type})",
             correlation_id=correlation_id,
@@ -1075,4 +1132,35 @@ def complete_ipd_discharge_from_maternity_contract(
         actor_user=actor_user,
         actor_role_code=actor_role_code,
         correlation_id=correlation_id,
+    )
+
+
+def sync_ipd_admission_preauth(
+    *,
+    admission_id: uuid.UUID | None,
+    payer_category: str,
+    preauth_reference: str,
+    preauth_status: str,
+) -> None:
+    """Synchronize canonical IPD Admission pre-auth tracking fields inside caller transaction."""
+    if admission_id is None:
+        return
+    adm = Admission.objects.select_for_update().filter(id=admission_id).first()
+    if adm is None:
+        return
+    if preauth_status in InsurancePreauthStatus.values:
+        adm.insurance_preauth_status = preauth_status
+    if payer_category:
+        adm.insurance_payer_category = payer_category[:40]
+    if preauth_reference:
+        adm.insurance_preauth_reference = preauth_reference[:80]
+    adm.version += 1
+    adm.save(
+        update_fields=[
+            "insurance_payer_category",
+            "insurance_preauth_reference",
+            "insurance_preauth_status",
+            "version",
+            "updated_at",
+        ]
     )

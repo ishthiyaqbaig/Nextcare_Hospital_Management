@@ -520,13 +520,15 @@ class PatientPortalLabReportListView(BasePatientPortalView):
             request, required_scope="clinical", touch_activity=False
         )
         min_released_at = enforce_portal_result_access_window(
-            request, patient=patient, mark_viewed=True
+            request, patient=patient, mark_viewed=False
         )
         queryset = (
             LabReport.objects.select_related("order")
             .prefetch_related("versions")
             .filter(
                 order__patient_id=patient.id,
+                hospital_id=patient.hospital_id,
+                order__hospital_id=patient.hospital_id,
                 released_at__isnull=False,
                 status__in=(LabReportStatus.RELEASED, LabReportStatus.CORRECTED),
                 versions__status=LabReportStatus.RELEASED,
@@ -572,6 +574,8 @@ class PatientPortalLabReportPdfView(BasePatientPortalView):
         if (
             report is None
             or report.order.patient_id != patient.id
+            or report.hospital_id != patient.hospital_id
+            or report.order.hospital_id != patient.hospital_id
             or report.released_at is None
             or report.status not in (LabReportStatus.RELEASED, LabReportStatus.CORRECTED)
             or version is None

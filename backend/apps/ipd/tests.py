@@ -824,6 +824,46 @@ def test_atomic_ipd_bed_transfer_progress_notes_orders_and_emr_sync():
         note_status=NoteStatus.FINAL,
     ).exists()
 
+    for category in ("laboratory", "radiology", "medication"):
+        rejected = doc_client.post(
+            f"/api/v1/ipd/admissions/{adm_id}/orders/",
+            {"order_category": category, "title": "Missing clinical link",
+             "post_charge": True, "service_code": env["proc_svc"].service_code},
+            format="json",
+        )
+        assert rejected.status_code == 424, rejected.content
+        assert not InpatientOrder.objects.filter(admission_id=adm_id).exists()
+        assert not AdmissionChargeRecord.objects.filter(admission_id=adm_id).exists()
+
+    from apps.administration.models import Department
+    from apps.laboratory.models import LabTest, LabTestCategory
+    from apps.laboratory.services import cancel_lab_order, create_lab_order
+
+    hospital = env["hospital"]
+    clinician = env["doc_user_1"]
+    lab = Department.objects.create(hospital=hospital, code="IPD-LAB", name="Laboratory")
+    category = LabTestCategory.objects.create(
+        hospital=hospital, code="WARD", name="Ward", created_by=clinician
+    )
+    test = LabTest.objects.create(
+        hospital=hospital, category=category, test_code="WARD-01", test_name="Ward test",
+        sample_type="Serum", created_by=clinician, service=env["proc_svc"],
+    )
+    diagnostic, _ = create_lab_order(
+        hospital_id=hospital.id, actor=clinician, patient_id=env["patient_2"].id,
+        encounter_id=uuid.UUID(enc_id), ordering_department_id=env["opd_dept"].id,
+        lab_department_id=lab.id, test_ids=[test.id], idempotency_key="ipd-diagnostic",
+    )
+    orders_url = f"/api/v1/ipd/admissions/{adm_id}/orders/"
+    link = {"order_category": "laboratory", "title": "Ward test",
+            "linked_resource_id": str(diagnostic.pk)}
+    linked = doc_client.post(orders_url, link, format="json")
+    assert linked.status_code == 201, linked.content
+    assert linked.data["data"]["fulfillment_status"] == diagnostic.status
+    assert doc_client.post(orders_url, link, format="json").status_code == 409
+    cancel_lab_order(diagnostic, actor=clinician, reason="Withdrawn")
+    assert doc_client.get(orders_url).json()["data"][0]["fulfillment_status"] == "cancelled"
+
     # Place inpatient OT/Nursing order and advance status
     ord_res = doc_client.post(
         f"/api/v1/ipd/admissions/{adm_id}/orders/",
@@ -1199,6 +1239,17 @@ def test_specialty_contracts_insurance_inbox_and_zero_phi_realtime(
     )
     assert validated.id == adm_id
 
+    from apps.common.exceptions import NextCareApiError
+
+    with pytest.raises(NextCareApiError) as unsupported:
+        post_external_inpatient_charge(
+            admission_id=adm_id, service_code=env["proc_svc"].service_code,
+            charge_key="ot-proc-01", quantity=Decimal("1.000"),
+            description="Specialty bedside intervention", actor_user=env["doc_user_1"],
+        )
+    assert unsupported.value.code == "PAYER_BILLING_CONTRACT_REQUIRED"
+    assert not AdmissionChargeRecord.objects.filter(admission_id=adm_id).exists()
+    Admission.objects.filter(pk=adm_id).update(insurance_payer_category="SELF_PAY")
     chg = post_external_inpatient_charge(
         admission_id=adm_id,
         service_code=env["proc_svc"].service_code,

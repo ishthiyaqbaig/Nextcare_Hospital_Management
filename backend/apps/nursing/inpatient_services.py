@@ -428,15 +428,7 @@ def record_inpatient_assessment(
         scope=f"FR-NUR:ipd_assessment:{adm_uuid}",
         actor_user=ctx.user,
         idempotency_key=idempotency_key,
-        request_sha256=compute_request_sha256(
-            {
-                "admission_id": str(adm_uuid),
-                "care_context": validated_data["care_context"],
-                "assessment_type": validated_data["assessment_type"],
-                "observations": validated_data.get("observations", ""),
-                "escalation_flag": bool(validated_data.get("escalation_flag", False)),
-            }
-        ),
+        request_sha256=compute_request_sha256(validated_data),
     )
     if lease.outcome == "replay":
         return 200, lease.cached_body or {}

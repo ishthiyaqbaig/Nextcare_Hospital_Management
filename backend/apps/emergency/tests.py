@@ -838,13 +838,17 @@ def test_er_temp_identity_billing_exception_stat_orders_and_reconciliation_merge
     assert stat_lab_data["billing_charge_status"] == "charge_emitted"
     assert LabOrder.objects.filter(id=stat_lab_data["lab_order_id"], priority="stat").exists()
 
-    # Consume billing charge event onto temp_pat BEFORE reconciliation to verify financial preservation!
+    # Keep billing pending until the first merge attempt.
     outbox = IntegrationOutbox.objects.get(
         event_type="billing.charge_requested.v1", aggregate_id=stat_lab_data["id"]
     )
-    consume_res = consume_billing_charge_requested_event(outbox.payload)
-    assert consume_res.status == "processed"
-    assert BillingChargeRequest.objects.filter(patient_id=temp_pat.id).count() == 1
+    blocked = env["er_doc_client"].post(
+        f"/api/v1/emergency/stat-orders/{stat_lab_data['id']}/cancel/",
+        {"cancellation_reason": "Duplicate order review"}, format="json",
+    )
+    assert blocked.status_code == 424, blocked.content
+    assert blocked.json()["error"]["code"] == "BILLING_REVERSAL_REQUIRED"
+    assert not LabOrder.objects.filter(pk=stat_lab_data["lab_order_id"], status="cancelled").exists()
 
     # STAT Radiology CT Head
     stat_rad = env["er_doc_client"].post(
@@ -860,6 +864,14 @@ def test_er_temp_identity_billing_exception_stat_orders_and_reconciliation_merge
     )
     assert stat_rad.status_code == 201
     assert ImagingOrder.objects.filter(id=stat_rad.json()["data"]["imaging_order_id"], priority="stat").exists()
+
+    rad_data = stat_rad.json()["data"]
+    cancelled = env["er_doc_client"].post(
+        f"/api/v1/emergency/stat-orders/{rad_data['id']}/cancel/",
+        {"cancellation_reason": "Duplicate imaging request"}, format="json",
+    )
+    assert cancelled.status_code == 200, cancelled.content
+    assert ImagingOrder.objects.get(pk=rad_data["imaging_order_id"]).status == "cancelled"
 
     # STAT Medication checks active Allergy safety (blocked 409 when allergic)
     PatientAllergy.objects.create(
@@ -893,11 +905,26 @@ def test_er_temp_identity_billing_exception_stat_orders_and_reconciliation_merge
     assert allergy_blk.json()["error"]["code"] == "ALLERGY_CONFLICT"
 
     # Non-formulary STAT medication works cleanly when formulary med unavailable
-    stat_rx = env["er_doc_client"].post(
+    doctor_role = env["er_doc_user"].user_roles.get()
+    for action in (PermissionAction.CREATE, PermissionAction.APPROVE):
+        permission, _ = Permission.objects.get_or_create(
+            module_code="FR-RX", resource_code="prescription", action=action,
+        )
+        RolePermission.objects.get_or_create(
+            role=doctor_role.role, permission=permission, scope_type=ScopeType.DEPARTMENT,
+        )
+    doctor_grant = WorkspaceGrant.objects.create(
+        user_role=doctor_role, workspace=Workspace.objects.get(slug="doctor"),
+        valid_from=timezone.now(), approved_by=env["admin_user"],
+    )
+    prescriber = APIClient()
+    _attach_session(prescriber, env["er_doc_user"], doctor_grant)
+    stat_rx = prescriber.post(
         f"/api/v1/emergency/visits/{visit.id}/stat-orders/",
         data={
             "order_type": ErStatOrderType.MEDICATION,
             "clinical_indication": "Trauma IV analgesia",
+            "non_formulary_reviewed": True,
             "items": [
                 {
                     "non_formulary_medicine_name": "Fentanyl Citrate Injection",
@@ -945,6 +972,20 @@ def test_er_temp_identity_billing_exception_stat_orders_and_reconciliation_merge
         == 403
     )
 
+    pending = env["er_doc_client"].post(
+        f"/api/v1/emergency/reconciliations/{rec_id}/decide/",
+        data={"decision": "approve", "notes": "Verified identity match with clinical notes"},
+        format="json", HTTP_IDEMPOTENCY_KEY="er-merge-before-billing",
+    )
+    assert pending.status_code == 409, pending.content
+    assert pending.json()["error"]["code"] == "PATIENT_BILLING_PENDING"
+    visit.refresh_from_db()
+    assert visit.patient_id == temp_pat.id
+    assert not PatientIdentityMerge.objects.filter(source_patient=temp_pat).exists()
+    consume_res = consume_billing_charge_requested_event(outbox.payload)
+    assert consume_res.status == "processed"
+    assert BillingChargeRequest.objects.filter(patient_id=temp_pat.id).count() == 1
+
     # Distinct approver (er_doc_client or admin_client) verifies & executes merge
     dec_res = env["er_doc_client"].post(
         f"/api/v1/emergency/reconciliations/{rec_id}/decide/",
@@ -973,6 +1014,8 @@ def test_er_temp_identity_billing_exception_stat_orders_and_reconciliation_merge
     assert ImagingOrder.objects.filter(patient=env["patient_2"], id=stat_rad.json()["data"]["imaging_order_id"]).exists()
     assert Prescription.objects.filter(patient=env["patient_2"], id=rx_id).exists()
     assert BillingChargeRequest.objects.filter(patient_id=env["patient_2"].id).count() >= 1
+    assert consume_billing_charge_requested_event(outbox.payload).status == "idempotent"
+    assert not BillingChargeRequest.objects.filter(patient_id=temp_pat.id).exists()
 
 
 @pytest.mark.django_db
@@ -1062,6 +1105,11 @@ def test_er_promote_new_permanent_ipd_admission_disposition_and_rollback():
     adm_data = admit.json()["data"]
     assert adm_data["status"] == ErVisitStatus.ADMITTED_TO_IPD
     assert adm_data["admitted_admission_id"] is not None
+    admitted = IntegrationOutbox.objects.get(
+        event_type="ipd.admission_changed.v1", aggregate_id=adm_data["admitted_admission_id"]
+    )
+    assert admitted.payload["event_id"] == str(admitted.event_id)
+    assert admitted.payload["event_action"] == "admitted"
 
     env["clean_er_bed"].refresh_from_db()
     env["clean_ipd_bed"].refresh_from_db()

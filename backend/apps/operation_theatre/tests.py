@@ -1307,11 +1307,12 @@ def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu(monkeypatc
         admission=adm, note_type=IpdProgressNoteType.PROCEDURE_NOTE
     ).exists()
 
-    # Fail-closed inventory check until approved contract exists
+    # Fail closed even if a configuration advertises an unposted stock lot.
     no_inv = nurse_client.post(
         f"/api/v1/ot/surgeries/{s_id}/consumables/",
         {"item_code": "ENDO-STAP-60", "lot_number": "LOT-901", "quantity": "2.000"},
         format="json",
+        HTTP_IDEMPOTENCY_KEY="ot-unstocked-001",
     )
     assert no_inv.status_code == 424
     assert no_inv.data["error"]["code"] == "INVENTORY_CONTRACT_UNAVAILABLE"
@@ -1335,19 +1336,41 @@ def test_ot_intraop_consumables_billing_emr_recovery_and_deferred_icu(monkeypatc
             "is_active": True,
         },
     )
-    assert (
-        nurse_client.post(
+    from apps.inventory.models import InventoryItem, StockBatch, StockMovement, Store
+
+    def consume(quantity="1.000", service_code=env["imp_svc"].service_code):
+        return nurse_client.post(
             f"/api/v1/ot/surgeries/{s_id}/consumables/",
             {
-                "item_code": "ENDO-STAP-60",
-                "lot_number": "LOT-901",
-                "quantity": "1.000",
-                "service_code": env["imp_svc"].service_code,
+                "item_code": "ENDO-STAP-60", "lot_number": "LOT-901",
+                "quantity": quantity, "service_code": service_code,
             },
             format="json",
-        ).status_code
-        == 201
+            HTTP_IDEMPOTENCY_KEY=f"ot-issue-{service_code}",
+        )
+
+    assert consume().status_code == 424
+    store = Store.objects.create(
+        hospital=env["hospital"], store_code="OT-01", name="Theatre", store_type="department"
     )
+    item = InventoryItem.objects.create(
+        item_code="ENDO-STAP-60", item_name="Endostapler Reload 60mm",
+        unit_of_measure="cartridge", category="Surgical", reorder_level=0,
+    )
+    batch = StockBatch.objects.create(
+        inventory_item=item, store=store, batch_number="LOT-901", received_at=now,
+        unit_cost=Decimal("10"), quantity_on_hand=Decimal("5"),
+    )
+    movements = StockMovement.objects.filter(stock_batch=batch, source_module="FR-OT")
+    assert consume(service_code="MISSING-SERVICE").status_code == 422
+    batch.refresh_from_db()
+    assert batch.quantity_on_hand == 5 and not movements.exists()
+    first = consume()
+    assert first.status_code == 201, first.content
+    assert consume().data["data"] == first.data["data"]
+    assert consume(quantity="2.000").status_code == 409
+    batch.refresh_from_db()
+    assert batch.quantity_on_hand == 4 and movements.count() == 1
 
     # Complete requires WHO Sign-Out first
     no_signout = surg_client.post(

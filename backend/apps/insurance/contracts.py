@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
-from apps.ipd.models import Admission, InsurancePreauthStatus
+from apps.ipd.contracts import sync_ipd_admission_preauth as sync_ipd_admission_preauth
 
 FR_INS_OUTBOX_EVENTS = (
     "ins.preauth.decided.v1",
@@ -28,8 +28,44 @@ FR_INS_PENDING_DEPENDENCY_GAPS = (
     "External Payer / TPA Gateway Adapter: No live third-party TPA/insurer portal credentials or API SDKs exist by default; external eligibility verification and electronic payer submission fail closed with HTTP 424 INSURANCE_PAYER_ADAPTER_UNAVAILABLE without fabricating insurer approvals.",
     "Abhiram FR-FIN (apps.finance): Insurance settlements persist durably with outbox events (ins.claim.settled.v1, ins.receivable.recognized.v1, ins.invoice_reconciliation_requested.v1) for ledger consumer ingestion; direct GL journal posting fails closed with HTTP 424 FR_FIN_LEDGER_UNAVAILABLE when post_to_finance=true.",
     "Developer A DocumentFile (apps.documents): Claim document metadata and canonical EMR ClinicalNote / MRD index references are supported; external DocumentFile binary attachments fail closed with HTTP 424 DOCUMENT_SERVICE_UNAVAILABLE.",
-    "Upcoming FR-GOV (apps.government_schemes): Hospital/TPA masters include GOVT_SCHEME_PARTNER categorization and typed pre-auth/claim integration points without inventing unapproved scheme tariff or entitlement rules.",
 )
+
+
+def settled_invoice_credit(*, invoice_id: uuid.UUID) -> Decimal:
+    """Read INS and GOV credits under the caller's canonical invoice row lock."""
+    from django.db.models import Sum
+
+    from apps.government_schemes.models import GovSchemeSettlement
+
+    from .models import InsuranceSettlement
+
+    total = Decimal("0.00")
+    for model, deduction in (
+        (InsuranceSettlement, "tds_deducted_amount"),
+        (GovSchemeSettlement, "tds_or_deduction_amount"),
+    ):
+        amounts = model.objects.filter(invoice_id=invoice_id).aggregate(
+            settled=Sum("settled_amount"), withheld=Sum(deduction)
+        )
+        total += (amounts["settled"] or 0) + (amounts["withheld"] or 0)
+    return total
+
+
+def remaining_invoice_balance(*, invoice) -> Decimal:
+    """Caller must lock invoice first, before payments and completed refunds."""
+    from apps.payments.models import Payment, PaymentStatus, Refund, RefundStatus
+
+    paid = sum(
+        Payment.objects.select_for_update().filter(
+            invoice=invoice, status=PaymentStatus.COMPLETED
+        ).order_by("id").values_list("amount", flat=True)
+    )
+    refunded = sum(
+        Refund.objects.select_for_update().filter(
+            invoice=invoice, status=RefundStatus.COMPLETED
+        ).order_by("id").values_list("amount", flat=True)
+    )
+    return invoice.net_amount - paid + refunded - settled_invoice_credit(invoice_id=invoice.id)
 
 
 def build_finance_receivable_event_payload(
@@ -64,32 +100,3 @@ def build_finance_receivable_event_payload(
         "occurred_at": occurred_at_iso,
         "correlation_id": str(correlation_id),
     }
-
-
-def sync_ipd_admission_preauth(
-    *,
-    admission_id: uuid.UUID | None,
-    payer_category: str,
-    preauth_reference: str,
-    preauth_status: str,
-) -> None:
-    """Synchronize canonical IPD Admission pre-auth tracking fields inside caller transaction."""
-    if admission_id is None:
-        return
-    adm = Admission.objects.select_for_update().filter(id=admission_id).first()
-    if adm is None:
-        return
-    if preauth_status in InsurancePreauthStatus.values:
-        adm.insurance_preauth_status = preauth_status
-    if payer_category:
-        adm.insurance_payer_category = payer_category[:40]
-    if preauth_reference:
-        adm.insurance_preauth_reference = preauth_reference[:80]
-    adm.save(
-        update_fields=[
-            "insurance_payer_category",
-            "insurance_preauth_reference",
-            "insurance_preauth_status",
-            "updated_at",
-        ]
-    )

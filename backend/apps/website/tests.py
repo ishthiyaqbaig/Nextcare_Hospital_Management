@@ -778,7 +778,7 @@ def test_web_public_enquiry_and_appointment_request_intake_triage_and_gates():
         recipient_user=env["rec_user"],
         module_code="FR-WEB",
         resource_id=enq_id,
-        event_type="adm.master_changed",
+        event_type="web.enquiry_received",
     ).exists()
 
     enq_replay = anon.post(
@@ -900,6 +900,22 @@ def test_web_public_enquiry_and_appointment_request_intake_triage_and_gates():
     assert book_res.status_code == 201, _err_ctx(book_res)
     appt_id = str(_data(book_res)["id"])
 
+    mismatched = PublicAppointmentRequest.objects.get(pk=req_id)
+    mismatched.pk = uuid.uuid4()
+    mismatched.request_number = "WAR-MISMATCH"
+    mismatched.idempotency_key = "web-mismatch"
+    mismatched.doctor = env["doc_profile_2"]
+    mismatched.department = mismatched.doctor.department
+    mismatched.save(force_insert=True)
+    wrong = rec_cli.post(
+        f"/api/v1/website/admin/appointment-requests/{mismatched.pk}/decide/",
+        {"decision": PublicAppointmentRequestStatus.CONVERTED, "converted_appointment_id": appt_id},
+        format="json", HTTP_IDEMPOTENCY_KEY="wrong-appointment",
+    )
+    assert wrong.status_code == 409, wrong.content
+    mismatched.refresh_from_db()
+    assert mismatched.converted_appointment_id is None
+
     good_conv = rec_cli.post(
         f"/api/v1/website/admin/appointment-requests/{req_id}/decide/",
         {
@@ -914,6 +930,14 @@ def test_web_public_enquiry_and_appointment_request_intake_triage_and_gates():
     conv_data = _data(good_conv)
     assert conv_data["status"] == PublicAppointmentRequestStatus.CONVERTED
     assert str(conv_data["converted_appointment"]) == appt_id
+    relink = rec_cli.post(
+        f"/api/v1/website/admin/appointment-requests/{req_id}/decide/",
+        {"decision": PublicAppointmentRequestStatus.CONVERTED,
+         "converted_appointment_id": str(uuid.uuid4())},
+        format="json", HTTP_IDEMPOTENCY_KEY="website-relink-denied",
+    )
+    assert relink.status_code == 409
+    assert PublicAppointmentRequest.objects.get(pk=req_id).converted_appointment_id == uuid.UUID(appt_id)
 
 
 @pytest.mark.django_db(transaction=True)

@@ -52,13 +52,15 @@ from apps.integration.services import schedule_outbox_dispatch
 from apps.ipd.contracts import (
     admit_patient_to_icu_contract,
     complete_ipd_discharge_from_icu_contract,
+    require_specialty_bed_match,
+    require_ward_ownership,
     sync_admission_bed_from_icu_contract,
 )
 from apps.ipd.models import (
-    ACTIVE_ADMISSION_STATUSES,
     Admission,
     AdmissionProgressNote,
     AdmissionSource,
+    AdmissionStatus,
     IpdProgressNoteType,
 )
 from apps.notifications.models import Notification, NotificationPriority
@@ -339,7 +341,7 @@ def _emit_icu_outbox(
     occurred_at: datetime,
 ) -> IntegrationOutbox:
     outbox = IntegrationOutbox.objects.create(
-        event_id=uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else uuid.uuid4(),
         event_type=event_type,
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,
@@ -771,7 +773,8 @@ def admit_to_icu(
                     )
                     .get(id=adm_id, hospital=ctx.hospital)
                 )
-                if admission.status not in ACTIVE_ADMISSION_STATUSES:
+                require_ward_ownership(admission)
+                if admission.status not in (AdmissionStatus.ADMITTED, AdmissionStatus.TRANSFER_PENDING):
                     raise NextCareApiError(
                         code="ADMISSION_NOT_ACTIVE",
                         message=f"Admission {admission.admission_number} is '{admission.status}' and cannot enter ICU.",
@@ -2060,6 +2063,7 @@ def transfer_icu_stay(
                     status_code=409,
                 )
             adm = Admission.objects.select_for_update(of=("self",)).get(id=stay.admission_id)
+            require_specialty_bed_match(adm, stay)
             to_bed = (
                 Bed.objects.select_related("ward", "ward__department", "room")
                 .filter(id=to_bed_id, hospital=ctx.hospital)
@@ -2393,6 +2397,7 @@ def discharge_icu_stay(
                 .select_related("patient", "encounter", "department")
                 .get(id=stay.admission_id)
             )
+            require_specialty_bed_match(adm, stay)
             complete_ipd_discharge_from_icu_contract(
                 request=request,
                 admission=adm,

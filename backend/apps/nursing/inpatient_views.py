@@ -88,13 +88,7 @@ class InpatientNursingAssessmentCollectionView(APIView):
         qs = list_inpatient_assessments(
             request, admission_id=request.query_params.get("admission_id")
         )
-        page = paginate_queryset(request, qs)
-        return api_success(
-            InpatientNursingAssessmentSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, InpatientNursingAssessmentSerializer)
 
     @extend_schema(
         summary="Record inpatient ward/ICU nursing vitals & observations (FR-NUR)",
@@ -154,13 +148,7 @@ class NursingCarePlanCollectionView(APIView):
     )
     def get(self, request):
         qs = list_care_plans(request, admission_id=request.query_params.get("admission_id"))
-        page = paginate_queryset(request, qs)
-        return api_success(
-            NursingCarePlanSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, NursingCarePlanSerializer)
 
     @extend_schema(
         summary="Create nursing care plan with tasks",
@@ -263,13 +251,7 @@ class MarCollectionView(APIView):
     )
     def get(self, request):
         qs = list_mar_entries(request, admission_id=request.query_params.get("admission_id"))
-        page = paginate_queryset(request, qs)
-        return api_success(
-            MedicationAdministrationRecordSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, MedicationAdministrationRecordSerializer)
 
     @extend_schema(
         summary="Schedule MAR dose from finalized FR-RX prescription",
@@ -454,13 +436,7 @@ class ShiftHandoverCollectionView(APIView):
     )
     def get(self, request):
         qs = list_shift_handovers(request, admission_id=request.query_params.get("admission_id"))
-        page = paginate_queryset(request, qs)
-        return api_success(
-            ShiftHandoverSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, ShiftHandoverSerializer)
 
     @extend_schema(
         summary="Submit shift handover with live pending-task & clinical alert snapshot",
@@ -537,13 +513,7 @@ class SeniorApprovalCollectionView(APIView):
     )
     def get(self, request):
         qs = list_senior_approvals(request, status_filter=request.query_params.get("status"))
-        page = paginate_queryset(request, qs)
-        return api_success(
-            SeniorNursingApprovalSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, SeniorNursingApprovalSerializer)
 
     @extend_schema(
         summary="Request senior nurse review / clinical escalation",

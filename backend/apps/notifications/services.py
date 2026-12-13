@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.audit.models import AuditOutcome
 from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
 from apps.common.realtime import RealtimePayloadError, emit_workspace_event
 from apps.iam.models import (
     AccountState,
@@ -34,6 +35,8 @@ logger = logging.getLogger("nextcare.notifications")
 APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
     {
         "adm.master_changed",
+        "web.enquiry_received",
+        "por.patient_context_alert",
         "iam.grant_changed",
         "sys.processing_failure",
         "pat.registered",
@@ -307,6 +310,7 @@ def create_notifications_for_users(
     action_path: str = "",
     correlation_id: uuid.UUID | str | None = None,
     created_by: User | None = None,
+    record_delivery: bool = True,
 ) -> list[Notification]:
     """Persist durable recipient-scoped notifications idempotently and dispatch WS on commit."""
     clean_event_type = (event_type or "").strip()
@@ -349,8 +353,20 @@ def create_notifications_for_users(
     created_rows: list[Notification] = []
     result_rows: list[Notification] = []
 
+    from .com_services import _is_suppressed_by_preference, record_domain_delivery
+    from .contracts import FR_COM_SUBSCRIBED_DOMAIN_EVENTS
+    from .models import CommunicationChannel, NotificationPreference
+
+    subscribed = record_delivery and clean_event_type in FR_COM_SUBSCRIBED_DOMAIN_EVENTS.get(
+        (module_code or "").removeprefix("FR-"), ()
+    )
     with transaction.atomic():
         for recipient in active_recipients:
+            if subscribed and _is_suppressed_by_preference(
+                pref=NotificationPreference.objects.filter(user=recipient).first(),
+                channel=CommunicationChannel.IN_APP, event_type=clean_event_type,
+            ):
+                continue
             try:
                 with transaction.atomic():
                     notif, created = Notification.objects.get_or_create(
@@ -378,6 +394,18 @@ def create_notifications_for_users(
                 )
                 created = False
 
+            if subscribed and not created and (
+                notif.event_type != clean_event_type or notif.module_code != module_code
+                or notif.resource_id != norm_res_id or notif.resource_type != clean_resource_type
+                or notif.title != clean_title or notif.message != clean_message
+                or notif.workspace_slug != workspace_slug or notif.department_id != norm_dept_id
+                or notif.action_path != clean_action_path or notif.priority != priority
+            ):
+                raise NextCareApiError(
+                    code="EVENT_PAYLOAD_MISMATCH", message="Notification key reused.", status_code=409
+                )
+            if subscribed and created:
+                record_domain_delivery(notif)
             result_rows.append(notif)
             if created:
                 created_rows.append(notif)
@@ -407,6 +435,7 @@ def notify_scoped_recipients(
     action_path: str = "",
     correlation_id: uuid.UUID | str | None = None,
     created_by: User | None = None,
+    record_delivery: bool = True,
 ) -> list[Notification]:
     """Resolve active workspace/department recipients server-side and persist notifications."""
     recipients = resolve_scoped_recipients(
@@ -431,6 +460,7 @@ def notify_scoped_recipients(
         action_path=action_path,
         correlation_id=correlation_id,
         created_by=created_by,
+        record_delivery=record_delivery,
     )
 
 

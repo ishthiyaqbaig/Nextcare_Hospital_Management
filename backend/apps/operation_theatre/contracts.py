@@ -157,8 +157,7 @@ def consume_ot_inventory_contract(
     correlation_id: uuid.UUID,
     now=None,
 ) -> InventoryConsumptionResult:
-    """Validate and trace OT stock consumption via FR-INV contract or approved policy; fail closed."""
-    ts = now or timezone.now()
+    """Require a real FR-INV issue movement in the caller's transaction."""
     clean_code = item_code.strip()
     clean_lot = lot_number.strip()
 
@@ -181,68 +180,23 @@ def consume_ot_inventory_contract(
             actor_user_id=actor_user_id,
             correlation_id=correlation_id,
         )
+        if not res.get("issue_reference"):
+            raise NextCareApiError(
+                code="INVENTORY_MOVEMENT_REQUIRED",
+                message="Inventory did not return an issue movement.",
+                status_code=424,
+            )
         return InventoryConsumptionResult(
             contract_source="apps.inventory.contracts",
-            contract_reference=str(res.get("issue_reference") or clean_lot),
+            contract_reference=str(res["issue_reference"]),
             item_name=str(res.get("item_name") or clean_code),
             unit_of_measure=str(res.get("unit_of_measure") or "unit"),
         )
 
-    cfg = (
-        SystemConfiguration.objects.filter(
-            config_key="ot.approved_inventory_contract",
-            is_active=True,
-            effective_from__lte=ts,
-        )
-        .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=ts))
-        .order_by("-effective_from")
-        .first()
-    )
-    if cfg is None or not isinstance(cfg.config_value, dict):
-        raise NextCareApiError(
-            code="INVENTORY_CONTRACT_UNAVAILABLE",
-            message="FR-INV inventory consumption contract is unavailable; cannot record unverified stock decrement.",
-            status_code=424,
-        )
-
-    items = cfg.config_value.get("items")
-    if not isinstance(items, dict) or not cfg.config_value.get("contract_approved"):
-        raise NextCareApiError(
-            code="INVENTORY_CONTRACT_UNAVAILABLE",
-            message="Approved FR-INV inventory contract is not active.",
-            status_code=424,
-        )
-
-    item_cfg = items.get(clean_code)
-    if not isinstance(item_cfg, dict) or not item_cfg.get("is_active", True):
-        raise NextCareApiError(
-            code="INVENTORY_ITEM_NOT_APPROVED",
-            message=f"Inventory item '{clean_code}' is not registered/active in approved OT inventory contract.",
-            status_code=409,
-        )
-    allowed_lots = item_cfg.get("lots")
-    if isinstance(allowed_lots, dict) and clean_lot not in allowed_lots:
-        raise NextCareApiError(
-            code="INVENTORY_LOT_NOT_AVAILABLE",
-            message=f"Lot '{clean_lot}' for item '{clean_code}' is not available in approved OT inventory contract.",
-            status_code=409,
-        )
-    if isinstance(allowed_lots, dict):
-        lot_meta = allowed_lots[clean_lot]
-        if isinstance(lot_meta, dict) and lot_meta.get("available_qty") is not None:
-            avail = Decimal(str(lot_meta["available_qty"]))
-            if quantity > avail:
-                raise NextCareApiError(
-                    code="INSUFFICIENT_LOT_STOCK",
-                    message=f"Requested {quantity} exceeds available lot quantity {avail} for '{clean_code}'.",
-                    status_code=409,
-                )
-
-    return InventoryConsumptionResult(
-        contract_source="system_configuration:ot.approved_inventory_contract",
-        contract_reference=f"INV:{clean_code}:{clean_lot}",
-        item_name=str(item_cfg.get("item_name") or clean_code)[:160],
-        unit_of_measure=str(item_cfg.get("unit_of_measure") or "unit")[:30],
+    raise NextCareApiError(
+        code="INVENTORY_CONTRACT_UNAVAILABLE",
+        message="Surgical stock consumption requires FR-INV.",
+        status_code=424,
     )
 
 
@@ -277,5 +231,5 @@ def has_active_ot_surgery_for_patient(*, hospital_id: uuid.UUID, patient_id: uui
 
 FR_OT_DEFERRED_DEPENDENCIES = (
     "FR-ICU (Automated postoperative PACU-to-ICU handoff contract): apps.icu is installed, while apps.icu.contracts.admit_from_ot_recovery_contract remains unimplemented; discharge_from_recovery fails closed with 424 ICU_HANDOFF_DEFERRED unless an authorized handoff contract allocates/verifies the ICU stay.",
-    "FR-CSSD (Developer D) & FR-INV (Developer A): integrated via fail-closed contracts in apps.operation_theatre.contracts.",
+    "FR-CSSD sterile batch validation requires Developer D integration or the approved sterile batch contract.",
 )

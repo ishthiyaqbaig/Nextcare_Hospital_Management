@@ -95,6 +95,7 @@ class AdmissionProgressNoteSerializer(serializers.ModelSerializer):
 
 
 class InpatientOrderSerializer(serializers.ModelSerializer):
+    fulfillment_status = serializers.CharField(read_only=True, allow_null=True)
     admission_id = serializers.UUIDField(read_only=True)
     patient_id = serializers.UUIDField(read_only=True)
     encounter_id = serializers.UUIDField(read_only=True)
@@ -120,6 +121,7 @@ class InpatientOrderSerializer(serializers.ModelSerializer):
             "title",
             "instructions",
             "target_specialty_code",
+            "fulfillment_status",
             "linked_resource_type",
             "linked_resource_id",
             "ordered_by_name",
@@ -392,6 +394,7 @@ class AdmissionProgressNoteCreateSerializer(serializers.Serializer):
 
 
 class InpatientOrderCreateSerializer(serializers.Serializer):
+    linked_resource_id = serializers.UUIDField(required=False)
     order_category = serializers.ChoiceField(choices=InpatientOrderCategory.choices)
     priority = serializers.ChoiceField(
         choices=InpatientOrderPriority.choices, default=InpatientOrderPriority.ROUTINE

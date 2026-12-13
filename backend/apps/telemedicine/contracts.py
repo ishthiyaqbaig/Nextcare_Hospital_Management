@@ -9,14 +9,8 @@ from django.utils import timezone
 
 from apps.administration.models import ServiceCatalog
 from apps.administration.services import allocate_sequence_number, resolve_active_tariff
-from apps.appointments.models import (
-    ACTIVE_APPOINTMENT_STATUSES,
-    Appointment,
-    AppointmentStatus,
-    BookingSource,
-    DoctorProfile,
-    VisitType,
-)
+from apps.appointments.models import BookingSource, DoctorProfile
+from apps.appointments.services import create_telemedicine_appointment
 from apps.common.exceptions import NextCareApiError
 from apps.patients.models import ConsentStatus
 
@@ -121,38 +115,11 @@ def dispatch_rural_assisted_request(*, request, rural_request, actor) -> Telemed
             slot_start = now + timedelta(minutes=1)
             slot_end = slot_start + timedelta(minutes=max(10, doctor.consultation_duration_minutes))
 
-            if Appointment.objects.filter(
-                doctor=doctor,
-                status__in=ACTIVE_APPOINTMENT_STATUSES,
-                start_at__lt=slot_end,
-                end_at__gt=slot_start,
-            ).exists():
-                raise NextCareApiError(
-                    code="TELEMEDICINE_DISPATCH_CONFLICT",
-                    message="Doctor slot conflicts with an active appointment during FR-RUR dispatch.",
-                    status_code=409,
-                )
-
-            appt_num, _, _ = allocate_sequence_number(
-                "APPOINTMENT", default_prefix="APT", default_padding=6
-            )
-            appt = Appointment.objects.create(
-                appointment_number=appt_num,
-                patient=rural_request.patient,
-                doctor=doctor,
-                department=rural_request.department,
-                service=service,
-                service_code=service.service_code,
-                appointment_date=timezone.localdate(slot_start),
-                start_at=slot_start,
-                end_at=slot_end,
-                visit_type=VisitType.NEW,
-                booking_source=BookingSource.ASSISTED,
-                status=AppointmentStatus.CONFIRMED,
-                remarks=f"FR-RUR assisted dispatch {rural_request.request_number}",
-                booked_by=actor.user,
-                approved_by=actor.user,
-                approved_at=now,
+            appt = create_telemedicine_appointment(
+                patient=rural_request.patient, doctor=doctor, department=rural_request.department,
+                service=service, start_at=slot_start, end_at=slot_end,
+                booking_source=BookingSource.ASSISTED, actor_user=actor.user,
+                remarks=f"FR-RUR assisted dispatch {rural_request.request_number}", now=now,
             )
             tel_num, _, _ = allocate_sequence_number(
                 "TELEMEDICINE_SESSION", default_prefix="TEL", default_padding=6

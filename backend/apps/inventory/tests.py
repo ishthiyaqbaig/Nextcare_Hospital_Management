@@ -883,6 +883,34 @@ def test_inv_fefo_reservations_requests_expiry_quarantine_and_low_stock_alert():
         recipient_user=env["keeper1"], event_type="inv.low_stock_alert"
     ).exists()
 
+    from apps.common.exceptions import NextCareApiError
+    from apps.integration.models import InboxStatus, IntegrationInbox, OutboxStatus
+    from apps.notifications.com_services import consume_in_app_outbox
+    from apps.notifications.models import CommunicationDispatch
+
+    alert = IntegrationOutbox.objects.get(event_type="inv.low_stock_alert", aggregate_id=sku["id"])
+    import json
+
+    from django.conf import settings
+    from jsonschema import validate
+
+    schema = settings.REPO_ROOT / "contracts/events/inv.low_stock_alert.v1.schema.json"
+    validate(alert.payload, json.loads(schema.read_text(encoding="utf-8")))
+    assert alert.status == OutboxStatus.PUBLISHED
+    assert IntegrationInbox.objects.get(
+        event_id=alert.event_id, consumer_name="FR-COM"
+    ).status == InboxStatus.PROCESSED
+    assert consume_in_app_outbox(alert.id) is False
+    delivery = CommunicationDispatch.objects.get(
+        event_type="inv.low_stock_alert", recipient_user=env["keeper1"], resource_id=sku["id"]
+    )
+    assert delivery.notification.event_type == alert.event_type
+    alert.payload["available_quantity"] = "9999"
+    alert.save(update_fields=["payload"])
+    with pytest.raises(NextCareApiError) as conflict:
+        consume_in_app_outbox(alert.id)
+    assert conflict.value.code == "EVENT_PAYLOAD_MISMATCH"
+
     # Release remaining reservation first (quarantining reserved batch must block with 409)
     q_blocked = k1_c.post(
         f"/api/v1/inventory/batches/{b1_id}/quarantine/",
@@ -1176,7 +1204,8 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
     )
     assert iss_out["quantity_issued"] == "6.000"
 
-    rev_out = reverse_pharmacy_issue_contract(
+    reversal = dict(
+        idempotency_key="pharmacy-return-001",
         original_movement_id=uuid.UUID(iss_out["movement_id"]),
         quantity=Decimal("2.000"),
         disposition="restock",
@@ -1184,7 +1213,19 @@ def test_inv_int04_contracts_ot_phm_pro_and_rpt(monkeypatch):
         actor_user_id=env["admin_user"].id,
         correlation_id=uuid.uuid4(),
     )
+    rev_out = reverse_pharmacy_issue_contract(**reversal)
     assert rev_out["disposition"] == "restock"
+
+    reversal["correlation_id"] = uuid.uuid4()
+    assert reverse_pharmacy_issue_contract(**reversal) == rev_out
+    reversal["quantity"] = Decimal("5.000")
+    with pytest.raises(NextCareApiError) as changed:
+        reverse_pharmacy_issue_contract(**reversal)
+    assert changed.value.status_code == 409
+    reversal["idempotency_key"] = "pharmacy-return-002"
+    with pytest.raises(NextCareApiError) as excessive:
+        reverse_pharmacy_issue_contract(**reversal)
+    assert excessive.value.code == "RETURN_EXCEEDS_ISSUED"
 
     # INT-04B: Live OT stock consumption + unstocked 424 fail-closed check
     ot_out = consume_stock_for_ot(

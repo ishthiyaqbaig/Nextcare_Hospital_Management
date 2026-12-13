@@ -112,7 +112,7 @@ def _emit_pro_outbox(
     now = occurred_at or timezone.now()
     corr_id = getattr(request, "request_id", None) or uuid.uuid4()
     outbox = IntegrationOutbox.objects.create(
-        event_id=uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else uuid.uuid4(),
         event_type=event_type,
         schema_version=1,
         aggregate_type=aggregate_type,
@@ -935,15 +935,25 @@ def _post_grn_line_to_inventory_contract(
     store = receipt.target_store or receipt.purchase_order.target_store
     inv_item = line.purchase_order_line.inventory_item
     if store is None or inv_item is None:
-        return False
+        raise NextCareApiError(
+            code="GRN_STOCK_MAPPING_REQUIRED",
+            message="Posting accepted stock requires a target store and inventory item.",
+            status_code=409,
+        )
 
     from apps.inventory.contracts import receive_grn_stock_contract
 
+    order = receipt.purchase_order
     hospital = (
-        store.hospital
-        or _resolve_hospital(request)
-        or HospitalProfile.objects.filter(is_active=True).order_by("created_at").first()
+        order.requisition.department.hospital if order.requisition_id
+        else order.supplier.hospital or _resolve_hospital(request)
     )
+    if store.hospital_id and hospital and store.hospital_id != hospital.id:
+        raise NextCareApiError(
+            code="GRN_STORE_SCOPE_MISMATCH",
+            message="The receipt and target store must belong to the same hospital.",
+            status_code=409,
+        )
     if hospital is None:
         raise NextCareApiError(
             code="HOSPITAL_NOT_CONFIGURED",
@@ -997,6 +1007,7 @@ def inspect_goods_receipt(*, request, receipt, lines_data, post_to_inventory: bo
     if not lines_data:
         raise ValidationError({"lines": "At least one receipt line is required."})
     with _atomic_validated():
+        _lock_order(receipt.purchase_order_id)
         locked_receipt = (
             GoodsReceipt.objects.select_for_update()
             .select_related("purchase_order__supplier")
@@ -1103,6 +1114,7 @@ def inspect_goods_receipt(*, request, receipt, lines_data, post_to_inventory: bo
 def post_goods_receipt_to_inventory(*, request, receipt: GoodsReceipt) -> GoodsReceipt:
     """Explicit exact-once INT-04C inventory posting for already-inspected GRN lines."""
     with _atomic_validated():
+        _lock_order(receipt.purchase_order_id)
         locked_receipt = (
             GoodsReceipt.objects.select_for_update()
             .select_related("purchase_order__supplier")
@@ -1155,10 +1167,26 @@ def post_goods_receipt_to_inventory(*, request, receipt: GoodsReceipt) -> GoodsR
 # ---------------------------------------------------------------------------
 
 
+def _lock_order(order_id):
+    # Serialize inspection, AP matching and returns even across different invoices.
+    return PurchaseOrder.objects.select_for_update().get(pk=order_id)
+
+
+def _require_return_adjustment_available(order_id):
+    if AccountsPayableHandoff.objects.filter(purchase_order_id=order_id).exists():
+        raise NextCareApiError(
+            code="AP_ADJUSTMENT_REQUIRED",
+            message="Returning accepted goods after AP handoff requires a Finance adjustment.",
+            status_code=409,
+        )
+
+
 def create_purchase_return(*, request, data: dict[str, Any]) -> PurchaseReturn:
     payload = dict(data)
     lines_data = [dict(x) for x in payload.pop("lines")]
     with _atomic_validated():
+        preview = get_object_or_404(GoodsReceipt, id=payload["goods_receipt_id"])
+        _lock_order(preview.purchase_order_id)
         receipt = get_object_or_404(
             GoodsReceipt.objects.select_for_update().select_related("purchase_order__supplier"),
             id=payload.pop("goods_receipt_id"),
@@ -1190,6 +1218,7 @@ def create_purchase_return(*, request, data: dict[str, Any]) -> PurchaseReturn:
             qty = entry["quantity_returned"]
 
             if source == ReturnConditionSource.ACCEPTED:
+                _require_return_adjustment_available(receipt.purchase_order_id)
                 if not grn_line.inventory_posted or grn_line.inventory_batch_id is None:
                     raise NextCareApiError(
                         code="RETURN_REQUIRES_POSTED_INVENTORY",
@@ -1306,6 +1335,7 @@ def dispatch_purchase_return(
     from apps.inventory.contracts import reverse_procurement_receipt_contract
 
     with transaction.atomic():
+        _lock_order(purchase_return.purchase_order_id)
         locked = (
             PurchaseReturn.objects.select_for_update()
             .select_related("goods_receipt", "purchase_order", "supplier")
@@ -1329,6 +1359,7 @@ def dispatch_purchase_return(
             ln for ln in ret_lines if ln.return_source == ReturnConditionSource.ACCEPTED
         ]
         if accepted_lines:
+            _require_return_adjustment_available(locked.purchase_order_id)
             store = locked.goods_receipt.target_store or locked.purchase_order.target_store
             if store is None:
                 raise NextCareApiError(
@@ -1427,6 +1458,16 @@ def dispatch_purchase_return(
 # ---------------------------------------------------------------------------
 
 
+def _consumed_quantities(order):
+    totals = {}
+    for line in SupplierInvoiceLine.objects.filter(
+        invoice_id__in=order.ap_handoffs.values("supplier_invoice_id")
+    ):
+        key = line.purchase_order_line_id
+        totals[key] = totals.get(key, QTY_ZERO) + line.invoiced_quantity
+    return totals
+
+
 def create_supplier_invoice(*, request, data):
     payload = dict(data)
     lines_data = [dict(x) for x in payload.pop("lines")]
@@ -1442,6 +1483,27 @@ def create_supplier_invoice(*, request, data):
             raise ValidationError({"lines": "Each invoice line must belong to the purchase order."})
         mapped_lines.append({**line_data, "purchase_order_line": order_line})
     with _atomic_validated():
+        _lock_order(order.id)
+        consumed = _consumed_quantities(order)
+        for line in mapped_lines:
+            pol = line["purchase_order_line"]
+            receipts = GoodsReceiptLine.objects.filter(purchase_order_line=pol)
+            accepted = sum(receipt.effective_accepted_quantity() for receipt in receipts)
+            if pol.id in consumed or accepted:
+                remaining = accepted - consumed.get(pol.id, QTY_ZERO)
+                already_matched = SupplierInvoiceLine.objects.filter(
+                    purchase_order_line=pol,
+                    invoice__ap_handoff_status=ApHandoffStatus.NOT_POSTED,
+                    invoiced_quantity=remaining, unit_price=pol.unit_price,
+                ).exists()
+                if already_matched or (
+                    pol.id in consumed and line["invoiced_quantity"] > remaining
+                ):
+                    raise NextCareApiError(
+                        code="RECEIPT_ALREADY_INVOICED",
+                        message="Invoice exceeds the remaining accepted receipt quantity.",
+                        status_code=409,
+                    )
         invoice = SupplierInvoice.objects.create(
             hospital=_resolve_hospital(request),
             supplier=order.supplier,
@@ -1504,6 +1566,10 @@ def compare_supplier_invoice(invoice):
         pol_id = ret_line.goods_receipt_line.purchase_order_line_id
         returned_accepted[pol_id] = returned_accepted.get(pol_id, QTY_ZERO) + ret_line.quantity_returned
 
+    consumed = (
+        _consumed_quantities(invoice.purchase_order)
+        if invoice.ap_handoff_status == ApHandoffStatus.NOT_POSTED else {}
+    )
     line_results = []
     line_sum = AMT_ZERO
     variances = []
@@ -1513,9 +1579,12 @@ def compare_supplier_invoice(invoice):
         line_sum += invoiced_value
         line_variances = []
         received_qty = received.get(order_line.id, QTY_ZERO)
-        accepted_qty = accepted.get(order_line.id, QTY_ZERO)
+        accepted_qty = accepted.get(order_line.id, QTY_ZERO) - consumed.get(order_line.id, QTY_ZERO)
         ret_acc_qty = returned_accepted.get(order_line.id, QTY_ZERO)
         net_acc_qty = max(QTY_ZERO, accepted_qty - ret_acc_qty)
+        if ret_acc_qty and order_line.id in consumed:
+            # Historical AP records do not allocate credits by receipt line.
+            line_variances.append("prior_return_credit_requires_reconciliation")
         if invoice_line.invoiced_quantity not in (accepted_qty, net_acc_qty):
             line_variances.append("invoiced_quantity_differs_from_received_quantity")
         if invoice_line.unit_price != order_line.unit_price:
@@ -1584,8 +1653,9 @@ def handoff_supplier_invoice_to_ap(
 ) -> AccountsPayableHandoff:
     """Publish verified AccountsPayableHandoff + outbox event without fabricating GL posting."""
     with transaction.atomic():
+        _lock_order(invoice.purchase_order_id)
         locked = (
-            SupplierInvoice.objects.select_for_update()
+            SupplierInvoice.objects.select_for_update(of=("self",))
             .select_related("supplier", "purchase_order")
             .prefetch_related("purchase_order__lines", "lines__purchase_order_line")
             .get(pk=invoice.pk)
@@ -1624,15 +1694,13 @@ def handoff_supplier_invoice_to_ap(
         return_credit = AMT_ZERO
         for ret_line in PurchaseReturnLine.objects.filter(
             purchase_return__purchase_order=locked.purchase_order,
+            return_source=ReturnConditionSource.ACCEPTED,
             purchase_return__status__in=[
                 PurchaseReturnStatus.DISPATCHED,
                 PurchaseReturnStatus.ACKNOWLEDGED,
             ],
         ).select_related("goods_receipt_line"):
-            if (
-                ret_line.return_source == ReturnConditionSource.ACCEPTED
-                and ret_line.goods_receipt_line.purchase_order_line_id in net_billed_pol_ids
-            ):
+            if ret_line.goods_receipt_line.purchase_order_line_id in net_billed_pol_ids:
                 continue
             return_credit += ret_line.quantity_returned * ret_line.unit_price
         net_payable = max(AMT_ZERO, locked.submitted_amount - return_credit)

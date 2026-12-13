@@ -352,6 +352,7 @@ class EmergencyStatMedItemSerializer(serializers.Serializer):
 
 
 class EmergencyStatOrderCreateSerializer(serializers.Serializer):
+    non_formulary_reviewed = serializers.BooleanField(required=False, default=False)
     order_type = serializers.ChoiceField(choices=ErStatOrderType.choices)
     clinical_indication = serializers.CharField(allow_blank=False, trim_whitespace=True)
     instructions = serializers.CharField(required=False, allow_blank=True, default="")

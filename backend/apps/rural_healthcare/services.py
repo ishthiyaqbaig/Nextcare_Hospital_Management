@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.apps import apps as django_apps
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -47,6 +46,7 @@ from apps.patients.services import (
     enforce_doctor_department_patient_scope,
     find_advisory_duplicates,
     mask_phone,
+    register_rural_patient,
 )
 from apps.prescriptions.models import Prescription, PrescriptionStatus
 
@@ -273,7 +273,7 @@ def _emit_rur_outbox(
 ) -> IntegrationOutbox:
     now = occurred_at or timezone.now()
     outbox = IntegrationOutbox.objects.create(
-        event_id=uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else uuid.uuid4(),
         event_type=event_type,
         schema_version=1,
         aggregate_type=aggregate_type,
@@ -393,19 +393,6 @@ def _canonical_match_candidates(
             | Q(sex_at_registration=SexAtRegistration.UNSPECIFIED)
         )
     return list(qs.order_by("-registered_at")[:5])
-
-
-def _save_rural_patient_validated(patient: Patient) -> None:
-    try:
-        patient.full_clean()
-    except DjangoValidationError as exc:
-        raise NextCareApiError(
-            code="VALIDATION_ERROR",
-            message="Patient demographic validation failed.",
-            field_errors=exc.message_dict if hasattr(exc, "message_dict") else None,
-            status_code=400,
-        ) from exc
-    patient.save()
 
 
 def _resolve_active_rural_patient(
@@ -545,7 +532,7 @@ def create_assisted_rural_patient(
             created_by_id=actor.user.id,
             updated_by_id=actor.user.id,
         )
-        _save_rural_patient_validated(patient)
+        register_rural_patient(patient)
 
         guardian_data = data.get("guardian")
         if guardian_data is not None:
@@ -1560,6 +1547,20 @@ def create_assisted_telemedicine_request(
     return loaded, replayed
 
 
+def complete_assisted_telemedicine_request(consultation):
+    linked = AssistedTelemedicineRequest.objects.select_for_update().filter(
+        pk=consultation.rural_request_id, hospital_id=consultation.hospital_id,
+        patient_id=consultation.patient_id, status=TelemedicineAssistStatus.DISPATCHED,
+    ).first()
+    if linked is None:
+        raise NextCareApiError(
+            code="INVALID_TELEMEDICINE_STATUS",
+            message="Assisted request is not dispatched for this patient.", status_code=409,
+        )
+    linked.status = TelemedicineAssistStatus.COMPLETED
+    linked.save(update_fields=["status", "updated_at"])
+
+
 def dispatch_assisted_telemedicine_fail_closed(request, request_id_raw: str) -> None:
     req_uuid = parse_uuid_or_404(request_id_raw, "AssistedTelemedicineRequest")
     actor = resolve_rural_actor_context(
@@ -2044,7 +2045,7 @@ def submit_downtime_sync_batch(
                             created_by_id=actor.user.id,
                             updated_by_id=actor.user.id,
                         )
-                        _save_rural_patient_validated(new_pat)
+                        register_rural_patient(new_pat)
                         rec_patient = new_pat
                         item_status = DowntimeItemStatus.CREATED_NEW
                         created_new += 1
@@ -2364,7 +2365,7 @@ def reconcile_downtime_item(
                 created_by_id=actor.user.id,
                 updated_by_id=actor.user.id,
             )
-            _save_rural_patient_validated(new_pat)
+            register_rural_patient(new_pat)
             locked.reconciled_patient = new_pat
             locked.status = DowntimeItemStatus.MANUALLY_RECONCILED
             batch.created_new_count += 1

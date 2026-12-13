@@ -783,6 +783,36 @@ def test_icu_admission_from_ipd_and_er_bed_occupancy_and_constraints():
     active_contract_stay = get_active_icu_stay_for_admission(admission_id=adm1.id)
     assert active_contract_stay is not None and str(active_contract_stay.id) == stay_id
 
+    from apps.ipd.tests import _grant_ipd_permissions
+
+    _grant_ipd_permissions()
+    grant = WorkspaceGrant.objects.create(
+        user_role=env["admin_grant"].user_role, workspace=env["ipd_ws"],
+        valid_from=timezone.now(), approved_by=env["admin_user"],
+    )
+    ward = env["client_for"](env["admin_user"], grant)
+    conflict = ward.post(
+        f"/api/v1/ipd/admissions/{adm1.id}/transfer-bed/",
+        {"to_bed_id": str(env["gen_bed_2"].id), "reason": "Ward transfer"},
+        format="json", HTTP_IDEMPOTENCY_KEY="icu-ward-conflict",
+    )
+    assert conflict.status_code == 409, conflict.content
+    assert conflict.data["error"]["code"] == "SPECIALTY_HANDOFF_REQUIRED"
+    adm1.refresh_from_db()
+    assert adm1.current_bed_id == active_contract_stay.current_bed_id == env["icu_bed_1"].id
+    moved = IntegrationOutbox.objects.get(
+        aggregate_id=adm1.id, event_type="ipd.admission_changed.v1"
+    )
+    import json
+
+    from django.conf import settings
+    from jsonschema import validate
+
+    schema = settings.REPO_ROOT / "contracts/events/ipd.admission_changed.v1.schema.json"
+    validate(moved.payload, json.loads(schema.read_text(encoding="utf-8")))
+    assert moved.payload["event_action"] == "bed_transferred"
+    assert moved.payload["event_id"] == str(moved.event_id)
+
     # 2. Direct admission from EmergencyVisit with active ER observation bed
     pat2 = env["mk_patient"]("A02", "Venkat", "Reddy")
     now = timezone.now()

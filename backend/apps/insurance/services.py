@@ -27,6 +27,7 @@ from apps.common.realtime import emit_workspace_event, validate_realtime_envelop
 from apps.emr.models import ClinicalNote
 from apps.iam.models import PermissionAction, RolePermission, ScopeType, User
 from apps.iam.services import active_grants_for_user, has_scoped_permission
+from apps.insurance.contracts import remaining_invoice_balance, settled_invoice_credit
 from apps.integration.models import IntegrationOutbox
 from apps.integration.services import schedule_outbox_dispatch
 from apps.ipd.models import Admission, InsurancePreauthStatus
@@ -164,7 +165,7 @@ def _emit_ins_outbox(
 ) -> IntegrationOutbox:
     now = occurred_at or timezone.now()
     outbox = IntegrationOutbox.objects.create(
-        event_id=event_id or uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else event_id or uuid.uuid4(),
         event_type=event_type,
         schema_version=1,
         aggregate_type=aggregate_type,
@@ -1917,6 +1918,13 @@ def collect_claim_copay(
                 ),
                 status_code=422,
             )
+        invoice = Invoice.objects.select_for_update().get(pk=locked.invoice_id)
+        if data["amount"] > remaining_invoice_balance(invoice=invoice):
+            raise NextCareApiError(
+                code="PAYMENT_EXCEEDS_INVOICE_BALANCE",
+                message="Payment exceeds the balance after settlements and completed refunds.",
+                status_code=422,
+            )
         payment = record_payment(
             invoice_id=locked.invoice_id,
             amount=data["amount"],
@@ -2024,38 +2032,19 @@ def settle_insurance_claim(
                 message=f"Claims cannot be settled against invoice in status '{invoice.status}'.",
                 status_code=409,
             )
-        locked_payments = list(
-            Payment.objects.select_for_update(of=("self",))
-            .filter(invoice=invoice, status=PaymentStatus.COMPLETED)
-            .order_by("id")
-        )
-        locked_refunds = list(
-            Refund.objects.select_for_update(of=("self",))
-            .filter(invoice=invoice, status=RefundStatus.COMPLETED)
-            .order_by("id")
-        )
-        pay_total = sum((p.amount for p in locked_payments), Decimal("0.00")).quantize(
-            Decimal("0.01")
-        )
-        ref_total = sum((r.amount for r in locked_refunds), Decimal("0.00")).quantize(
-            Decimal("0.01")
-        )
-        net_patient_paid = (pay_total - ref_total).quantize(Decimal("0.01"))
-        remaining_invoice_balance = (invoice.net_amount - net_patient_paid).quantize(
-            Decimal("0.01")
-        )
+        remaining_balance = remaining_invoice_balance(invoice=invoice)
         if settled_amt > invoice.net_amount:
             raise NextCareApiError(
                 code="SETTLEMENT_EXCEEDS_INVOICE",
                 message="Settled amount cannot exceed canonical invoice net_amount.",
                 status_code=422,
             )
-        if settled_amt + tds_amt > remaining_invoice_balance:
+        if settled_amt + tds_amt > remaining_balance:
             raise NextCareApiError(
                 code="SETTLEMENT_EXCEEDS_INVOICE_BALANCE",
                 message=(
                     f"Settled + TDS (INR {settled_amt + tds_amt}) exceeds remaining "
-                    f"unpaid invoice balance (INR {max(remaining_invoice_balance, Decimal('0.00'))})."
+                    f"unpaid invoice balance (INR {max(remaining_balance, Decimal('0.00'))})."
                 ),
                 status_code=422,
             )
@@ -2239,15 +2228,11 @@ def reconcile_claim_against_invoice(request, claim_id_raw: str) -> dict[str, Any
         settlement = claim.settlement
     except InsuranceSettlement.DoesNotExist:
         settlement = None
-    settled_plus_tds = (
-        (settlement.settled_amount + settlement.tds_deducted_amount).quantize(Decimal("0.01"))
-        if settlement is not None
-        else Decimal("0.00")
-    )
+    credited = settled_invoice_credit(invoice_id=invoice.id)
     receivable_outstanding = claim.receivable_amount
     residual_balance = max(
         Decimal("0.00"),
-        (invoice.net_amount - net_patient_paid - settled_plus_tds).quantize(Decimal("0.01")),
+        (invoice.net_amount - net_patient_paid - credited).quantize(Decimal("0.01")),
     )
 
     if claim.status == ClaimStatus.SETTLED and copay_pending == Decimal("0.00"):

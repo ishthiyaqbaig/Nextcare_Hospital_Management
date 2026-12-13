@@ -327,14 +327,16 @@ def enforce_portal_result_access_window(
     if report_released_at is not None and report_released_at < cutoff and not has_active_renewal_or_view:
         _deny_expired("released_report_window_15_days_expired")
 
-    defaults = {
-        "user": getattr(request, "user", None),
-        "last_active_at": now,
-        "inactivity_window_days": days,
-    }
-    if mark_viewed:
-        defaults["last_result_viewed_at"] = now
-    PatientPortalActivity.objects.update_or_create(patient=patient, defaults=defaults)
+    if mark_viewed and report_released_at is not None:
+        PatientPortalActivity.objects.update_or_create(
+            patient=patient,
+            defaults={
+                "user": getattr(request, "user", None),
+                "last_active_at": now,
+                "inactivity_window_days": days,
+                "last_result_viewed_at": now,
+            },
+        )
 
     return None if has_active_renewal_or_view else cutoff
 

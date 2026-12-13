@@ -43,6 +43,7 @@ from apps.ipd.contracts import (
     admit_patient_to_maternity_contract,
     complete_ipd_discharge_from_maternity_contract,
     post_external_inpatient_charge,
+    require_specialty_bed_match,
     validate_admission_for_specialty_handoff,
 )
 from apps.ipd.models import (
@@ -342,7 +343,7 @@ def _emit_mat_outbox(
 ) -> IntegrationOutbox:
     now = occurred_at or timezone.now()
     outbox = IntegrationOutbox.objects.create(
-        event_id=uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else uuid.uuid4(),
         event_type=event_type,
         schema_version=1,
         aggregate_type=aggregate_type,
@@ -602,7 +603,7 @@ def admit_maternity_episode(request, data: dict[str, Any]) -> tuple[MaternityEpi
         adm_id = data.get("admission_id")
         if adm_id is not None:
             existing_adm = validate_admission_for_specialty_handoff(
-                admission_id=adm_id, hospital_id=actor.hospital.id
+                admission_id=adm_id, hospital_id=actor.hospital.id, take_ownership=True
             )
             resolve_maternity_actor_context(
                 request,
@@ -1853,49 +1854,35 @@ def create_maternity_blood_request(
                 status_code=409,
             )
         submission_id = data["submission_id"]
-        if BloodRequest.objects.filter(
-            encounter=ep_locked.encounter,
-            requested_by=actor.user,
-            submission_id=submission_id,
-        ).exists():
+        blood_req = BloodRequest.objects.select_for_update().filter(
+            encounter=ep_locked.encounter, requested_by=actor.user, submission_id=submission_id,
+        ).first()
+        if blood_req is None:
+            raise NextCareApiError(
+                code="BBK_INTAKE_REQUIRED",
+                message="Submit the request through Blood Bank intake before linking it.",
+                status_code=424,
+            )
+        if MaternityBloodBankLink.objects.filter(blood_request=blood_req).exists():
             raise NextCareApiError(
                 code="DUPLICATE_BLOOD_REQUEST",
                 message="Duplicate BloodRequest submission_id for this maternal encounter.",
                 status_code=409,
             )
-
-        blood_req = BloodRequest.objects.create(
-            encounter=ep_locked.encounter,
-            requested_by=actor.user,
-            component=data["component"].strip(),
-            quantity=data["quantity"],
-            indication=data["indication"].strip(),
-            priority=data["priority"],
-            submission_id=submission_id,
-        )
+        if any(
+            getattr(blood_req, field) != data[field]
+            for field in ("component", "quantity", "indication", "priority")
+        ):
+            raise NextCareApiError(
+                code="BLOOD_REQUEST_CONFLICT",
+                message="Request details differ from the Blood Bank intake.", status_code=409,
+            )
         link = MaternityBloodBankLink.objects.create(
             episode=ep_locked,
             blood_request=blood_req,
             indication_category=data["indication_category"],
             notes=data.get("notes", ""),
             requested_by=actor.user,
-        )
-        record_audit_event(
-            request=request,
-            actor_user=actor.user,
-            actor_role_code=actor.role_code,
-            action="bbk.request.created",
-            module_code="FR-BBK",
-            resource_type="BloodRequest",
-            resource_id=blood_req.id,
-            outcome=AuditOutcome.SUCCESS,
-            after_snapshot={
-                "encounter_id": str(ep_locked.encounter_id),
-                "component": blood_req.component,
-                "quantity": blood_req.quantity,
-                "priority": blood_req.priority,
-                "maternity_episode_id": str(ep_locked.id),
-            },
         )
         record_audit_event(
             request=request,
@@ -1984,6 +1971,7 @@ def discharge_maternity_episode(
             )
 
         adm = Admission.objects.select_for_update().order_by().get(id=ep_locked.admission_id)
+        require_specialty_bed_match(adm, ep_locked)
         complete_ipd_discharge_from_maternity_contract(
             request=request,
             admission=adm,

@@ -7,7 +7,7 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Case, CharField, OuterRef, Q, Subquery, When
 from django.utils import timezone
 from redis.exceptions import RedisError
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -46,6 +46,7 @@ from apps.opd.models import (
 )
 from apps.patients.models import IdentityStatus, Patient
 
+from .contracts import require_ward_ownership
 from .models import (
     ACTIVE_ADMISSION_STATUSES,
     Admission,
@@ -57,6 +58,7 @@ from .models import (
     AdmissionTeamRole,
     DischargeSummary,
     InpatientOrder,
+    InpatientOrderCategory,
     InpatientOrderStatus,
     InsurancePreauthStatus,
     IpdChargeType,
@@ -271,12 +273,14 @@ def _emit_ipd_admission_outbox(
     correlation_id: uuid.UUID,
     occurred_at,
 ) -> None:
+    event_id = uuid.uuid4()
     outbox = IntegrationOutbox.objects.create(
+        event_id=event_id,
         event_type="ipd.admission_changed.v1",
         aggregate_type="Admission",
         aggregate_id=str(admission.id),
         payload={
-            "event_id": str(uuid.uuid4()),
+            "event_id": str(event_id),
             "source_module": "FR-IPD",
             "event_action": event_action,
             "admission_id": str(admission.id),
@@ -309,12 +313,14 @@ def _emit_ipd_discharge_outbox(
     released_bed_id: uuid.UUID | None,
     correlation_id: uuid.UUID,
 ) -> None:
+    event_id = uuid.uuid4()
     outbox = IntegrationOutbox.objects.create(
+        event_id=event_id,
         event_type="ipd.discharge_completed.v1",
         aggregate_type="Admission",
         aggregate_id=str(admission.id),
         payload={
-            "event_id": str(uuid.uuid4()),
+            "event_id": str(event_id),
             "source_module": "FR-IPD",
             "admission_id": str(admission.id),
             "admission_number": admission.admission_number,
@@ -352,6 +358,15 @@ def record_inpatient_charge_internal(
     inpatient_order: InpatientOrder | None = None,
 ) -> AdmissionChargeRecord:
     """Atomically record an IPD charge trace and emit billing.charge_requested.v1."""
+    if inpatient_order and inpatient_order.order_category in (
+        InpatientOrderCategory.LABORATORY,
+        InpatientOrderCategory.RADIOLOGY,
+        InpatientOrderCategory.MEDICATION,
+    ):
+        raise NextCareApiError(
+            code="FULFILLMENT_BILLING_OWNED",
+            message="Charges belong to the linked clinical workflow.", status_code=409,
+        )
     clean_key = charge_key.strip().lower()
     if AdmissionChargeRecord.objects.filter(
         admission=admission,
@@ -365,23 +380,15 @@ def record_inpatient_charge_internal(
             status_code=409,
         )
 
-    # Validate authoritative tariff exists (never hardcode or invent prices).
-    # Mirror FR-BIL consumer semantics by checking payer_category first and falling back to SELF_PAY
-    # when no payer-specific contract tariff is registered.
+    # Billing v1 always resolves SELF_PAY and cannot carry payer tariff identity.
     payer_cat = (admission.insurance_payer_category or "SELF_PAY").strip() or "SELF_PAY"
-    try:
-        resolve_active_tariff(
-            service_code=service.service_code,
-            payer_category=payer_cat,
+    if payer_cat != "SELF_PAY":
+        raise NextCareApiError(
+            code="PAYER_BILLING_CONTRACT_REQUIRED",
+            message="Billing cannot yet honor the admission payer tariff.",
+            status_code=424,
         )
-    except NextCareApiError as exc:
-        if payer_cat != "SELF_PAY" and exc.code == "TARIFF_NOT_CONFIGURED":
-            resolve_active_tariff(
-                service_code=service.service_code,
-                payer_category="SELF_PAY",
-            )
-        else:
-            raise
+    resolve_active_tariff(service_code=service.service_code, payer_category=payer_cat)
 
     now = timezone.now()
     event_id = uuid.uuid4()
@@ -409,6 +416,7 @@ def record_inpatient_charge_internal(
     )
 
     outbox = IntegrationOutbox.objects.create(
+        event_id=event_id,
         event_type="billing.charge_requested.v1",
         aggregate_type="Admission",
         aggregate_id=str(admission.id),
@@ -1215,6 +1223,7 @@ def transfer_inpatient_bed(
                 .filter(id=preview_adm.id, hospital=ctx.hospital)
                 .first()
             )
+            require_ward_ownership(adm)
             if adm.status not in (AdmissionStatus.ADMITTED, AdmissionStatus.TRANSFER_PENDING):
                 raise NextCareApiError(
                     code="INVALID_ADMISSION_STATE",
@@ -1429,7 +1438,72 @@ def add_progress_note(
 
 def list_inpatient_orders(request, admission_id_raw: str):
     _ctx, adm = get_authorized_admission(request, admission_id_raw)
-    return InpatientOrder.objects.select_related("service", "ordered_by").filter(admission=adm)
+    from apps.laboratory.models import LabOrder
+    from apps.prescriptions.models import Prescription
+    from apps.radiology.models import ImagingOrder
+
+    # Keep the downstream status separate from the local tracking workflow.
+    def status_for(model):
+        return When(
+            linked_resource_type=model.__name__,
+            then=Subquery(model.objects.filter(
+                pk=OuterRef("linked_resource_id"), patient_id=adm.patient_id,
+                encounter_id=adm.encounter_id,
+            ).values("status")[:1]),
+        )
+
+    return InpatientOrder.objects.select_related("service", "ordered_by").filter(
+        admission=adm
+    ).annotate(fulfillment_status=Case(
+        status_for(LabOrder), status_for(ImagingOrder), status_for(Prescription),
+        output_field=CharField(),
+    ))
+
+
+def _lock_fulfillment(admission, category, resource_id, actor):
+    """Link only the ordering clinician's real record under the admission lock."""
+    from apps.laboratory.models import LabOrder
+    from apps.prescriptions.models import Prescription, PrescriptionStatus
+    from apps.radiology.models import ImagingOrder
+
+    model = {
+        InpatientOrderCategory.LABORATORY: LabOrder,
+        InpatientOrderCategory.RADIOLOGY: ImagingOrder,
+        InpatientOrderCategory.MEDICATION: Prescription,
+    }.get(category)
+    if model is None:
+        if resource_id:
+            raise ValidationError({"linked_resource_id": "Unexpected fulfillment link."})
+        return None
+    if resource_id is None:
+        raise NextCareApiError(
+            code="FULFILLMENT_CONTRACT_REQUIRED",
+            message="Link the diagnostic order or finalized prescription before creating this order.",
+            status_code=424,
+        )
+    qs = model.objects.select_for_update(of=("self",)).filter(
+        pk=resource_id, patient_id=admission.patient_id, encounter_id=admission.encounter_id
+    )
+    if model is Prescription:
+        qs = qs.filter(
+            prescribed_by=actor, department_id=admission.department_id,
+            status=PrescriptionStatus.FINALIZED,
+        )
+    else:
+        qs = qs.filter(
+            ordered_by=actor, ordering_department_id=admission.department_id,
+            hospital_id=admission.hospital_id,
+        ).exclude(status__in=["cancelled", "rejected", "released"])
+    resource = qs.first()
+    if resource is None or InpatientOrder.objects.filter(
+        linked_resource_type=model.__name__, linked_resource_id=resource_id
+    ).exists():
+        raise NextCareApiError(
+            code="INVALID_FULFILLMENT_LINK",
+            message="Clinical record is unavailable for this admission or already linked.",
+            status_code=409,
+        )
+    return resource
 
 
 def create_inpatient_order(
@@ -1450,6 +1524,21 @@ def create_inpatient_order(
     now = timezone.now()
     corr_id = getattr(request, "request_id", None) or uuid.uuid4()
     with transaction.atomic():
+        adm = Admission.objects.select_for_update().get(pk=adm.pk)
+        if adm.status not in ACTIVE_ADMISSION_STATUSES or (
+            not ctx.is_hospital_scoped and adm.department_id != ctx.department_id
+        ):
+            raise NextCareApiError(
+                code="ADMISSION_CHANGED", message="Refresh the admission before ordering.", status_code=409
+            )
+        resource = _lock_fulfillment(
+            adm, validated_data["order_category"], validated_data.get("linked_resource_id"), ctx.user
+        )
+        if resource and validated_data.get("post_charge"):
+            raise NextCareApiError(
+                code="FULFILLMENT_BILLING_OWNED",
+                message="Charges belong to the linked clinical workflow.", status_code=409,
+            )
         svc = None
         svc_code = (validated_data.get("service_code") or "").strip()
         if svc_code:
@@ -1477,6 +1566,8 @@ def create_inpatient_order(
             encounter=adm.encounter,
             department=adm.department,
             order_category=validated_data["order_category"],
+            linked_resource_type=type(resource).__name__ if resource else "",
+            linked_resource_id=resource.pk if resource else None,
             priority=validated_data["priority"],
             status=InpatientOrderStatus.ORDERED,
             service=svc,
@@ -1512,7 +1603,8 @@ def create_inpatient_order(
             outcome=AuditOutcome.SUCCESS,
             after_snapshot={"order_number": order.order_number, "category": order.order_category},
         )
-        return InpatientOrder.objects.select_related("service", "ordered_by").get(id=order.id)
+        order.fulfillment_status = resource.status if resource else None
+        return order
 
 
 def update_inpatient_order_status(
@@ -1537,6 +1629,16 @@ def update_inpatient_order_status(
         if order is None:
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND", message="Inpatient order was not found.", status_code=404
+            )
+        if order.order_category in (
+            InpatientOrderCategory.LABORATORY,
+            InpatientOrderCategory.RADIOLOGY,
+            InpatientOrderCategory.MEDICATION,
+        ):
+            raise NextCareApiError(
+                code="FULFILLMENT_STATUS_OWNED",
+                message="Manage status through the linked diagnostic or prescription workflow.",
+                status_code=409,
             )
         if order.status in (InpatientOrderStatus.COMPLETED, InpatientOrderStatus.CANCELLED):
             raise NextCareApiError(
@@ -1848,6 +1950,7 @@ def initiate_discharge(
             .filter(id=preview_adm.id, hospital=ctx.hospital)
             .first()
         )
+        require_ward_ownership(adm)
         if adm.status != AdmissionStatus.ADMITTED:
             raise NextCareApiError(
                 code="INVALID_ADMISSION_STATE",
@@ -1951,6 +2054,7 @@ def complete_discharge(
                 .filter(id=preview_adm.id, hospital=ctx.hospital)
                 .first()
             )
+            require_ward_ownership(adm)
             if adm.status not in (
                 AdmissionStatus.ADMITTED,
                 AdmissionStatus.DISCHARGE_INITIATED,
@@ -1967,6 +2071,7 @@ def complete_discharge(
                     hospital_id=ctx.hospital.id,
                     bed_id=adm.current_bed_id,
                     allocation_id=adm.active_bed_allocation_id,
+                    admission_id=adm.id,
                     actor_user=ctx.user,
                     reason=f"IPD Discharge {adm.admission_number} ({validated_data['discharge_type']})",
                     correlation_id=corr_id,

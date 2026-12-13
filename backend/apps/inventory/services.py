@@ -620,7 +620,7 @@ def _emit_outbox_safe_commit(
 ) -> IntegrationOutbox:
     ts = occurred_at or timezone.now()
     outbox = IntegrationOutbox.objects.create(
-        event_id=uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else uuid.uuid4(),
         event_type=event_type,
         schema_version=1,
         aggregate_type=aggregate_type,
@@ -711,7 +711,9 @@ def _maybe_emit_low_stock_alert(
         return None
 
     ts = occurred_at or timezone.now()
-    event_id = uuid.uuid4()
+    event_id = uuid.uuid5(
+        store.id, f"inv.low_stock_alert:{item.id}:{trigger_movement_number}"
+    )
     payload = {
         "event_id": str(event_id),
         "source_module": "FR-INV",
@@ -739,8 +741,23 @@ def _maybe_emit_low_stock_alert(
         available_at=ts,
         correlation_id=correlation_id,
     )
-    transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
+    from apps.notifications.com_services import consume_in_app_outbox
 
+    consume_in_app_outbox(outbox.pk)
+    return outbox
+
+
+def deliver_low_stock_notification(event, event_type):
+    store = Store.objects.get(pk=event.payload["store_id"])
+    item = InventoryItem.objects.get(pk=event.aggregate_id)
+    if (
+        (str(store.hospital_id) if store.hospital_id else None) != event.payload.get("hospital_id")
+        or item.item_code != event.payload.get("item_code")
+        or store.store_code != event.payload.get("store_code")
+    ):
+        raise NextCareApiError(
+            code="STOCK_EVENT_MISMATCH", message="Stock alert scope mismatch.", status_code=409
+        )
     assigned_users = list(
         User.objects.filter(
             inventory_store_assignments__store=store,
@@ -753,8 +770,8 @@ def _maybe_emit_low_stock_alert(
     if assigned_users:
         create_notifications_for_users(
             recipient_users=assigned_users,
-            event_type="inv.low_stock_alert",
-            event_key=f"inv.low_stock:{store.id}:{item.id}:{trigger_movement_number}",
+            event_type=event_type,
+            event_key=f"inv.low_stock:{store.id}:{item.id}:{event.event_id}",
             title=f"Low Stock Alert: {item.item_code}",
             message=f"Inventory item {item.item_code} is below reorder level in {store.name}.",
             resource_type="InventoryItem",
@@ -764,10 +781,10 @@ def _maybe_emit_low_stock_alert(
             department_id=store.department_id,
             priority=NotificationPriority.HIGH,
             action_path="/supply-chain",
-            correlation_id=correlation_id,
-            created_by=actor_user,
+            correlation_id=event.correlation_id,
+            created_by=User.objects.get(pk=event.payload["actor_user_id"]),
         )
-    return outbox
+
 
 
 def _validate_batch_eligible(batch: StockBatch, *, today: date | None = None) -> None:

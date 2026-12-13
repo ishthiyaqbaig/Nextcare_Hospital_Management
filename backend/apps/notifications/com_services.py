@@ -36,7 +36,12 @@ from apps.iam.models import (
     WorkspaceGrant,
 )
 from apps.iam.services import active_grants_for_user, has_scoped_permission
-from apps.integration.models import InboxStatus, IntegrationInbox, IntegrationOutbox
+from apps.integration.models import (
+    InboxStatus,
+    IntegrationInbox,
+    IntegrationOutbox,
+    OutboxStatus,
+)
 from apps.integration.services import schedule_outbox_dispatch
 from apps.patients.models import IdentityStatus, Patient
 
@@ -263,7 +268,7 @@ def _emit_com_outbox(
 ) -> IntegrationOutbox:
     now = occurred_at or timezone.now()
     outbox = IntegrationOutbox.objects.create(
-        event_id=event_id or uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else event_id or uuid.uuid4(),
         event_type=event_type,
         schema_version=1,
         aggregate_type=aggregate_type,
@@ -1112,6 +1117,7 @@ def create_communication_dispatch(
                     dispatch.last_error_message = "In-app notification requires active User account."
                 else:
                     notifs = create_notifications_for_users(
+                        record_delivery=False,
                         recipient_users=[rec_user],
                         event_type=data["event_type"],
                         event_key=data["event_key"],
@@ -1424,6 +1430,7 @@ def publish_hospital_announcement(
         created_notifs: list[Notification] = []
         if target_ws:
             created_notifs = notify_scoped_recipients(
+                record_delivery=False,
                 workspace_slug=target_ws,
                 department_id=target_dept.id if target_dept else None,
                 role_codes=target_roles or None,
@@ -1469,6 +1476,7 @@ def publish_hospital_announcement(
                 grants_qs = grants_qs.filter(user_role__department_id=target_dept.id)
             users = [g.user_role.user for g in grants_qs]
             created_notifs = create_notifications_for_users(
+                record_delivery=False,
                 recipient_users=users,
                 event_type="com.hospital_announcement",
                 event_key=f"com-ann-{ann.id}",
@@ -1535,6 +1543,114 @@ def publish_hospital_announcement(
         work_fn=_work,
     )
     return HospitalAnnouncement.objects.get(id=body["announcement_id"]), replayed
+
+
+@transaction.atomic
+def consume_in_app_outbox(outbox_id) -> bool:
+    """Consume locally published requests using the producer's scoped recipient lookup."""
+    event = IntegrationOutbox.objects.select_for_update().get(pk=outbox_id)
+    payload = event.payload
+    if (
+        not isinstance(payload, dict)
+        or event.schema_version != 1
+        or payload.get("event_id") != str(event.event_id)
+        or payload.get("event_type") != event.event_type
+        or payload.get("correlation_id") != str(event.correlation_id)
+    ):
+        raise NextCareApiError(
+            code="INVALID_EVENT_ENVELOPE", message="Notification envelope mismatch.", status_code=409
+        )
+    if event.event_type == "communications.notification_requested.v1":
+        from apps.appointments.services import (
+            deliver_appointment_notification as deliver,
+        )
+
+        template = payload.get("template_code", "")
+        event_type = template.replace("apt_", "apt.", 1) if isinstance(template, str) else ""
+        valid = (
+            event.aggregate_type == "Appointment"
+            and payload.get("preferred_channel") == "in_app"
+            and event_type in FR_COM_SUBSCRIBED_DOMAIN_EVENTS["APT"]
+            and template.startswith("apt_")
+        )
+        source = "FR-APT"
+    elif event.event_type == "inv.low_stock_alert":
+        from apps.inventory.services import deliver_low_stock_notification as deliver
+
+        event_type = event.event_type
+        source = "FR-INV"
+        valid = (
+            event.aggregate_type == "InventoryItem"
+            and payload.get("inventory_item_id") == str(event.aggregate_id)
+            and payload.get("store_id")
+        )
+    else:
+        raise NextCareApiError(
+            code="UNTRUSTED_EVENT_SOURCE", message="Unsupported notification request.", status_code=400
+        )
+    if not valid or payload.get("source_module") != source:
+        raise NextCareApiError(
+            code="UNTRUSTED_EVENT_SOURCE", message="Unsupported notification request.", status_code=400
+        )
+    _assert_trusted_source_module(source_module=source, event_type=event_type)
+    digest = hashlib.sha256(json.dumps(
+        [str(event.aggregate_id), payload], sort_keys=True, separators=(",", ":")
+    ).encode()).hexdigest()
+    inbox, created = IntegrationInbox.objects.get_or_create(
+        consumer_name="FR-COM", event_id=event.event_id,
+        defaults={
+            "event_type": event_type, "payload_sha256": digest,
+            "payload": {"resource_id": str(event.aggregate_id), "source_module": source},
+            "correlation_id": event.correlation_id,
+        },
+    )
+    if not created:
+        if inbox.payload_sha256 != digest or inbox.status != InboxStatus.PROCESSED:
+            raise NextCareApiError(
+                code="EVENT_PAYLOAD_MISMATCH", message="Notification replay conflict.", status_code=409
+            )
+        return False
+    deliver(event, event_type)
+    inbox.status = InboxStatus.PROCESSED
+    inbox.processed_at = timezone.now()
+    inbox.save(update_fields=["status", "processed_at"])
+    event.status = OutboxStatus.PUBLISHED
+    event.published_at = inbox.processed_at
+    event.save(update_fields=["status", "published_at"])
+    return True
+
+
+def record_domain_delivery(notification):
+    """A delivery is one validated, durable notification per recipient and event key."""
+    module = notification.module_code.removeprefix("FR-")
+    if notification.event_type not in FR_COM_SUBSCRIBED_DOMAIN_EVENTS.get(module, ()):
+        return
+    _assert_trusted_source_module(
+        source_module=notification.module_code, event_type=notification.event_type
+    )
+    if notification.department_id:
+        hospital = Department.objects.get(pk=notification.department_id).hospital
+    else:
+        hospitals = list(HospitalProfile.objects.filter(is_active=True)[:2])
+        if len(hospitals) != 1:
+            raise NextCareApiError(
+                code="HOSPITAL_SCOPE_REQUIRED", message="Ambiguous notification scope.", status_code=409
+            )
+        hospital = hospitals[0]
+    number, _, _ = allocate_sequence_number(
+        "COM_DISPATCH", default_prefix="COMDSP", default_padding=6
+    )
+    CommunicationDispatch.objects.create(
+        dispatch_number=number, hospital=hospital, notification=notification,
+        dedup_key=f"notification:{notification.id}", event_type=notification.event_type,
+        event_key=notification.event_key, source_module=notification.module_code,
+        resource_type=notification.resource_type, resource_id=notification.resource_id,
+        recipient_user_id=notification.recipient_user_id, channel=CommunicationChannel.IN_APP,
+        rendered_subject=notification.title, rendered_body=notification.message,
+        status=DeliveryStatus.DELIVERED, provider_key="internal_notifications",
+        dispatched_by=notification.created_by, delivered_at=notification.created_at,
+        correlation_id=notification.correlation_id,
+    )
 
 
 def ingest_domain_communication_event(
@@ -1620,6 +1736,10 @@ def ingest_domain_communication_event(
         "recipient_user_id": str(rec_user.id) if rec_user else None,
         "recipient_patient_id": str(rec_patient.id) if rec_patient else None,
         "payload": raw_payload,
+        "channels": list(data.get("channels") or [CommunicationChannel.IN_APP]),
+        "language": data.get("language") or TemplateLanguage.EN,
+        "resource_type": data.get("resource_type"),
+        "resource_id": data.get("resource_id"),
     }
     payload_sha = hashlib.sha256(
         json.dumps(canonical_hash_obj, sort_keys=True, default=str).encode()
@@ -1755,6 +1875,7 @@ def ingest_domain_communication_event(
                     elif ch == CommunicationChannel.IN_APP:
                         if rec_user is not None:
                             notifs = create_notifications_for_users(
+                                record_delivery=False,
                                 recipient_users=[rec_user],
                                 event_type=event_type,
                                 event_key=f"com-evt-{event_id}",
@@ -1775,6 +1896,7 @@ def ingest_domain_communication_event(
                                 dispatch.save()
                         elif target_ws:
                             notifs = notify_scoped_recipients(
+                                record_delivery=False,
                                 workspace_slug=target_ws,
                                 event_type=event_type,
                                 event_key=f"com-evt-{event_id}",

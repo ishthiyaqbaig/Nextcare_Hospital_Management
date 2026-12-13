@@ -1028,7 +1028,7 @@ def build_lab_volume_report(
 
 
 # ---------------------------------------------------------------------------
-# Req 6: Pharmacy / Stock metrics (FR-RX live + FR-PHM/FR-INV unavailable contract)
+# Req 6: Pharmacy / Stock metrics (FR-RX, FR-INV and FR-PRO snapshots)
 # ---------------------------------------------------------------------------
 
 
@@ -1090,16 +1090,28 @@ def build_pharmacy_stock_report(
                 "reason": "Pharmacy dispensing & batch stock ledger is not installed on this branch.",
             }
         )
-    if not fr_inv_installed:
+    stock = {}
+    procurement = None
+    if fr_inv_installed and actor.is_hospital_scoped and department is None:
+        from apps.inventory.contracts import get_inventory_valuation_and_alert_summary
+
+        stock = get_inventory_valuation_and_alert_summary(hospital_id=actor.hospital.id)
+    else:
         missing_sources.append(
             {
                 "module_code": "FR-INV",
                 "app_label": "apps.inventory",
                 "status": "unavailable",
-                "reason": "Inventory & store stock valuation/reorder ledger is not installed on this branch.",
+                "reason": "Hospital stock totals are unavailable for this scope.",
             }
         )
-    if not fr_pro_installed:
+    if fr_pro_installed:
+        from apps.procurement.contracts import get_procurement_summary_for_reporting
+
+        procurement = get_procurement_summary_for_reporting(
+            hospital_id=actor.hospital.id, department_id=department.id if department else None
+        )
+    else:
         missing_sources.append(
             {
                 "module_code": "FR-PRO",
@@ -1141,16 +1153,18 @@ def build_pharmacy_stock_report(
         "non_formulary_items_in_period": items_window.filter(is_non_formulary=True).count(),
         "top_prescribed_medicines": top_medicines,
     }
+    data["procurement_summary"] = procurement
     data["stock_and_dispensing_metrics"] = {
-        "status": "unavailable" if missing_sources else "complete",
-        "total_skus_in_stock": None,
-        "low_stock_alerts_count": None,
-        "near_expiry_batches_count": None,
+        "status": "partial" if stock else "unavailable",
+        "as_of_date": stock.get("as_of_date"),
+        "total_skus_in_stock": stock.get("active_skus_in_stock"),
+        "low_stock_alerts_count": stock.get("low_stock_alerts_count"),
+        "near_expiry_batches_count": stock.get("near_expiry_batches_count"),
         "dispensed_prescriptions_count": None,
-        "stock_valuation_inr": None,
+        "stock_valuation_inr": stock.get("valuation", {}).get("total_stock_value_inr"),
         "unavailable_sources": missing_sources,
         "note": (
-            "Authoritative FR-RX medicine catalog and prescription volumes are live; FR-PHM dispensing and FR-INV/FR-PRO stock balances remain explicitly unavailable until integrated."
+            "Stock and procurement are current snapshots. Dispensing requires the pharmacy ledger."
         ),
     }
     return data
@@ -1550,7 +1564,7 @@ def build_financial_summary_report(
         "total_expenses_inr": None,
         "missing_modules": missing_fin_modules,
         "reason": (
-            "General ledger expenses (apps.finance) and procurement payables (apps.procurement) are not installed on this branch; expenses are explicitly unavailable rather than zero."
+            "Expense totals require a posted Finance ledger. Procurement commitments are reported separately."
             if missing_fin_modules
             else None
         ),
@@ -2251,6 +2265,23 @@ def _report_to_export_tables(
                 ],
             }
         )
+        rows = sections[-1]["rows"]
+        for label, key in (
+            ("Stock SKUs", "total_skus_in_stock"),
+            ("Low stock alerts", "low_stock_alerts_count"),
+            ("Near expiry batches", "near_expiry_batches_count"),
+            ("Stock valuation (INR)", "stock_valuation_inr"),
+        ):
+            if stk.get(key) is not None:
+                rows.append([label, stk[key]])
+        procurement = payload.get("procurement_summary")
+        if procurement:
+            rows.extend([
+                ["Purchase orders", procurement["purchase_orders_count"]],
+                ["Inventory posted lines", procurement["inventory_posted_lines"]],
+                ["Supplier invoices (INR)", procurement["invoiced_amount_inr"]],
+            ])
+        notes.append(stk["note"])
         for u in stk.get("unavailable_sources", []):
             notes.append(f"{u['module_code']} ({u['app_label']}): {u['reason']}")
     elif report_key == ReportKey.FINANCIAL_SUMMARY:

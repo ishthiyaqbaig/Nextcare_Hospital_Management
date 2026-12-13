@@ -16,18 +16,15 @@ from rest_framework.exceptions import PermissionDenied
 from apps.administration.models import HospitalProfile, ServiceCatalog
 from apps.administration.services import allocate_sequence_number, resolve_active_tariff
 from apps.appointments.models import (
-    ACTIVE_APPOINTMENT_STATUSES,
-    Appointment,
     AppointmentStatus,
     BookingSource,
     DoctorProfile,
-    VisitType,
 )
 from apps.appointments.services import (
     _assert_bookable_patient_and_department,
-    _is_exclusion_overlap_error,
-    _resolve_schedule_and_slot_window,
     _validate_configured_service,
+    create_telemedicine_appointment,
+    transition_telemedicine_appointment,
 )
 from apps.audit.models import AuditOutcome
 from apps.billing.services import validate_charge_requested_payload
@@ -47,9 +44,6 @@ from apps.iam.services import active_grants_for_user, has_scoped_permission
 from apps.integration.models import IntegrationOutbox
 from apps.integration.services import schedule_outbox_dispatch
 from apps.opd.models import (
-    ConsultationServiceSnapshotStatus,
-    Encounter,
-    EncounterStatus,
     FollowUpPlanStatus,
     OpdFollowUpPlan,
 )
@@ -172,7 +166,7 @@ def _emit_tel_outbox(
 ) -> IntegrationOutbox:
     now = occurred_at or timezone.now()
     outbox = IntegrationOutbox.objects.create(
-        event_id=uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else uuid.uuid4(),
         event_type=event_type,
         schema_version=1,
         aggregate_type=aggregate_type,
@@ -738,12 +732,10 @@ def withdraw_telemedicine_consent(
                     vendor_revocation_pending = True
                 if ac.ended_at is None:
                     ac.ended_at = now
-            appt = Appointment.objects.select_for_update().get(id=ac.appointment_id)
-            appt.status = AppointmentStatus.CANCELLED
-            appt.cancelled_by = actor.user
-            appt.cancelled_at = now
-            appt.cancel_reason = "Telemedicine consent withdrawn by patient"
-            appt.save()
+            transition_telemedicine_appointment(
+                consultation=ac, status=AppointmentStatus.CANCELLED, actor_user=actor.user,
+                now=now, reason="Telemedicine consent withdrawn by patient",
+            )
 
             ac.status = TelemedicineConsultationStatus.CANCELLED
             ac.cancellation_reason = "Consent withdrawn by patient"
@@ -773,6 +765,15 @@ def withdraw_telemedicine_consent(
 # ---------------------------------------------------------------------------
 # Teleconsultation Booking, Approval, Listing & Lifecycle
 # ---------------------------------------------------------------------------
+
+
+def _require_billable_payer(payer_category: str) -> None:
+    if (payer_category or "SELF_PAY") != "SELF_PAY":
+        raise NextCareApiError(
+            code="PAYER_BILLING_CONTRACT_REQUIRED",
+            message="Billing cannot yet honor the teleconsultation payer tariff.",
+            status_code=424,
+        )
 
 
 def book_telemedicine_consultation(
@@ -848,35 +849,13 @@ def book_telemedicine_consultation(
         )
         payer_cat = (data.get("payer_category") or "SELF_PAY").strip() or "SELF_PAY"
         # Require active tariff configuration up front so unpriced services fail closed cleanly
+        _require_billable_payer(payer_cat)
         resolve_active_tariff(service_code=service.service_code, payer_category=payer_cat)
 
         is_patient_portal = actor.role_code == "R-14"
         booking_source = BookingSource.PORTAL if is_patient_portal else BookingSource.COUNTER
-        schedule, start_at, end_at, ist_date = _resolve_schedule_and_slot_window(
-            doctor=locked_doc,
-            department=dept,
-            start_at=data["start_at"],
-            end_at=data.get("end_at"),
-            booking_source=booking_source,
-        )
-
-        if Appointment.objects.filter(
-            doctor=locked_doc,
-            status__in=ACTIVE_APPOINTMENT_STATUSES,
-            start_at__lt=end_at,
-            end_at__gt=start_at,
-        ).exists():
-            raise NextCareApiError(
-                code="APPOINTMENT_SLOT_UNAVAILABLE",
-                message="Selected doctor slot overlaps an existing active appointment or teleconsultation.",
-                status_code=409,
-            )
-
         now = timezone.now()
         corr_id = getattr(request, "request_id", None) or uuid.uuid4()
-        appt_status = (
-            AppointmentStatus.REQUESTED if is_patient_portal else AppointmentStatus.CONFIRMED
-        )
         tel_status = (
             TelemedicineConsultationStatus.REQUESTED
             if is_patient_portal
@@ -888,41 +867,11 @@ def book_telemedicine_consultation(
             else TelemedicineBookingMode.SCHEDULED
         )
 
-        appt_num, _, _ = allocate_sequence_number(
-            "APPOINTMENT", default_prefix="APT", default_padding=6
+        appt = create_telemedicine_appointment(
+            patient=locked_pat, doctor=locked_doc, department=dept, service=service,
+            start_at=data["start_at"], end_at=data.get("end_at"), booking_source=booking_source,
+            actor_user=actor.user, remarks=f"Telemedicine ({data['modality']})", now=now,
         )
-        appt = Appointment(
-            appointment_number=appt_num,
-            patient=locked_pat,
-            doctor=locked_doc,
-            department=dept,
-            schedule=schedule,
-            service=service,
-            service_code=resolved_svc_code,
-            appointment_date=ist_date,
-            start_at=start_at,
-            end_at=end_at,
-            visit_type=VisitType.NEW,
-            booking_source=booking_source,
-            status=appt_status,
-            remarks=f"Telemedicine ({data['modality']})",
-            booked_by=actor.user,
-            approved_by=None if is_patient_portal else actor.user,
-            approved_at=None if is_patient_portal else now,
-        )
-        appt.full_clean()
-        try:
-            with transaction.atomic():
-                appt.save()
-        except IntegrityError as exc:
-            if _is_exclusion_overlap_error(exc):
-                raise NextCareApiError(
-                    code="APPOINTMENT_SLOT_UNAVAILABLE",
-                    message="Selected doctor slot overlaps an existing active booking.",
-                    status_code=409,
-                ) from exc
-            raise
-
         tel_num, _, _ = allocate_sequence_number(
             "TELEMEDICINE_SESSION", default_prefix="TEL", default_padding=6
         )
@@ -1045,33 +994,10 @@ def approve_telemedicine_booking(request, consultation_id_raw: str) -> Telemedic
                 status_code=409,
             )
         _assert_valid_telemedicine_consent(locked.consent_record, locked.patient_id)
-        appt = Appointment.objects.select_for_update().get(id=locked.appointment_id)
-        if Appointment.objects.filter(
-            doctor_id=locked.doctor_id,
-            status__in=ACTIVE_APPOINTMENT_STATUSES,
-            start_at__lt=appt.end_at,
-            end_at__gt=appt.start_at,
-        ).exclude(id=appt.id).exists():
-            raise NextCareApiError(
-                code="APPOINTMENT_SLOT_UNAVAILABLE",
-                message="Doctor slot is no longer available for confirmation.",
-                status_code=409,
-            )
         now = timezone.now()
-        appt.status = AppointmentStatus.CONFIRMED
-        appt.approved_by = actor.user
-        appt.approved_at = now
-        try:
-            with transaction.atomic():
-                appt.save()
-        except IntegrityError as exc:
-            if _is_exclusion_overlap_error(exc):
-                raise NextCareApiError(
-                    code="APPOINTMENT_SLOT_UNAVAILABLE",
-                    message="Doctor slot overlap prevented confirmation.",
-                    status_code=409,
-                ) from exc
-            raise
+        transition_telemedicine_appointment(
+            consultation=locked, status=AppointmentStatus.CONFIRMED, actor_user=actor.user, now=now
+        )
         locked.status = TelemedicineConsultationStatus.CONFIRMED
         locked.version += 1
         locked.updated_by = actor.user
@@ -1169,47 +1095,25 @@ def start_telemedicine_session(request, consultation_id_raw: str) -> Telemedicin
                 message="Teleconsultation consultation service code is missing.",
                 status_code=422,
             )
+        _require_billable_payer(locked.payer_category)
         resolve_active_tariff(
             service_code=svc_code, payer_category=locked.payer_category or "SELF_PAY"
         )
 
+        from apps.opd.services import start_telemedicine_encounter
+
+        now = timezone.now()
+        corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+        appt = transition_telemedicine_appointment(
+            consultation=locked, status=AppointmentStatus.IN_CONSULTATION, actor_user=actor.user, now=now
+        )
+        enc = start_telemedicine_encounter(
+            appointment=appt, actor_user=actor.user, reason=locked.chief_complaint, now=now
+        )
         adapter = get_video_provider_adapter(provider_cfg)
         prov_res = adapter.provision_session(
             consultation=locked, provider_config=provider_cfg
         )
-
-        now = timezone.now()
-        corr_id = getattr(request, "request_id", None) or uuid.uuid4()
-        appt = Appointment.objects.select_for_update().get(id=locked.appointment_id)
-
-        enc = locked.encounter
-        if enc is None:
-            enc_num, _, _ = allocate_sequence_number(
-                "ENCOUNTER", default_prefix="ENC", default_padding=6
-            )
-            enc = Encounter.objects.create(
-                encounter_number=enc_num,
-                patient_id=locked.patient_id,
-                appointment=appt,
-                doctor_id=locked.doctor_id,
-                department_id=locked.department_id,
-                consultation_service_id=locked.service_id,
-                consultation_service_code=svc_code or None,
-                consultation_service_name=locked.service.name if locked.service_id else None,
-                consultation_service_snapshot_status=(
-                    ConsultationServiceSnapshotStatus.CAPTURED
-                    if locked.service_id
-                    else ConsultationServiceSnapshotStatus.UNCONFIGURED
-                ),
-                consultation_service_snapshot_at=now if locked.service_id else None,
-                visit_type=appt.visit_type,
-                status=EncounterStatus.IN_PROGRESS,
-                reason=locked.chief_complaint[:300],
-                started_at=now,
-                created_by=actor.user,
-            )
-        appt.status = AppointmentStatus.IN_CONSULTATION
-        appt.save(update_fields=["status", "updated_at"])
 
         locked.encounter = enc
         locked.provider_config = provider_cfg
@@ -1446,8 +1350,14 @@ def complete_telemedicine_session(
         now = timezone.now()
         corr_id = getattr(request, "request_id", None) or uuid.uuid4()
 
-        enc = Encounter.objects.select_for_update().get(id=locked.encounter_id)
-        appt = Appointment.objects.select_for_update().get(id=locked.appointment_id)
+        from apps.opd.services import complete_telemedicine_encounter
+
+        appt = transition_telemedicine_appointment(
+            consultation=locked, status=AppointmentStatus.COMPLETED, actor_user=actor.user, now=now
+        )
+        enc = complete_telemedicine_encounter(
+            appointment=appt, encounter_id=locked.encounter_id, now=now
+        )
 
         finalize_encounter_draft_notes(
             encounter=enc,
@@ -1496,6 +1406,7 @@ def complete_telemedicine_session(
                     message="Teleconsultation ServiceCatalog entry is missing for billing.",
                     status_code=422,
                 )
+            _require_billable_payer(locked.payer_category)
             tariff = resolve_active_tariff(
                 service_code=svc.service_code,
                 payer_category=locked.payer_category or "SELF_PAY",
@@ -1560,24 +1471,12 @@ def complete_telemedicine_session(
             )
             transaction.on_commit(lambda oid=outbox_chg.id: schedule_outbox_dispatch(oid))
 
-        enc.status = EncounterStatus.COMPLETED
-        enc.completed_at = now
-        enc.save(update_fields=["status", "completed_at", "updated_at"])
-
-        appt.status = AppointmentStatus.COMPLETED
-        appt.save(update_fields=["status", "updated_at"])
-
         if locked.rural_request_id is not None:
-            from apps.rural_healthcare.models import (
-                AssistedTelemedicineRequest,
-                TelemedicineAssistStatus,
+            from apps.rural_healthcare.services import (
+                complete_assisted_telemedicine_request,
             )
 
-            rural_req = AssistedTelemedicineRequest.objects.select_for_update().get(
-                id=locked.rural_request_id
-            )
-            rural_req.status = TelemedicineAssistStatus.COMPLETED
-            rural_req.save(update_fields=["status", "updated_at"])
+            complete_assisted_telemedicine_request(locked)
 
         locked.status = TelemedicineConsultationStatus.COMPLETED
         if data.get("clinical_summary"):
@@ -1670,12 +1569,10 @@ def cancel_telemedicine_session(
             )
         now = timezone.now()
         reason = data["reason"].strip()
-        appt = Appointment.objects.select_for_update().get(id=locked.appointment_id)
-        appt.status = AppointmentStatus.CANCELLED
-        appt.cancelled_by = actor.user
-        appt.cancelled_at = now
-        appt.cancel_reason = reason
-        appt.save()
+        transition_telemedicine_appointment(
+            consultation=locked, status=AppointmentStatus.CANCELLED,
+            actor_user=actor.user, now=now, reason=reason,
+        )
 
         locked.status = TelemedicineConsultationStatus.CANCELLED
         locked.cancellation_reason = reason

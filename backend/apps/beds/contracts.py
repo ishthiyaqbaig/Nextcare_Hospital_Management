@@ -109,6 +109,7 @@ def allocate_bed_for_admission(
         if (
             existing_on_bed.allocation_status == BedAllocationStatus.RESERVED
             and existing_on_bed.patient_id == patient.id
+            and existing_on_bed.admission_id in (None, admission_id)
             and bed.is_clean
         ):
             alloc = existing_on_bed
@@ -274,6 +275,7 @@ def transfer_bed_for_admission(
         .select_related("patient", "encounter", "admission_recommendation")
         .filter(
             bed=from_bed,
+            admission_id=admission_id,
             patient=patient,
             allocation_status=BedAllocationStatus.ACTIVE,
         )
@@ -431,6 +433,7 @@ def release_bed_for_discharge(
     hospital_id: uuid.UUID,
     bed_id: uuid.UUID,
     allocation_id: uuid.UUID,
+    admission_id: uuid.UUID | None = None,
     actor_user,
     reason: str,
     correlation_id: uuid.UUID,
@@ -457,7 +460,10 @@ def release_bed_for_discharge(
     alloc = (
         BedAllocation.objects.select_for_update(of=("self",))
         .select_related("patient")
-        .filter(id=allocation_id, bed=bed, allocation_status=BedAllocationStatus.ACTIVE)
+        .filter(
+            id=allocation_id, bed=bed, admission_id=admission_id,
+            allocation_status=BedAllocationStatus.ACTIVE,
+        )
         .first()
     )
     if alloc is None:
@@ -511,7 +517,7 @@ def release_bed_for_discharge(
     )
     _emit_bed_outbox_cleaning_requested(
         bed=bed,
-        trigger_reason="discharge",
+        trigger_reason="release",
         reason_notes=reason,
         actor_user_id=actor_user.id,
         correlation_id=correlation_id,

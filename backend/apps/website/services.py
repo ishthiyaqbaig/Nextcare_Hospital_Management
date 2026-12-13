@@ -407,7 +407,7 @@ def submit_public_enquiry(request, data: dict[str, Any]) -> tuple[PublicEnquiry,
                 workspace_slug="reception",
                 role_codes=("R-05",),
                 required_permission=("FR-WEB", "enquiry", PermissionAction.VIEW),
-                event_type="adm.master_changed",
+                event_type="web.enquiry_received",
                 event_key=f"web-enquiry-{enquiry.id}",
                 title=f"New Website Enquiry {enquiry.enquiry_number}",
                 message=f"Public {enquiry.enquiry_type} enquiry received; triage in Reception/Admin.",
@@ -1197,10 +1197,13 @@ def decide_admin_appointment_request(
             .get()
         )
         decision = data["decision"]
-        if req_obj.status == PublicAppointmentRequestStatus.CONVERTED and decision != PublicAppointmentRequestStatus.CONVERTED:
+        if req_obj.status == PublicAppointmentRequestStatus.CONVERTED and (
+            decision != PublicAppointmentRequestStatus.CONVERTED
+            or str(data.get("converted_appointment_id")) != str(req_obj.converted_appointment_id)
+        ):
             raise NextCareApiError(
                 code="INVALID_REQUEST_STATE",
-                message="Converted appointment request cannot change to non-converted state.",
+                message="A converted request cannot be reopened or linked to another appointment.",
                 status_code=409,
             )
         if decision == PublicAppointmentRequestStatus.CONVERTED:
@@ -1211,7 +1214,7 @@ def decide_admin_appointment_request(
                     message="converted_appointment_id is required when marking a website request as converted.",
                     status_code=422,
                 )
-            appt = Appointment.objects.select_related("department").filter(
+            appt = Appointment.objects.select_for_update(of=("self",)).select_related("department").filter(
                 id=appt_id, department__hospital=hospital
             ).first()
             if appt is None:
@@ -1220,10 +1223,21 @@ def decide_admin_appointment_request(
                     message="Linked Appointment was not found for this hospital.",
                     status_code=404,
                 )
-            if appt.status in (AppointmentStatus.CANCELLED, AppointmentStatus.REJECTED):
+            if appt.status in (AppointmentStatus.CANCELLED, AppointmentStatus.REJECTED, AppointmentStatus.NO_SHOW):
                 raise NextCareApiError(
                     code="INVALID_APPOINTMENT_STATE",
-                    message="Cannot link website request to a cancelled or rejected appointment.",
+                    message="Cannot link website request to a cancelled, rejected or missed appointment.",
+                    status_code=409,
+                )
+            if (
+                appt.department_id != req_obj.department_id
+                or (req_obj.doctor_id and appt.doctor_id != req_obj.doctor_id)
+                or PublicAppointmentRequest.objects.filter(converted_appointment=appt)
+                .exclude(pk=req_obj.pk).exists()
+            ):
+                raise NextCareApiError(
+                    code="APPOINTMENT_LINK_CONFLICT",
+                    message="Appointment must match the requested department and doctor and be unlinked.",
                     status_code=409,
                 )
             req_obj.converted_appointment = appt

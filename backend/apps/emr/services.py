@@ -2069,7 +2069,7 @@ def _read_released_radiology_integration(
     return {"integration_status": "integrated", "dependency": None, "items": items}
 
 
-def _read_released_laboratory_integration(*, patient: Patient) -> dict[str, Any]:
+def _read_released_laboratory_integration(*, patient: Patient, encounter_ids) -> dict[str, Any]:
     """Read released laboratory data directly from FR-LAB without copying it into EMR."""
     try:
         from apps.laboratory.models import LabReport, LabReportStatus
@@ -2085,6 +2085,9 @@ def _read_released_laboratory_integration(*, patient: Patient) -> dict[str, Any]
         .prefetch_related("versions")
         .filter(
             order__patient_id=patient.id,
+            hospital_id=patient.hospital_id,
+            order__hospital_id=patient.hospital_id,
+            order__encounter_id__in=encounter_ids,
             released_at__isnull=False,
             status__in=(LabReportStatus.RELEASED, LabReportStatus.CORRECTED),
             versions__status=LabReportStatus.RELEASED,
@@ -2216,7 +2219,9 @@ def build_patient_timeline_response_data(
         "radiology_integration": _read_released_radiology_integration(
             patient=patient, encounter_ids=enc_ids
         ),
-        "laboratory_integration": _read_released_laboratory_integration(patient=patient),
+        "laboratory_integration": _read_released_laboratory_integration(
+            patient=patient, encounter_ids=enc_ids
+        ),
         **_read_opd_clinical_documents_integration(
             patient=patient, encounter_ids=enc_ids
         ),

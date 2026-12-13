@@ -549,6 +549,11 @@ class OtConsumableView(APIView):
 
     @extend_schema(
         summary="Record inventory-contract verified surgical consumable usage",
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key", location=OpenApiParameter.HEADER, required=True, type=str
+            )
+        ],
         request=OtConsumableConsumeSerializer,
         responses={201: OtConsumableUsageSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict, 424: dict},
         tags=["Operation Theatre"],

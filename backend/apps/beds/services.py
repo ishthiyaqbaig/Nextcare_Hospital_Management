@@ -246,6 +246,7 @@ def _emit_bed_outbox_cleaning_requested(
     event_id = uuid.uuid4()
     idem_key = f"bed-clean-req-{bed.id}-v{bed.version}-{event_id.hex[:8]}"
     outbox = IntegrationOutbox.objects.create(
+        event_id=event_id,
         event_type="bed.cleaning_requested.v1",
         aggregate_type="Bed",
         aggregate_id=str(bed.id),
@@ -284,12 +285,14 @@ def _emit_bed_outbox_allocation_changed(
     correlation_id: uuid.UUID,
     occurred_at,
 ) -> None:
+    event_id = uuid.uuid4()
     outbox = IntegrationOutbox.objects.create(
+        event_id=event_id,
         event_type="bed.allocation_changed.v1",
         aggregate_type="BedAllocation",
         aggregate_id=str(allocation.id),
         payload={
-            "event_id": str(uuid.uuid4()),
+            "event_id": str(event_id),
             "source_module": "FR-BED",
             "event_action": event_action,
             "allocation_id": str(allocation.id),
@@ -835,6 +838,26 @@ def _assert_bed_allocatable_clean(bed: Bed) -> None:
         )
 
 
+def _require_independent_allocation(allocation: BedAllocation) -> None:
+    from apps.emergency.models import EmergencyVisit
+    from apps.ipd.models import ACTIVE_ADMISSION_STATUSES, Admission
+    from apps.maternity.models import NewbornRecord
+
+    if (
+        allocation.admission_id
+        or Admission.objects.filter(
+            active_bed_allocation=allocation, status__in=ACTIVE_ADMISSION_STATUSES
+        ).exists()
+        or EmergencyVisit.objects.filter(observation_bed_allocation=allocation).exists()
+        or NewbornRecord.objects.filter(crib_allocation=allocation).exists()
+    ):
+        raise NextCareApiError(
+            code="CLINICAL_BED_LINKED",
+            message="Use the owning clinical workflow to change this allocation.",
+            status_code=409,
+        )
+
+
 def reserve_or_allocate_bed(
     request,
     bed_id_raw: str,
@@ -907,6 +930,12 @@ def reserve_or_allocate_bed(
                     code="RESOURCE_NOT_FOUND", message="Bed was not found.", status_code=404
                 )
 
+            if validated_data.get("admission_id") is not None:
+                raise NextCareApiError(
+                    code="CLINICAL_BED_LINKED",
+                    message="Allocate admission beds through the admission workflow.",
+                    status_code=409,
+                )
             patient = _validate_patient_for_bed_assignment(
                 ctx.hospital.id, validated_data["patient_id"]
             )
@@ -989,6 +1018,7 @@ def reserve_or_allocate_bed(
                         and existing_on_bed.patient_id == patient.id
                         and bed.is_clean
                     ):
+                        _require_independent_allocation(existing_on_bed)
                         alloc = existing_on_bed
                         prev_status = bed.status
                         alloc.allocation_status = BedAllocationStatus.ACTIVE
@@ -1206,6 +1236,7 @@ def cancel_bed_reservation(
                 )
 
             now = timezone.now()
+            _require_independent_allocation(alloc)
             alloc.allocation_status = BedAllocationStatus.CANCELLED
             alloc.cancel_reason = reason
             alloc.released_by = ctx.user
@@ -1375,6 +1406,7 @@ def transfer_bed(
                 )
 
             now = timezone.now()
+            _require_independent_allocation(active_from)
             active_from.allocation_status = BedAllocationStatus.TRANSFERRED_OUT
             active_from.released_at = now
             active_from.release_reason = f"Transferred to {to_bed.bed_code}: {reason}"
@@ -1583,6 +1615,7 @@ def release_bed(
                 )
 
             now = timezone.now()
+            _require_independent_allocation(active_alloc)
             active_alloc.allocation_status = BedAllocationStatus.RELEASED
             active_alloc.released_at = now
             active_alloc.release_reason = reason

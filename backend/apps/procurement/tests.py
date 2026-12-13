@@ -671,15 +671,23 @@ def test_goods_receipt_routes_are_department_scoped(
     assert GoodsReceipt.objects.count() == count_before
 
     inspect_url = f"{list_url}{context.own_receipt.id}/inspect/"
-    own_inspection = context.client.post(
+    missing_mapping = context.client.post(
         inspect_url,
         {"lines": [{"receipt_line_id": str(context.own_receipt_line.id), "result": "passed"}]},
+        format="json",
+    )
+    assert missing_mapping.status_code == 409
+    context.own_receipt_line.refresh_from_db()
+    assert context.own_receipt_line.inspection_status == ReceiptInspectionStatus.PENDING
+    own_inspection = context.client.post(
+        inspect_url,
+        {"post_to_inventory": False, "lines": [{"receipt_line_id": str(context.own_receipt_line.id), "result": "passed"}]},
         format="json",
     )
     assert own_inspection.status_code == 200, own_inspection.content
     foreign_inspection = context.client.post(
         f"{list_url}{context.other_receipt.id}/inspect/",
-        {"lines": [{"receipt_line_id": str(context.other_receipt_line.id), "result": "passed"}]},
+        {"post_to_inventory": False, "lines": [{"receipt_line_id": str(context.other_receipt_line.id), "result": "passed"}]},
         format="json",
     )
     assert foreign_inspection.status_code == 403
@@ -796,7 +804,7 @@ def test_explicit_hospital_scope_retains_cross_department_procurement_access(
     assert hospital_client.get(f"{receipts_url}{context.other_receipt.id}/").status_code == 200
     receipt_inspection = hospital_client.post(
         f"{receipts_url}{context.other_receipt.id}/inspect/",
-        {"lines": [{"receipt_line_id": str(context.other_receipt_line.id), "result": "passed"}]},
+        {"post_to_inventory": False, "lines": [{"receipt_line_id": str(context.other_receipt_line.id), "result": "passed"}]},
         format="json",
     )
     assert receipt_inspection.status_code == 200, receipt_inspection.content
@@ -888,6 +896,7 @@ def test_receipt_requires_approved_po_and_enforces_quantity_without_stock_postin
         inspect_goods_receipt(
             request=context.request,
             receipt=receipt,
+            post_to_inventory=False,
             lines_data=[{"receipt_line_id": receipt_line.id, "result": "passed"}],
         )
         receipt_line.refresh_from_db()
@@ -1383,13 +1392,24 @@ def test_pro_policy_maker_checker_rfq_grn_inv_posting_returns_and_ap_handoff():
     assert ap_res.status_code == 201, ap_res.content
     ap_data = ap_res.json()["data"]
     assert ap_data["status"] == ApHandoffStatus.PENDING_FINANCE_INTEGRATION
-    assert ap_data["return_credit_amount"] == "100.00"
-    assert ap_data["net_payable_amount"] == "300.00"
+    assert ap_data["return_credit_amount"] == "0.00"
+    assert ap_data["net_payable_amount"] == "400.00"
     assert IntegrationOutbox.objects.filter(
         event_type="procurement.ap_invoice_ready.v1",
         aggregate_id=ap_data["id"],
     ).exists()
 
+    post_ap = maker_c.post(
+        "/api/v1/procurement/returns/",
+        {
+            "goods_receipt_id": grn_id, "reason": "Accepted stock return",
+            "lines": [{"goods_receipt_line_id": grn_line_id,
+                       "return_source": "accepted", "quantity_returned": "1.000"}],
+        },
+        format="json", HTTP_IDEMPOTENCY_KEY="post-ap-return",
+    )
+    assert post_ap.status_code == 409, post_ap.content
+    assert post_ap.json()["error"]["code"] == "AP_ADJUSTMENT_REQUIRED"
     handoff_obj = AccountsPayableHandoff.objects.get(id=ap_data["id"])
     with pytest.raises(NextCareApiError) as fin_exc:
         acknowledge_ap_posting_contract(
@@ -1903,3 +1923,174 @@ def test_pro_accepted_inventory_returns_cumulative_grn_and_credit_reconciliation
     assert ap.status_code == 201, ap.content
     assert ap.json()["data"]["return_credit_amount"] == "100.00"
     assert ap.json()["data"]["net_payable_amount"] == "200.00"
+
+
+@pytest.mark.django_db
+def test_grn_inventory_rejection_and_single_ap_liability(
+    related_department_procurement_context,
+):
+    from datetime import timedelta
+
+    from apps.integration.models import IntegrationOutbox
+    from apps.inventory.models import InventoryItem, StockBatch, StockMovement, Store
+    from apps.procurement.models import AccountsPayableHandoff
+
+    ctx = related_department_procurement_context
+    store = Store.objects.create(
+        hospital=ctx.authorized_department.hospital,
+        store_code="GRN",
+        name="Central",
+        store_type="central",
+    )
+    item = InventoryItem.objects.create(
+        item_code="GRN-GLOVE",
+        item_name="Gloves",
+        category="PPE",
+        unit_of_measure="box",
+        reorder_level=Decimal("1"),
+        is_batch_tracked=True,
+        is_expiry_tracked=True,
+    )
+    ctx.own_receipt.target_store = store
+    ctx.own_receipt.save(update_fields=["target_store"])
+    ctx.own_order_line.inventory_item = item
+    ctx.own_order_line.save(update_fields=["inventory_item"])
+
+    def inspect(expiry):
+        return ctx.client.post(
+            f"/api/v1/procurement/goods-receipts/{ctx.own_receipt.id}/inspect/",
+            {
+                "post_to_inventory": True,
+                "lines": [
+                    {
+                        "receipt_line_id": str(ctx.own_receipt_line.id),
+                        "result": "passed",
+                        "batch_number": "GRN-01",
+                        "expiry_date": expiry.isoformat(),
+                    }
+                ],
+            },
+            format="json",
+        )
+
+    today = timezone.localdate()
+    rejected = inspect(today - timedelta(days=2))
+    assert rejected.status_code == 409, rejected.content
+    assert rejected.json()["error"]["code"] == "INVENTORY_BATCH_EXPIRED"
+    ctx.own_receipt_line.refresh_from_db()
+    assert ctx.own_receipt_line.inspection_status == ReceiptInspectionStatus.PENDING
+    assert not StockBatch.objects.filter(inventory_item=item).exists()
+    assert not StockMovement.objects.filter(inventory_item=item).exists()
+
+    accepted = inspect(today + timedelta(days=60))
+    assert accepted.status_code == 200, accepted.content
+    assert StockBatch.objects.get(inventory_item=item).quantity_on_hand == Decimal("2")
+    approver, _ = _procurement_api_client(
+        username="ap-reviewer",
+        workspace_slug="supply-chain",
+        department=ctx.authorized_department,
+        permission_scope=ScopeType.DEPARTMENT,
+        permissions=(("supplier_invoices", PermissionAction.APPROVE),),
+    )
+    invoices = "/api/v1/procurement/supplier-invoices/"
+
+    def submit(invoice_id, key):
+        return approver.post(
+            f"{invoices}{invoice_id}/handoff-ap/",
+            {},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=key,
+        )
+
+    first = submit(ctx.own_invoice.id, "ap-original")
+    assert first.status_code == 201, first.content
+    duplicate = ctx.client.post(
+        invoices,
+        {
+            "purchase_order_id": str(ctx.own_order.id),
+            "invoice_number": "SECOND-INVOICE",
+            "invoice_date": today.isoformat(),
+            "submitted_amount": "5.00",
+            "lines": [
+                {
+                    "purchase_order_line_id": str(ctx.own_order_line.id),
+                    "invoiced_quantity": "2.000",
+                    "unit_price": "2.50",
+                }
+            ],
+        },
+        format="json",
+    )
+    if duplicate.status_code == 201:
+        duplicate = submit(duplicate.json()["data"]["id"], "ap-duplicate")
+    assert duplicate.status_code in (400, 409), duplicate.content
+    assert (
+        AccountsPayableHandoff.objects.filter(purchase_order=ctx.own_order).count() == 1
+    )
+    assert (
+        IntegrationOutbox.objects.filter(
+            event_type="procurement.ap_invoice_ready.v1"
+        ).count()
+        == 1
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_ap_invoices_share_accepted_quantity(related_department_procurement_context):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+
+    from apps.integration.models import IntegrationOutbox
+    from apps.procurement.models import AccountsPayableHandoff
+
+    ctx = related_department_procurement_context
+    url = "/api/v1/procurement/supplier-invoices/"
+    duplicate = ctx.client.post(
+        url,
+        {
+            "purchase_order_id": str(ctx.own_order.id), "invoice_number": "SECOND-AP",
+            "invoice_date": "2026-12-12", "submitted_amount": "5.00",
+            "lines": [{
+                "purchase_order_line_id": str(ctx.own_order_line.id),
+                "invoiced_quantity": "2.000", "unit_price": "2.50",
+            }],
+        },
+        format="json",
+    )
+    assert duplicate.status_code == 201, duplicate.content
+    inspected = ctx.client.post(
+        f"/api/v1/procurement/goods-receipts/{ctx.own_receipt.id}/inspect/",
+        {"post_to_inventory": False, "lines": [
+            {"receipt_line_id": str(ctx.own_receipt_line.pk), "result": "passed"}
+        ]},
+        format="json",
+    )
+    assert inspected.status_code == 200, inspected.content
+    ids = [ctx.own_invoice.pk, duplicate.json()["data"]["id"]]
+    clients = [
+        _procurement_api_client(
+            username=f"reviewer-{idx}", workspace_slug="supply-chain",
+            department=ctx.authorized_department, permission_scope=ScopeType.DEPARTMENT,
+            permissions=(("supplier_invoices", PermissionAction.APPROVE),),
+        )[0] for idx in range(2)
+    ]
+    barrier = Barrier(2, timeout=10)
+
+    def submit(idx):
+        try:
+            barrier.wait()
+            return clients[idx].post(
+                f"{url}{ids[idx]}/handoff-ap/", {}, format="json",
+                HTTP_IDEMPOTENCY_KEY=f"concurrent-ap-{idx}",
+            ).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, range(2))) == [201, 409]
+    handoff = AccountsPayableHandoff.objects.get(purchase_order=ctx.own_order)
+    assert handoff.net_payable_amount == Decimal("5.00")
+    event = IntegrationOutbox.objects.get(event_type="procurement.ap_invoice_ready.v1")
+    assert str(event.event_id) == event.payload["event_id"] == str(handoff.outbox_event_id)

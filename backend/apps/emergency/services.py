@@ -60,6 +60,7 @@ from apps.iam.models import (
 )
 from apps.iam.services import active_grants_for_user, has_scoped_permission
 from apps.integration.models import IntegrationOutbox, OutboxStatus
+from apps.integration.services import schedule_outbox_dispatch
 from apps.ipd.contracts import admit_patient_from_emergency_contract
 from apps.ipd.models import (
     ACTIVE_ADMISSION_STATUSES,
@@ -108,12 +109,7 @@ from apps.patients.models import (
 )
 from apps.patients.services import SharedAdminUhidAllocator
 from apps.payments.models import Payment, Refund
-from apps.prescriptions.models import (
-    Medicine,
-    Prescription,
-    PrescriptionItem,
-    PrescriptionStatus,
-)
+from apps.prescriptions.models import Medicine, Prescription
 from apps.radiology.models import ImagingOrder, ImagingPriority, ImagingProcedure
 from apps.radiology.services import create_order as create_radiology_order
 
@@ -1415,20 +1411,7 @@ def place_er_stat_order(
         scope=f"FR-ER:stat:{visit_uuid}",
         actor_user=ctx.user,
         idempotency_key=idempotency_key,
-        request_sha256=compute_request_sha256(
-            {
-                "visit_id": str(visit_uuid),
-                "order_type": validated_data["order_type"],
-                "indication": validated_data["clinical_indication"],
-                "service_code": validated_data.get("service_code", ""),
-                "test_ids": [str(x) for x in validated_data.get("test_ids", [])],
-                "procedure_id": (
-                    str(validated_data["procedure_id"])
-                    if validated_data.get("procedure_id")
-                    else None
-                ),
-            }
-        ),
+        request_sha256=compute_request_sha256({"visit_id": visit_uuid, **validated_data}),
     )
     if lease.outcome == "replay":
         return 200, lease.cached_body or {}
@@ -1590,28 +1573,14 @@ def place_er_stat_order(
                         message="Active DoctorProfile is required to prescribe STAT emergency medications.",
                         status_code=409,
                     )
-                rx_num, _, _ = allocate_sequence_number(
-                    "PRESCRIPTION", default_prefix="RX", default_padding=6
+                from apps.prescriptions.serializers import PrescriptionCreateSerializer
+                from apps.prescriptions.services import (
+                    create_prescription,
+                    finalize_prescription,
                 )
-                items_data = validated_data["items"]
-                has_nf = any(it.get("medicine_id") is None for it in items_data)
-                rx_obj = Prescription.objects.create(
-                    prescription_number=rx_num,
-                    encounter=visit.encounter,
-                    patient=visit.patient,
-                    doctor=doc_prof,
-                    department=visit.department,
-                    prescribed_by=ctx.user,
-                    prescriber_name_snapshot=doc_prof.display_name,
-                    prescriber_registration_number_snapshot=doc_prof.registration_number or "",
-                    department_name_snapshot=visit.department.name,
-                    status=PrescriptionStatus.DRAFT,
-                    clinical_instructions=(
-                        f"ER STAT: {validated_data['clinical_indication']}"
-                    )[:1000],
-                    non_formulary_review_confirmed=has_nf,
-                )
-                for idx, item in enumerate(items_data, start=1):
+
+                items = []
+                for item in validated_data["items"]:
                     med = None
                     if item.get("medicine_id"):
                         med = Medicine.objects.filter(
@@ -1636,42 +1605,35 @@ def place_er_stat_order(
                                     message=f"Patient has documented active allergy to '{sub}'.",
                                     status_code=409,
                                 )
-                    PrescriptionItem.objects.create(
-                        prescription=rx_obj,
-                        line_number=idx,
-                        medicine=med,
-                        medicine_code_snapshot=med.medicine_code if med else "NON-FORMULARY",
-                        medicine_name_snapshot=(
-                            f"{med.generic_name} {med.strength}".strip()
-                            if med
-                            else item["non_formulary_medicine_name"].strip()
-                        ),
-                        generic_name_snapshot=(
-                            med.generic_name if med else item["non_formulary_medicine_name"].strip()
-                        ),
-                        brand_name_snapshot=(
-                            med.brand_name if med else item.get("non_formulary_brand_name", "").strip()
-                        ),
-                        strength_snapshot=med.strength if med else item.get("strength", "").strip(),
-                        dosage_form_snapshot=med.dosage_form if med else item["dosage_form"],
-                        is_non_formulary=med is None,
-                        non_formulary_reason=(
-                            "" if med else item["non_formulary_reason"].strip()
-                        ),
-                        dose=item["dose"],
-                        dose_unit=item["dose_unit"].strip(),
-                        route=item["route"].strip(),
-                        frequency=item["frequency"].strip(),
-                        duration=item["duration"],
-                        duration_unit=item["duration_unit"],
-                        quantity=item.get("quantity") or Decimal("1.00"),
-                        instructions=item.get("instructions", "").strip(),
-                    )
-                rx_obj.status = PrescriptionStatus.FINALIZED
-                rx_obj.finalized_by = ctx.user
-                rx_obj.finalized_at = now
-                rx_obj.version += 1
-                rx_obj.save()
+                    line = dict(item)
+                    if med:
+                        for field in ("dosage_form", "strength", "non_formulary_reason"):
+                            line.pop(field, None)
+                    else:
+                        line.pop("medicine_id", None)
+                        line.update(
+                            is_non_formulary=True,
+                            generic_name=item["non_formulary_medicine_name"],
+                            brand_name=item.get("non_formulary_brand_name", ""),
+                        )
+                    items.append(line)
+                serializer = PrescriptionCreateSerializer(data={
+                    "encounter_id": visit.encounter_id, "patient_id": visit.patient_id,
+                    "department_id": visit.department_id, "items": items,
+                    "clinical_instructions": f"ER STAT: {validated_data['clinical_indication']}",
+                })
+                serializer.is_valid(raise_exception=True)
+                draft = create_prescription(
+                    request, serializer.validated_data,
+                    raw_idempotency_key=f"er-rx-{lease.lease_id}",
+                )
+                rx_id = draft.payload["id"]
+                finalize_prescription(
+                    request, str(rx_id),
+                    {"non_formulary_reviewed": validated_data.get("non_formulary_reviewed", False)},
+                    raw_idempotency_key=f"er-finalize-{rx_id}",
+                )
+                rx_obj = Prescription.objects.get(pk=rx_id)
 
             stat_num, _, _ = allocate_sequence_number(
                 "ER_STAT_ORDER", default_prefix="ERST", default_padding=6
@@ -1714,7 +1676,7 @@ def place_er_stat_order(
                 )
                 if svc is not None and has_tariff:
                     ev_id = uuid.uuid4()
-                    IntegrationOutbox.objects.create(
+                    charge_event = IntegrationOutbox.objects.create(
                         event_id=ev_id,
                         event_type="billing.charge_requested.v1",
                         schema_version=1,
@@ -1744,6 +1706,9 @@ def place_er_stat_order(
                         available_at=now,
                         status=OutboxStatus.PENDING,
                         correlation_id=corr_id,
+                    )
+                    transaction.on_commit(
+                        lambda oid=charge_event.id: schedule_outbox_dispatch(oid)
                     )
                     stat_order.billing_charge_status = "charge_emitted"
                     stat_order.save(update_fields=["billing_charge_status", "updated_at"])
@@ -1844,21 +1809,46 @@ def cancel_er_stat_order(
             )
 
         reason = validated_data["cancellation_reason"].strip()
+        if stat_order.billing_charge_status == "charge_emitted" or IntegrationOutbox.objects.filter(
+            event_type="billing.charge_requested.v1", aggregate_id=stat_order.id
+        ).exists():
+            raise NextCareApiError(
+                code="BILLING_REVERSAL_REQUIRED",
+                message="A billed STAT order requires a coordinated billing reversal.",
+                status_code=424,
+            )
+        if stat_order.order_type == ErStatOrderType.LABORATORY and stat_order.lab_order_id:
+            from apps.laboratory.services import cancel_lab_order
+
+            try:
+                cancel_lab_order(stat_order.lab_order, actor=ctx.user, reason=reason, request=request)
+            except LabWorkflowError as exc:
+                raise NextCareApiError(
+                    code=exc.code, message=exc.message, status_code=exc.http_status
+                ) from exc
+        elif stat_order.order_type == ErStatOrderType.RADIOLOGY and stat_order.imaging_order_id:
+            from apps.radiology.services import transition
+
+            transition(stat_order.imaging_order, to_status="cancelled", actor=ctx.user, reason=reason)
+        elif stat_order.order_type == ErStatOrderType.MEDICATION and stat_order.prescription_id:
+            from apps.prescriptions.services import cancel_prescription
+
+            cancel_prescription(
+                request, str(stat_order.prescription_id), {"cancellation_reason": reason},
+                raw_idempotency_key=f"er-cancel-{stat_order.id}",
+            )
+        elif stat_order.order_type != ErStatOrderType.PROCEDURE:
+            raise NextCareApiError(
+                code="STAT_ORDER_LINK_REQUIRED",
+                message="Cannot confirm cancellation without a linked clinical order.",
+                status_code=424,
+            )
         stat_order.status = ErStatOrderStatus.CANCELLED
         stat_order.cancelled_by = ctx.user
         stat_order.cancelled_at = now
         stat_order.cancellation_reason = reason
         stat_order.version += 1
         stat_order.save()
-
-        if stat_order.prescription_id and stat_order.prescription.status == PrescriptionStatus.FINALIZED:
-            rx = stat_order.prescription
-            rx.status = PrescriptionStatus.CANCELLED
-            rx.cancelled_by = ctx.user
-            rx.cancelled_at = now
-            rx.cancellation_reason = reason
-            rx.version += 1
-            rx.save()
 
         record_audit_event(
             request=request,
@@ -1899,10 +1889,41 @@ def _repoint_temporary_patient_references(
         if updated:
             counts[label] = updated
 
-    def _mv_uuid(label: str, qs) -> None:
-        updated = qs.update(patient_id=target_patient.id)
-        if updated:
-            counts[label] = updated
+    # The dispatcher locks outbox before inbox. Never rewrite a payload which
+    # may already be in flight, or let an unconsumed charge survive the merge.
+    from apps.billing.services import BILLING_CONSUMER_NAME, compute_charge_event_sha256
+    from apps.integration.models import InboxStatus, IntegrationInbox
+
+    events = IntegrationOutbox.objects.select_for_update().filter(
+        event_type="billing.charge_requested.v1", payload__patient_id=str(temp_patient.id)
+    ).order_by("id")
+    for event in events:
+        if not IntegrationInbox.objects.select_for_update().filter(
+            consumer_name=BILLING_CONSUMER_NAME,
+            event_id=event.payload.get("event_id"),
+            event_type=event.event_type,
+            payload_sha256=compute_charge_event_sha256(event.payload),
+            status=InboxStatus.PROCESSED,
+        ).exists():
+            raise NextCareApiError(
+                code="PATIENT_BILLING_PENDING",
+                message="Resolve outstanding billing events before merging this identity.",
+                status_code=409,
+            )
+    charges = BillingChargeRequest.objects.filter(patient_id=temp_patient.id)
+    # Do not reparent a charge concurrently with invoice creation.
+    charge_states = list(
+        charges.select_for_update().order_by("id").values_list("status", flat=True)
+    )
+    if any(state != "pending" for state in charge_states) or any(
+        model.objects.filter(patient_id=temp_patient.id).exists()
+        for model in (Invoice, Payment, Refund)
+    ):
+        raise NextCareApiError(
+            code="FINANCIAL_IDENTITY_HANDOFF_REQUIRED",
+            message="Issued financial documents require a billing identity transfer.",
+            status_code=424,
+        )
 
     _mv("appointments", Appointment.objects.filter(patient=temp_patient))
     _mv("queue_tokens", QueueToken.objects.filter(patient=temp_patient))
@@ -1937,10 +1958,8 @@ def _repoint_temporary_patient_references(
     _mv("er_billing_exceptions", EmergencyBillingException.objects.filter(patient=temp_patient))
     _mv("er_stat_orders", EmergencyStatOrder.objects.filter(patient=temp_patient))
     _mv("er_visits", EmergencyVisit.objects.filter(patient=temp_patient))
-    _mv_uuid("billing_charges", BillingChargeRequest.objects.filter(patient_id=temp_patient.id))
-    _mv_uuid("invoices", Invoice.objects.filter(patient_id=temp_patient.id))
-    _mv_uuid("payments", Payment.objects.filter(patient_id=temp_patient.id))
-    _mv_uuid("refunds", Refund.objects.filter(patient_id=temp_patient.id))
+    if charge_states:
+        counts["billing_charges"] = charges.update(patient_id=target_patient.id)
 
     for ident in PatientIdentifier.objects.filter(patient=temp_patient, is_active=True):
         conflict = PatientIdentifier.objects.filter(

@@ -23,6 +23,7 @@ from apps.common.idempotency import (
     acquire_idempotency_lease,
     complete_idempotency_lease,
     compute_request_sha256,
+    execute_idempotent_operation,
     release_failed_idempotency_lease,
     validate_idempotency_key,
 )
@@ -325,7 +326,7 @@ def _emit_ot_outbox(
     occurred_at: datetime,
 ) -> IntegrationOutbox:
     outbox = IntegrationOutbox.objects.create(
-        event_id=uuid.uuid4(),
+        event_id=uuid.UUID(str(payload["event_id"])) if payload.get("event_id") else uuid.uuid4(),
         event_type=event_type,
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,
@@ -2083,7 +2084,7 @@ def consume_ot_consumable(
     now = timezone.now()
     qty = Decimal(str(validated_data["quantity"]))
 
-    with transaction.atomic():
+    def consume():
         surgery = OtSurgery.objects.select_for_update(of=("self",)).get(
             id=preview.id, hospital=ctx.hospital
         )
@@ -2152,7 +2153,17 @@ def consume_ot_consumable(
                 "quantity": str(usage.quantity),
             },
         )
-        return OtConsumableUsageSerializer(usage).data
+        return 201, {"usage_id": str(usage.id)}
+
+    _, result, _ = execute_idempotent_operation(
+        scope=f"FR-OT:consumable:{preview.id}",
+        actor_user=ctx.user,
+        raw_idempotency_key=request.headers.get("Idempotency-Key"),
+        payload=validated_data,
+        work_fn=consume,
+    )
+    usage = OtConsumableUsage.objects.get(pk=result["usage_id"], surgery=preview)
+    return OtConsumableUsageSerializer(usage).data
 
 
 def post_ot_charge(

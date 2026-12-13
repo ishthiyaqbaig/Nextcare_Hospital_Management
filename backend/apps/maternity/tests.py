@@ -1152,6 +1152,30 @@ def test_blood_bank_intake_and_fail_closed_fulfillment_plus_idempotency_and_real
         "priority": "urgent",
         "submission_id": sub_id,
     }
+    missing = ob_client.post(
+        f"/api/v1/maternity/episodes/{ep_id}/blood-requests/", br_payload,
+        format="json", HTTP_IDEMPOTENCY_KEY="mat-bbk-missing",
+    )
+    assert missing.status_code == 424, missing.content
+    assert not BloodRequest.objects.filter(submission_id=sub_id).exists()
+    user_role = env["obgyn_grant"].user_role
+    permission, _ = Permission.objects.get_or_create(
+        module_code="FR-OPD", resource_code="encounter", action=PermissionAction.UPDATE,
+    )
+    RolePermission.objects.get_or_create(
+        role=user_role.role, permission=permission, scope_type=ScopeType.DEPARTMENT,
+    )
+    doctor_grant = WorkspaceGrant.objects.create(
+        user_role=user_role, workspace=Workspace.objects.get(slug="doctor"),
+        valid_from=timezone.now(), approved_by=env["admin_user"],
+    )
+    doctor = env["client_for"](env["obgyn_user"], doctor_grant)
+    encounter_id = MaternityEpisode.objects.get(pk=ep_id).encounter_id
+    intake = doctor.post(
+        f"/api/v1/blood-bank/encounters/{encounter_id}/requests/",
+        {k: v for k, v in br_payload.items() if k != "indication_category"}, format="json",
+    )
+    assert intake.status_code == 201, intake.content
     br_res = ob_client.post(
         f"/api/v1/maternity/episodes/{ep_id}/blood-requests/",
         br_payload,

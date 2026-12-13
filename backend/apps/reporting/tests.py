@@ -1139,8 +1139,9 @@ def test_rpt_source_reconciliation_ist_filters_and_clinical_modules():
     assert d_phm["source_status"] == ReportSourceStatus.PARTIAL
     assert d_phm["medicine_catalog"]["active_medicines"] >= 1
     assert d_phm["prescription_metrics"]["finalized_prescriptions_in_period"] == 1
-    assert d_phm["stock_and_dispensing_metrics"]["status"] == "unavailable"
-    assert d_phm["stock_and_dispensing_metrics"]["total_skus_in_stock"] is None
+    assert d_phm["stock_and_dispensing_metrics"]["status"] == "partial"
+    assert d_phm["stock_and_dispensing_metrics"]["total_skus_in_stock"] == 0
+    assert d_phm["procurement_summary"]["purchase_orders_count"] == 0
 
     # 8. Department summaries & FR-QLT indicators without confidential incident text leakage
     r_dept = dir_client.get(
@@ -1782,3 +1783,55 @@ def test_rpt_idempotency_concurrency_rollback_and_seed_demo():
         permission__module_code="FR-RPT",
         permission__resource_code="patient_drilldown",
     ).exists()
+
+
+@pytest.mark.django_db
+def test_stock_report_reconciles_posted_grn_without_pharmacy():
+    from apps.inventory.contracts import (
+        get_inventory_valuation_and_alert_summary,
+        receive_grn_stock_contract,
+    )
+    from apps.inventory.models import InventoryItem, Store
+
+    env = _setup_rpt_env()
+    hospital = env["hospital"]
+    store = Store.objects.create(
+        hospital=hospital, store_code="RPT", name="Central", store_type="central"
+    )
+    item = InventoryItem.objects.create(
+        item_code="RPT-GLOVE",
+        item_name="Gloves",
+        category="PPE",
+        unit_of_measure="box",
+        reorder_level=Decimal("1"),
+        is_batch_tracked=True,
+        is_expiry_tracked=True,
+    )
+    receive_grn_stock_contract(
+        hospital_id=hospital.id,
+        store_id=store.id,
+        item_code=item.item_code,
+        batch_number="RPT-01",
+        expiry_date=timezone.localdate() + timedelta(days=10),
+        unit_cost=Decimal("4.00"),
+        quantity=Decimal("3"),
+        grn_reference="GRN-RPT-01",
+        vendor_reference="SUP-RPT",
+        actor_user_id=env["admin_user"].id,
+        correlation_id=uuid.uuid4(),
+    )
+    ledger = get_inventory_valuation_and_alert_summary(hospital_id=hospital.id)
+    client = env["client_for"](env["dir_user"], env["dir_grant"])
+    response = client.get("/api/v1/reports/pharmacy-stock/")
+    assert response.status_code == 200, response.content
+    stock = _data(response)["stock_and_dispensing_metrics"]
+    assert stock["total_skus_in_stock"] == ledger["active_skus_in_stock"] == 1
+    assert (
+        stock["near_expiry_batches_count"] == ledger["near_expiry_batches_count"] == 1
+    )
+    assert (
+        Decimal(stock["stock_valuation_inr"])
+        == Decimal(ledger["valuation"]["total_stock_value_inr"])
+        == Decimal("12.00")
+    )
+    assert stock["dispensed_prescriptions_count"] is None

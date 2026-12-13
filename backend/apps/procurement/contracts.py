@@ -162,21 +162,13 @@ def get_procurement_summary_for_reporting(
     if hospital_id is not None:
         req_qs = req_qs.filter(department__hospital_id=hospital_id)
         po_qs = po_qs.filter(
-            Q(requisition__department__hospital_id=hospital_id) | Q(supplier__hospital_id=hospital_id)
+            Q(requisition__department__hospital_id=hospital_id)
+            | Q(requisition__isnull=True, supplier__hospital_id=hospital_id)
         )
-        po_lines_qs = po_lines_qs.filter(
-            Q(purchase_order__requisition__department__hospital_id=hospital_id)
-            | Q(purchase_order__supplier__hospital_id=hospital_id)
-        )
-        grn_lines_qs = grn_lines_qs.filter(
-            Q(purchase_order_line__purchase_order__requisition__department__hospital_id=hospital_id)
-            | Q(purchase_order_line__purchase_order__supplier__hospital_id=hospital_id)
-        )
-        ret_lines_qs = ret_lines_qs.filter(
-            Q(purchase_return__purchase_order__requisition__department__hospital_id=hospital_id)
-            | Q(purchase_return__supplier__hospital_id=hospital_id)
-        )
-        inv_qs = inv_qs.filter(Q(hospital_id=hospital_id) | Q(hospital__isnull=True))
+        po_lines_qs = po_lines_qs.filter(purchase_order__in=po_qs)
+        grn_lines_qs = grn_lines_qs.filter(purchase_order_line__purchase_order__in=po_qs)
+        ret_lines_qs = ret_lines_qs.filter(purchase_return__purchase_order__in=po_qs)
+        inv_qs = inv_qs.filter(purchase_order__in=po_qs)
 
     if department_id is not None:
         req_qs = req_qs.filter(department_id=department_id)

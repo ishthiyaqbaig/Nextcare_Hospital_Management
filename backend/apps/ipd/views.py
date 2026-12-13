@@ -77,13 +77,7 @@ class AdmissionListCreateView(APIView):
             patient_id=request.query_params.get("patient_id"),
             search=request.query_params.get("search"),
         )
-        page = paginate_queryset(request, qs)
-        return api_success(
-            AdmissionSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(qs, request, AdmissionSerializer)
 
     @extend_schema(
         summary="Admit patient from OPD recommendation, ER referral, or direct IPD (FR-IPD)",
@@ -207,13 +201,7 @@ class AdmissionProgressNoteCollectionView(APIView):
         tags=["IPD"],
     )
     def get(self, request, admission_id: str):
-        page = paginate_queryset(request, list_progress_notes(request, admission_id))
-        return api_success(
-            AdmissionProgressNoteSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(list_progress_notes(request, admission_id), request, AdmissionProgressNoteSerializer)
 
     @extend_schema(
         summary="Record inpatient clinical/nursing progress note (optionally mirrored to EMR)",
@@ -245,13 +233,7 @@ class AdmissionOrderCollectionView(APIView):
         tags=["IPD"],
     )
     def get(self, request, admission_id: str):
-        page = paginate_queryset(request, list_inpatient_orders(request, admission_id))
-        return api_success(
-            InpatientOrderSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(list_inpatient_orders(request, admission_id), request, InpatientOrderSerializer)
 
     @extend_schema(
         summary="Place inpatient order (Lab/Radiology/Pharmacy/Nursing/ICU/OT/Maternity)",
@@ -304,13 +286,7 @@ class AdmissionChargeCollectionView(APIView):
         tags=["IPD"],
     )
     def get(self, request, admission_id: str):
-        page = paginate_queryset(request, list_admission_charges(request, admission_id))
-        return api_success(
-            AdmissionChargeRecordSerializer(page.items, many=True).data,
-            request=request,
-            pagination=page.pagination,
-            links=page.links,
-        )
+        return paginate_queryset(list_admission_charges(request, admission_id), request, AdmissionChargeRecordSerializer)
 
     @extend_schema(
         summary="Post an idempotent approved inpatient billing charge",

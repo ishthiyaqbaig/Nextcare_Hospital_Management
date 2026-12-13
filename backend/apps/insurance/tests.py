@@ -1538,3 +1538,121 @@ def test_ins_concurrent_claim_settlement_and_seed_demo_idempotency(settings):
         == 6
     )
     assert Workspace.objects.count() == len(V4_PORTALS)
+
+
+@pytest.mark.django_db
+def test_settled_ipd_invoice_blocks_additional_patient_payment():
+    from apps.common.exceptions import NextCareApiError
+    from apps.payments.services import record_payment
+
+    env, patient, invoice, claim = _approved_full_claim()
+    response = env["fin_client"].post(
+        f"/api/v1/insurance/claims/{claim.id}/settle/",
+        {
+            "settled_amount": str(invoice.net_amount),
+            "payment_reference": "UTR-SYNTHETIC-FULL",
+            "settlement_date": date.today().isoformat(),
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="settlement-full-01",
+    )
+    assert response.status_code == 201, response.content
+    with pytest.raises(NextCareApiError) as denied:
+        record_payment(
+            invoice_id=invoice.id,
+            patient_id=patient.id,
+            amount=Decimal("1.00"),
+            payment_method="cash",
+            actor_user=env["bil_user"],
+        )
+    assert denied.value.status_code in (409, 422)
+    assert not Payment.objects.filter(invoice=invoice).exists()
+
+
+def _approved_full_claim():
+    env = _setup_ins_env()
+    patient = env["patient_1"]
+    _, admission, invoice, _, _ = _create_admission_and_invoice(env, patient=patient)
+    ownership = {
+        "hospital": env["hospital"],
+        "created_by": env["ins_user"],
+        "updated_by": env["ins_user"],
+    }
+    insurer = InsurerMaster.objects.create(
+        insurer_code="FULL",
+        name="Synthetic payer",
+        insurer_type=InsurerType.PRIVATE_INSURER,
+        **ownership,
+    )
+    policy = PatientInsurancePolicy.objects.create(
+        policy_record_number="POL-FULL",
+        patient=patient,
+        insurer=insurer,
+        policy_number="FULL-1",
+        valid_from=date.today() - timedelta(days=1),
+        valid_to=date.today() + timedelta(days=30),
+        sum_insured=invoice.net_amount,
+        **ownership,
+    )
+    claim = InsuranceClaim.objects.create(
+        claim_number="CLM-FULL",
+        patient=patient,
+        policy=policy,
+        insurer=insurer,
+        admission=admission,
+        invoice=invoice,
+        claimed_amount=invoice.net_amount,
+        approved_amount=invoice.net_amount,
+        status=ClaimStatus.APPROVED,
+        **ownership,
+    )
+    return env, patient, invoice, claim
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_full_settlement_and_patient_collection():
+    from threading import Barrier
+
+    env, patient, invoice, claim = _approved_full_claim()
+    start = Barrier(2)
+
+    def collect():
+        try:
+            client = APIClient()
+            _attach_session(client, env["bil_user"], env["bil_grant"])
+            start.wait(timeout=10)
+            response = client.post(
+                f"/api/v1/insurance/claims/{claim.pk}/collect-copay/",
+                {"amount": "1.00", "payment_method": "cash"},
+                format="json", HTTP_IDEMPOTENCY_KEY="concurrent-patient-copay",
+            )
+            return response.status_code
+        finally:
+            connections.close_all()
+
+    def settle():
+        try:
+            client = APIClient()
+            _attach_session(client, env["fin_user"], env["fin_grant"])
+            start.wait(timeout=10)
+            response = client.post(
+                f"/api/v1/insurance/claims/{claim.pk}/settle/",
+                {
+                    "settled_amount": str(invoice.net_amount),
+                    "payment_reference": "UTR-CONCURRENT",
+                    "settlement_date": date.today().isoformat(),
+                },
+                format="json", HTTP_IDEMPOTENCY_KEY="concurrent-settlement",
+            )
+            return response.status_code
+        finally:
+            connections.close_all()
+
+    claim.patient_copay_amount = Decimal("1.00")
+    claim.save(update_fields=["patient_copay_amount"])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = sorted(pool.map(lambda fn: fn(), (collect, settle)))
+    assert statuses == [201, 422], statuses
+    settlements = InsuranceSettlement.objects.filter(invoice=invoice).count()
+    payments = Payment.objects.filter(invoice=invoice).count()
+    assert (settlements, payments) in {(0, 1), (1, 0)}
