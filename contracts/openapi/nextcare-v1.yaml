@@ -1314,6 +1314,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/PatientTransportRecord'
           description: ''
+  /api/v1/ambulance/transports/{transport_id}/handover/:
+    post:
+      operationId: api_v1_ambulance_transports_handover_create
+      parameters:
+      - in: path
+        name: transport_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientTransportRecord'
+          description: ''
   /api/v1/ambulance/trips/:
     get:
       operationId: api_v1_ambulance_trips_list
@@ -21383,6 +21404,985 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/mortuary/access/:
+    get:
+      operationId: api_v1_mortuary_access_retrieve
+      description: Return the active grant's effective FR-MOR permissions for UI navigation.
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mortuary/audit/:
+    get:
+      operationId: api_v1_mortuary_audit_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mortuary/contacts/{contact_id}/decision/:
+    post:
+      operationId: api_v1_mortuary_contacts_decision_create
+      parameters:
+      - in: path
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ContactDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ContactDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedContact'
+          description: ''
+  /api/v1/mortuary/dashboard/:
+    get:
+      operationId: api_v1_mortuary_dashboard_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mortuary/documents/{document_id}/decision/:
+    post:
+      operationId: api_v1_mortuary_documents_decision_create
+      parameters:
+      - in: path
+        name: document_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DocumentDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DocumentDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryDocumentReference'
+          description: ''
+  /api/v1/mortuary/inspections/:
+    get:
+      operationId: api_v1_mortuary_inspections_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PreservationInspection'
+          description: ''
+    post:
+      operationId: api_v1_mortuary_inspections_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreservationInspectionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PreservationInspectionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PreservationInspectionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreservationInspection'
+          description: ''
+  /api/v1/mortuary/patient-lookup/:
+    get:
+      operationId: api_v1_mortuary_patient_lookup_list
+      description: Minimal canonical patient lookup for intake; never creates a parallel
+        patient record.
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MortuaryPatientLookup'
+          description: ''
+  /api/v1/mortuary/records/:
+    get:
+      operationId: mortuary_records_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MortuaryRecord'
+          description: ''
+    post:
+      operationId: mortuary_records_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MortuaryRecordCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MortuaryRecordCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MortuaryRecordCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryRecord'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/:
+    get:
+      operationId: mortuary_record_retrieve
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryRecord'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/belongings/:
+    get:
+      operationId: api_v1_mortuary_records_belongings_list
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PersonalBelonging'
+          description: ''
+    post:
+      operationId: api_v1_mortuary_records_belongings_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalBelongingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PersonalBelongingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PersonalBelongingRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalBelonging'
+          description: ''
+    patch:
+      operationId: api_v1_mortuary_records_belongings_partial_update
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPersonalBelongingRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPersonalBelongingRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPersonalBelongingRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalBelonging'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/case/:
+    get:
+      operationId: api_v1_mortuary_records_case_retrieve
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_mortuary_records_case_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryRecord'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/contacts/:
+    get:
+      operationId: api_v1_mortuary_records_contacts_list
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuthorizedContact'
+          description: ''
+    post:
+      operationId: api_v1_mortuary_records_contacts_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizedContactRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AuthorizedContactRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AuthorizedContactRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedContact'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/death-verification/:
+    post:
+      operationId: api_v1_mortuary_records_death_verification_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalDeathVerificationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ExternalDeathVerificationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ExternalDeathVerificationRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryRecord'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/disposal/:
+    post:
+      operationId: api_v1_mortuary_records_disposal_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisposalRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DisposalRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DisposalRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryRecord'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/documents/:
+    get:
+      operationId: api_v1_mortuary_records_documents_list
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MortuaryDocumentReference'
+          description: ''
+    post:
+      operationId: api_v1_mortuary_records_documents_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MortuaryDocumentReferenceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MortuaryDocumentReferenceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MortuaryDocumentReferenceRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryDocumentReference'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/documents/upload/:
+    post:
+      operationId: api_v1_mortuary_records_documents_upload_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mortuary/records/{record_id}/identification/:
+    post:
+      operationId: api_v1_mortuary_records_identification_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryRecord'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/release-requests/:
+    get:
+      operationId: mortuary_record_release_requests_list
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReleaseRequest'
+          description: ''
+    post:
+      operationId: mortuary_record_release_request_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseRequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReleaseRequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReleaseRequestCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseRequest'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/storage/:
+    get:
+      operationId: api_v1_mortuary_records_storage_list
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StorageAllocation'
+          description: ''
+    post:
+      operationId: api_v1_mortuary_records_storage_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageAllocation'
+          description: ''
+  /api/v1/mortuary/records/{record_id}/transfers/:
+    get:
+      operationId: api_v1_mortuary_records_transfers_list
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MortuaryTransfer'
+          description: ''
+    post:
+      operationId: api_v1_mortuary_records_transfers_create
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MortuaryTransferCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MortuaryTransferCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MortuaryTransferCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryTransfer'
+          description: ''
+  /api/v1/mortuary/release-requests/:
+    get:
+      operationId: mortuary_release_requests_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReleaseRequest'
+          description: ''
+  /api/v1/mortuary/release-requests/{release_request_id}/decision/:
+    post:
+      operationId: api_v1_mortuary_release_requests_decision_create
+      parameters:
+      - in: path
+        name: release_request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReleaseDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReleaseDecisionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseRequest'
+          description: ''
+  /api/v1/mortuary/release-requests/{release_request_id}/handover/:
+    post:
+      operationId: api_v1_mortuary_release_requests_handover_create
+      parameters:
+      - in: path
+        name: release_request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseHandoverRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReleaseHandoverRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReleaseHandoverRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseRequest'
+          description: ''
+  /api/v1/mortuary/reports/:
+    get:
+      operationId: api_v1_mortuary_reports_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/mortuary/storage-units/:
+    get:
+      operationId: api_v1_mortuary_storage_units_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StorageUnit'
+          description: ''
+    post:
+      operationId: api_v1_mortuary_storage_units_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageUnitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StorageUnitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StorageUnitRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageUnit'
+          description: ''
+  /api/v1/mortuary/storage-units/{unit_id}/status/:
+    post:
+      operationId: api_v1_mortuary_storage_units_status_create
+      parameters:
+      - in: path
+        name: unit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageUnitStatusRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StorageUnitStatusRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StorageUnitStatusRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageUnit'
+          description: ''
+  /api/v1/mortuary/transfers/{transfer_id}/complete/:
+    post:
+      operationId: api_v1_mortuary_transfers_complete_create
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferCompleteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TransferCompleteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TransferCompleteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MortuaryTransfer'
+          description: ''
   /api/v1/mrd/access-logs/:
     get:
       operationId: api_v1_mrd_access_logs_list
@@ -32377,6 +33377,183 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SalaryStructureComponent'
+          description: ''
+  /api/v1/pharmacy/dispensations/{original_movement_id}/returns/:
+    post:
+      operationId: api_v1_pharmacy_dispensations_returns_create
+      summary: Record a pharmacy return against a committed FR-PHM issue
+      parameters:
+      - in: path
+        name: original_movement_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pharmacy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PharmacyReturnRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PharmacyReturnRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PharmacyReturnRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/pharmacy/prescriptions/{prescription_id}/dispense/:
+    post:
+      operationId: api_v1_pharmacy_prescriptions_dispense_create
+      summary: Dispense a finalized prescription item from FEFO pharmacy stock
+      parameters:
+      - in: path
+        name: prescription_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pharmacy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PharmacyDispenseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PharmacyDispenseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PharmacyDispenseRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '424':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/pharmacy/prescriptions/{prescription_id}/history/:
+    get:
+      operationId: api_v1_pharmacy_prescriptions_history_retrieve
+      summary: Read inventory-backed patient dispense history for a prescription
+      parameters:
+      - in: path
+        name: prescription_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pharmacy
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/v1/pharmacy/queue/:
     get:
@@ -46094,6 +47271,101 @@ components:
       - outcome
       - resource_id
       - resource_type
+    AuthorizedContact:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        full_name:
+          type: string
+          maxLength: 180
+        relationship:
+          type: string
+          maxLength: 80
+        phone:
+          type: string
+          maxLength: 24
+        address:
+          type: string
+        identity_document_reference:
+          type: string
+          maxLength: 100
+        authorization_status:
+          allOf:
+          - $ref: '#/components/schemas/AuthorizedContactAuthorizationStatusEnum'
+          readOnly: true
+        verified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        remarks:
+          type: string
+        record:
+          type: string
+          format: uuid
+        verified_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+      required:
+      - authorization_status
+      - created_at
+      - full_name
+      - id
+      - record
+      - updated_at
+      - verified_at
+      - verified_by
+    AuthorizedContactAuthorizationStatusEnum:
+      enum:
+      - pending
+      - authorized
+      - rejected
+      - revoked
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `authorized` - Authorized
+        * `rejected` - Rejected
+        * `revoked` - Revoked
+    AuthorizedContactRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        relationship:
+          type: string
+          maxLength: 80
+        phone:
+          type: string
+          maxLength: 24
+        address:
+          type: string
+        identity_document_reference:
+          type: string
+          maxLength: 100
+        remarks:
+          type: string
+        record:
+          type: string
+          format: uuid
+      required:
+      - full_name
+      - record
     BatchLifecycleActionRequest:
       type: object
       properties:
@@ -47217,6 +48489,20 @@ components:
         * `in_progress` - In Progress
         * `completed` - Completed
         * `skipped` - Skipped
+    CaseStatusEnum:
+      enum:
+      - none
+      - restricted
+      - awaiting_clearance
+      - cleared
+      - authority_hold
+      type: string
+      description: |-
+        * `none` - Not Restricted
+        * `restricted` - Restricted
+        * `awaiting_clearance` - Awaiting Clearance
+        * `cleared` - Cleared
+        * `authority_hold` - Under Authority Hold
     CertificateTypeEnum:
       enum:
       - sick_leave
@@ -48762,6 +50048,26 @@ components:
           maxLength: 500
       required:
       - withdrawal_reason
+    ContactDecisionAuthorizationStatusEnum:
+      enum:
+      - authorized
+      - rejected
+      - revoked
+      type: string
+      description: |-
+        * `authorized` - authorized
+        * `rejected` - rejected
+        * `revoked` - revoked
+    ContactDecisionRequest:
+      type: object
+      properties:
+        authorization_status:
+          $ref: '#/components/schemas/ContactDecisionAuthorizationStatusEnum'
+        remarks:
+          type: string
+          maxLength: 2000
+      required:
+      - authorization_status
     CssdAssemblyStatusEnum:
       enum:
       - assembled
@@ -50299,6 +51605,25 @@ components:
       - ambulance_id
       - driver_id
       - emergency_request_id
+    DisposalRequest:
+      type: object
+      properties:
+        authorization_reference:
+          type: string
+          minLength: 1
+          maxLength: 120
+        responsible_authority:
+          type: string
+          minLength: 1
+          maxLength: 180
+        handover_acknowledgement:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - authorization_reference
+      - handover_acknowledgement
+      - responsible_authority
     DoctorProfile:
       type: object
       properties:
@@ -50478,6 +51803,26 @@ components:
       - id
       - start_time
       - weekday
+    DocumentDecisionRequest:
+      type: object
+      properties:
+        verification_status:
+          $ref: '#/components/schemas/DocumentDecisionVerificationStatusEnum'
+        remarks:
+          type: string
+          maxLength: 2000
+      required:
+      - verification_status
+    DocumentDecisionVerificationStatusEnum:
+      enum:
+      - verified
+      - rejected
+      - expired
+      type: string
+      description: |-
+        * `verified` - verified
+        * `rejected` - rejected
+        * `expired` - expired
     DocumentNumberSequence:
       type: object
       properties:
@@ -51495,6 +52840,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        source_emergency_visit:
+          type: string
+          format: uuid
+          readOnly: true
         patient_name:
           type: string
           maxLength: 160
@@ -51561,6 +52910,7 @@ components:
       - pickup_location
       - request_number
       - requested_at
+      - source_emergency_visit
       - status
       - updated_at
     EmergencyTransportRequestRequest:
@@ -51571,6 +52921,11 @@ components:
         patient:
           type: string
           format: uuid
+          nullable: true
+        source_emergency_visit_id:
+          type: string
+          format: uuid
+          writeOnly: true
           nullable: true
         patient_name:
           type: string
@@ -53946,6 +55301,55 @@ components:
         * `routine` - Routine
         * `urgent` - Urgent
         * `critical` - Critical / Immediate
+    ExternalDeathVerificationRequest:
+      type: object
+      properties:
+        verification_status:
+          $ref: '#/components/schemas/ExternalDeathVerificationVerificationStatusEnum'
+        death_at:
+          type: string
+          format: date-time
+        death_location:
+          type: string
+          maxLength: 160
+        death_declaration_reference:
+          type: string
+          minLength: 1
+          maxLength: 100
+        declaring_professional_reference:
+          type: string
+          minLength: 1
+          maxLength: 100
+        remarks:
+          type: string
+          maxLength: 2000
+      required:
+      - death_at
+      - death_declaration_reference
+      - declaring_professional_reference
+      - verification_status
+    ExternalDeathVerificationStatusEnum:
+      enum:
+      - pending
+      - verified
+      - rejected
+      - additional_documentation
+      type: string
+      description: |-
+        * `pending` - Pending Verification
+        * `verified` - Verified
+        * `rejected` - Rejected
+        * `additional_documentation` - Requires Additional Documentation
+    ExternalDeathVerificationVerificationStatusEnum:
+      enum:
+      - verified
+      - rejected
+      - additional_documentation
+      type: string
+      description: |-
+        * `verified` - verified
+        * `rejected` - rejected
+        * `additional_documentation` - additional_documentation
     FoodQualityInspection:
       type: object
       properties:
@@ -58200,6 +59604,18 @@ components:
       - reason
       - to_bed_id
       - transfer_mode
+    IdentificationStatusEnum:
+      enum:
+      - pending
+      - identified
+      - discrepancy
+      - investigation
+      type: string
+      description: |-
+        * `pending` - Pending Identification
+        * `identified` - Identified
+        * `discrepancy` - Identification Discrepancy
+        * `investigation` - Under Investigation
     IdentifierInputRequest:
       type: object
       properties:
@@ -65344,6 +66760,470 @@ components:
       - code
       - diet_categories
       - name
+    MortuaryDocumentReference:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        document_type:
+          type: string
+          maxLength: 50
+        reference_number:
+          type: string
+          maxLength: 100
+        issue_date:
+          type: string
+          format: date
+          nullable: true
+        issuing_authority:
+          type: string
+          maxLength: 180
+        external_document_file_id:
+          type: string
+          format: uuid
+          nullable: true
+        verification_status:
+          $ref: '#/components/schemas/MortuaryDocumentReferenceVerificationStatusEnum'
+        verified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        remarks:
+          type: string
+        record:
+          type: string
+          format: uuid
+        verified_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - document_type
+      - id
+      - record
+      - updated_at
+      - verified_at
+      - verified_by
+    MortuaryDocumentReferenceRequest:
+      type: object
+      properties:
+        document_type:
+          type: string
+          minLength: 1
+          maxLength: 50
+        reference_number:
+          type: string
+          maxLength: 100
+        issue_date:
+          type: string
+          format: date
+          nullable: true
+        issuing_authority:
+          type: string
+          maxLength: 180
+        external_document_file_id:
+          type: string
+          format: uuid
+          nullable: true
+        verification_status:
+          $ref: '#/components/schemas/MortuaryDocumentReferenceVerificationStatusEnum'
+        remarks:
+          type: string
+        record:
+          type: string
+          format: uuid
+      required:
+      - document_type
+      - record
+    MortuaryDocumentReferenceVerificationStatusEnum:
+      enum:
+      - pending
+      - submitted
+      - under_review
+      - verified
+      - rejected
+      - expired
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `submitted` - Submitted
+        * `under_review` - Under Review
+        * `verified` - Verified
+        * `rejected` - Rejected
+        * `expired` - Expired
+    MortuaryPatientLookup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        uhid:
+          type: string
+          maxLength: 30
+        full_name:
+          type: string
+          readOnly: true
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        approximate_age:
+          type: integer
+          nullable: true
+        sex:
+          type: string
+          nullable: true
+        identity_status:
+          $ref: '#/components/schemas/IdentityStatusEnum'
+      required:
+      - approximate_age
+      - full_name
+      - id
+      - sex
+      - uhid
+    MortuaryRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_uhid:
+          type: string
+          readOnly: true
+        active_storage_code:
+          type: string
+          nullable: true
+          readOnly: true
+        mrd_clearance:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        mortuary_number:
+          type: string
+          maxLength: 40
+        source_emergency_visit_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_encounter_id:
+          type: string
+          format: uuid
+          nullable: true
+        external_identity_name:
+          type: string
+          maxLength: 200
+        external_identity_reference:
+          type: string
+          maxLength: 100
+        patient_name_snapshot:
+          type: string
+          maxLength: 300
+        hospital_number_snapshot:
+          type: string
+          maxLength: 40
+        date_of_birth_snapshot:
+          type: string
+          format: date
+          nullable: true
+        age_years_snapshot:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        gender_snapshot:
+          type: string
+          maxLength: 40
+        death_at:
+          type: string
+          format: date-time
+          nullable: true
+        death_location:
+          type: string
+          maxLength: 160
+        death_declaration_reference:
+          type: string
+          maxLength: 100
+        declaring_professional_reference:
+          type: string
+          maxLength: 100
+        external_death_verification_status:
+          $ref: '#/components/schemas/ExternalDeathVerificationStatusEnum'
+        external_death_verified_at:
+          type: string
+          format: date-time
+          nullable: true
+        external_death_verification_remarks:
+          type: string
+        source_facility:
+          type: string
+          maxLength: 180
+        received_at:
+          type: string
+          format: date-time
+        transferred_by_reference:
+          type: string
+          maxLength: 120
+        identification_tag:
+          type: string
+          maxLength: 80
+        identification_status:
+          $ref: '#/components/schemas/IdentificationStatusEnum'
+        identification_verified_at:
+          type: string
+          format: date-time
+          nullable: true
+        identification_remarks:
+          type: string
+        case_status:
+          $ref: '#/components/schemas/CaseStatusEnum'
+        case_reference:
+          type: string
+          maxLength: 100
+        responsible_authority:
+          type: string
+          maxLength: 180
+        restriction_details:
+          type: string
+        status:
+          $ref: '#/components/schemas/MortuaryRecordStatusEnum'
+        remarks:
+          type: string
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        patient:
+          type: string
+          format: uuid
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          nullable: true
+        external_death_verified_by:
+          type: string
+          format: uuid
+          nullable: true
+        received_by:
+          type: string
+          format: uuid
+        identification_verified_by:
+          type: string
+          format: uuid
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+      required:
+      - active_storage_code
+      - created_at
+      - created_by
+      - hospital
+      - id
+      - identification_tag
+      - mortuary_number
+      - mrd_clearance
+      - patient_uhid
+      - received_at
+      - received_by
+      - updated_at
+    MortuaryRecordCreateRequest:
+      type: object
+      properties:
+        patient:
+          type: string
+          format: uuid
+          nullable: true
+        admission:
+          type: string
+          format: uuid
+          nullable: true
+        external_identity_name:
+          type: string
+          maxLength: 200
+        external_identity_reference:
+          type: string
+          maxLength: 100
+        date_of_birth_snapshot:
+          type: string
+          format: date
+          nullable: true
+        age_years_snapshot:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        gender_snapshot:
+          type: string
+          maxLength: 40
+        source_facility:
+          type: string
+          maxLength: 180
+        received_at:
+          type: string
+          format: date-time
+        transferred_by_reference:
+          type: string
+          maxLength: 120
+        identification_tag:
+          type: string
+          minLength: 1
+          maxLength: 80
+        identification_status:
+          $ref: '#/components/schemas/IdentificationStatusEnum'
+        identification_remarks:
+          type: string
+        case_status:
+          $ref: '#/components/schemas/CaseStatusEnum'
+        case_reference:
+          type: string
+          maxLength: 100
+        responsible_authority:
+          type: string
+          maxLength: 180
+        restriction_details:
+          type: string
+        remarks:
+          type: string
+      required:
+      - identification_tag
+      - received_at
+    MortuaryRecordStatusEnum:
+      enum:
+      - received
+      - in_storage
+      - released
+      - transferred
+      - disposed
+      type: string
+      description: |-
+        * `received` - Received
+        * `in_storage` - In Storage
+        * `released` - Released
+        * `transferred` - Transferred
+        * `disposed` - Disposed
+    MortuaryTransfer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        transfer_reference:
+          type: string
+          readOnly: true
+        destination:
+          type: string
+          maxLength: 180
+        reason:
+          type: string
+        authorization_reference:
+          type: string
+          maxLength: 120
+        transferred_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        receiving_authority:
+          type: string
+          maxLength: 180
+        handover_acknowledgement:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MortuaryTransferStatusEnum'
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+        responsible_staff:
+          type: string
+          format: uuid
+          readOnly: true
+      required:
+      - authorization_reference
+      - created_at
+      - destination
+      - handover_acknowledgement
+      - id
+      - reason
+      - record
+      - responsible_staff
+      - status
+      - transfer_reference
+      - transferred_at
+      - updated_at
+    MortuaryTransferCreateRequest:
+      type: object
+      properties:
+        destination:
+          type: string
+          minLength: 1
+          maxLength: 180
+        reason:
+          type: string
+          minLength: 1
+        authorization_reference:
+          type: string
+          minLength: 1
+          maxLength: 120
+        receiving_authority:
+          type: string
+          maxLength: 180
+      required:
+      - authorization_reference
+      - destination
+      - reason
+    MortuaryTransferStatusEnum:
+      enum:
+      - pending
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `completed` - Completed
+        * `cancelled` - Cancelled
     MrdAccessAuditLog:
       type: object
       properties:
@@ -70870,6 +72750,48 @@ components:
           type: string
           nullable: true
           pattern: ^(?:[0-9]{6})?$
+    PatchedPersonalBelongingRequest:
+      type: object
+      properties:
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+        quantity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        condition:
+          type: string
+          maxLength: 120
+        secure_storage_reference:
+          type: string
+          maxLength: 120
+        received_at:
+          type: string
+          format: date-time
+        handed_to_name:
+          type: string
+          maxLength: 180
+        handover_reference:
+          type: string
+          maxLength: 100
+        handed_over_at:
+          type: string
+          format: date-time
+          nullable: true
+        witness_reference:
+          type: string
+          maxLength: 120
+        acknowledgement:
+          type: string
+        discrepancy:
+          type: string
+        remarks:
+          type: string
+        record:
+          type: string
+          format: uuid
     PatchedPrescriptionUpdateRequest:
       type: object
       properties:
@@ -73312,6 +75234,7 @@ components:
           type: string
         handover_confirmed:
           type: boolean
+          readOnly: true
         handover_confirmed_at:
           type: string
           format: date-time
@@ -73329,6 +75252,7 @@ components:
       - ambulance_code
       - created_at
       - destination
+      - handover_confirmed
       - handover_confirmed_at
       - id
       - patient
@@ -73382,8 +75306,6 @@ components:
           nullable: true
         transfer_notes:
           type: string
-        handover_confirmed:
-          type: boolean
       required:
       - destination
       - patient
@@ -74098,6 +76020,147 @@ components:
       - id
       - module_code
       - resource_code
+    PersonalBelonging:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        description:
+          type: string
+          maxLength: 240
+        quantity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        condition:
+          type: string
+          maxLength: 120
+        secure_storage_reference:
+          type: string
+          maxLength: 120
+        received_at:
+          type: string
+          format: date-time
+        handed_to_name:
+          type: string
+          maxLength: 180
+        handover_reference:
+          type: string
+          maxLength: 100
+        handed_over_at:
+          type: string
+          format: date-time
+          nullable: true
+        witness_reference:
+          type: string
+          maxLength: 120
+        acknowledgement:
+          type: string
+        discrepancy:
+          type: string
+        remarks:
+          type: string
+        record:
+          type: string
+          format: uuid
+        received_by:
+          type: string
+          format: uuid
+          readOnly: true
+      required:
+      - created_at
+      - description
+      - id
+      - received_at
+      - received_by
+      - record
+      - updated_at
+    PersonalBelongingRequest:
+      type: object
+      properties:
+        description:
+          type: string
+          minLength: 1
+          maxLength: 240
+        quantity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        condition:
+          type: string
+          maxLength: 120
+        secure_storage_reference:
+          type: string
+          maxLength: 120
+        received_at:
+          type: string
+          format: date-time
+        handed_to_name:
+          type: string
+          maxLength: 180
+        handover_reference:
+          type: string
+          maxLength: 100
+        handed_over_at:
+          type: string
+          format: date-time
+          nullable: true
+        witness_reference:
+          type: string
+          maxLength: 120
+        acknowledgement:
+          type: string
+        discrepancy:
+          type: string
+        remarks:
+          type: string
+        record:
+          type: string
+          format: uuid
+      required:
+      - description
+      - received_at
+      - record
+    PharmacyDispenseRequest:
+      type: object
+      properties:
+        item_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+      required:
+      - item_id
+      - quantity
+    PharmacyReturnRequest:
+      type: object
+      properties:
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        disposition:
+          $ref: '#/components/schemas/InvReturnDispositionEnum'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 255
+      required:
+      - disposition
+      - quantity
+      - reason
     PhaseEnum:
       enum:
       - sign_in
@@ -74847,6 +76910,124 @@ components:
         * `draft` - Draft
         * `finalized` - Finalized
         * `cancelled` - Cancelled
+    PreservationInspection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        inspected_at:
+          type: string
+          format: date-time
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        humidity_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        reading_source:
+          $ref: '#/components/schemas/ReadingSourceEnum'
+        condition:
+          type: string
+          maxLength: 80
+        equipment_status:
+          type: string
+          maxLength: 80
+        result:
+          $ref: '#/components/schemas/PreservationInspectionResultEnum'
+        observations:
+          type: string
+        corrective_action:
+          type: string
+        record:
+          type: string
+          format: uuid
+        storage_unit:
+          type: string
+          format: uuid
+        inspected_by:
+          type: string
+          format: uuid
+          readOnly: true
+      required:
+      - condition
+      - created_at
+      - equipment_status
+      - id
+      - inspected_at
+      - inspected_by
+      - record
+      - result
+      - storage_unit
+      - updated_at
+    PreservationInspectionRequest:
+      type: object
+      properties:
+        inspected_at:
+          type: string
+          format: date-time
+        temperature_c:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        humidity_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        reading_source:
+          $ref: '#/components/schemas/ReadingSourceEnum'
+        condition:
+          type: string
+          minLength: 1
+          maxLength: 80
+        equipment_status:
+          type: string
+          minLength: 1
+          maxLength: 80
+        result:
+          $ref: '#/components/schemas/PreservationInspectionResultEnum'
+        observations:
+          type: string
+        corrective_action:
+          type: string
+        record:
+          type: string
+          format: uuid
+        storage_unit:
+          type: string
+          format: uuid
+      required:
+      - condition
+      - equipment_status
+      - inspected_at
+      - record
+      - result
+      - storage_unit
+    PreservationInspectionResultEnum:
+      enum:
+      - normal
+      - alert
+      - failed
+      type: string
+      description: |-
+        * `normal` - Normal
+        * `alert` - Alert
+        * `failed` - Failed
     PrlAccountingBatchStatusEnum:
       enum:
       - ready_for_posting
@@ -78134,6 +80315,14 @@ components:
       - quantity
       - requisition_line_id
       - unit_price
+    ReadingSourceEnum:
+      enum:
+      - manual
+      - sensor
+      type: string
+      description: |-
+        * `manual` - Manual Reading
+        * `sensor` - Connected Sensor
     ReasonRequest:
       type: object
       properties:
@@ -78627,6 +80816,134 @@ components:
         * `received` - Received
         * `processed` - Processed
         * `rejected` - Rejected
+    ReleaseDecisionDecisionEnum:
+      enum:
+      - approve
+      - reject
+      - hold
+      type: string
+      description: |-
+        * `approve` - approve
+        * `reject` - reject
+        * `hold` - hold
+    ReleaseDecisionRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/ReleaseDecisionDecisionEnum'
+        reason:
+          type: string
+          maxLength: 2000
+      required:
+      - decision
+    ReleaseHandoverRequest:
+      type: object
+      properties:
+        witness_reference:
+          type: string
+          maxLength: 120
+        acknowledgement:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - acknowledgement
+    ReleaseRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        mortuary_number:
+          type: string
+          readOnly: true
+        recipient_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        recipient_identity_reference:
+          type: string
+          maxLength: 100
+        requested_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/ReleaseStatusEnum'
+        decision_reason:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        handed_over_at:
+          type: string
+          format: date-time
+          nullable: true
+        witness_reference:
+          type: string
+          maxLength: 120
+        handover_acknowledgement:
+          type: string
+        record:
+          type: string
+          format: uuid
+        recipient_contact:
+          type: string
+          format: uuid
+        requested_by:
+          type: string
+          format: uuid
+        decided_by:
+          type: string
+          format: uuid
+          nullable: true
+        released_by:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - created_at
+      - id
+      - mortuary_number
+      - recipient_contact
+      - recipient_name
+      - record
+      - requested_at
+      - requested_by
+      - updated_at
+    ReleaseRequestCreateRequest:
+      type: object
+      properties:
+        recipient_contact_id:
+          type: string
+          format: uuid
+        recipient_identity_reference:
+          type: string
+          maxLength: 100
+      required:
+      - recipient_contact_id
+    ReleaseStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - on_hold
+      - completed
+      type: string
+      description: |-
+        * `pending` - Pending Review
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `on_hold` - On Hold
+        * `completed` - Completed
     ReportAmendRequest:
       type: object
       properties:
@@ -81792,6 +84109,199 @@ components:
       - inventory_item_id
       - quantity
       - source_store_id
+    StorageAllocation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        storage_unit_code:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        allocated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        released_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        release_reason:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        record:
+          type: string
+          format: uuid
+          readOnly: true
+        storage_unit:
+          type: string
+          format: uuid
+          readOnly: true
+        allocated_by:
+          type: string
+          format: uuid
+          readOnly: true
+        released_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+      required:
+      - allocated_at
+      - allocated_by
+      - created_at
+      - id
+      - is_active
+      - record
+      - release_reason
+      - released_at
+      - released_by
+      - storage_unit
+      - storage_unit_code
+      - updated_at
+    StorageUnit:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        occupied_count:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 120
+        room:
+          type: string
+          maxLength: 120
+        unit_type:
+          type: string
+          maxLength: 40
+        capacity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/StorageUnitStatusEnum'
+        equipment_reference:
+          type: string
+          maxLength: 100
+        maintenance_notes:
+          type: string
+        is_active:
+          type: boolean
+        hospital:
+          type: string
+          format: uuid
+          readOnly: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - created_by
+      - hospital
+      - id
+      - name
+      - occupied_count
+      - updated_at
+    StorageUnitRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        room:
+          type: string
+          maxLength: 120
+        unit_type:
+          type: string
+          minLength: 1
+          maxLength: 40
+        capacity:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/StorageUnitStatusEnum'
+        equipment_reference:
+          type: string
+          maxLength: 100
+        maintenance_notes:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+    StorageUnitStatusEnum:
+      enum:
+      - available
+      - occupied
+      - reserved
+      - maintenance
+      - unavailable
+      type: string
+      description: |-
+        * `available` - Available
+        * `occupied` - Occupied
+        * `reserved` - Reserved
+        * `maintenance` - Under Maintenance
+        * `unavailable` - Unavailable
+    StorageUnitStatusRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/StorageUnitStatusStatusEnum'
+        maintenance_notes:
+          type: string
+          maxLength: 2000
+      required:
+      - status
+    StorageUnitStatusStatusEnum:
+      enum:
+      - available
+      - reserved
+      - maintenance
+      - unavailable
+      type: string
+      description: |-
+        * `available` - available
+        * `reserved` - reserved
+        * `maintenance` - maintenance
+        * `unavailable` - unavailable
     Store:
       type: object
       properties:
@@ -83276,6 +85786,18 @@ components:
       required:
       - name
       - tpa_code
+    TransferCompleteRequest:
+      type: object
+      properties:
+        handover_acknowledgement:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        receiving_authority:
+          type: string
+          maxLength: 180
+      required:
+      - handover_acknowledgement
     TransferModeEnum:
       enum:
       - icu_bed_transfer
