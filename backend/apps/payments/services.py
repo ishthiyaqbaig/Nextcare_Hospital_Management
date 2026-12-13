@@ -377,6 +377,17 @@ def record_payment(
                     invoice=invoice, payments=payments, refunds=refunds
                 )
 
+                persisted_balance = invoice.balance_due.quantize(Decimal("0.01"))
+                if persisted_balance != outstanding:
+                    raise NextCareApiError(
+                        code="INVOICE_BALANCE_RECONCILIATION_REQUIRED",
+                        message=(
+                            "Invoice balance does not match recorded payment and refund history. "
+                            "Reconcile the invoice before collecting another payment."
+                        ),
+                        status_code=409,
+                    )
+
                 if invoice.net_amount == Decimal("0.00") or outstanding <= Decimal("0.00"):
                     raise NextCareApiError(
                         code="INVOICE_ZERO_BALANCE",
