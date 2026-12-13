@@ -28,7 +28,7 @@ def test_released_radiology_amendment_reopens_approval_lifecycle():
         released_by=object(),
         released_at=object(),
         order=object(),
-        versions=SimpleNamespace(get=Mock(return_value=old_version), create=Mock()),
+        versions=SimpleNamespace(get=Mock(return_value=old_version)),
         save=Mock(),
     )
     manager = SimpleNamespace(get=Mock(return_value=report))
@@ -36,17 +36,26 @@ def test_released_radiology_amendment_reopens_approval_lifecycle():
     draft = {"findings": "Updated", "impression": "Updated"}
 
     with (
-        patch.object(services.ImagingReport.objects, "select_for_update", return_value=manager),
+        patch.object(
+            services.ImagingReport.objects,
+            "select_for_update",
+            return_value=manager,
+        ) as lock_report,
+        patch.object(services.ImagingReportVersion.objects, "create") as create_version,
         patch.object(services, "transition") as transition,
     ):
         services.amend_report.__wrapped__(report, actor, draft)
 
+    lock_report.assert_called_once_with()
     manager.get.assert_called_once_with(pk=report.pk)
     assert report.status == ImagingReportStatus.DRAFT
     assert report.current_version == 2
+    assert report.approved_by is None and report.approved_at is None
+    assert report.released_by is None and report.released_at is None
+    report.save.assert_called_once_with()
     assert old_version.status == ImagingReportStatus.SUPERSEDED
     old_version.save.assert_called_once_with(update_fields=["status"])
-    report.versions.create.assert_called_once_with(
+    create_version.assert_called_once_with(
         report=report, version=2, authored_by=actor, **draft
     )
     transition.assert_called_once_with(
