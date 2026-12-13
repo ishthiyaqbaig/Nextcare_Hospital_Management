@@ -2,11 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import {
   Bell,
   CheckCircle2,
-  Link2,
   Monitor,
   RefreshCw,
-  SkipForward,
-  Volume2,
 } from "lucide-react";
 
 import { DataTable } from "@/components/shared/DataTable";
@@ -49,8 +46,8 @@ const LABELS = {
     issuingButton: "Issuing...",
     tokensTitle: "Department queue worklist",
     statusFilter: "Filter status",
-    boardTitle: "Zero-PHI Queue Display Board",
-    boardNote: "Public-safe projection (no patient names, UHIDs, or clinical details).",
+    boardTitle: "Queue display board",
+    boardNote: "Shows token numbers and counters only. Patient details stay private.",
     callAction: "Call",
     recallAction: "Recall",
     skipAction: "Skip",
@@ -71,8 +68,8 @@ const LABELS = {
     issuingButton: "జారీ అవుతోంది...",
     tokensTitle: "విభాగం క్యూ జాబితా",
     statusFilter: "స్థితి వడపోత",
-    boardTitle: "క్యూ డిస్‌ప్లే బోర్డ్ (Zero-PHI)",
-    boardNote: "సురక్షిత ప్రదర్శన (రోగి పేరు లేదా UHID చూపబడదు).",
+    boardTitle: "క్యూ డిస్‌ప్లే బోర్డ్",
+    boardNote: "టోకెన్ నంబర్లు మరియు కౌంటర్లు మాత్రమే చూపిస్తుంది. రోగి వివరాలు గోప్యంగా ఉంటాయి.",
     callAction: "పిలువు (Call)",
     recallAction: "మళ్లీ పిలువు (Recall)",
     skipAction: "దాటు (Skip)",
@@ -642,44 +639,28 @@ export function QueueWorkspace({
                 key: "actions",
                 header: "Actions",
                 render: (r) => (
-                  <div className="flex flex-wrap gap-2">
-                    {!r.encounter_id &&
-                      r.status !== "completed" &&
-                      r.status !== "cancelled" && (
-                        <Button
-                          type="button"
-                          variant="default"
-                          onClick={() => handleOpenLinkEncounter(r)}
-                        >
-                          <Link2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                          {t.linkEncounterAction}
-                        </Button>
-                      )}
-                    {r.status === "waiting" && (
-                      <Button type="button" variant="secondary" onClick={() => void handleCall(r)}>
-                        <Volume2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                        {t.callAction}
-                      </Button>
-                    )}
-                    {(r.status === "called" || r.status === "skipped") && (
-                      <Button type="button" variant="secondary" onClick={() => void handleRecall(r)}>
-                        {t.recallAction}
-                      </Button>
-                    )}
-                    {(r.status === "waiting" || r.status === "called" || r.status === "recalled") && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => {
-                          setSkipTarget(r);
-                          setSkipReason("");
-                        }}
-                      >
-                        <SkipForward className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                        {t.skipAction}
-                      </Button>
-                    )}
-                  </div>
+                  <select
+                    aria-label={`Actions for token ${r.display_token}`}
+                    defaultValue=""
+                    className="min-w-[150px] rounded-lg border border-line bg-canvas px-3 py-2 text-sm font-medium text-ink"
+                    onChange={(event) => {
+                      const action = event.target.value;
+                      event.currentTarget.value = "";
+                      if (action === "link") handleOpenLinkEncounter(r);
+                      if (action === "call") void handleCall(r);
+                      if (action === "recall") void handleRecall(r);
+                      if (action === "skip") {
+                        setSkipTarget(r);
+                        setSkipReason("");
+                      }
+                    }}
+                  >
+                    <option value="" disabled>Choose action</option>
+                    {!r.encounter_id && r.status !== "completed" && r.status !== "cancelled" && <option value="link">{t.linkEncounterAction}</option>}
+                    {r.status === "waiting" && <option value="call">{t.callAction}</option>}
+                    {(r.status === "called" || r.status === "skipped") && <option value="recall">{t.recallAction}</option>}
+                    {(r.status === "waiting" || r.status === "called" || r.status === "recalled") && <option value="skip">{t.skipAction}</option>}
+                  </select>
                 ),
               },
             ]}

@@ -102,7 +102,7 @@ const LABELS = {
   en: {
     heading: "Register new patient",
     subtitle:
-      "Creates one permanent patient UUID and UHID via centralized IAM & FR-ADM sequence. Phone and email remain optional.",
+      "Create a patient record with a hospital ID. Phone and email are optional.",
     submit: "Register patient",
     submitting: "Registering patient...",
     reset: "Register another patient",
@@ -115,7 +115,7 @@ const LABELS = {
   te: {
     heading: "కొత్త రోగి నమోదు (Patient Registration)",
     subtitle:
-      "కేంద్రీకృత IAM & FR-ADM ద్వారా శాశ్వత UHID జారీ అవుతుంది. ఫోన్ మరియు ఇమెయిల్ ఐచ్ఛికం.",
+      "హాస్పిటల్ ఐడీతో రోగి రికార్డును సృష్టించండి. ఫోన్ మరియు ఇమెయిల్ ఐచ్ఛికం.",
     submit: "రోగిని నమోదు చేయండి (Register)",
     submitting: "నమోదు అవుతోంది...",
     reset: "మరొక రోగిని నమోదు చేయండి",
@@ -392,7 +392,6 @@ export function PatientRegistrationForm({
           </h2>
           <p className="text-sm text-muted">{t.subtitle}</p>
         </div>
-        <StatusBadge label="FR-PAT • P01-B-CP01" tone="ok" />
       </div>
 
       {submitting && <LoadingState message={t.submitting} />}
@@ -655,8 +654,8 @@ export function PatientRegistrationForm({
               />
             </FormField>
 
-            <div className="flex items-end pb-2 md:col-span-2">
-              <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+            <div className="flex min-h-[42px] items-center rounded-lg border border-line bg-canvas px-3 md:col-span-2">
+              <label className="flex items-center gap-2 text-sm font-medium text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={values.isAssistedRegistration}
@@ -737,7 +736,7 @@ export function PatientRegistrationForm({
         </section>
 
         <section className="space-y-3 border-t border-line pt-4">
-          <label className="flex items-center gap-2 text-sm font-semibold text-ink cursor-pointer">
+          <label className="grid w-full grid-cols-[20px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-semibold leading-5 text-ink cursor-pointer">
             <input
               type="checkbox"
               checked={values.includeGuardian}
@@ -796,7 +795,7 @@ export function PatientRegistrationForm({
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-sm font-semibold text-ink cursor-pointer">
+          <label className="grid w-full grid-cols-[20px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-semibold leading-5 text-ink cursor-pointer">
             <input
               type="checkbox"
               checked={values.includeEmergencyContact}
@@ -846,7 +845,7 @@ export function PatientRegistrationForm({
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-sm font-semibold text-ink cursor-pointer">
+          <label className="grid w-full grid-cols-[20px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-semibold leading-5 text-ink cursor-pointer">
             <input
               type="checkbox"
               checked={values.includeConsent}

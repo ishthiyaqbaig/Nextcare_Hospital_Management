@@ -11,10 +11,12 @@ import { PortalArt } from "@/features/iam/PortalArt";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import { listQueueTokensApi } from "@/features/queue/api";
 import type { QueueTokenItem } from "@/features/queue/types";
+import { usePreferences } from "@/app/usePreferences";
 import {
   getPortalDisplayName,
   getPortalDisplayTagline,
   useI18n,
+  type DashboardLanguage,
   type UiLanguage,
 } from "@/lib/i18n/translations";
 
@@ -48,6 +50,12 @@ const TEXT = {
     statusCol: "Status",
     counterCol: "Counter",
     noTokens: "No queue tokens issued today yet.",
+    detailsTitle: "Reception details",
+    totalPatientsDetail: "Registered patients available to the reception team.",
+    todayApptsDetail: "Appointments scheduled for today in India Standard Time.",
+    checkedInDetail: "Appointments already checked in or completed today.",
+    waitingQueueDetail: "Patients currently waiting for a queue call.",
+    close: "Close",
   },
   te: {
     eyebrow: "సమన్వయ సేవ • రిసెప్షన్ డెస్క్",
@@ -67,6 +75,18 @@ const TEXT = {
     statusCol: "స్థితి",
     counterCol: "కౌంటర్",
     noTokens: "నేటి క్యూ టోకెన్లు ఇంకా లేవు.",
+    detailsTitle: "రిసెప్షన్ వివరాలు",
+    totalPatientsDetail: "రిసెప్షన్ బృందానికి అందుబాటులో ఉన్న నమోదైన రోగులు.",
+    todayApptsDetail: "భారత ప్రామాణిక సమయం ప్రకారం ఈ రోజు అపాయింట్‌మెంట్లు.",
+    checkedInDetail: "ఈ రోజు చెక్-ఇన్ అయిన లేదా పూర్తయిన అపాయింట్‌మెంట్లు.",
+    waitingQueueDetail: "క్యూ పిలుపు కోసం ప్రస్తుతం వేచి ఉన్న రోగులు.",
+    close: "మూసివేయండి",
+  },
+  hi: {
+    eyebrow: "एकीकृत देखभाल • रिसेप्शन डेस्क", refresh: "रीफ़्रेश", loading: "रिसेप्शन सारांश लोड हो रहा है...", totalPatients: "पंजीकृत मरीज", todayAppts: "आज की अपॉइंटमेंट (IST)", checkedIn: "चेक-इन", waitingQueue: "प्रतीक्षारत टोकन", queuePreview: "हाल का क्यू सारांश", quickActions: "त्वरित कार्य", openPatients: "मरीज पंजीकरण / खोज", openAppointments: "अपॉइंटमेंट प्रबंधित करें", openQueue: "क्यू डेस्क खोलें", tokenCol: "टोकन", patientCol: "मरीज / UHID", statusCol: "स्थिति", counterCol: "काउंटर", noTokens: "आज अभी तक कोई क्यू टोकन जारी नहीं हुआ।", detailsTitle: "रिसेप्शन विवरण", totalPatientsDetail: "रिसेप्शन टीम के लिए उपलब्ध पंजीकृत मरीज।", todayApptsDetail: "भारतीय मानक समय के अनुसार आज निर्धारित अपॉइंटमेंट।", checkedInDetail: "आज चेक-इन या पूर्ण हो चुके अपॉइंटमेंट।", waitingQueueDetail: "क्यू कॉल की प्रतीक्षा कर रहे मरीज।", close: "बंद करें",
+  },
+  ur: {
+    eyebrow: "مربوط نگہداشت • ریسیپشن ڈیسک", refresh: "ریفریش", loading: "ریسیپشن خلاصہ لوڈ ہو رہا ہے...", totalPatients: "رجسٹرڈ مریض", todayAppts: "آج کی اپائنٹمنٹس (IST)", checkedIn: "چیک اِن", waitingQueue: "منتظر ٹوکن", queuePreview: "حالیہ قطار کا خلاصہ", quickActions: "فوری کام", openPatients: "مریض رجسٹریشن / تلاش", openAppointments: "اپائنٹمنٹس کا انتظام", openQueue: "قطار ڈیسک کھولیں", tokenCol: "ٹوکن", patientCol: "مریض / UHID", statusCol: "حالت", counterCol: "کاؤنٹر", noTokens: "آج ابھی تک کوئی قطار ٹوکن جاری نہیں ہوا۔", detailsTitle: "ریسیپشن تفصیلات", totalPatientsDetail: "ریسیپشن ٹیم کے لیے دستیاب رجسٹرڈ مریض۔", todayApptsDetail: "انڈین اسٹینڈرڈ ٹائم کے مطابق آج طے شدہ اپائنٹمنٹس۔", checkedInDetail: "آج چیک اِن یا مکمل ہونے والی اپائنٹمنٹس۔", waitingQueueDetail: "قطار کال کے منتظر مریض۔", close: "بند کریں",
   },
 };
 
@@ -80,7 +100,8 @@ export function ReceptionOverviewPanel({
   onNavigateTab: (tab: string) => void;
 }) {
   const { language: ctxLang } = useI18n();
-  const lang = language ?? ctxLang;
+  const { lang: preferenceLang } = usePreferences();
+  const lang = (["en", "te", "hi", "ur"][preferenceLang] ?? language ?? ctxLang) as DashboardLanguage;
   const t = TEXT[lang];
 
   const [loading, setLoading] = useState(true);
@@ -90,6 +111,7 @@ export function ReceptionOverviewPanel({
   const [checkedInCount, setCheckedInCount] = useState(0);
   const [waitingTotal, setWaitingTotal] = useState(0);
   const [tokens, setTokens] = useState<QueueTokenItem[]>([]);
+  const [selectedMetric, setSelectedMetric] = useState<"totalPatients" | "todayAppts" | "checkedIn" | "waitingQueue" | null>(null);
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -123,6 +145,11 @@ export function ReceptionOverviewPanel({
     void loadSummary();
   }, [loadSummary]);
 
+  useEffect(() => {
+    const refreshTimer = window.setInterval(() => void loadSummary(), 15 * 60 * 1000);
+    return () => window.clearInterval(refreshTimer);
+  }, [loadSummary]);
+
   return (
     <div className="space-y-5">
       <section
@@ -140,7 +167,7 @@ export function ReceptionOverviewPanel({
             {getPortalDisplayTagline(portal.slug, portal.tagline, lang)}
           </p>
           <div className="mt-4">
-            <Button type="button" variant="secondary" onClick={() => void loadSummary()}>
+            <Button type="button" variant="secondary" title="Refresh now — this summary also refreshes automatically every 15 minutes" onClick={() => void loadSummary()}>
               <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
               {t.refresh}
             </Button>
@@ -156,23 +183,29 @@ export function ReceptionOverviewPanel({
       ) : (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="space-y-1">
+            <button type="button" onClick={() => setSelectedMetric("totalPatients")} className="text-left"><Card className="space-y-1 transition hover:-translate-y-0.5 hover:border-primary/50">
               <p className="text-xs uppercase tracking-wide text-muted">{t.totalPatients}</p>
               <p className="text-2xl font-bold text-ink">{patientTotal}</p>
-            </Card>
-            <Card className="space-y-1">
+              <span className="text-sm font-semibold text-primary">{t.detailsTitle} →</span>
+            </Card></button>
+            <button type="button" onClick={() => setSelectedMetric("todayAppts")} className="text-left"><Card className="space-y-1 transition hover:-translate-y-0.5 hover:border-primary/50">
               <p className="text-xs uppercase tracking-wide text-muted">{t.todayAppts}</p>
               <p className="text-2xl font-bold text-ink">{todayApptTotal}</p>
-            </Card>
-            <Card className="space-y-1">
+              <span className="text-sm font-semibold text-primary">{t.detailsTitle} →</span>
+            </Card></button>
+            <button type="button" onClick={() => setSelectedMetric("checkedIn")} className="text-left"><Card className="space-y-1 transition hover:-translate-y-0.5 hover:border-primary/50">
               <p className="text-xs uppercase tracking-wide text-muted">{t.checkedIn}</p>
               <p className="text-2xl font-bold text-ink">{checkedInCount}</p>
-            </Card>
-            <Card className="space-y-1">
+              <span className="text-sm font-semibold text-primary">{t.detailsTitle} →</span>
+            </Card></button>
+            <button type="button" onClick={() => setSelectedMetric("waitingQueue")} className="text-left"><Card className="space-y-1 transition hover:-translate-y-0.5 hover:border-primary/50">
               <p className="text-xs uppercase tracking-wide text-muted">{t.waitingQueue}</p>
               <p className="text-2xl font-bold text-ink">{waitingTotal}</p>
-            </Card>
+              <span className="text-sm font-semibold text-primary">{t.detailsTitle} →</span>
+            </Card></button>
           </div>
+
+          {selectedMetric && <div role="dialog" aria-modal="true" aria-label={`${t[selectedMetric]} ${t.detailsTitle}`} className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/45 p-4" onClick={() => setSelectedMetric(null)}><section className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}><p className="text-xs font-semibold uppercase tracking-wide text-primary">{t.detailsTitle}</p><h3 className="mt-2 text-xl font-bold text-ink">{t[selectedMetric]}</h3><p className="mt-3 leading-6 text-muted">{t[`${selectedMetric}Detail` as "totalPatientsDetail" | "todayApptsDetail" | "checkedInDetail" | "waitingQueueDetail"]}</p><button type="button" onClick={() => setSelectedMetric(null)} className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90">{t.close}</button></section></div>}
 
           <Card className="space-y-3">
             <h3 className="text-base font-semibold text-ink">{t.quickActions}</h3>

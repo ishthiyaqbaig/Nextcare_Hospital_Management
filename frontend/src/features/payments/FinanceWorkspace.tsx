@@ -63,29 +63,29 @@ interface FinanceWorkspaceProps {
 
 const FINANCE_TEXT = {
   en: {
-    eyebrow: "REVENUE CYCLE • FR-PAY COLLECTIONS & APPROVALS",
-    badge: "IST Net Collections",
-    subtitle: "Gross collections, completed refunds, net IST collections, and independent refund approval queue.",
+    eyebrow: "FINANCE • COLLECTIONS & REFUNDS",
+    badge: "Today's totals",
+    subtitle: "Review payments received, refunds, and today's total collection.",
     refresh: "Refresh",
     refreshing: "Refreshing...",
     openLedger: "Open Ledger",
     openReports: "Open Reports",
     todayTitle: "Today's Collections (IST)",
     pendingRefundTitle: "Pending Refund Approval Queue",
-    pendingRefundDesc: "Independent Accountant authorization (maker-checker enforced; self-approval rejected).",
+    pendingRefundDesc: "Refunds requested by Billing are reviewed here before they are processed.",
     recentReceiptsTitle: "Recent Posted Receipts",
   },
   te: {
-    eyebrow: "ఆదాయ చక్రం • FR-PAY వసూళ్లు & ఆమోదాలు",
+    eyebrow: "ఫైనాన్స్ • వసూళ్లు & రీఫండ్లు",
     badge: "IST నికర వసూళ్లు",
-    subtitle: "మొత్తం వసూళ్లు, పూర్తయిన రీఫండ్లు, నికర IST వసూళ్లు మరియు స్వతంత్ర రీఫండ్ ఆమోద జాబితా.",
+    subtitle: "చెల్లింపులు, రీఫండ్లు మరియు నేటి మొత్తం వసూళ్లను సమీక్షించండి.",
     refresh: "రిఫ్రెష్",
     refreshing: "రిఫ్రెష్ అవుతోంది...",
     openLedger: "లెడ్జర్ చూడండి",
     openReports: "నివేదికలు చూడండి",
     todayTitle: "నేటి వసూళ్లు (IST)",
     pendingRefundTitle: "ఆమోదం కోసం వేచి ఉన్న రీఫండ్లు",
-    pendingRefundDesc: "స్వతంత్ర అకౌంటెంట్ ఆమోదం (మేకర్-చెకర్ విధానం అమలులో ఉంది).",
+    pendingRefundDesc: "బిల్లింగ్ అభ్యర్థించిన రీఫండ్లు ప్రాసెస్ చేసే ముందు ఇక్కడ సమీక్షించబడతాయి.",
     recentReceiptsTitle: "ఇటీవలి రసీదులు",
   },
 };
@@ -416,25 +416,24 @@ export function FinanceWorkspace({ portal, activeTab, language, onNavigateTab }:
       );
     }
     return (
-      <>
-        <Button
-          type="button"
-          onClick={() => setPendingApproveRefund(refund)}
-        >
-          Approve
-        </Button>
-        <Button
-          type="button"
-          variant="danger"
-          onClick={() => {
+      <select
+        aria-label={`Refund actions for ${refund.refund_number}`}
+        className={PAYMENT_SELECT_CLASS}
+        defaultValue=""
+        onChange={(event) => {
+          if (event.target.value === "approve") setPendingApproveRefund(refund);
+          if (event.target.value === "reject") {
             setPendingRejectRefund(refund);
             setRejectionReason("");
             setRejectError(null);
-          }}
-        >
-          Reject
-        </Button>
-      </>
+          }
+          event.currentTarget.value = "";
+        }}
+      >
+        <option value="">More actions</option>
+        <option value="approve">Approve refund</option>
+        <option value="reject">Reject refund</option>
+      </select>
     );
   }
 
@@ -814,16 +813,39 @@ export function FinanceWorkspace({ portal, activeTab, language, onNavigateTab }:
       )}
 
       {activeTab === "Expenses" && (
-        <Card className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">Expenses &amp; Disbursements</h3>
-            <StatusBadge label="Planned (Phase 2+)" tone="warn" />
+        <div className="space-y-5">
+          <section className="v4-hero flex flex-wrap items-center justify-between gap-5 overflow-hidden rounded-3xl p-6 text-white" style={{ "--nc-accent": portal.accent } as CSSProperties}>
+            <div>
+              <small className="text-xs font-semibold uppercase tracking-wider text-indigo-100">FINANCE • EXPENSES</small>
+              <h2 className="mt-2 text-2xl font-bold">Expenses &amp; payments</h2>
+              <p className="mt-2 text-sm text-indigo-50">Track day-to-day hospital expenses and vendor payments.</p>
+            </div>
+            <PortalArt portal={portal} />
+          </section>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Card><p className="text-xs font-medium uppercase tracking-wide text-muted">This month</p><p className="mt-2 text-2xl font-bold text-ink">₹86,450</p><p className="mt-1 text-xs text-muted">7 recorded expenses</p></Card>
+            <Card><p className="text-xs font-medium uppercase tracking-wide text-muted">Awaiting payment</p><p className="mt-2 text-2xl font-bold text-ink">₹12,800</p><p className="mt-1 text-xs text-muted">2 vendor bills</p></Card>
+            <Card><p className="text-xs font-medium uppercase tracking-wide text-muted">Paid today</p><p className="mt-2 text-2xl font-bold text-ink">₹6,250</p><p className="mt-1 text-xs text-muted">3 payments completed</p></Card>
           </div>
-          <p className="text-sm text-muted">
-            Hospital expense vouchers, vendor payouts, and general ledger accounting are planned
-            for subsequent phases and are intentionally inactive here.
-          </p>
-        </Card>
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-semibold">Recent expenses</h3><p className="text-sm text-muted">Demo entries for review and reconciliation.</p></div><Button type="button">Add expense</Button></div>
+            <DataTable
+              columns={[
+                { key: "date", header: "Date", render: (row) => row.date },
+                { key: "description", header: "Description", render: (row) => row.description },
+                { key: "vendor", header: "Vendor", render: (row) => row.vendor },
+                { key: "amount", header: "Amount", render: (row) => <CurrencyDisplay amount={row.amount} /> },
+                { key: "status", header: "Status", render: (row) => <StatusBadge label={row.status} tone={row.status === "Paid" ? "ok" : "warn"} /> },
+              ]}
+              rows={[
+                { id: "exp-1", date: "13 Dec 2026", description: "Medical supplies", vendor: "MedSupply India", amount: "4250.00", status: "Paid" },
+                { id: "exp-2", date: "13 Dec 2026", description: "Laboratory reagents", vendor: "Care Diagnostics", amount: "2000.00", status: "Paid" },
+                { id: "exp-3", date: "12 Dec 2026", description: "Generator maintenance", vendor: "PowerServe", amount: "12800.00", status: "Awaiting payment" },
+              ]}
+              rowKey={(row) => row.id}
+            />
+          </Card>
+        </div>
       )}
 
       <ConfirmDialog

@@ -7,6 +7,8 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { ManagementWorkspace } from "@/features/management/ManagementWorkspace";
+import { MockWorkspace } from "@/features/mock/MockWorkspace";
 import { AmbulanceWorkspace } from "@/features/ambulance/AmbulanceWorkspace";
 import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
 import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
@@ -17,6 +19,7 @@ import { DietaryWorkspace } from "@/features/dietary/DietaryWorkspace";
 import { HousekeepingWorkspace } from "@/features/housekeeping/HousekeepingWorkspace";
 import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
+import { DoctorPaperPrescriptionPanel } from "@/features/opd/DoctorPaperPrescriptionPanel";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientPortalWorkspace } from "@/features/patients/PatientPortalWorkspace";
@@ -28,6 +31,7 @@ import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverview
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
+import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import { PublicCare } from "@/app/PublicCare";
@@ -61,8 +65,7 @@ export function WorkspaceView({
 }: {
   language?: PreferredLanguage;
 } = {}) {
-  const { slug } = useParams();
-  const { moduleId } = useParams();
+  const { slug, moduleId, encounterId, patientProfileId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
@@ -179,6 +182,13 @@ export function WorkspaceView({
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "management" ? (
+        <ManagementWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+        />
+      ) : portal.slug === "billing" && new URLSearchParams(location.search).get("prescription") ? (
+        <PharmacyBillingHandoff prescriptionId={new URLSearchParams(location.search).get("prescription") ?? ""} />
       ) : portal.slug === "billing" ? (
         <BillingWorkspace
           portal={portal}
@@ -192,6 +202,13 @@ export function WorkspaceView({
           activeTab={safeActiveTab}
           language={language}
           onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "reception" && patientProfileId ? (
+        <PatientDirectoryPanel
+          language={language}
+          externalPatientId={patientProfileId}
+          profileOnly
+          onCloseProfile={() => navigate("/portal/reception")}
         />
       ) : portal.slug === "reception" && safeActiveTab === "Overview" ? (
         <ReceptionOverviewPanel
@@ -214,6 +231,8 @@ export function WorkspaceView({
           defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
           portal={portal}
           onOpenOrders={() => setActiveTab("Orders")}
+          consultationId={encounterId}
+          onOpenConsultation={(id) => navigate(`/portal/doctor/consultation/${id}`)}
         />
       ) : portal.slug === "blood-bank" ? (
         safeActiveTab === "Units" ? (
@@ -239,6 +258,24 @@ export function WorkspaceView({
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "medical-records" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "quality" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "emergency" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "ipd" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "icu" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "operation-theatre" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "maternity" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "laboratory" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "facilities" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "facilities" && safeActiveTab === "Assets" ? (
         <AssetWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
@@ -257,6 +294,11 @@ export function WorkspaceView({
           activeTab={safeActiveTab}
           language={language}
           onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "supply-chain" ? (
+        <MockWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
         />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
@@ -304,13 +346,14 @@ export function WorkspaceView({
           <PatientRegistrationForm
             language={language}
             onRegistered={() => setDirectoryRefreshKey((k) => k + 1)}
-            onOpenPatient={(patientId) => setSelectedPatientId(patientId)}
+            onOpenPatient={(patientId) => navigate(`/portal/reception/patients/${patientId}`)}
           />
           <PatientDirectoryPanel
             language={language}
             refreshTrigger={directoryRefreshKey}
             externalPatientId={selectedPatientId}
             onClearExternalPatient={() => setSelectedPatientId(null)}
+            onOpenProfile={(patientId) => navigate(`/portal/reception/patients/${patientId}`)}
           />
         </div>
       ) : portal.slug === "reception" && safeActiveTab === "Appointments" ? (
@@ -318,12 +361,13 @@ export function WorkspaceView({
       ) : portal.slug === "reception" && safeActiveTab === "Queue" ? (
         <QueueWorkspace language={language} />
       ) : portal.slug === "doctor" && safeActiveTab === "Orders" ? (
-        <PrescriptionPanel
-          language={language}
-          roleCode={authorizedGrant.role_code}
-        />
+        <DoctorPaperPrescriptionPanel language={language} />
       ) : portal.slug === "pharmacy" && safeActiveTab === "Stock" ? (
-        <PharmacyQueue language={language} onOpenPrescriptions={() => setActiveTab("Prescriptions")} />
+        <PharmacyQueue
+          language={language}
+          onOpenPrescriptions={() => setActiveTab("Prescriptions")}
+          onOpenBilling={(prescriptionId) => navigate(`/portal/billing?prescription=${encodeURIComponent(prescriptionId)}`)}
+        />
       ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
         <PrescriptionPanel
           language={language}

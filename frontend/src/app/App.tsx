@@ -24,6 +24,8 @@ function RoutedApplication() {
       <Route path="/phone-booking" element={<Navigate to="/login" replace />} />
       <Route path="/portal/:slug/modules/:moduleId" element={<WorkspaceView language={language} />} />
       <Route path="/portal/:slug/modules" element={<WorkspaceView language={language} />} />
+      <Route path="/portal/:slug/consultation/:encounterId" element={<WorkspaceView language={language} />} />
+      <Route path="/portal/:slug/patients/:patientProfileId" element={<WorkspaceView language={language} />} />
       <Route path="/portal/:slug" element={<WorkspaceView language={language} />} />
       <Route path="/workspace/:slug" element={<LegacyWorkspaceRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
