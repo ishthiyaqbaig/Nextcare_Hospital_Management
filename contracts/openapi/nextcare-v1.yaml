@@ -17716,6 +17716,313 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/finance/accounts/:
+    get:
+      operationId: api_v1_finance_accounts_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+    post:
+      operationId: api_v1_finance_accounts_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinanceAccountRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FinanceAccountRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FinanceAccountRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+  /api/v1/finance/accounts/{account_id}/:
+    get:
+      operationId: api_v1_finance_accounts_retrieve
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+    patch:
+      operationId: api_v1_finance_accounts_partial_update
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedFinanceAccountPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedFinanceAccountPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedFinanceAccountPatchRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceAccount'
+          description: ''
+  /api/v1/finance/journal-entries/:
+    get:
+      operationId: api_v1_finance_journal_entries_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JournalEntry'
+          description: ''
+    post:
+      operationId: api_v1_finance_journal_entries_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JournalEntryCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/JournalEntryCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/JournalEntryCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/journal-entries/{entry_id}/:
+    patch:
+      operationId: api_v1_finance_journal_entries_partial_update
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedJournalEntryUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedJournalEntryUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedJournalEntryUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/journal-entries/{entry_id}/post/:
+    post:
+      operationId: api_v1_finance_journal_entries_post_create
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/ledger/{account_id}/:
+    get:
+      operationId: api_v1_finance_ledger_retrieve
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/finance/payroll-batches/{batch_id}/post/:
+    post:
+      operationId: api_v1_finance_payroll_batches_post_create
+      parameters:
+      - in: path
+        name: batch_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntry'
+          description: ''
+  /api/v1/finance/periods/:
+    get:
+      operationId: api_v1_finance_periods_list
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FinancialPeriod'
+          description: ''
+    post:
+      operationId: api_v1_finance_periods_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinancialPeriodRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FinancialPeriodRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FinancialPeriodRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialPeriod'
+          description: ''
+  /api/v1/finance/periods/{period_id}/close/:
+    post:
+      operationId: api_v1_finance_periods_close_create
+      parameters:
+      - in: path
+        name: period_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialPeriod'
+          description: ''
+  /api/v1/finance/trial-balance/:
+    get:
+      operationId: api_v1_finance_trial_balance_retrieve
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
 components:
   schemas:
     AbnormalFlagEnum:
@@ -36577,6 +36884,350 @@ components:
       required:
       - valid_from
       - workspace_id
+    AccountTypeEnum:
+      enum:
+      - asset
+      - liability
+      - equity
+      - revenue
+      - expense
+      type: string
+      description: '* `asset` - Asset
+
+        * `liability` - Liability
+
+        * `equity` - Equity
+
+        * `revenue` - Revenue
+
+        * `expense` - Expense'
+    FinanceAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 200
+        account_type:
+          $ref: '#/components/schemas/AccountTypeEnum'
+        parent:
+          type: string
+          format: uuid
+          nullable: true
+        is_postable:
+          type: boolean
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - account_type
+      - code
+      - created_at
+      - id
+      - name
+      - updated_at
+    FinanceAccountRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        account_type:
+          $ref: '#/components/schemas/AccountTypeEnum'
+        parent:
+          type: string
+          format: uuid
+          nullable: true
+        is_postable:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - account_type
+      - code
+      - name
+    FinancialPeriod:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        status:
+          allOf:
+          - $ref: '#/components/schemas/FinancialPeriodStatusEnum'
+          readOnly: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        closed_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - closed_at
+      - closed_by_id
+      - created_at
+      - ends_on
+      - id
+      - is_active
+      - name
+      - starts_on
+      - status
+    FinancialPeriodRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+      required:
+      - ends_on
+      - name
+      - starts_on
+    FinancialPeriodStatusEnum:
+      enum:
+      - open
+      - closed
+      type: string
+      description: '* `open` - Open
+
+        * `closed` - Closed'
+    JournalEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        entry_number:
+          type: string
+          maxLength: 80
+        period:
+          type: string
+          format: uuid
+        entry_date:
+          type: string
+          format: date
+        description:
+          type: string
+          maxLength: 500
+        source_system:
+          type: string
+          maxLength: 60
+        source_reference:
+          type: string
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/JournalEntryStatusEnum'
+        total_debit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        total_credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalLine'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - description
+      - entry_date
+      - entry_number
+      - id
+      - lines
+      - period
+    JournalEntryCreateRequest:
+      type: object
+      properties:
+        entry_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        period_id:
+          type: string
+          format: uuid
+        entry_date:
+          type: string
+          format: date
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        source_system:
+          type: string
+          minLength: 1
+          default: manual
+          maxLength: 60
+        source_reference:
+          type: string
+          default: ''
+          maxLength: 160
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalLineInputRequest'
+      required:
+      - description
+      - entry_date
+      - entry_number
+      - lines
+      - period_id
+    JournalEntryStatusEnum:
+      enum:
+      - draft
+      - posted
+      type: string
+      description: '* `draft` - Draft
+
+        * `posted` - Posted'
+    JournalLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        account:
+          type: string
+          format: uuid
+        account_code:
+          type: string
+          readOnly: true
+        account_name:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          maxLength: 300
+        debit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - account
+      - account_code
+      - account_name
+      - id
+    JournalLineInputRequest:
+      type: object
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+          maxLength: 300
+        debit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          default: '0.00'
+        credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          default: '0.00'
+      required:
+      - account_id
+    PatchedFinanceAccountPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        is_postable:
+          type: boolean
+        is_active:
+          type: boolean
+    PatchedJournalEntryUpdateRequest:
+      type: object
+      properties:
+        entry_number:
+          type: string
+          minLength: 1
+          maxLength: 80
+        period_id:
+          type: string
+          format: uuid
+        entry_date:
+          type: string
+          format: date
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        source_system:
+          type: string
+          minLength: 1
+          maxLength: 60
+        source_reference:
+          type: string
+          maxLength: 160
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalLineInputRequest'
   securitySchemes:
     cookieAuth:
       type: apiKey

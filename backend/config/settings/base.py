@@ -60,6 +60,8 @@ INSTALLED_APPS = [
     "apps.payroll",
     # NextCare Asset & Equipment Management (FR-AST)
     "apps.assets",
+    # Finance general ledger and accounting boundary (FR-FIN)
+    "apps.finance.apps.FinanceConfig",
     # NextCare Dietary & Kitchen Management (FR-DIE)
     "apps.dietary",
     # NextCare Ambulance Management (FR-AMB)

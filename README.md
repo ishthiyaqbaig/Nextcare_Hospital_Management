@@ -61,7 +61,7 @@ Status definitions used strictly below:
 | `FR-COM` | Communication & Notifications | **Partial (Merged `main` & `next_implementations`)** | Internal persistent `Notification` + WebSocket bell implemented; external SMS/WhatsApp/Email provider templates & delivery adapters pending (`D-05`). |
 | `FR-INV` | Inventory Management | **Partial (Unmerged Branch `feat/abhiram-developer-a-next`)** | Store/item/batch master data committed on remote branch `904457d`; not merged to `main` or `next_implementations`; blocks `FR-PHM`/`FR-PRO` full stock ledger. |
 | `FR-PRO` | Procurement Management | **Partial (Unmerged Branch `feat/abhiram-fr-pro`)** | Procurement workflow commit `6fe3e0c` on unmerged branch; blocked on `FR-INV` integration; preview UI only on `main`. |
-| `FR-FIN` | Finance & Accounting | **Partial / Preview (`main`)** | `FinanceWorkspace` displays payment/refund collections (`FR-PAY`); general ledger, vouchers, trial balance & AP/payroll posting pending. |
+| `FR-FIN` | Finance & Accounting | **Backend ledger foundation (feature branch)** | Hospital-scoped chart of accounts, financial periods, journal posting, general ledger, trial balance and fail-closed payroll batch consumer; Billing/payment, AP, asset mappings and owner accounting policies remain pending. See [FR-FIN backend notes](docs/fr-finance.md). |
 | `FR-INS` | Insurance & TPA Management | **Pending** | Preview shell only; pre-authorization, claims & scheme settlement unimplemented. |
 | `FR-GOV` | Government Healthcare Schemes | **Pending** | Preview shell only; scheme eligibility, package tariffs & claim workflows unimplemented. |
 | `FR-QLT` | Quality & Incident Management | **Pending** | Preview shell only; incidents, RCA & CAPA workflows unimplemented. |
