@@ -22138,9 +22138,15 @@ components:
           $ref: '#/components/schemas/PaymentMethodSummary'
         upi:
           $ref: '#/components/schemas/PaymentMethodSummary'
+        bank_transfer:
+          $ref: '#/components/schemas/PaymentMethodSummary'
+        cheque:
+          $ref: '#/components/schemas/PaymentMethodSummary'
       required:
+      - bank_transfer
       - card
       - cash
+      - cheque
       - upi
     ConsentInputConsentStatusEnum:
       enum:
@@ -33003,11 +33009,15 @@ components:
       - cash
       - card
       - upi
+      - bank_transfer
+      - cheque
       type: string
       description: |-
         * `cash` - Cash
         * `card` - Card
         * `upi` - UPI
+        * `bank_transfer` - Bank Transfer
+        * `cheque` - Cheque
     PaymentMethodSummary:
       type: object
       properties:
