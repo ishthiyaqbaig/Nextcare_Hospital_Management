@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.maternity.apps.MaternityConfig",
     "apps.website.apps.WebsiteConfig",
     "apps.medical_records.apps.MedicalRecordsConfig",
+    "apps.mortuary.apps.MortuaryConfig",
     "apps.rural_healthcare.apps.RuralHealthcareConfig",
     "apps.telemedicine.apps.TelemedicineConfig",
     "apps.insurance.apps.InsuranceConfig",

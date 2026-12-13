@@ -576,10 +576,14 @@ def consume_housekeeping_cleaning_completed_event(
     """
     event_id_raw = str(payload.get("event_id") or "").strip()
     bed_id_raw = str(payload.get("bed_id") or "").strip()
-    if not event_id_raw or not bed_id_raw:
-        raise ValueError("Payload requires non-empty event_id and bed_id.")
+    task_id_raw = str(payload.get("cleaning_task_id") or "").strip()
+    request_id_raw = str(payload.get("cleaning_request_event_id") or "").strip()
+    if not event_id_raw or not bed_id_raw or not task_id_raw or not request_id_raw or payload.get("source_module") != "FR-HSK":
+        raise ValueError("Payload requires event_id, bed_id, cleaning_task_id, and FR-HSK source.")
     event_uuid = uuid.UUID(event_id_raw)
     bed_uuid = uuid.UUID(bed_id_raw)
+    task_uuid = uuid.UUID(task_id_raw)
+    request_uuid = uuid.UUID(request_id_raw)
 
     now = timezone.now()
     with transaction.atomic():
@@ -593,6 +597,8 @@ def consume_housekeeping_cleaning_completed_event(
             },
         )
         if not created and inbox.status == InboxStatus.PROCESSED:
+            if inbox.payload != payload:
+                raise ValueError("Event identity was replayed with a different payload.")
             bed = Bed.objects.get(id=bed_uuid)
             return {"outcome": "already_processed", "bed_id": str(bed.id), "status": bed.status}
 
@@ -635,6 +641,39 @@ def consume_housekeeping_cleaning_completed_event(
                 ]
             )
             return {"outcome": "rejected", "reason": "invalid_bed_state", "status": bed.status}
+
+        from apps.housekeeping.models import BedCleaningStatus, CleaningTask, TaskStatus
+
+        task = (
+            CleaningTask.objects.select_for_update()
+            .select_related("department")
+            .filter(
+                id=task_uuid,
+                external_bed_id=bed.id,
+                source_event_id=str(request_uuid),
+            )
+            .first()
+        )
+        if (
+            task is None
+            or task.status != TaskStatus.VERIFIED
+            or task.bed_readiness_status != BedCleaningStatus.CLEANING_VERIFIED
+            or task.verified_at is None
+            or task.verified_by_id is None
+            or task.department.hospital_id != bed.hospital_id
+            or (bed.ward_id and task.department_id != bed.ward.department_id)
+            or bed.cleaning_request_event_id != request_uuid
+            or actor_user is None
+            or task.verified_by_id != actor_user.id
+            or payload.get("verified_at") != task.verified_at.isoformat()
+        ):
+            inbox.status = InboxStatus.REJECTED
+            inbox.reason_code = "approved_cleaning_task_required"
+            inbox.failure_reason = "A matching, in-scope, approved HSK task and verifier are required."
+            inbox.attempt_count += 1
+            inbox.last_attempt_at = now
+            inbox.save(update_fields=["status", "reason_code", "failure_reason", "attempt_count", "last_attempt_at"])
+            return {"outcome": "rejected", "reason": "approved_cleaning_task_required", "status": bed.status}
 
         prev_status = bed.status
         bed.status = BedStatus.AVAILABLE

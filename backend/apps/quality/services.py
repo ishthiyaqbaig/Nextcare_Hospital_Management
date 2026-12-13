@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -17,6 +18,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from apps.administration.models import Department, HospitalProfile
 from apps.administration.services import allocate_sequence_number
+from apps.assets.models import Asset
 from apps.audit.models import AuditOutcome
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
@@ -1376,6 +1378,21 @@ def report_incident(
         required_permissions=[("FR-QLT", "incident", PermissionAction.CREATE)],
         audit_resource_type="QualityIncident",
     )
+    if data.get("pending_external_module") == "FR-AST":
+        asset_ref = (data.get("external_reference_code") or "").strip()
+        asset_match = Q(asset_code__iexact=asset_ref) | Q(asset_tag_number__iexact=asset_ref)
+        with suppress(TypeError, ValueError):
+            asset_match |= Q(id=uuid.UUID(asset_ref))
+        asset = Asset.objects.filter(hospital=actor.hospital).filter(asset_match).first()
+        if asset is None or not asset.is_active:
+            raise NextCareApiError(
+                code="ASSET_REFERENCE_NOT_FOUND",
+                message="FR-AST incident references must identify an active asset in this hospital.",
+                status_code=404,
+            )
+        if not actor.is_hospital_scoped and asset.current_department_id != actor.department_id:
+            raise PermissionDenied("Cannot reference an asset outside the authorized department.")
+        data = {**data, "external_reference_code": asset.asset_code}
     cat = _resolve_category(
         hospital=actor.hospital,
         category_id=data["category_config_id"],

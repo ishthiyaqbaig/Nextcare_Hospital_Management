@@ -32,6 +32,15 @@ from apps.beds.models import (
     WardGenderPolicy,
     WardType,
 )
+from apps.housekeeping.models import (
+    AreaType as HskAreaType,
+)
+from apps.housekeeping.models import (
+    BedCleaningStatus,
+    CleaningCategory,
+    CleaningTask,
+    TaskStatus,
+)
 from apps.iam.models import (
     AccountState,
     IdentityType,
@@ -956,12 +965,52 @@ def test_housekeeping_integration_inbox_and_opd_admission_handoff():
 
     # Consume Developer D FR-HSK cleaning completed event idempotently
     hsk_event_id = str(uuid.uuid4())
+    cleaning_request_event_id = uuid.uuid4()
+    bed_1.cleaning_request_event_id = cleaning_request_event_id
+    bed_1.save(update_fields=["cleaning_request_event_id"])
+    cleaning_request_event_id = uuid.uuid4()
+    bed_1.cleaning_request_event_id = cleaning_request_event_id
+    bed_1.save(update_fields=["cleaning_request_event_id"])
+    verified_at = timezone.now()
+    hsk_category, _ = CleaningCategory.objects.get_or_create(
+        code="BED-CLEANING-TEST", defaults={"name": "Bed cleaning"}
+    )
+    hsk_task = CleaningTask.objects.create(
+        task_code=f"HSK-{uuid.uuid4().hex[:12]}",
+        category=hsk_category,
+        department=bed_1.ward.department,
+        area_type=HskAreaType.BED,
+        location_label=bed_1.bed_code,
+        external_bed_id=bed_1.id,
+        source_event_id=str(cleaning_request_event_id),
+        scheduled_at=verified_at,
+        status=TaskStatus.VERIFIED,
+        bed_readiness_status=BedCleaningStatus.CLEANING_VERIFIED,
+        verified_at=verified_at,
+        verified_by_id=env["nurse_user"].id,
+        created_by_id=env["nurse_user"].id,
+        updated_by_id=env["nurse_user"].id,
+    )
+    hsk_payload = {
+        "event_id": hsk_event_id,
+        "event_type": "hsk.bed_cleaning_completed.v1",
+        "source_module": "FR-HSK",
+        "cleaning_task_id": str(hsk_task.id),
+        "cleaning_request_event_id": str(cleaning_request_event_id),
+        "bed_id": str(bed_1.id),
+        "verified_at": verified_at.isoformat(),
+        "notes": "UV + terminal mopping completed",
+    }
+    rejected = consume_housekeeping_cleaning_completed_event(
+        payload={**hsk_payload, "event_id": str(uuid.uuid4()), "cleaning_task_id": str(uuid.uuid4())},
+        actor_user=env["nurse_user"],
+    )
+    assert rejected["outcome"] == "rejected"
+    bed_1.refresh_from_db()
+    assert bed_1.status == BedStatus.CLEANING_REQUIRED
+    assert bed_1.is_clean is False
     res1 = consume_housekeeping_cleaning_completed_event(
-        payload={
-            "event_id": hsk_event_id,
-            "bed_id": str(bed_1.id),
-            "notes": "UV + terminal mopping completed",
-        },
+        payload=hsk_payload,
         actor_user=env["nurse_user"],
     )
     assert res1["outcome"] == "processed"
@@ -976,10 +1025,15 @@ def test_housekeeping_integration_inbox_and_opd_admission_handoff():
 
     # Replay same event -> idempotent no-op
     res2 = consume_housekeeping_cleaning_completed_event(
-        payload={"event_id": hsk_event_id, "bed_id": str(bed_1.id)},
+        payload=hsk_payload,
         actor_user=env["nurse_user"],
     )
     assert res2["outcome"] == "already_processed"
+    with pytest.raises(ValueError, match="different payload"):
+        consume_housekeeping_cleaning_completed_event(
+            payload={**hsk_payload, "cleaning_task_id": str(uuid.uuid4())},
+            actor_user=env["nurse_user"],
+        )
 
     # OPD admission handoff visibility
     svc = ServiceCatalog.objects.filter(service_code="CONS-OPD-GEN").first()

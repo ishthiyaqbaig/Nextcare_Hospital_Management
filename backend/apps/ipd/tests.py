@@ -32,6 +32,15 @@ from apps.beds.models import (
 from apps.billing.models import BillingChargeRequest
 from apps.billing.services import consume_billing_charge_requested_event
 from apps.emr.models import ClinicalNote, NoteStatus, NoteType
+from apps.housekeeping.models import (
+    AreaType as HskAreaType,
+)
+from apps.housekeeping.models import (
+    BedCleaningStatus,
+    CleaningCategory,
+    CleaningTask,
+    TaskStatus,
+)
 from apps.iam.models import (
     AccountState,
     IdentityType,
@@ -1101,8 +1110,39 @@ def test_authorized_discharge_pdf_emr_bridge_and_bed_cleaning_cycle():
     assert re_adm_dirty.status_code == 409
 
     # Complete FR-HSK cleaning -> bed_1 becomes clean available again -> patient_2 can admit
+    verified_at = timezone.now()
+    cleaning_request_event_id = uuid.uuid4()
+    env["bed_1"].cleaning_request_event_id = cleaning_request_event_id
+    env["bed_1"].save(update_fields=["cleaning_request_event_id"])
+    hsk_category, _ = CleaningCategory.objects.get_or_create(
+        code="IPD-BED-CLEANING-TEST", defaults={"name": "Bed cleaning"}
+    )
+    hsk_task = CleaningTask.objects.create(
+        task_code=f"HSK-{uuid.uuid4().hex[:12]}",
+        category=hsk_category,
+        department=env["bed_1"].ward.department,
+        area_type=HskAreaType.BED,
+        location_label=env["bed_1"].bed_code,
+        external_bed_id=env["bed_1"].id,
+        source_event_id=str(cleaning_request_event_id),
+        scheduled_at=verified_at,
+        status=TaskStatus.VERIFIED,
+        bed_readiness_status=BedCleaningStatus.CLEANING_VERIFIED,
+        verified_at=verified_at,
+        verified_by_id=env["nurse_user"].id,
+        created_by_id=env["nurse_user"].id,
+        updated_by_id=env["nurse_user"].id,
+    )
     hsk_res = consume_housekeeping_cleaning_completed_event(
-        payload={"event_id": str(uuid.uuid4()), "bed_id": str(env["bed_1"].id)},
+        payload={
+            "event_id": str(uuid.uuid4()),
+            "event_type": "hsk.bed_cleaning_completed.v1",
+            "source_module": "FR-HSK",
+            "cleaning_task_id": str(hsk_task.id),
+            "cleaning_request_event_id": str(cleaning_request_event_id),
+            "bed_id": str(env["bed_1"].id),
+            "verified_at": verified_at.isoformat(),
+        },
         actor_user=env["nurse_user"],
     )
     assert hsk_res["outcome"] == "processed"

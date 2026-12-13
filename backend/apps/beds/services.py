@@ -244,6 +244,8 @@ def _emit_bed_outbox_cleaning_requested(
     occurred_at,
 ) -> None:
     event_id = uuid.uuid4()
+    bed.cleaning_request_event_id = event_id
+    bed.save(update_fields=["cleaning_request_event_id", "updated_at"])
     idem_key = f"bed-clean-req-{bed.id}-v{bed.version}-{event_id.hex[:8]}"
     outbox = IntegrationOutbox.objects.create(
         event_id=event_id,
@@ -252,6 +254,7 @@ def _emit_bed_outbox_cleaning_requested(
         aggregate_id=str(bed.id),
         payload={
             "event_id": str(event_id),
+            "cleaning_request_event_id": str(event_id),
             "source_module": "FR-BED",
             "bed_id": str(bed.id),
             "bed_code": bed.bed_code,

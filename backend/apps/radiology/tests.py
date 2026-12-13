@@ -46,3 +46,21 @@ def test_released_radiology_amendment_reopens_approval_lifecycle():
     transition.assert_called_once_with(
         report.order, to_status="reported", actor=actor, reason="report_amended"
     )
+
+
+def test_radiology_completion_and_release_follow_report_approval_lifecycle():
+    order = SimpleNamespace(status="in_progress", save=Mock())
+    manager = SimpleNamespace(get=Mock(return_value=order))
+    actor = object()
+    with (
+        patch.object(services.ImagingOrder.objects, "select_for_update", return_value=manager),
+        patch.object(services.ImagingOrderEvent.objects, "create") as create_event,
+        patch.object(services, "timezone") as clock,
+    ):
+        clock.now.return_value = object()
+        services.transition.__wrapped__(order, to_status="completed", actor=actor)
+        assert order.status == "completed"
+        services.transition.__wrapped__(order, to_status="reported", actor=actor)
+        services.transition.__wrapped__(order, to_status="approved", actor=actor)
+        services.transition.__wrapped__(order, to_status="released", actor=actor)
+    assert create_event.call_count == 4

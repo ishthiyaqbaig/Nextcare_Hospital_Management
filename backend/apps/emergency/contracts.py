@@ -54,6 +54,6 @@ FR_ER_REALTIME_CONTRACT = {
 
 FR_ER_PENDING_DEPENDENCY_GAPS = (
     "FR-AMB (Ambulance Dispatch / Pre-Hospital ETA feed): owned by Developer D, not yet implemented.",
-    "FR-MOR (Mortuary Handover for EXPIRED ER disposition): owned by Developer D, not yet implemented.",
+    "FR-MOR backend is available and enforces MRD clearance, but ER expired-disposition handoff is not yet connected.",
     "FR-INS / FR-MRD standalone workflows: ER currently exposes explicit billing-exception tracking and PatientIdentityMerge provenance.",
 )

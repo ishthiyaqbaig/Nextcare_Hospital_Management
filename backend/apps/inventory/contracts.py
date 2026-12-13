@@ -42,9 +42,9 @@ from .services import (
 )
 
 FR_INV_DEFERRED_DEPENDENCIES = (
-    "FR-PHM (Pharmacy Dispensing): apps.pharmacy is not installed on this branch; "
-    "INT-04A availability, FEFO reservation, dispensing issue, and reversal contracts are published in "
-    "apps.inventory.contracts ready for FR-PHM integration.",
+    "FR-PHM dispensing mutations remain deferred: the Pharmacy workspace is implemented in "
+    "apps.prescriptions.pharmacy, but finalized-prescription reservation and issue calls are not yet wired. "
+    "Authorized returns call reverse_pharmacy_issue_contract using the committed movement ID.",
     "FR-AST / FR-CSSD (Developer D): equipment maintenance spares and sterile pack cycle integration "
     "remain outside FR-INV scope.",
 )

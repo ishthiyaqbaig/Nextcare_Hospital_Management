@@ -3,7 +3,12 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.blood_bank.views import BloodBankQueueView, EncounterBloodRequestsView
 from apps.common.views import HealthCheckView, ReadinessCheckView
-from apps.prescriptions.pharmacy import PharmacyQueueView
+from apps.prescriptions.pharmacy import (
+    PharmacyDispenseHistoryView,
+    PharmacyDispenseReturnView,
+    PharmacyDispenseView,
+    PharmacyQueueView,
+)
 
 urlpatterns = [
     path(
@@ -43,6 +48,7 @@ urlpatterns = [
     path("api/v1/maternity/", include("apps.maternity.urls")),
     path("api/v1/website/", include("apps.website.urls")),
     path("api/v1/mrd/", include("apps.medical_records.urls")),
+    path("api/v1/mortuary/", include("apps.mortuary.urls")),
     path("api/v1/rural/", include("apps.rural_healthcare.urls")),
     path("api/v1/telemedicine/", include("apps.telemedicine.urls")),
     path("api/v1/insurance/", include("apps.insurance.urls")),
@@ -55,6 +61,21 @@ urlpatterns = [
     path("api/v1/nursing/", include("apps.nursing.urls")),
     path("api/v1/prescriptions/", include("apps.prescriptions.urls")),
     path("api/v1/pharmacy/queue/", PharmacyQueueView.as_view(), name="pharmacy-queue"),
+    path(
+        "api/v1/pharmacy/prescriptions/<uuid:prescription_id>/dispense/",
+        PharmacyDispenseView.as_view(),
+        name="pharmacy-prescription-dispense",
+    ),
+    path(
+        "api/v1/pharmacy/prescriptions/<uuid:prescription_id>/history/",
+        PharmacyDispenseHistoryView.as_view(),
+        name="pharmacy-prescription-dispense-history",
+    ),
+    path(
+        "api/v1/pharmacy/dispensations/<uuid:original_movement_id>/returns/",
+        PharmacyDispenseReturnView.as_view(),
+        name="pharmacy-dispense-return",
+    ),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/hr/", include("apps.hr.urls")),
     path("api/v1/lab/", include("apps.laboratory.urls")),

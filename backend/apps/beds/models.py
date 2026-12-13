@@ -239,6 +239,7 @@ class Bed(BaseUUIDModel):
     is_clean = models.BooleanField(default=True)
     is_isolation_bed = models.BooleanField(default=False)
     status_reason = models.CharField(max_length=300, blank=True, default="")
+    cleaning_request_event_id = models.UUIDField(null=True, blank=True, db_index=True)
     last_cleaned_at = models.DateTimeField(null=True, blank=True)
     last_cleaned_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -1,3 +1,4 @@
+import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -425,6 +426,35 @@ def transition_cleaning_task(
                 "bed_readiness_status": locked.bed_readiness_status,
             },
         )
+        if (
+            to_status == TaskStatus.VERIFIED
+            and locked.external_bed_id is not None
+            and locked.bed_readiness_status == BedCleaningStatus.CLEANING_VERIFIED
+        ):
+            from apps.beds.contracts import (
+                consume_housekeeping_cleaning_completed_event,
+            )
+
+            event_id = uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"hsk-bed-cleaning-verified:{locked.id}:{locked.verified_at.isoformat()}",
+            )
+            handoff = consume_housekeeping_cleaning_completed_event(
+                payload={
+                    "event_id": str(event_id),
+                    "event_type": "hsk.bed_cleaning_completed.v1",
+                    "source_module": "FR-HSK",
+                    "cleaning_task_id": str(locked.id),
+                    "bed_id": str(locked.external_bed_id),
+                    "cleaning_request_event_id": locked.source_event_id,
+                    "verified_at": locked.verified_at.isoformat(),
+                },
+                actor_user=actor,
+            )
+            if handoff.get("outcome") != "processed":
+                raise ValidationError(
+                    {"bed_handoff": handoff.get("reason", "Bed cleaning handoff was rejected.")}
+                )
     return locked
 
 

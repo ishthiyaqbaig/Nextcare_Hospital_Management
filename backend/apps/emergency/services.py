@@ -2732,6 +2732,10 @@ def execute_er_disposition(
             visit.updated_by = ctx.user
             visit.version += 1
             visit.save()
+            if dtype == ErDispositionType.EXPIRED:
+                from apps.mortuary.services import create_expired_er_handover
+
+                create_expired_er_handover(visit=visit, actor_user=ctx.user)
 
             record_audit_event(
                 request=request,

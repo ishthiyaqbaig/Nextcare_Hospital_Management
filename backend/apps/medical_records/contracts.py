@@ -28,9 +28,9 @@ FR_MRD_REALTIME_CONTRACT = {
 
 FR_MRD_PENDING_DEPENDENCY_GAPS = (
     "Developer A Secure Document Service (DocumentFile): apps.documents / DocumentFile storage and signed download service is not yet present in the repository; MRD scanned file binary uploads and non-null external document_file_id attachments fail closed with HTTP 424 DOCUMENT_SERVICE_UNAVAILABLE while metadata classification and validation remain enforced.",
-    "Developer D Mortuary Management (FR-MOR): apps.mortuary is owned by Developer D and not yet implemented; FR-MRD provides the pre-mortuary medical record & death-documentation clearance contract (MrdMortuaryClearance + get_mrd_clearance_for_patient_or_encounter) without implementing mortuary body receipt, cold-storage, or release workflows.",
+    "FR-MOR is implemented; mortuary release and handover check the FR-MRD clearance contract. MRD scanned file storage, external DocumentFile/COM outbox consumers, and patient identity merge execution remain separate dependencies.",
     "Patient Identity Merge Execution (FR-PAT / FR-MRD): PatientIdentityMerge schema exists on FR-PAT; FR-MRD surfaces active merge lineage on patient dossiers while segregated-duty merge execution workflows remain deferred pending joint A/B FR-MRD operational policy.",
-    "FR-MRD Integration Outbox Consumers: mrd.* events persist in IntegrationOutbox reliably inside the originating transaction; asynchronous Celery consumers for external DocumentFile/COM/FR-MOR subscribers remain deferred, so schedule_outbox_dispatch logs a non-fatal warning for unregistered mrd.* dispatchers without rolling back committed MRD state.",
+    "FR-MRD Integration Outbox Consumers: mrd.* events persist in IntegrationOutbox reliably inside the originating transaction; asynchronous Celery consumers for external DocumentFile/COM subscribers remain deferred, so schedule_outbox_dispatch logs a non-fatal warning for unregistered mrd.* dispatchers without rolling back committed MRD state.",
 )
 
 
@@ -40,7 +40,7 @@ def get_mrd_clearance_for_patient_or_encounter(
     encounter_id: uuid.UUID | None = None,
     admission_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    """Read-only MRD clearance contract consumed by Developer D's future FR-MOR module.
+    """Read-only MRD clearance contract consumed by the FR-MOR module.
 
     Always fails closed when no cleared MrdMortuaryClearance record exists so mortuary
     release/handover never proceeds without verified MRD death documentation & identity checks.
@@ -50,7 +50,7 @@ def get_mrd_clearance_for_patient_or_encounter(
     )
     if admission_id is not None:
         qs = qs.filter(admission_id=admission_id)
-    elif encounter_id is not None:
+    if encounter_id is not None:
         qs = qs.filter(encounter_id=encounter_id)
 
     clearance = qs.exclude(
