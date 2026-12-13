@@ -34,6 +34,7 @@ import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { InsuranceWorkspace } from "@/features/insurance/InsuranceWorkspace";
 import { BloodBankOverview } from "@/features/blood-bank/BloodBankOverview";
 import { BloodBankUnits } from "@/features/blood-bank/BloodBankUnits";
 import { BloodBankWorkflowDependencies } from "@/features/blood-bank/BloodBankWorkflowDependencies";
@@ -77,8 +78,9 @@ export function WorkspaceView({
   const uiLanguageIndex = useContext(PreferencesContext)?.lang ?? 0;
   const dashboardLanguage = (["en", "te", "hi", "ur"][uiLanguageIndex] ?? "en") as DashboardLanguage;
   let portal = findPortalBySlug(slug);
-  if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
-    portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  if (portal?.slug === "patient" && (!portal.tabs.includes("Laboratory Reports") || !portal.tabs.includes("Radiology Reports"))) {
+    const reportTabs = ["Laboratory Reports", "Radiology Reports"].filter((tab) => !portal!.tabs.includes(tab));
+    portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), ...reportTabs, ...portal.tabs.slice(5)] };
   }
   if (portal?.slug === "facilities" && !portal.tabs.includes("Ambulance")) {
     portal = { ...portal, tabs: [...portal.tabs, "Ambulance"] };
@@ -297,6 +299,8 @@ export function WorkspaceView({
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "radiology" ? (
         <RadiologyWorkspace activeTab={safeActiveTab} />
+      ) : portal.slug === "insurance" ? (
+        <InsuranceWorkspace activeTab={safeActiveTab} language={dashboardLanguage} onNavigateTab={setActiveTab} />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}

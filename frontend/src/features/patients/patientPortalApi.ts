@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
+import { isMockMode } from "@/services/mock/provider";
 
 export interface PatientPortalProfile {
   id: string;
@@ -147,6 +148,15 @@ export interface PatientPortalLabReport {
   results: PatientPortalLabResult[];
 }
 
+export interface PatientPortalRadiologyReport {
+  id: string;
+  report_number: string;
+  order_number: string;
+  procedure: string;
+  modality: string;
+  released_at: string;
+  version: number;
+}
 export interface PatientPortalInvoiceItem {
   id: string;
   line_number: number;
@@ -220,7 +230,30 @@ async function listPaginated<T>(path: string, page = 1): Promise<PaginatedResult
   };
 }
 
+function makeDemoPdf(): Blob {
+  const stream = "BT /F1 14 Tf 50 740 Td (NextCare demo document - no patient report data) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => { offsets.push(pdf.length); pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new Blob([pdf], { type: "application/pdf" });
+}
+
 async function downloadProtectedPdf(relativePath: string, download = true): Promise<Blob> {
+  if (isMockMode) {
+    await apiRequest<{ allowed: boolean }>(relativePath);
+    return makeDemoPdf();
+  }
   const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
   const qs = download ? "?download=1" : "";
   const response = await fetch(`${base}${relativePath}${qs}`, {
@@ -316,6 +349,10 @@ export function listPatientPortalPrescriptions(page = 1) {
   return listPaginated<PatientPortalPrescription>("/patient/prescriptions/", page);
 }
 
+export function listPatientPortalRadiologyReports(page = 1) {
+  return listPaginated<PatientPortalRadiologyReport>("/patient/radiology-reports/", page);
+}
+
 export function listPatientPortalLabReports(page = 1) {
   return listPaginated<PatientPortalLabReport>("/patient/lab-reports/", page);
 }
@@ -342,4 +379,8 @@ export function downloadPatientInvoicePdf(invoiceId: string, download = true) {
 
 export function downloadPatientPaymentPdf(paymentId: string, download = true) {
   return downloadProtectedPdf(`/patient/payments/${paymentId}/pdf/`, download);
+}
+
+export function downloadPatientRadiologyReportPdf(reportId: string, download = true) {
+  return downloadProtectedPdf(`/patient/radiology-reports/${encodeURIComponent(reportId)}/pdf/`, download);
 }

@@ -368,6 +368,8 @@ export function getCoreText(lang: DashboardLanguage, key: CoreStringKey): string
 export function getPortalDisplayName(slug: string, fallbackName: string, lang: DashboardLanguage): string {
   if (slug === "blood-bank" && lang === "hi") return "रक्त बैंक";
   if (slug === "blood-bank" && lang === "ur") return "بلڈ بینک";
+  if (slug === "insurance" && lang === "hi") return "बीमा";
+  if (slug === "insurance" && lang === "ur") return "انشورنس";
   const entry = PORTAL_TRANSLATIONS[slug];
   if (!entry) return fallbackName;
   if (lang === "te") return entry.teName;
@@ -383,6 +385,8 @@ export function getPortalDisplayTagline(
 ): string {
   if (slug === "blood-bank" && lang === "hi") return "रक्त अनुरोध और स्थिति";
   if (slug === "blood-bank" && lang === "ur") return "خون کی درخواستیں اور صورتحال";
+  if (slug === "insurance" && lang === "hi") return "दावे और योजनाएँ";
+  if (slug === "insurance" && lang === "ur") return "کلیمز اور اسکیمیں";
   const entry = PORTAL_TRANSLATIONS[slug];
   if (!entry) return fallbackTagline;
   if (lang === "te") return entry.teTagline;
@@ -396,6 +400,10 @@ export function getTabDisplayLabel(tabKey: string, lang: DashboardLanguage): str
   if (lang === "hi" && tabKey === "Units") return "इकाइयाँ";
   if (lang === "ur" && tabKey === "Requests") return "درخواستیں";
   if (lang === "ur" && tabKey === "Units") return "یونٹس";
+  if (lang === "hi" && tabKey === "Claims") return "दावे";
+  if (lang === "hi" && tabKey === "Authorizations") return "पूर्व-अनुमतियाँ";
+  if (lang === "ur" && tabKey === "Claims") return "کلیمز";
+  if (lang === "ur" && tabKey === "Authorizations") return "پیشگی منظوری";
   const entry = TAB_TRANSLATIONS[tabKey];
   if (!entry) return tabKey;
   return entry[lang] ?? entry.en;

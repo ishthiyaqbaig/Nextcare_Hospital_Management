@@ -134,6 +134,10 @@ describe("PatientPortalWorkspace", () => {
       items: [],
       totalCount: 0,
     });
+    vi.spyOn(api, "listPatientPortalRadiologyReports").mockResolvedValue({
+      items: [],
+      totalCount: 0,
+    });
     vi.spyOn(api, "listPatientPortalInvoices").mockResolvedValue({
       items: [
         {
@@ -213,6 +217,21 @@ describe("PatientPortalWorkspace", () => {
     await waitFor(() => {
       expect(paySpy).toHaveBeenCalledWith("pay-1", true);
     });
+  });
+
+  it("shows released radiology reports and downloads through the patient-scoped handler", async () => {
+    vi.mocked(api.listPatientPortalRadiologyReports).mockResolvedValue({
+      items: [{ id: "rad-1", report_number: "RAD-DEMO-1001", order_number: "RAD-ORDER-DEMO-1001", procedure: "Demo chest imaging", modality: "X-ray", released_at: "2026-12-12T05:30:00Z", version: 1 }],
+      totalCount: 1,
+    });
+    const download = vi.spyOn(api, "downloadPatientRadiologyReportPdf").mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+    vi.spyOn(paymentUtils, "triggerBlobDownload").mockImplementation(() => {});
+
+    renderTab("Radiology Reports");
+    expect(await screen.findByText("RAD-DEMO-1001")).toBeInTheDocument();
+    expect(screen.getByText("Demo chest imaging · X-ray")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    await waitFor(() => expect(download).toHaveBeenCalledWith("rad-1", true));
   });
 
   it("loads older finalized prescriptions through the patient-scoped API", async () => {

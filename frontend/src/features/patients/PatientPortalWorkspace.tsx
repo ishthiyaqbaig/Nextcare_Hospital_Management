@@ -30,6 +30,7 @@ import {
   createPatientAppointmentIdempotencyKey,
   downloadPatientInvoicePdf,
   downloadPatientLabReportPdf,
+  downloadPatientRadiologyReportPdf,
   downloadPatientPaymentPdf,
   downloadPatientPrescriptionPdf,
   getPatientPortalAvailability,
@@ -38,6 +39,7 @@ import {
   listPatientPortalDoctors,
   listPatientPortalInvoices,
   listPatientPortalLabReports,
+  listPatientPortalRadiologyReports,
   listPatientPortalPayments,
   listPatientPortalPrescriptions,
   listPatientPortalQueueStatus,
@@ -47,6 +49,7 @@ import {
   type PatientPortalDoctorOption,
   type PatientPortalInvoice,
   type PatientPortalLabReport,
+  type PatientPortalRadiologyReport,
   type PatientPortalOverview,
   type PatientPortalPayment,
   type PatientPortalPrescription,
@@ -125,7 +128,7 @@ const TEXT = {
     publicSiteLink: "Visit Public Hospital Website",
     unavailableNoticeTitle: "Services Handled at Hospital Counters",
     unavailableNoticeBody:
-      "Online payments, radiology downloads, and inpatient records are handled through hospital counters until enabled for online access. Appointment booking requests and released laboratory reports are available in your portal.",
+      "Online payments and inpatient records are handled through hospital counters until enabled for online access. Appointment booking requests and released laboratory and radiology reports are available in your portal.",
     notRecorded: "Not recorded",
   },
   te: {
@@ -199,7 +202,7 @@ const TEXT = {
     publicSiteLink: "ఆసుపత్రి పబ్లిక్ వెబ్‌సైట్ చూడండి",
     unavailableNoticeTitle: "ఆసుపత్రి కౌంటర్లలో అందించే సేవలు",
     unavailableNoticeBody:
-      "ఆన్‌లైన్ చెల్లింపులు, రేడియాలజీ డౌన్‌లోడ్‌లు మరియు ఇన్‌పేషెంట్ రికార్డులు ప్రస్తుతం ఆసుపత్రి కౌంటర్ల ద్వారా నిర్వహించబడుతున్నాయి. అపాయింట్‌మెంట్ అభ్యర్థనలు మరియు విడుదలైన ల్యాబ్ నివేదికలు పోర్టల్‌లో అందుబాటులో ఉన్నాయి.",
+      "ఆన్‌లైన్ చెల్లింపులు మరియు ఇన్‌పేషెంట్ రికార్డులు ప్రస్తుతం ఆసుపత్రి కౌంటర్ల ద్వారా నిర్వహించబడుతున్నాయి. అపాయింట్‌మెంట్ అభ్యర్థనలు మరియు విడుదలైన ల్యాబ్, రేడియాలజీ నివేదికలు పోర్టల్‌లో అందుబాటులో ఉన్నాయి.",
     notRecorded: "నమోదు కాలేదు",
   },
 };
@@ -244,6 +247,7 @@ export function PatientPortalWorkspace({
   const [queueTokens, setQueueTokens] = useState<PatientPortalQueueToken[] | null>(null);
   const [prescriptions, setPrescriptions] = useState<PatientPortalPrescription[] | null>(null);
   const [labReports, setLabReports] = useState<PatientPortalLabReport[] | null>(null);
+  const [radiologyReports, setRadiologyReports] = useState<PatientPortalRadiologyReport[] | null>(null);
   const [prescriptionPage, setPrescriptionPage] = useState(1);
   const [prescriptionCount, setPrescriptionCount] = useState(0);
   const [prescriptionLoading, setPrescriptionLoading] = useState(false);
@@ -275,12 +279,13 @@ export function PatientPortalWorkspace({
     setLoading(true);
     setError(null);
     try {
-      const [ov, appts, qTokens, rxs, labs, invs, pays] = await Promise.all([
+      const [ov, appts, qTokens, rxs, labs, radiology, invs, pays] = await Promise.all([
         getPatientPortalOverview(),
         listPatientPortalAppointments(1),
         listPatientPortalQueueStatus(1),
         listPatientPortalPrescriptions(1),
         listPatientPortalLabReports(1),
+        listPatientPortalRadiologyReports(1),
         listPatientPortalInvoices(1),
         listPatientPortalPayments(1),
       ]);
@@ -289,6 +294,7 @@ export function PatientPortalWorkspace({
       setQueueTokens(qTokens.items);
       setPrescriptions(rxs.items);
       setLabReports(labs.items);
+      setRadiologyReports(radiology.items);
       setPrescriptionPage(1);
       setPrescriptionCount(rxs.totalCount);
       setInvoices(invs.items);
@@ -1090,6 +1096,44 @@ export function PatientPortalWorkspace({
                       </tbody>
                     </table>
                   </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {activeTab === "Radiology Reports" && (
+        <Card className="space-y-4 p-6">
+          <h2 className="text-lg font-bold text-ink flex items-center gap-2">
+            <FileText className="h-5 w-5 text-primary" aria-hidden="true" />
+            {lang === "te" ? "రేడియాలజీ నివేదికలు" : "Radiology Reports"}
+          </h2>
+          {loading ? (
+            <LoadingState message={t.loading} />
+          ) : !radiologyReports || radiologyReports.length === 0 ? (
+            <EmptyState
+              title={lang === "te" ? "రేడియాలజీ నివేదికలు" : "Radiology Reports"}
+              description={lang === "te" ? "విడుదలైన రేడియాలజీ నివేదికలు అందుబాటులో లేవు." : "No released radiology reports are available."}
+            />
+          ) : (
+            <div className="space-y-3">
+              {radiologyReports.map((report) => (
+                <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas p-4">
+                  <div>
+                    <div className="font-mono text-sm font-bold text-ink">{report.report_number}</div>
+                    <div className="text-sm text-muted">{report.procedure} · {report.modality}</div>
+                    <div className="text-xs text-muted">{lang === "te" ? "ఆర్డర్" : "Order"} {report.order_number} · {lang === "te" ? "విడుదల చేసినవి" : "Released"} {new Date(report.released_at).toLocaleString(lang === "te" ? "te-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" })}</div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={downloadingId === report.id}
+                    onClick={() => void handleDownloadPdf(report.id, `${report.report_number}.pdf`, () => downloadPatientRadiologyReportPdf(report.id, true))}
+                  >
+                    <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                    {downloadingId === report.id ? t.downloading : t.downloadPdf}
+                  </Button>
                 </div>
               ))}
             </div>
