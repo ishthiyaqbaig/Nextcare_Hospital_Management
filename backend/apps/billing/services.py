@@ -43,6 +43,7 @@ logger = logging.getLogger("nextcare.billing")
 STRICT_CHARGE_KEY_RE = re.compile(r"\A[a-z0-9][a-z0-9._:-]*\Z")
 QUANTITY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,3})?\Z")
 MONEY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,2})?\Z")
+MAX_CHARGE_AMOUNT = Decimal("999999999999.99")
 
 BILLING_CONSUMER_NAME = "FR-BIL"
 TRANSIENT_PG_SQLSTATES = frozenset({"40001", "40P01"})
@@ -229,7 +230,12 @@ def _parse_uuid_str(value: Any, *, field_name: str, required: bool = True) -> uu
 
 
 def _parse_money_str(
-    value: Any, *, field_name: str, required: bool = True, allow_none: bool = False
+    value: Any,
+    *,
+    field_name: str,
+    required: bool = True,
+    allow_none: bool = False,
+    max_integer_digits: int | None = None,
 ) -> Decimal | None:
     if value is None:
         if allow_none and not required:
@@ -247,7 +253,17 @@ def _parse_money_str(
             http_status=400,
             field_errors={field_name: ["Invalid monetary string format."]},
         )
-    return Decimal(value).quantize(Decimal("0.01"))
+    integer_part = value.partition(".")[0].lstrip("0")
+    if max_integer_digits is not None and len(integer_part) > max_integer_digits:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} exceeds the supported monetary precision.",
+            http_status=400,
+            field_errors={field_name: ["Exceeds the supported monetary precision."]},
+        )
+    # Decimal(string) preserves exact input without applying the process-wide
+    # decimal context. The producer unit_price is informational and is ignored.
+    return Decimal(value)
 
 
 def _parse_iso_datetime(value: Any, *, field_name: str) -> datetime:
@@ -355,6 +371,14 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
             http_status=400,
             field_errors={"quantity": ["Invalid decimal string format."]},
         )
+    quantity_integer = raw_qty.partition(".")[0].lstrip("0")
+    if len(quantity_integer) > 9:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="quantity exceeds the supported billing precision.",
+            http_status=400,
+            field_errors={"quantity": ["Exceeds the supported billing precision."]},
+        )
     quantity = Decimal(raw_qty).quantize(Decimal("0.001"))
     if quantity <= Decimal("0.000"):
         raise ConsumerRejectionError(
@@ -379,6 +403,7 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
         field_name="discount_amount",
         required=True,
         allow_none=False,
+        max_integer_digits=12,
     )
 
     tax_code = payload.get("tax_code")
@@ -669,6 +694,17 @@ def _compute_amounts(
     *, quantity: Decimal, unit_price: Decimal, discount_amount: Decimal
 ) -> tuple[Decimal, Decimal]:
     gross = (quantity * unit_price).quantize(Decimal("0.01"))
+    if gross > MAX_CHARGE_AMOUNT:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="Calculated charge exceeds the supported billing precision.",
+            http_status=400,
+            field_errors={
+                "quantity": [
+                    "Calculated charge exceeds the supported billing precision."
+                ]
+            },
+        )
     if discount_amount > gross:
         raise ConsumerRejectionError(
             reason_code="VALIDATION_ERROR",

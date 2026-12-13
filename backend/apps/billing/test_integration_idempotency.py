@@ -175,6 +175,44 @@ def test_charge_key_strict_acceptance_and_rejections():
 
 
 @pytest.mark.django_db
+def test_charge_event_rejects_values_outside_billing_decimal_field_precision():
+    _seed_service_and_tariff(service_code="PRECISION-QTY", unit_price=Decimal("1.00"))
+    quantity_payload = _build_payload(
+        service_code="PRECISION-QTY", quantity="1000000000.000"
+    )
+    quantity_overflow = consume_billing_charge_requested_event(quantity_payload)
+    assert quantity_overflow.status == "rejected"
+    assert quantity_overflow.reason_code == "VALIDATION_ERROR"
+
+    _seed_service_and_tariff(
+        service_code="PRECISION-DISCOUNT", unit_price=Decimal("1.00")
+    )
+    discount_payload = _build_payload(
+        service_code="PRECISION-DISCOUNT",
+        discount_amount="1000000000000.00",
+    )
+    discount_overflow = consume_billing_charge_requested_event(discount_payload)
+    assert discount_overflow.status == "rejected"
+    assert discount_overflow.reason_code == "VALIDATION_ERROR"
+
+    _seed_service_and_tariff(
+        service_code="PRECISION-GROSS", unit_price=Decimal("999999999999.99")
+    )
+    gross_payload = _build_payload(service_code="PRECISION-GROSS", quantity="2.000")
+    gross_overflow = consume_billing_charge_requested_event(gross_payload)
+    assert gross_overflow.status == "rejected"
+    assert gross_overflow.reason_code == "VALIDATION_ERROR"
+    tested_source_ids = [
+        quantity_payload["source_record_id"],
+        discount_payload["source_record_id"],
+        gross_payload["source_record_id"],
+    ]
+    assert not BillingChargeRequest.objects.filter(
+        source_record_id__in=tested_source_ids
+    ).exists()
+
+
+@pytest.mark.django_db
 def test_db_check_constraint_blocks_unconditional_default_or_invalid_charge_key():
     service, tariff = _seed_service_and_tariff(
         service_code="DB-CK-SVC", unit_price=Decimal("100.00")
