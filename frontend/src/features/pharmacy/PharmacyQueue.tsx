@@ -9,6 +9,7 @@ import {
   extractRxApiError,
   getPharmacyDispenseHistoryApi,
   listPrescriptionsApi,
+  returnPharmacyDispenseApi,
   type PharmacyDispenseHistory,
 } from "@/features/prescriptions/api";
 import type { PrescriptionRecord } from "@/features/prescriptions/types";
@@ -32,6 +33,10 @@ export function PharmacyQueue({
   const [dispensingItemId, setDispensingItemId] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, string>>({});
+  const [returnReasons, setReturnReasons] = useState<Record<string, string>>({});
+  const [returnDispositions, setReturnDispositions] = useState<Record<string, "restock" | "quarantine" | "dispose">>({});
+  const [returningMovementId, setReturningMovementId] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -100,6 +105,26 @@ export function PharmacyQueue({
     }
   };
 
+  const returnDispense = async (movementId: string, quantity: string, disposition: "restock" | "quarantine" | "dispose") => {
+    const reason = returnReasons[movementId]?.trim() ?? "";
+    if (!quantity || Number(quantity) <= 0 || !reason) {
+      setActionError("Enter a positive return quantity and a reason.");
+      return;
+    }
+    setReturningMovementId(movementId);
+    setActionError("");
+    setActionMessage("");
+    try {
+      const result = await returnPharmacyDispenseApi(movementId, { quantity, disposition, reason }, createRxIdempotencyKey("pharmacy-return"));
+      setActionMessage(`Recorded ${quantity} returned (${result.return_number}) with ${result.disposition} disposition. Inventory and audit records were updated by the backend.`);
+      if (selectedId) setHistory(await getPharmacyDispenseHistoryApi(selectedId));
+    } catch (error) {
+      setActionError(extractRxApiError(error, "The pharmacy return could not be completed."));
+    } finally {
+      setReturningMovementId("");
+    }
+  };
+
   if (failed) return <ErrorState message="Could not load prescriptions for the pharmacy queue." />;
   if (!rows) return <LoadingState message="Loading pharmacy prescriptions..." />;
 
@@ -147,7 +172,15 @@ export function PharmacyQueue({
             <p className="text-sm text-muted">Prescribed {item.quantity ?? "—"} · Issued {alreadyDispensed.toFixed(3)} · Remaining {remaining.toFixed(3)}</p>
           </div>
           <p className="text-sm text-muted">{item.instructions || "No additional instructions."}</p>
-          {history?.dispenses.filter((movement) => movement.prescription_item_id === item.id).map((movement) => <p className="text-xs text-muted" key={movement.movement_id}>Batch {movement.batch_number} · {movement.quantity} issued · {movement.movement_number}</p>)}
+          {history?.dispenses.filter((movement) => movement.prescription_item_id === item.id).map((movement) => <div className="space-y-2 rounded-lg border border-line p-3" key={movement.movement_id}>
+            <p className="text-xs text-muted">Batch {movement.batch_number} · {movement.quantity} issued · {movement.movement_number}</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-xs font-medium text-ink">Return quantity<input aria-label={`Return quantity for ${movement.movement_number}`} type="number" min="0.001" max={movement.quantity} step="0.001" value={returnQuantities[movement.movement_id] ?? movement.quantity} onChange={(event) => setReturnQuantities((current) => ({ ...current, [movement.movement_id]: event.target.value }))} className="mt-1 block w-32 rounded-lg border border-line bg-canvas px-2 py-1.5 text-ink" disabled={returningMovementId !== ""} /></label>
+              <label className="text-xs font-medium text-ink">Disposition<select aria-label={`Return disposition for ${movement.movement_number}`} className="mt-1 block rounded-lg border border-line bg-canvas px-2 py-1.5 text-ink" value={returnDispositions[movement.movement_id] ?? "quarantine"} onChange={(event) => { const value = event.target.value; if (value === "restock" || value === "quarantine" || value === "dispose") setReturnDispositions((current) => ({ ...current, [movement.movement_id]: value })); }} disabled={returningMovementId !== ""}><option value="quarantine">Quarantine</option><option value="restock">Restock</option><option value="dispose">Dispose</option></select></label>
+              <label className="min-w-40 flex-1 text-xs font-medium text-ink">Return reason<input aria-label={`Return reason for ${movement.movement_number}`} value={returnReasons[movement.movement_id] ?? ""} onChange={(event) => setReturnReasons((current) => ({ ...current, [movement.movement_id]: event.target.value }))} className="mt-1 block w-full rounded-lg border border-line bg-canvas px-2 py-1.5 text-ink" disabled={returningMovementId !== ""} /></label>
+              <Button type="button" variant="secondary" disabled={returningMovementId !== ""} onClick={() => void returnDispense(movement.movement_id, returnQuantities[movement.movement_id] ?? movement.quantity, returnDispositions[movement.movement_id] ?? "quarantine")}>{returningMovementId === movement.movement_id ? "Recording return…" : "Record return"}</Button>
+            </div>
+          </div>)}
           {nonDispensable ? <p className="text-sm text-amber-900">This item has no eligible formulary quantity and cannot be issued through the inventory workflow.</p> : <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm font-medium text-ink">Quantity to dispense<input aria-label={`Quantity for ${item.medicine_name_snapshot}`} type="number" min="0.001" max={remaining} step="0.001" value={quantities[item.id] ?? (remaining > 0 ? remaining.toString() : "")} onChange={(event) => setQuantities((current) => ({ ...current, [item.id]: event.target.value }))} className="mt-1 block w-40 rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink" disabled={!history || historyFailed || remaining <= 0 || dispensingItemId !== ""} /></label>
             <Button type="button" disabled={!history || historyFailed || remaining <= 0 || dispensingItemId !== ""} onClick={() => void dispenseItem(selected, item.id)}>{dispensingItemId === item.id ? "Recording issue…" : "Confirm dispense"}</Button>

@@ -4,6 +4,7 @@ import {
   dispensePrescriptionItemApi,
   getPharmacyDispenseHistoryApi,
   listPrescriptionsApi,
+  returnPharmacyDispenseApi,
 } from "@/features/prescriptions/api";
 import type { PrescriptionRecord } from "@/features/prescriptions/types";
 import { PharmacyQueue } from "./PharmacyQueue";
@@ -15,6 +16,7 @@ vi.mock("@/features/prescriptions/api", async (importOriginal) => {
     listPrescriptionsApi: vi.fn(),
     dispensePrescriptionItemApi: vi.fn(),
     getPharmacyDispenseHistoryApi: vi.fn(),
+    returnPharmacyDispenseApi: vi.fn(),
   };
 });
 
@@ -144,4 +146,26 @@ it("surfaces missing backend prerequisites and does not claim stock was issued",
   fireEvent.click(await screen.findByRole("button", { name: "Confirm dispense" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("An active pharmacy store is assigned to this department.");
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("records an idempotent return against an issued movement with an explicit disposition", async () => {
+  vi.mocked(listPrescriptionsApi).mockResolvedValue({ items: [prescription], totalCount: 1 });
+  vi.mocked(getPharmacyDispenseHistoryApi).mockResolvedValue({
+    prescription_id: "rx-1",
+    prescription_number: "RX-DEMO-1",
+    dispenses: [{ movement_id: "movement-1", movement_number: "MOV-1", prescription_item_id: "item-1", item_code: "MED-1", item_name: "Paracetamol", batch_number: "BATCH-1", quantity: "4.000", occurred_at: "2026-12-14T09:30:00+05:30" }],
+  });
+  vi.mocked(returnPharmacyDispenseApi).mockResolvedValue({ return_id: "return-1", return_number: "INVRET-1", movement_number: "MOV-2", disposition: "quarantine" });
+
+  render(<PharmacyQueue language="en" onOpenPrescriptions={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /RX-DEMO-1/i }));
+  fireEvent.change(await screen.findByLabelText("Return reason for MOV-1"), { target: { value: "Package seal damaged" } });
+  fireEvent.click(screen.getByRole("button", { name: "Record return" }));
+
+  await waitFor(() => expect(returnPharmacyDispenseApi).toHaveBeenCalledWith(
+    "movement-1",
+    { quantity: "4.000", disposition: "quarantine", reason: "Package seal damaged" },
+    expect.stringMatching(/^pharmacy-return-/),
+  ));
+  expect(await screen.findByRole("status")).toHaveTextContent(/INVRET-1.*quarantine/);
 });

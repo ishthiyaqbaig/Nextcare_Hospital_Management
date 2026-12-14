@@ -142,6 +142,13 @@ export interface PharmacyDispenseHistory {
   }>;
 }
 
+export interface PharmacyReturnResult {
+  return_id: string;
+  return_number: string;
+  movement_number: string;
+  disposition: "restock" | "quarantine" | "dispose";
+}
+
 export async function dispensePrescriptionItemApi(
   prescriptionId: string,
   itemId: string,
@@ -164,6 +171,18 @@ export async function getPharmacyDispenseHistoryApi(
 ): Promise<PharmacyDispenseHistory> {
   const res = await apiRequest<PharmacyDispenseHistory>(
     `/pharmacy/prescriptions/${prescriptionId}/history/`,
+  );
+  return res.data;
+}
+
+export async function returnPharmacyDispenseApi(
+  movementId: string,
+  payload: { quantity: string; disposition: PharmacyReturnResult["disposition"]; reason: string },
+  idempotencyKey: string,
+): Promise<PharmacyReturnResult> {
+  const res = await apiRequest<PharmacyReturnResult>(
+    `/pharmacy/dispensations/${movementId}/returns/`,
+    { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body: JSON.stringify(payload) },
   );
   return res.data;
 }

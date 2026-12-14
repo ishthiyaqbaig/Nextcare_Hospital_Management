@@ -447,7 +447,7 @@ describe("module dashboard access", () => {
     await screen.findByText("Record delivery outcome completed (delivery-uuid).");
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/maternity/episodes/episode-uuid/labour-delivery/", {
       method: "POST",
-      body: JSON.stringify({ labour_onset_type: "spontaneous", delivery_mode: "normal_vaginal", delivery_completed_at: "2026-12-14T14:30", maternal_outcome: "stable", estimated_blood_loss_ml: 350 }),
+      body: JSON.stringify({ labour_onset_type: "spontaneous", delivery_mode: "normal_vaginal", delivery_completed_at: "2026-12-14T14:30", maternal_outcome: "stable", estimated_blood_loss_ml: 350, placenta_delivered_complete: false }),
     }));
   });
 
