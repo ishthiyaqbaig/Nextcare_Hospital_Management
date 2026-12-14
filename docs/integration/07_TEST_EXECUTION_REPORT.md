@@ -3,7 +3,7 @@
 ## Environment
 
 - Worktree: `C:\Users\ishth\.codex\worktrees\full-stack-integration\Nextcare`
-- Branch under development: `codex/full-stack-integration`, based on pushed integration commit `1dd0b5dc9c752b33c4030de066d04062e13cb196` on `integration/full-stack-44-modules`. CI run `49297663365` was in progress at the last successful status poll; a final status check could not resolve `api.github.com` from this environment.
+- Branch under development: `codex/full-stack-integration`. Integration commits `9d77996` and `4f4dc60` were pushed to `integration/full-stack-44-modules`; `git ls-remote` verified the remote ref at `4f4dc60`. CI status could not be verified: the GitHub CLI is unavailable and the unauthenticated commit-check API returned 404.
 - Existing isolated Compose project: `nextcare-codex-integration`; existing `api-web`, PostgreSQL and Redis services reused. The `api-web` image and same service were rebuilt in place; no additional service/container was added.
 - PostgreSQL inventory after verification: `nextcare_dev` and standard `postgres`. A temporary `test_nextcare_dev` was created and removed for pytest. The application `nextcare_dev` had no application tables before repository migrations and was not used for destructive test execution; it is not the user's local `D:\Nextcare` database.
 - Synthetic seeding used `seed_demo --skip-public-website`. Website page and settings tables remain empty. Existing seeded-account passwords are preserved by default; transient E2E credentials were set only for synthetic users inside the isolated database and were not printed or committed.
