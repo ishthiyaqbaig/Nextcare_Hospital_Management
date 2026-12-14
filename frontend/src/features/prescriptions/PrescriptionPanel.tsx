@@ -2006,12 +2006,6 @@ export function PrescriptionPanel({
             </table>
           </div>
 
-          <div className="rounded-lg bg-canvas p-3 text-sm">
-            <span className="text-xs font-semibold uppercase text-muted block mb-1">
-              {t.generalInstructions}
-            </span>
-            <p className="text-ink">{selectedRx.clinical_instructions || "—"}</p>
-          </div>
         </Card>
       )}
 

@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { useEffect } from "react";
 
 import { Topbar } from "@/components/shared/Topbar";
 import { AuthProvider } from "@/features/iam/AuthContext";
@@ -6,57 +7,80 @@ import { useAuth } from "@/features/iam/authContextHelpers";
 import { PortalGateway } from "@/features/iam/PortalGateway";
 import { PortalLogin } from "@/features/iam/PortalLogin";
 import { WorkspaceView } from "@/features/iam/WorkspaceView";
-import { apiRequest } from "@/lib/api/client";
+import { PhoneBooking } from "@/app/PhoneBooking";
+import { PublicCare } from "@/app/PublicCare";
+import { PreferencesProvider } from "@/app/preferences";
+import { usePreferences } from "@/app/usePreferences";
+import type { PreferredLanguage } from "@/features/patients/types";
 import { I18nProvider, useI18n } from "@/lib/i18n/translations";
 import { ThemeProvider, useTheme } from "@/lib/theme/ThemeProvider";
 
-import { PhoneBooking } from "./PhoneBooking";
-import { PublicCare } from "./PublicCare";
-
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  return (await apiRequest<T>(path, init)).data;
-}
-
-function ShellRoutes() {
+function RoutedApplication() {
+  const { lang, setLang } = usePreferences();
   const { user, logout } = useAuth();
-  const { language, toggleLanguage, t } = useI18n();
+  const { language, setLanguage, t } = useI18n();
   const { preference, setPreference } = useTheme();
+  const location = useLocation();
+  const preferredLanguage: PreferredLanguage = lang === 1 ? "te" : "en";
+  const isPublicRoute = location.pathname === "/" || location.pathname === "/public";
+  const toggleLanguage = () => {
+    const nextLanguage = lang === 0 ? 1 : 0;
+    setLang(nextLanguage);
+    setLanguage(nextLanguage === 0 ? "en" : "te");
+  };
+  useEffect(() => {
+    if (lang < 2) setLanguage(lang === 1 ? "te" : "en");
+  }, [lang, setLanguage]);
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
-      <Topbar language={language} onToggleLanguage={toggleLanguage}
+      {!isPublicRoute && <Topbar
+        language={language}
+        onToggleLanguage={toggleLanguage}
         dark={preference === "dark"}
         onToggleTheme={() => setPreference(preference === "dark" ? "light" : "dark")}
-        authenticatedUserName={user?.full_name || null} onLogout={logout} />
+        authenticatedUserName={user?.full_name || null}
+        onLogout={logout}
+      />}
       <Routes>
-        <Route path="/gateway" element={<PortalGateway language={language} />} />
+        <Route path="/" element={<PublicCare />} />
+        <Route path="/public" element={<PublicCare />} />
+        <Route path="/login" element={<PortalLogin />} />
         <Route path="/login/:slug" element={<PortalLogin />} />
-        <Route path="/portal/:slug" element={<WorkspaceView language={language} />} />
+        <Route path="/staff-login" element={<PortalLogin />} />
+        <Route path="/gateway" element={<PortalGateway language={language} />} />
         <Route path="/phone-booking" element={<PhoneBooking />} />
-        <Route path="*" element={<Navigate to="/gateway" replace />} />
+        <Route path="/portal/:slug/modules/:moduleId" element={<WorkspaceView language={preferredLanguage} />} />
+        <Route path="/portal/:slug/modules" element={<WorkspaceView language={preferredLanguage} />} />
+        <Route path="/portal/:slug/consultation/:encounterId" element={<WorkspaceView language={preferredLanguage} />} />
+        <Route path="/portal/:slug/patients/:patientProfileId" element={<WorkspaceView language={preferredLanguage} />} />
+        <Route path="/portal/:slug" element={<WorkspaceView language={preferredLanguage} />} />
+        <Route path="/workspace/:slug" element={<LegacyWorkspaceRedirect />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <footer className="border-t border-line py-4 text-center text-xs text-muted">{t("footerCopy")}</footer>
+      {!isPublicRoute && <footer className="border-t border-line py-4 text-center text-xs text-muted">{t("footerCopy")}</footer>}
     </div>
   );
 }
 
+function LegacyWorkspaceRedirect() {
+  const { slug } = useParams();
+  return <Navigate to={slug ? `/portal/${slug}` : "/login"} replace />;
+}
+
 export function App() {
   return (
-    <ThemeProvider>
-      <I18nProvider>
-        <BrowserRouter>
-          <AuthProvider>
-            <Routes>
-              <Route path="/" element={<PublicCare />} />
-              <Route path="/public" element={<PublicCare />} />
-              <Route path="/login" element={<Navigate to="/gateway" replace />} />
-              <Route path="/staff-login" element={<Navigate to="/gateway" replace />} />
-              <Route path="/*" element={<ShellRoutes />} />
-            </Routes>
-          </AuthProvider>
-        </BrowserRouter>
-      </I18nProvider>
-    </ThemeProvider>
+    <BrowserRouter>
+      <PreferencesProvider>
+        <I18nProvider>
+          <ThemeProvider>
+            <AuthProvider>
+              <RoutedApplication />
+            </AuthProvider>
+          </ThemeProvider>
+        </I18nProvider>
+      </PreferencesProvider>
+    </BrowserRouter>
   );
 }
 

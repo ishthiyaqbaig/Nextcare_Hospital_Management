@@ -1,155 +1,558 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { useMemo, useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { FormField } from "@/components/shared/FormControls";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import {
-  getPortalDisplayName,
-  getPortalDisplayTagline,
-  useI18n,
-} from "@/lib/i18n/translations";
-
+import { usePreferences } from "@/app/usePreferences";
 import { extractApiErrorMessage, useAuth } from "./authContextHelpers";
-import { PortalArt } from "./PortalArt";
 import { findPortalBySlug } from "./portals";
+
+const roleLabelByIdentifier: Record<string, string> = {
+  "doctor@gmail": "Doctor login",
+  "nurse@gmail": "Nursing login",
+  "reception@gmail": "Reception login",
+  "pharmacist@gmail": "Pharmacy login",
+  "labtech@gmail": "Laboratory login",
+  "labapprover@gmail": "Laboratory approver login",
+  "radiologist@gmail": "Radiology login",
+  "bloodbank@gmail": "Blood Bank login",
+  "insurance@gmail": "Insurance login",
+  "billing@gmail": "Billing login",
+  "accountant@gmail": "Finance login",
+  "hr@gmail": "HR login",
+  "inventory@gmail": "Inventory login",
+  "patient@gmail": "Patient login",
+  "admin@gmail": "Administration login",
+  "director@gmail": "Director login",
+  "auditor@gmail": "Auditor login",
+  "itadmin@gmail": "IT administration login",
+};
+
+const loginCopy = [
+  {
+    back: "← Back to",
+    secure: "Secure hospital login",
+    login: "Login",
+    intro: "Enter your hospital account details.",
+    email: "Email or username",
+    password: "Password",
+    hint: "Use your email or mobile number to recover access with a one-time password.",
+    forgot: "Forgot password?",
+    create: "Create account",
+    mobile: "Mobile number",
+    emailAddress: "Email address",
+    continue: "Continue to OTP →",
+    recover: "Recover access",
+    choose: "Choose how you’d like to receive a one-time password.",
+  },
+  {
+    back: "← తిరిగి వెళ్ళండి",
+    secure: "సురక్షిత ఆసుపత్రి లాగిన్",
+    login: "లాగిన్",
+    intro: "మీ ఆసుపత్రి ఖాతా వివరాలను నమోదు చేయండి.",
+    email: "ఇమెయిల్ లేదా వినియోగదారు పేరు",
+    password: "పాస్‌వర్డ్",
+    hint: "OTP ద్వారా ప్రాప్యతను తిరిగి పొందడానికి మీ ఇమెయిల్ లేదా మొబైల్ నంబర్ ఉపయోగించండి.",
+    forgot: "పాస్‌వర్డ్ మర్చిపోయారా?",
+    create: "ఖాతా సృష్టించండి",
+    mobile: "మొబైల్ నంబర్",
+    emailAddress: "ఇమెయిల్ చిరునామా",
+    continue: "OTPకి కొనసాగండి →",
+    recover: "ప్రాప్యతను తిరిగి పొందండి",
+    choose: "OTPను ఎలా స్వీకరించాలనుకుంటున్నారో ఎంచుకోండి.",
+  },
+  {
+    back: "← वापस जाएँ",
+    secure: "सुरक्षित अस्पताल लॉगिन",
+    login: "लॉगिन",
+    intro: "अपने अस्पताल खाते का विवरण दर्ज करें।",
+    email: "ईमेल या उपयोगकर्ता नाम",
+    password: "पासवर्ड",
+    hint: "OTP से पहुँच वापस पाने के लिए अपना ईमेल या मोबाइल नंबर इस्तेमाल करें।",
+    forgot: "पासवर्ड भूल गए?",
+    create: "खाता बनाएँ",
+    mobile: "मोबाइल नंबर",
+    emailAddress: "ईमेल पता",
+    continue: "OTP पर जारी रखें →",
+    recover: "पहुँच वापस पाएँ",
+    choose: "चुनें कि आप OTP कैसे पाना चाहते हैं।",
+  },
+  {
+    back: "← واپس جائیں",
+    secure: "محفوظ ہسپتال لاگ اِن",
+    login: "لاگ اِن",
+    intro: "اپنے ہسپتال اکاؤنٹ کی تفصیلات درج کریں۔",
+    email: "ای میل یا صارف نام",
+    password: "پاس ورڈ",
+    hint: "OTP کے ذریعے رسائی بحال کرنے کے لیے اپنا ای میل یا موبائل نمبر استعمال کریں۔",
+    forgot: "پاس ورڈ بھول گئے؟",
+    create: "اکاؤنٹ بنائیں",
+    mobile: "موبائل نمبر",
+    emailAddress: "ای میل پتہ",
+    continue: "OTP کے لیے جاری رکھیں ←",
+    recover: "رسائی بحال کریں",
+    choose: "منتخب کریں کہ آپ OTP کیسے وصول کرنا چاہتے ہیں۔",
+  },
+];
+
+const modalCopy = [
+  {
+    email: "Email",
+    mobile: "Mobile",
+    fullName: "Full name",
+    create: "Create your patient account",
+    enterOtp: "Enter your OTP",
+    accountHelp:
+      "Enter your details and we’ll verify your mobile number before creating your account.",
+    validEmail: "Enter a valid email address.",
+    validMobile: "Enter a valid 10-digit mobile number.",
+    validRegistration: "Enter your name and a valid 10-digit mobile number.",
+    otpLabel: "One-time password",
+    verify: "Verify OTP →",
+    different: "Use a different detail",
+  },
+  {
+    email: "ఇమెయిల్",
+    mobile: "మొబైల్",
+    fullName: "పూర్తి పేరు",
+    create: "మీ పేషెంట్ ఖాతాను సృష్టించండి",
+    enterOtp: "మీ OTP నమోదు చేయండి",
+    accountHelp:
+      "మీ వివరాలను నమోదు చేయండి. ఖాతా సృష్టించే ముందు మేము మీ మొబైల్ నంబర్‌ను ధృవీకరిస్తాము.",
+    validEmail: "చెల్లుబాటు అయ్యే ఇమెయిల్ చిరునామాను నమోదు చేయండి.",
+    validMobile: "చెల్లుబాటు అయ్యే 10 అంకెల మొబైల్ నంబర్‌ను నమోదు చేయండి.",
+    validRegistration: "మీ పేరు మరియు చెల్లుబాటు అయ్యే 10 అంకెల మొబైల్ నంబర్‌ను నమోదు చేయండి.",
+    otpLabel: "వన్-టైమ్ పాస్‌వర్డ్",
+    verify: "OTPను ధృవీకరించండి →",
+    different: "వేరొక వివరాన్ని ఉపయోగించండి",
+  },
+  {
+    email: "ईमेल",
+    mobile: "मोबाइल",
+    fullName: "पूरा नाम",
+    create: "अपना मरीज खाता बनाएँ",
+    enterOtp: "अपना OTP दर्ज करें",
+    accountHelp:
+      "अपना विवरण दर्ज करें। खाता बनाने से पहले हम आपके मोबाइल नंबर की पुष्टि करेंगे।",
+    validEmail: "मान्य ईमेल पता दर्ज करें।",
+    validMobile: "मान्य 10-अंकों का मोबाइल नंबर दर्ज करें।",
+    validRegistration: "अपना नाम और मान्य 10-अंकों का मोबाइल नंबर दर्ज करें।",
+    otpLabel: "वन-टाइम पासवर्ड",
+    verify: "OTP सत्यापित करें →",
+    different: "अलग विवरण इस्तेमाल करें",
+  },
+  {
+    email: "ای میل",
+    mobile: "موبائل",
+    fullName: "پورا نام",
+    create: "اپنا مریض اکاؤنٹ بنائیں",
+    enterOtp: "اپنا OTP درج کریں",
+    accountHelp:
+      "اپنی تفصیلات درج کریں۔ اکاؤنٹ بنانے سے پہلے ہم آپ کے موبائل نمبر کی تصدیق کریں گے۔",
+    validEmail: "درست ای میل پتہ درج کریں۔",
+    validMobile: "درست 10 ہندسوں کا موبائل نمبر درج کریں۔",
+    validRegistration: "اپنا نام اور درست 10 ہندسوں کا موبائل نمبر درج کریں۔",
+    otpLabel: "ون ٹائم پاس ورڈ",
+    verify: "OTP کی تصدیق کریں ←",
+    different: "مختلف تفصیل استعمال کریں",
+  },
+];
 
 export function PortalLogin() {
   const { slug } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
-  const { user, activeWorkspace, loginToPortal } = useAuth();
-  const { language, t } = useI18n();
-
+  const { user, activeWorkspace, loginToPortal, unifiedLogin } = useAuth();
+  const { lang, dark, controls } = usePreferences();
+  const copy = loginCopy[lang];
+  const modal = modalCopy[lang];
   const portal = findPortalBySlug(slug);
-  const [username, setUsername] = useState("");
+  const isUnifiedLogin = !slug;
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryChannel, setRecoveryChannel] = useState<"email" | "mobile">(
+    "email",
+  );
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [recoveryValue, setRecoveryValue] = useState("");
+  const [registrationName, setRegistrationName] = useState("");
+  const [registrationPhone, setRegistrationPhone] = useState("");
+  const [otpStage, setOtpStage] = useState<"details" | "verify">("details");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpError, setOtpError] = useState("");
 
-  if (!portal) {
-    return <Navigate to="/" replace />;
-  }
+  const audienceLabel = useMemo(() => {
+    if (!isUnifiedLogin) return `${portal?.name ?? "Hospital"} login`;
+    const normalized = identifier
+      .trim()
+      .toLowerCase()
+      .replace(/@gmail\.com$/, "@gmail");
+    return roleLabelByIdentifier[normalized] ?? copy.secure;
+  }, [copy.secure, identifier, isUnifiedLogin, portal?.name]);
 
-  if (!portal.requiresGrant) {
-    return <Navigate to="/public" replace />;
-  }
-
-  if (user && activeWorkspace?.slug === portal.slug) {
+  if (slug && !portal) return <Navigate to="/login" replace />;
+  if (portal && !portal.requiresGrant) return <Navigate to="/public" replace />;
+  if (portal && user && activeWorkspace?.slug === portal.slug)
     return <Navigate to={`/portal/${portal.slug}`} replace />;
-  }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
     setErrorMsg(null);
-    if (!username.trim() || !password) {
-      setErrorMsg(t("credentialsRequiredError"));
+    if (!identifier.trim() || !password) {
+      setErrorMsg("Enter your email or username and password.");
       return;
     }
-
     setSubmitting(true);
     try {
-      await loginToPortal({
-        username: username.trim(),
-        password,
-        workspace_slug: portal.slug,
-      });
-      navigate(`/portal/${portal.slug}`);
-    } catch (err) {
-      setErrorMsg(extractApiErrorMessage(err));
+      if (isUnifiedLogin) {
+        const workspace = await unifiedLogin({
+          identifier: identifier.trim(),
+          password,
+          ...(location.pathname === "/staff-login" ? { audience: "staff" as const } : {}),
+        });
+        navigate(`/portal/${workspace.slug}`);
+      } else {
+        const workspace = await loginToPortal({
+          username: identifier.trim(),
+          password,
+          workspace_slug: portal!.slug,
+        });
+        navigate(`/portal/${workspace.slug}`);
+      }
+    } catch (error) {
+      setErrorMsg(extractApiErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const isPatientPortal = portal.audience === "patient";
-  const portalName = getPortalDisplayName(portal.slug, portal.name, language);
-  const portalTagline = getPortalDisplayTagline(portal.slug, portal.tagline, language);
+  const digitsOnly = (value: string) => value.replace(/\D/g, "").slice(0, 10);
+  const closeModal = () => {
+    setRecoveryOpen(false);
+    setAccountOpen(false);
+    setOtpStage("details");
+    setOtpCode("");
+    setOtpError("");
+  };
+  const beginOtp = (event: FormEvent) => {
+    event.preventDefault();
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryValue);
+    const validPhone = /^[6-9]\d{9}$/.test(recoveryValue);
+    const validRegistration =
+      registrationName.trim().length >= 2 &&
+      /^[6-9]\d{9}$/.test(registrationPhone);
+    if (
+      accountOpen
+        ? !validRegistration
+        : recoveryChannel === "email"
+          ? !validEmail
+          : !validPhone
+    ) {
+      setOtpError(
+        accountOpen
+          ? modal.validRegistration
+          : recoveryChannel === "email"
+            ? modal.validEmail
+            : modal.validMobile,
+      );
+      return;
+    }
+    setOtpError("");
+    setOtpStage("verify");
+  };
+  const validateOtp = (event: FormEvent) => {
+    event.preventDefault();
+    setOtpError(
+      /^\d{6}$/.test(otpCode)
+        ? "OTP format accepted. Server verification will be enabled once the messaging service is connected."
+        : "Enter the 6-digit OTP.",
+    );
+  };
 
   return (
-    <main className="mx-auto w-full max-w-[1300px] flex-1 px-6 pb-10">
-      <section
-        className="v4-hero my-6 flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-8 md:p-11 text-white"
-        style={{ "--nc-accent": portal.accent } as CSSProperties}
-      >
-        <div>
-          <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-            {t("heroEyebrow")}
-          </small>
-          <h1 className="mt-2 text-3xl md:text-4xl font-bold tracking-tight">
-            {portalName} {t("portalSuffix")}
-          </h1>
-          <p className="mt-2 text-sm md:text-base text-[#e1f6f6]">
-            {portalTagline} • {t("portalTaglineSuffix")}
-          </p>
-        </div>
-        <PortalArt portal={portal} />
-      </section>
-
-      <Card className="v4-reveal mx-auto max-w-[470px] rounded-2xl p-7 shadow-lg">
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div>
-            <h2 className="text-xl font-bold text-ink">
-              {isPatientPortal ? t("patientSignInTitle") : t("staffSignInTitle")}
-            </h2>
-            <p className="text-sm text-muted">
-              {t("iamBannerDescPrefix")} {portalName}
-            </p>
-          </div>
-
-          <FormField id="login-username" label={t("usernameLabel")} required>
-            <input
-              id="login-username"
-              type="text"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-sm text-ink"
-            />
-          </FormField>
-
-          <FormField id="login-password" label={t("passwordLabel")} required>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-sm text-ink"
-            />
-          </FormField>
-
-          {errorMsg && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:bg-red-950 dark:text-red-200"
-            >
-              {errorMsg}
+    <main className={`auth-login ${dark ? "" : "auth-login--light"}`}>
+      <div>
+        <header className="auth-login__header">
+          <Link to="/">{copy.back}</Link>
+          {controls}
+        </header>
+        <section className="mt-10 grid overflow-hidden rounded-[24px] border border-[#20394d] bg-[#142938] shadow-2xl shadow-black/25 md:mt-14 md:grid-cols-2">
+          <aside className="flex min-h-[610px] flex-col bg-[#21425e] px-10 py-16 sm:px-20">
+            <div className="flex items-center gap-4 text-xl font-extrabold">
+              <span className="text-4xl">✚</span> NextCare
             </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button
-              type="submit"
-              disabled={submitting}
-              style={{ backgroundColor: portal.accent }}
+            <div className="my-auto">
+              <span className="inline-flex rounded-md bg-[#40617b] px-3 py-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-[#a6ece8]">
+                One account. Connected care
+              </span>
+              <h1 className="mt-8 max-w-md text-5xl font-black leading-[1.06] tracking-[-0.045em] text-white sm:text-6xl">
+                Your care.
+                <br />
+                One trusted platform.
+              </h1>
+              <p className="mt-6 max-w-sm text-lg leading-9 text-[#f3f8fc]">
+                Your email or username determines your authorised dashboard.
+              </p>
+            </div>
+            <div className="space-y-3 text-sm font-medium text-[#f3f8fc]">
+              <p>Protected health information</p>
+              <p>Role-based permissions</p>
+            </div>
+          </aside>
+          <section className="flex min-h-[610px] items-center px-10 py-14 sm:px-20">
+            <form
+              className="w-full max-w-md space-y-6"
+              noValidate
+              onSubmit={submit}
             >
-              {submitting ? t("signingIn") : t("staffSignInTitle")}
-            </Button>
-            <Link
-              to="/"
-              className="inline-flex items-center justify-center rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink hover:bg-canvas"
-            >
-              {t("backToGateway")}
-            </Link>
+              <div>
+                <span className="inline-flex rounded-md border border-[#1d94ff] bg-[#21425e] px-3 py-1 text-sm font-bold text-[#b8e9ff]">
+                  {audienceLabel}
+                </span>
+                <h2 className="mt-5 text-5xl font-black tracking-[-0.04em] text-[#d4eaff]">
+                  {copy.login}
+                </h2>
+                <p className="mt-4 text-lg text-[#c8deef]">{copy.intro}</p>
+              </div>
+              <label className="block text-sm font-extrabold text-[#d4eaff]">
+                {copy.email}
+                <input
+                  type="text"
+                  autoComplete="username"
+                  value={identifier}
+                  onChange={(event) => setIdentifier(event.target.value)}
+                  className="mt-2 w-full rounded-lg border border-[#a8c1d4] bg-transparent px-4 py-3 text-base text-white outline-none focus:border-[#56cbd0]"
+                />
+              </label>
+              <label className="block text-sm font-extrabold text-[#d4eaff]">
+                {copy.password}
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="mt-2 w-full rounded-lg border border-[#a8c1d4] bg-transparent px-4 py-3 text-base text-white outline-none focus:border-[#56cbd0]"
+                />
+              </label>
+              {errorMsg ? (
+                <p role="alert" className="auth-login__error">
+                  {errorMsg}
+                </p>
+              ) : isUnifiedLogin ? (
+                <p className="auth-login__hint">
+                  <span aria-hidden="true">i</span>
+                  {copy.hint}
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex w-full items-center justify-center gap-4 rounded-lg bg-[#398b90] px-4 py-4 text-xl font-extrabold text-white transition hover:bg-[#45a0a5] disabled:opacity-60"
+              >
+                {submitting ? "Logging in…" : copy.login}
+                <span className="rounded-full bg-white/15 px-3 py-0.5">→</span>
+              </button>
+              <div className="flex justify-between text-sm font-extrabold text-[#3ca2a7]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecoveryOpen(true);
+                    setAccountOpen(false);
+                    setOtpStage("details");
+                    setOtpError("");
+                  }}
+                >
+                  {copy.forgot}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountOpen(true);
+                    setRecoveryOpen(false);
+                    setOtpStage("details");
+                    setOtpError("");
+                  }}
+                >
+                  {copy.create}
+                </button>
+              </div>
+            </form>
+          </section>
+        </section>
+        {(recoveryOpen || accountOpen) && (
+          <div
+            className="auth-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="otp-modal-title"
+          >
+            <div className="auth-modal__backdrop" onClick={closeModal} />
+            <section className="auth-modal__content" aria-live="polite">
+              <button
+                className="auth-modal__close"
+                type="button"
+                onClick={closeModal}
+                aria-label="Close"
+              >
+                ×
+              </button>
+              <span className="auth-modal__eyebrow">SECURE PATIENT ACCESS</span>
+              <h3 id="otp-modal-title">
+                {accountOpen
+                  ? modal.create
+                  : otpStage === "verify"
+                    ? modal.enterOtp
+                    : copy.recover}
+              </h3>
+              {otpStage === "details" ? (
+                <form onSubmit={beginOtp} noValidate>
+                  {accountOpen ? (
+                    <>
+                      <p>{modal.accountHelp}</p>
+                      <label>
+                        {modal.fullName}
+                        <input
+                          value={registrationName}
+                          onChange={(event) =>
+                            setRegistrationName(event.target.value)
+                          }
+                          autoComplete="name"
+                        />
+                      </label>
+                      <label>
+                        {copy.mobile}
+                        <input
+                          value={registrationPhone}
+                          onChange={(event) =>
+                            setRegistrationPhone(digitsOnly(event.target.value))
+                          }
+                          inputMode="numeric"
+                          pattern="[6-9][0-9]{9}"
+                          maxLength={10}
+                          placeholder="10-digit mobile number"
+                          autoComplete="tel-national"
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <p>{copy.choose}</p>
+                      <div className="auth-modal__choices">
+                        <button
+                          type="button"
+                          className={
+                            recoveryChannel === "email" ? "active" : ""
+                          }
+                          onClick={() => {
+                            setRecoveryChannel("email");
+                            setRecoveryValue("");
+                          }}
+                        >
+                          {modal.email}
+                        </button>
+                        <button
+                          type="button"
+                          className={
+                            recoveryChannel === "mobile" ? "active" : ""
+                          }
+                          onClick={() => {
+                            setRecoveryChannel("mobile");
+                            setRecoveryValue("");
+                          }}
+                        >
+                          {modal.mobile}
+                        </button>
+                      </div>
+                      <label>
+                        {recoveryChannel === "email"
+                          ? copy.emailAddress
+                          : copy.mobile}
+                        <input
+                          type={recoveryChannel === "email" ? "email" : "tel"}
+                          value={recoveryValue}
+                          onChange={(event) =>
+                            setRecoveryValue(
+                              recoveryChannel === "mobile"
+                                ? digitsOnly(event.target.value)
+                                : event.target.value,
+                            )
+                          }
+                          inputMode={
+                            recoveryChannel === "mobile" ? "numeric" : "email"
+                          }
+                          pattern={
+                            recoveryChannel === "mobile"
+                              ? "[6-9][0-9]{9}"
+                              : undefined
+                          }
+                          maxLength={
+                            recoveryChannel === "mobile" ? 10 : undefined
+                          }
+                          autoComplete={
+                            recoveryChannel === "email"
+                              ? "email"
+                              : "tel-national"
+                          }
+                        />
+                      </label>
+                    </>
+                  )}
+                  {otpError && (
+                    <p className="auth-modal__error" role="alert">
+                      {otpError}
+                    </p>
+                  )}
+                  <button className="auth-modal__submit" type="submit">
+                    {copy.continue}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={validateOtp} noValidate>
+                  <p>
+                    Enter the six-digit code sent to your registered{" "}
+                    {accountOpen ? "mobile number" : recoveryChannel}.
+                  </p>
+                  <label>
+                    {modal.otpLabel}
+                    <input
+                      value={otpCode}
+                      onChange={(event) =>
+                        setOtpCode(
+                          event.target.value.replace(/\D/g, "").slice(0, 6),
+                        )
+                      }
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      autoComplete="one-time-code"
+                      placeholder="• • • • • •"
+                    />
+                  </label>
+                  {otpError && (
+                    <p className="auth-modal__error" role="alert">
+                      {otpError}
+                    </p>
+                  )}
+                  <button className="auth-modal__submit" type="submit">
+                    {modal.verify}
+                  </button>
+                  <button
+                    className="auth-modal__secondary"
+                    type="button"
+                    onClick={() => {
+                      setOtpStage("details");
+                      setOtpError("");
+                    }}
+                  >
+                    {modal.different}
+                  </button>
+                </form>
+              )}
+            </section>
           </div>
-
-          <p className="rounded-lg bg-canvas p-3 text-xs text-muted">
-            {isPatientPortal ? t("patientPortalHint") : t("staffPortalHint")}
-          </p>
-        </form>
-      </Card>
+        )}
+      </div>
     </main>
   );
 }
