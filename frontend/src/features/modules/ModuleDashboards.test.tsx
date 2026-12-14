@@ -617,6 +617,108 @@ describe("module dashboard access", () => {
     }));
   });
 
+  it("completes a procedure into PACU with sign-out backend gate and idempotency", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-006", procedure_name: "Demo procedure", status: "in_theatre" }] : { id: "surgery-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "surgery", action: "update", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-006");
+    fireEvent.click(screen.getByRole("button", { name: "Complete procedure to PACU" }));
+    fireEvent.change(screen.getByLabelText("Handoff notes"), { target: { value: "Counts reconciled; transfer to PACU" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Complete procedure to PACU" }));
+    await screen.findByText("Complete procedure to PACU completed (surgery-uuid).");
+    await waitFor(() => {
+      const call = apiRequest.mock.calls.find(([path]) => path === "/ot/surgeries/surgery-uuid/complete/");
+      expect(call?.[1]).toMatchObject({ method: "POST", body: JSON.stringify({ notes: "Counts reconciled; transfer to PACU" }) });
+      expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+    });
+  });
+
+  it("records PACU observations through the recovery workflow", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-007", procedure_name: "Demo procedure", status: "recovery" }] : { id: "recovery-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-04"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "recovery", action: "update", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-007");
+    fireEvent.click(screen.getByRole("button", { name: "Record PACU recovery" }));
+    fireEvent.change(screen.getByLabelText("Aldrete score (0–10)"), { target: { value: "9" } });
+    fireEvent.change(screen.getByLabelText("Vital signs snapshot (JSON)"), { target: { value: "{\"pulse_bpm\": 82}" } });
+    fireEvent.click(screen.getByLabelText("Bleeding checked"));
+    fireEvent.change(screen.getByLabelText("Recovery notes"), { target: { value: "Stable in PACU" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Record PACU recovery" }));
+    await screen.findByText("Record PACU recovery completed (recovery-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/ot/surgeries/surgery-uuid/recovery/", {
+      method: "POST",
+      body: JSON.stringify({ aldrete_score: 9, vital_signs_snapshot: { pulse_bpm: 82 }, bleeding_checked: true, recovery_notes: "Stable in PACU" }),
+    }));
+  });
+
+  it("submits an authorized PACU discharge disposition", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-008", procedure_name: "Demo procedure", status: "recovery" }] : { id: "surgery-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "recovery", action: "release", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-008");
+    fireEvent.click(screen.getByRole("button", { name: "Discharge from PACU" }));
+    fireEvent.change(screen.getByLabelText("Disposition *"), { target: { value: "ward_return" } });
+    fireEvent.change(screen.getByLabelText("Aldrete score (0–10)"), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("Discharge notes"), { target: { value: "Cleared for return to ward" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Discharge from PACU" }));
+    await screen.findByText("Discharge from PACU completed (surgery-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/ot/surgeries/surgery-uuid/recovery/discharge-to-ward/", {
+      method: "POST",
+      body: JSON.stringify({ disposition: "ward_return", aldrete_score: 10, recovery_notes: "Cleared for return to ward" }),
+    }));
+  });
+
   it("uses effective backend view permission for module directory access", () => {
     render(
       <MemoryRouter>
