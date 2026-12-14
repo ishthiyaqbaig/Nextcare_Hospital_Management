@@ -13,7 +13,8 @@
 | Command / flow | Result |
 |---|---|
 | `npm test -- --no-file-parallelism --maxWorkers=1` | **36 files passed, 133 tests passed** after adding Pharmacy dispense workflow coverage. Duration 143.57s. jsdom emitted non-failing “navigation not implemented” messages from existing tests. |
-| `npm run build` | Passed (`tsc -b` and Vite build). Existing large-chunk warning remains; largest JS bundle is about 1.29 MB. |
+| `npm run build` | Passed for the current live-module integration increment (`tsc -b` and Vite build). Existing large-chunk warning remains; largest JS bundle is about 1.37 MB. |
+| `npm test -- --run src/features/modules/ModuleDashboards.test.tsx src/features/modules/moduleRegistry.test.ts` | **2 files, 10 tests passed** after replacing local demo workspaces with live API reads and permission-gated create actions. |
 | `npm run lint` | Passed with 0 errors and 6 warnings. Warnings are in unchanged `PublicCare.tsx`, diagnostics hook dependencies, and `ThemeProvider`; no public source was changed. |
 | `npm audit --audit-level=moderate` | **0 vulnerabilities** after updating the frontend test dependencies. |
 | `npm run test:e2e` with synthetic account env | **5 browser tests passed** against the current worktree (31.6s): unauthenticated ICU-route protection; real unified login, workspace selection and logout; separate admin context verifies last login time, `auth.login` audit event, timestamp stability after invalid password and refresh persistence; synthetic billing user opens Insurance and reads live claims/pre-authorization APIs; administrator opens RPT, reads the role-scoped aggregate dashboard and does not call patient drilldown. Pharmacy dispense is covered by component tests, not this browser suite. |
@@ -30,8 +31,9 @@ The final backend run used the approved temporary test database, which was dropp
 
 ## Not executed / not claimed
 
-- All TC-001–TC-040 acceptance scenarios; the detailed canonical BRD/FRD/SRS source was not supplied.
+- All TC-001–TC-040 acceptance scenarios from `LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL.docx`; the source is available, but those full scenarios were not run in this increment.
 - Browser sign-in for all 16 roles, or full end-to-end persistence/synchronization for all 43 frontend-scope modules.
+- Authenticated browser acceptance for the 12 newly connected workspaces; the existing isolated API/database services are running, but `NEXTCARE_E2E_*` credentials are not set in this shell and no accounts were reset to manufacture them.
 - Cross-department ICU observation-to-nursing persistence in a real browser/database workflow.
 - External payer, scheme, OTP, email or production-provider flows.
 - Complete 44-module functional integration or release readiness.

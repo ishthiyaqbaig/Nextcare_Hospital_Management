@@ -63,7 +63,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     screens: ["User accounts", "Access review"],
     integration: "api",
     sourceNote:
-      "IAM and administration APIs; effective module-level permission contract is absent",
+      "IAM and administration APIs; effective grant-scoped module/action permissions are returned by /auth/me/",
   },
   {
     code: "PAT",
@@ -125,8 +125,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Emergency triage and census",
     portalSlug: "emergency",
     screens: ["Triage board", "Emergency census"],
-    integration: "demo",
-    sourceNote: "Backend API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Emergency visits now read and register through scoped APIs; triage, assessment, orders, disposition and reconciliation actions remain",
   },
   {
     code: "IPD",
@@ -134,8 +134,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Admissions and discharge readiness",
     portalSlug: "ipd",
     screens: ["Admission board", "Discharge readiness"],
-    integration: "demo",
-    sourceNote: "Backend API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Admissions read and accept create requests through scoped APIs; team, orders, progress notes, transfer and discharge lifecycles remain",
   },
   {
     code: "BED",
@@ -143,8 +143,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Ward bed map and transfer requests",
     portalSlug: "ipd",
     screens: ["Bed map", "Transfer requests"],
-    integration: "demo",
-    sourceNote: "Backend API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Bed occupancy and records read from scoped APIs with bed configuration; reservations, allocation, transfer, release and status workflows remain",
   },
   {
     code: "NUR",
@@ -170,8 +170,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Surgery schedule and safety checklist",
     portalSlug: "operation-theatre",
     screens: ["Surgery schedule", "Safety checklist"],
-    integration: "demo",
-    sourceNote: "Backend API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Surgery schedules and theatre rooms read from scoped APIs with schedule creation; consent, safety checklist, operative records and transitions remain",
   },
   {
     code: "MAT",
@@ -179,8 +179,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Maternal census and newborn register",
     portalSlug: "maternity",
     screens: ["Maternal census", "Newborn register"],
-    integration: "demo",
-    sourceNote: "Backend API exists; this frontend module remains an isolated demo preview; BBK issue remains policy-gated",
+    integration: "partial",
+    sourceNote: "Maternity episodes read from scoped APIs with episode creation; antenatal, labour, newborn and postnatal workflows remain; blood issue remains policy-gated",
   },
   {
     code: "LAB",
@@ -252,8 +252,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Scheme eligibility and authorization tracking",
     portalSlug: "insurance",
     screens: ["Scheme eligibility", "Authorization"],
-    integration: "demo",
-    sourceNote: "Backend scheme and settlement APIs exist; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Scheme, beneficiary, authorization and claim records read from canonical APIs; unverified beneficiary capture is connected; eligibility and external authorization/settlement responses are not fabricated",
   },
   {
     code: "FIN",
@@ -298,8 +298,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Purchase orders and receiving",
     portalSlug: "supply-chain",
     screens: ["Purchase orders", "Receiving"],
-    integration: "demo",
-    sourceNote: "Backend procurement and AP APIs exist; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Supplier, requisition, purchase-order and goods-receipt records read from canonical APIs with requisition creation; approval/RFQ/PO/receipt and AP handoffs remain",
   },
   {
     code: "INV",
@@ -307,8 +307,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Stock register and reorder queue",
     portalSlug: "supply-chain",
     screens: ["Stock register", "Reorder queue"],
-    integration: "demo",
-    sourceNote: "Backend inventory APIs exist; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Items, batches, requests and stock movements read from canonical APIs with stock-request creation; issue, transfer, return and adjustment actions remain",
   },
   {
     code: "AST",
@@ -327,7 +327,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     screens: ["Cleaning board", "Laundry"],
     integration: "partial",
     sourceNote:
-      "Housekeeping API; laundry is not present in its backend contract",
+      "Housekeeping, linen and laundry batch APIs exist; full laundry UI lifecycle remains to be connected",
   },
   {
     code: "DIE",
@@ -380,8 +380,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Teleconsultation schedule and visit requests",
     portalSlug: "doctor",
     screens: ["Teleconsultation schedule", "Visit requests"],
-    integration: "demo",
-    sourceNote: "Backend telemedicine API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Availability, consent, booking, session and history use canonical APIs with consent capture and booking requests; provider session remains fail-closed and is not simulated",
   },
   {
     code: "COM",
@@ -399,8 +399,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Assisted registration and outreach requests",
     portalSlug: "reception",
     screens: ["Assisted registration", "Outreach requests"],
-    integration: "demo",
-    sourceNote: "Backend rural healthcare API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Camp, referral and concession records read from canonical APIs with camp scheduling; assisted registration, enrollment, dispatch and offline reconciliation remain",
   },
   {
     code: "MRD",
@@ -408,9 +408,9 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Record requests and disclosure review",
     portalSlug: "medical-records",
     screens: ["Record requests", "Disclosure review"],
-    integration: "demo",
+    integration: "partial",
     sourceNote:
-      "Backend MRD API exists; this frontend module remains an isolated demo preview and must preserve encounter-specific clearance",
+      "Record index, disclosure requests and access audit read from canonical APIs with access-request submission; document upload, identity review and release remain guarded by encounter-specific clearance",
   },
   {
     code: "QLT",
@@ -418,8 +418,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Incident register and corrective actions",
     portalSlug: "quality",
     screens: ["Incident register", "Corrective actions"],
-    integration: "demo",
-    sourceNote: "Backend incident and CAPA APIs exist; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Incidents, grievances, infection control, CAPA and indicators read from canonical APIs with incident reporting; assignment, investigation, corrective-action and closure mutations remain",
   },
   {
     code: "RPT",
@@ -474,32 +474,4 @@ export function moduleRouteIsAuthorized(
   );
   if (!authorized) return false;
   return effectivePermissions === undefined || hasEffectiveModulePermission(code, effectivePermissions);
-}
-
-// These allowlists only govern mock preview screens. API backed screens continue
-// to rely on the server's workspace and per-action permission checks.
-export const DEMO_MODULE_ROLE_ALLOWLIST: Readonly<
-  Record<string, readonly string[]>
-> = {
-  ER: ["R-03", "R-04", "R-05", "R-15"],
-  IPD: ["R-03", "R-04", "R-05", "R-15"],
-  BED: ["R-04", "R-13", "R-15"],
-  ICU: ["R-03", "R-04", "R-15"],
-  OT: ["R-03", "R-04", "R-15"],
-  MAT: ["R-03", "R-04", "R-05", "R-15"],
-  INS: ["R-02", "R-10", "R-11", "R-15"],
-  GOV: ["R-02", "R-10", "R-11", "R-15"],
-  PRO: ["R-13", "R-15"],
-  INV: ["R-13", "R-15"],
-  TEL: ["R-03", "R-05", "R-14"],
-  RUR: ["R-05", "R-14", "R-15"],
-  MRD: ["R-01", "R-14", "R-15"],
-  QLT: ["R-01", "R-02", "R-15"],
-  RPT: ["R-02", "R-11", "R-15"],
-  SYS: ["R-01", "R-15", "R-16"],
-};
-
-export function canOpenDemoModule(code: string, roleCode: string): boolean {
-  const allowed = DEMO_MODULE_ROLE_ALLOWLIST[code];
-  return !allowed || allowed.includes(roleCode);
 }

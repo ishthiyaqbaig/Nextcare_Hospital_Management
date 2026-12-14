@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  canOpenDemoModule,
   hasEffectiveModulePermission,
   FUNCTIONAL_MODULES,
   modulePermissionCode,
@@ -18,6 +17,14 @@ describe("functional module registry", () => {
     expect(MODULE_BY_CODE.size).toBe(44);
   });
 
+  it("marks the twelve previously isolated modules as live API partials", () => {
+    const integratedCodes = ["ER", "IPD", "BED", "OT", "MAT", "GOV", "PRO", "INV", "TEL", "RUR", "MRD", "QLT"];
+    for (const code of integratedCodes) {
+      expect(MODULE_BY_CODE.get(code)?.integration).toBe("partial");
+    }
+    expect(FUNCTIONAL_MODULES.filter((module) => module.integration === "demo")).toHaveLength(0);
+  });
+
   it("requires the module owner workspace grant for deep links", () => {
     expect(moduleRouteIsAuthorized("BED", "ipd", ["ipd"])).toBe(true);
     expect(moduleRouteIsAuthorized("BED", "facilities", ["facilities"])).toBe(
@@ -25,12 +32,6 @@ describe("functional module registry", () => {
     );
     expect(moduleRouteIsAuthorized("BED", "ipd", [])).toBe(false);
     expect(moduleRouteIsAuthorized("UNKNOWN", "ipd", ["ipd"])).toBe(false);
-  });
-
-  it("applies role mappings only to demo workspaces", () => {
-    expect(canOpenDemoModule("ER", "R-03")).toBe(true);
-    expect(canOpenDemoModule("ER", "R-01")).toBe(false);
-    expect(canOpenDemoModule("APT", "R-01")).toBe(true);
   });
 
   it("requires backend-resolved module permissions for module routes", () => {

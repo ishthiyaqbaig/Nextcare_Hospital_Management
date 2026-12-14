@@ -4,25 +4,25 @@
 
 ## Requirements and evidence
 
-The repository contains OpenAPI, domain workflow notes, frontend route/permission registers, a 44-module matrix, a pending-policy register, backend applications and tests. The consolidated `NextCare_Frontend_UX_and_Role_Dashboards` document is now supplied and was reviewed. The original BRD/FRD/SRS containing the detailed BRL and TC-001–TC-040 acceptance definitions was not among the supplied files. Undocumented clinical, financial and operational behavior remains outside safe implementation assumptions.
+The repository contains OpenAPI, domain workflow notes, frontend route/permission registers, a 44-module matrix, a pending-policy register, backend applications and tests. The user supplied `LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL.docx` with the BRD/FRD/SRS, and the consolidated UX document was also reviewed. Source availability does not mean all requirements are implemented or verified. Undocumented clinical, financial and operational behavior remains outside safe implementation assumptions.
 
 ## Architecture observed
 
 - React + TypeScript + Vite frontend with one API client and an explicit opt-in mock provider.
 - Django REST Framework backend with PostgreSQL persistence, Django session authentication, custom workspace grants/RBAC, Redis/Celery configuration, OpenAPI contract, audit and domain applications.
 - Compose defines a separate database and Redis for local isolated mode. Verification uses project name `nextcare-codex-integration` and a dedicated named volume.
-- Frontend feature/API wrappers exist for connected modules; 13 module dashboards still use local synthetic previews. API-backed routes do not silently replace API errors with preview data.
+- Frontend feature/API wrappers exist for connected modules. The 12 formerly local-only module previews now read live collection APIs and expose bounded, permission-gated creates; API errors do not silently fall back to sample data.
 
 ## Module-level initial classification
 
-The consistent inventory is the 44 functional-module codes in `docs/frontend/MODULE_IMPLEMENTATION_MATRIX.md`. Since the audit baseline, ICU, Insurance and RPT have moved to partial live API connection, and MOR is retained as backend-only with no frontend navigation. The current inventory therefore contains 21 API-connected routes, 9 partial routes, 12 demo-only routes, 1 frozen public route and 1 backend-only module. **Zero modules are counted FULLY INTEGRATED**; the browser tests cover auth/account activity, read-only insurance access and aggregate reporting, not every workflow. Lack of workflow evidence is tracked as NOT VERIFIED.
+The consistent inventory is the 44 functional-module codes in `docs/frontend/MODULE_IMPLEMENTATION_MATRIX.md`. The former 12 preview-only workspaces now have live API collection reads and bounded create actions, but remain partial until their required workflows are connected and verified. ICU, Insurance and RPT are also partial; MOR remains backend-only with no frontend navigation. **Zero modules are counted FULLY INTEGRATED**; focused component tests and a production build do not prove role-specific persistence or downstream synchronization. Lack of workflow evidence is tracked as NOT VERIFIED.
 
 ## Deficiencies and severity
 
 | Severity | Finding | Evidence / consequence |
 |---|---|---|
-| Critical release blocker | Original BRD/FRD/SRS and TC-001–TC-040 definitions are absent; UX direction is available | Detailed functional requirements and SRS scenarios cannot be traced or accepted. |
-| High | ER, IPD, BED, OT, MAT, GOV, PRO, INV, TEL, RUR, MRD and QLT remain synthetic local previews | These 12 screens do not persist to PostgreSQL or synchronize to related workspaces. |
+| Resolved source gap | BRD/FRD/SRS is supplied in `LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL.docx`; UX direction is also available | Trace requirements to code and actual execution evidence; do not infer that any TC passed. |
+| High | ER, IPD, BED, OT, MAT, GOV, PRO, INV, TEL, RUR, MRD and QLT have live reads and bounded permission-gated creates, but not full workflows | Role-specific write persistence, approvals, linked-record workflows and downstream synchronization are not yet browser-verified. |
 | High | Browser verification covers authentication/activity, not complete multi-role workflows | Database-backed login and audit visibility are proven for one staff/admin pair; module-to-dependent-workspace workflows remain NOT VERIFIED. |
 | Resolved in this increment | Effective grant-scoped module/action permissions now load from `/auth/me/` and gate frontend routes | Backend authorization remains authoritative; department scope has not been browser-tested across all roles. |
 | High | PHM dispense/inventory UI and BBK unit-level release policy/workflow are incomplete | Dispensing is not connected; blood release needs approved screening/quarantine/compatibility policies. |

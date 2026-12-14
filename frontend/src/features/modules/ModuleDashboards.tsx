@@ -35,13 +35,12 @@ import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { Card } from "@/components/ui/card";
 import type { PreferredLanguage } from "@/features/patients/types";
 import {
-  canOpenDemoModule,
   moduleRouteIsAuthorized,
   modulesForPortal,
   type FunctionalModule,
   type EffectivePermission,
 } from "./moduleRegistry";
-import { DemoWorkspace } from "./demoWorkspace";
+import { OperationalModuleWorkspace } from "./OperationalModuleWorkspace";
 
 const INTEGRATION_LABELS = {
   api: "Connected feature workflow",
@@ -53,11 +52,9 @@ const INTEGRATION_LABELS = {
 
 export function ModuleDirectory({
   portal,
-  roleCode,
   effectivePermissions,
 }: {
   portal: V4PortalMeta;
-  roleCode: string;
   effectivePermissions: readonly EffectivePermission[];
 }) {
   const navigate = useNavigate();
@@ -73,9 +70,7 @@ export function ModuleDirectory({
       </Card>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {modules.map((module) => {
-          const allowed =
-            (module.integration !== "demo" || canOpenDemoModule(module.code, roleCode)) &&
-            moduleRouteIsAuthorized(module.code, portal.slug, [portal.slug], effectivePermissions);
+          const allowed = moduleRouteIsAuthorized(module.code, portal.slug, [portal.slug], effectivePermissions);
           const integrationLabel = INTEGRATION_LABELS[module.integration];
           return (
             <Card className="flex h-full flex-col gap-3" key={module.code}>
@@ -133,7 +128,6 @@ export function ModuleDashboard({
   module,
   portal,
   roleCode,
-  scopeId,
   departmentId,
   language,
   grants,
@@ -143,7 +137,6 @@ export function ModuleDashboard({
   module: FunctionalModule;
   portal: V4PortalMeta;
   roleCode: string;
-  scopeId: string;
   departmentId?: string | null;
   language: PreferredLanguage;
   grants: WorkspaceGrantSummary[];
@@ -160,23 +153,6 @@ export function ModuleDashboard({
       </Card>
     );
   }
-  if (module.integration === "demo" && !canOpenDemoModule(module.code, roleCode)) {
-    return (
-      <Card className="space-y-2">
-        <h2 className="font-semibold">Module preview restricted</h2>
-        <p className="text-sm text-muted">
-          The signed-in role is not included in this demo-only screen mapping.
-          The mapping is a frontend preview aid, not an effective permission
-          decision from the server.
-        </p>
-      </Card>
-    );
-  }
-  if (module.integration === "demo")
-    return (
-      <DemoWorkspace module={module} roleCode={roleCode} scopeId={scopeId} />
-    );
-
   let content: ReactNode;
   switch (module.code) {
     case "ICU":
@@ -433,7 +409,10 @@ export function ModuleDashboard({
     case "MRD":
     case "QLT":
       content = (
-        <DemoWorkspace module={module} roleCode={roleCode} scopeId={scopeId} />
+        <OperationalModuleWorkspace
+          moduleCode={module.code as "ER" | "IPD" | "BED" | "OT" | "MAT" | "GOV" | "PRO" | "INV" | "TEL" | "RUR" | "MRD" | "QLT"}
+          effectivePermissions={effectivePermissions}
+        />
       );
       break;
     default:

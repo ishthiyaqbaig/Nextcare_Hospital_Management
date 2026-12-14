@@ -15,7 +15,7 @@
 | Local browser security origin | Playwright uses `http://127.0.0.1:5174` and proxies API calls | Django validates CSRF trusted origin | Initial request failed with 403; isolated Compose API now trusts the Vite and Playwright origins. Browser auth rerun passes. |
 | ICU clinical observations | `IcuWorkspace` uses typed stays, occupancy, worklist, detail and flowsheet API client | `/icu/` routes in `apps.icu`; flowsheet create can request nursing sync | API wrapper and component tests pass; persisted downstream nursing read remains NOT VERIFIED in browser. |
 | Connected workspace features | Feature wrappers use `/api/v1` resource families with `credentials: include` | Domain DRF apps validate session, workspace and scoped permission | Connected where `MODULE_IMPLEMENTATION_MATRIX.md` says API; individual action acceptance remains NOT VERIFIED. |
-| Demo-only module screens | Local browser synthetic data | Backend APIs exist for many corresponding domains | No request is made by those screens; NOT INTEGRATED. |
+| Formerly demo-only module screens | `OperationalModuleWorkspace` calls the canonical API for permission-authorized reads and bounded creates | Backend APIs enforce effective permission, workspace, role, identity and record-scope rules | Live collection and create calls are wired; they remain PARTIAL until full BRD lifecycles and persistence/synchronization are verified. |
 | Partial modules | API for the connected portion; synthetic or unavailable areas disclosed | Backend capability may exceed UI coverage | PARTIALLY INTEGRATED; details in `docs/frontend/BACKEND_INTEGRATION_BLOCKERS.md`. |
 | Public WEB | Public display routes | Public website endpoints/content | Frozen by user instruction; this task does not change WEB. |
 
@@ -23,7 +23,7 @@ No contract mismatch is declared without an observed failing request/response pa
 
 ## Error and mock behavior
 
-`frontend/src/services/mock/provider.ts` selects mock mode only when `VITE_API_MODE === "mock"`. Existing integration notes state that API-backed screens do not silently fall back to local rows on request failure. Mock-only dashboards are explicitly preview workflows and are not evidence of API persistence.
+`frontend/src/services/mock/provider.ts` selects mock mode only when `VITE_API_MODE === "mock"`. The newly connected module workspaces use `apiRequestLive`, which bypasses configured preview mode; API errors remain visible and are not replaced with local rows. No browser-local mutation fallback is used for their new actions.
 
 ## Corrections in this work
 
@@ -31,5 +31,6 @@ No contract mismatch is declared without an observed failing request/response pa
 - `/auth/me/` now includes the active grant's effective permission tuples, assigned role codes and persistent login time (`backend/apps/iam/views.py`, `serializers.py`). The frontend gates module routes with that response; server authorization remains authoritative.
 - The local API service now trusts the configured Playwright origin so CSRF-protected browser login works in the isolated test project.
 - The ICU workspace uses its typed live API wrapper rather than the local demo provider.
+- ER, IPD, BED, OT, MAT, GOV, PRO, INV, TEL, RUR, MRD and QLT no longer use the local `DemoWorkspace` store. A shared typed API reader and effective-permission-gated create form now call the matching backend collection APIs.
 
-No clinical compatibility, blood release, payer/scheme response or financial posting policy was inferred. The source BRD/FRD/SRS containing detailed business rules and TC acceptance scenarios was not present among the supplied files; per-action contract and requirements acceptance remain incomplete.
+No clinical compatibility, blood release, payer/scheme response or financial posting policy was inferred. The supplied hospital BRD/FRD/SRS and UX documents require per-action traceability; requirement acceptance and end-to-end browser evidence remain incomplete.

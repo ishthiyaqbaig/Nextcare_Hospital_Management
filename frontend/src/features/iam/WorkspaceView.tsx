@@ -182,7 +182,6 @@ export function WorkspaceView({
           module={selectedModule}
           portal={portal}
           roleCode={authorizedGrant.role_code}
-          scopeId={authorizedGrant.grant_id}
           departmentId={authorizedGrant.department_id}
           language={language}
           grants={grants}
@@ -190,7 +189,7 @@ export function WorkspaceView({
           onNavigatePath={navigate}
         />
       ) : isModuleDirectory ? (
-        <ModuleDirectory portal={portal} roleCode={authorizedGrant.role_code} effectivePermissions={user.effective_permissions ?? []} />
+        <ModuleDirectory portal={portal} effectivePermissions={user.effective_permissions ?? []} />
       ) : portal.slug === "administration" ? (
         <AdministrationWorkspace
           portal={portal}

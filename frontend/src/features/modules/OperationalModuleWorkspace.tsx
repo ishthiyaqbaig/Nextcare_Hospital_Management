@@ -1,0 +1,363 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+
+import { Card } from "@/components/ui/card";
+import { apiRequestLive, type ApiErrorEnvelope } from "@/lib/api/client";
+import type { EffectivePermission } from "./moduleRegistry";
+
+type JsonRecord = Record<string, unknown>;
+type ModuleCode =
+  | "ER" | "IPD" | "BED" | "OT" | "MAT" | "GOV" | "PRO" | "INV"
+  | "TEL" | "RUR" | "MRD" | "QLT";
+
+interface ResourceColumn {
+  key: string;
+  label: string;
+}
+
+interface MutationField {
+  key: string;
+  label: string;
+  type?: "text" | "number" | "date" | "datetime-local" | "textarea" | "json" | "checkbox" | "select";
+  required?: boolean;
+  placeholder?: string;
+  options?: readonly { value: string; label: string }[];
+}
+
+interface CreateConfig {
+  title: string;
+  endpoint: string;
+  permissionResource: string;
+  permissionAction?: string;
+  fields: readonly MutationField[];
+  note: string;
+}
+
+interface ResourceConfig {
+  title: string;
+  permissionResource: string;
+  permissionResources?: readonly string[];
+  endpoint: string;
+  columns: readonly ResourceColumn[];
+  queryFields?: readonly MutationField[];
+  create?: CreateConfig;
+  additionalCreates?: readonly CreateConfig[];
+}
+
+const RESOURCES: Record<ModuleCode, readonly ResourceConfig[]> = {
+  ER: [{ title: "Emergency visits", permissionResource: "visit", endpoint: "/emergency/visits/?page_size=50", columns: [{ key: "visit_number", label: "Visit" }, { key: "patient_name", label: "Patient" }, { key: "arrival_mode", label: "Arrival" }, { key: "chief_complaint", label: "Presenting complaint" }, { key: "status", label: "Status" }], create: { title: "Register emergency visit", endpoint: "/emergency/visits/", permissionResource: "visit", note: "A known patient ID is required here. Unidentified-patient registration has its own API and will be exposed with its identity-review workflow.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)" }, { key: "chief_complaint", label: "Presenting complaint", required: true }] } }],
+  IPD: [{ title: "Admissions", permissionResource: "admission", endpoint: "/ipd/admissions/?page_size=50", columns: [{ key: "admission_number", label: "Admission" }, { key: "patient_name", label: "Patient" }, { key: "admission_status", label: "Status" }, { key: "ward_name", label: "Ward" }, { key: "bed_code", label: "Bed" }], create: { title: "Create admission request", endpoint: "/ipd/admissions/", permissionResource: "admission", note: "The server validates admission eligibility, active department/doctor/bed records, conflicts and required approval. IDs must refer to records visible to this workspace.", fields: [{ key: "admission_source", label: "Admission source", type: "select", required: true, options: [{ value: "opd_recommendation", label: "OPD recommendation" }, { value: "emergency_referral", label: "Emergency referral" }, { value: "direct_inpatient", label: "Direct planned admission" }] }, { key: "admission_category", label: "Admission category", type: "select", required: true, options: [{ value: "medical", label: "Medical" }, { value: "surgical", label: "Surgical" }, { value: "icu", label: "Critical care / ICU" }, { value: "maternity", label: "Maternity" }, { value: "pediatric", label: "Pediatric" }, { value: "observation", label: "Observation" }, { value: "isolation", label: "Isolation care" }] }, { key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)", required: true }, { key: "admitting_doctor_id", label: "Admitting doctor ID (UUID)" }, { key: "provisional_diagnosis", label: "Provisional diagnosis", required: true }, { key: "chief_complaint", label: "Chief complaint", required: true }, { key: "clinical_summary", label: "Clinical summary", required: true }, { key: "bed_id", label: "Requested bed ID (UUID)" }] } }],
+  BED: [
+    { title: "Bed occupancy", permissionResource: "bed", endpoint: "/beds/occupancy/", columns: [{ key: "ward_name", label: "Ward" }, { key: "room_number", label: "Room" }, { key: "bed_code", label: "Bed" }, { key: "status", label: "Status" }, { key: "patient_name", label: "Patient" }] },
+    { title: "Beds", permissionResource: "bed", endpoint: "/beds/?page_size=50", columns: [{ key: "bed_code", label: "Bed" }, { key: "bed_label", label: "Label" }, { key: "room_number", label: "Room" }, { key: "ward_name", label: "Ward" }, { key: "status", label: "Status" }], create: { title: "Register bed", endpoint: "/beds/", permissionResource: "bed", permissionAction: "configure", note: "A room UUID must refer to an active room in an authorized department. The backend enforces uniqueness, capacity and policy.", fields: [{ key: "room_id", label: "Room ID (UUID)", required: true }, { key: "bed_code", label: "Bed code", required: true }, { key: "bed_label", label: "Bed label", required: true }, { key: "bed_type", label: "Bed type", type: "select", required: true, options: [{ value: "standard", label: "Standard" }, { value: "electric", label: "Electric" }, { value: "icu_ventilator", label: "ICU / ventilator" }, { value: "pediatric", label: "Pediatric" }, { value: "maternity", label: "Maternity" }, { value: "er_trolley", label: "ER trolley" }] }, { key: "is_isolation_bed", label: "Isolation bed", type: "checkbox" }] } },
+  ],
+  OT: [
+    { title: "Surgery schedule", permissionResource: "surgery", endpoint: "/ot/surgeries/?page_size=50", columns: [{ key: "surgery_number", label: "Surgery" }, { key: "procedure_name", label: "Procedure" }, { key: "patient_name", label: "Patient" }, { key: "scheduled_start_at", label: "Scheduled start" }, { key: "status", label: "Status" }], create: { title: "Schedule surgery", endpoint: "/ot/surgeries/", permissionResource: "surgery", note: "The backend validates theatre availability, staff assignments and schedule conflicts; booking a slot is not confirmed until accepted by the API.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "ot_room_id", label: "Theatre room ID (UUID)", required: true }, { key: "primary_surgeon_id", label: "Primary surgeon ID (UUID)", required: true }, { key: "procedure_name", label: "Procedure", required: true }, { key: "preop_diagnosis", label: "Pre-operative diagnosis", required: true }, { key: "scheduled_start_at", label: "Scheduled start", type: "datetime-local", required: true }, { key: "scheduled_end_at", label: "Scheduled end", type: "datetime-local", required: true }, { key: "urgency", label: "Urgency", required: true }] } },
+    { title: "Theatre rooms", permissionResource: "room", endpoint: "/ot/rooms/?page_size=50", columns: [{ key: "room_code", label: "Room" }, { key: "name", label: "Name" }, { key: "room_type", label: "Type" }, { key: "status", label: "Status" }] },
+  ],
+  MAT: [{ title: "Maternity episodes", permissionResource: "admission", endpoint: "/maternity/episodes/?page_size=50", columns: [{ key: "episode_number", label: "Episode" }, { key: "mother_name", label: "Patient" }, { key: "gestational_age_weeks", label: "Gestation (weeks)" }, { key: "edd_date", label: "Estimated due date" }, { key: "status", label: "Status" }], create: { title: "Open maternity episode", endpoint: "/maternity/episodes/", permissionResource: "admission", note: "The backend validates patient and care-team relationships. Blood request and issue remain blocked by the unresolved release policy.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)" }, { key: "admission_indication", label: "Admission indication", type: "textarea", required: true }, { key: "gravida", label: "Gravida", type: "number" }, { key: "para", label: "Para", type: "number" }, { key: "gestational_age_weeks", label: "Gestational age (weeks)", type: "number" }, { key: "gestational_age_days", label: "Additional days", type: "number" }, { key: "edd_date", label: "Estimated due date", type: "date" }] } }],
+  GOV: [
+    { title: "Schemes", permissionResource: "scheme_rule", endpoint: "/government-schemes/schemes/?page_size=50", columns: [{ key: "id", label: "ID" }, { key: "scheme_code", label: "Scheme" }, { key: "name_en", label: "Name" }, { key: "scheme_category", label: "Category" }, { key: "is_active", label: "Active" }] },
+    { title: "Beneficiaries", permissionResource: "beneficiary", endpoint: "/government-schemes/beneficiaries/?page_size=50", columns: [{ key: "beneficiary_number", label: "Beneficiary" }, { key: "patient_name", label: "Patient" }, { key: "scheme_name", label: "Scheme" }, { key: "verification_status", label: "Verification" }], create: { title: "Register beneficiary for verification", endpoint: "/government-schemes/beneficiaries/", permissionResource: "beneficiary", note: "New entries remain documented-unverified until an authorized verification workflow completes. This does not confirm scheme eligibility.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "scheme_info_id", label: "Scheme ID (UUID)", required: true }, { key: "beneficiary_scheme_id", label: "Scheme beneficiary reference", required: true }, { key: "valid_from", label: "Valid from", type: "date", required: true }, { key: "valid_to", label: "Valid to", type: "date", required: true }] } },
+    { title: "Authorizations", permissionResource: "authorization", endpoint: "/government-schemes/authorizations/?page_size=50", columns: [{ key: "authorization_number", label: "Authorization" }, { key: "beneficiary_name", label: "Beneficiary" }, { key: "status", label: "Status" }, { key: "requested_amount", label: "Requested" }] },
+    { title: "Scheme claims", permissionResource: "claim", endpoint: "/government-schemes/claims/?page_size=50", columns: [{ key: "claim_number", label: "Claim" }, { key: "patient_name", label: "Patient" }, { key: "scheme_name", label: "Scheme" }, { key: "status", label: "Status" }, { key: "claim_amount", label: "Amount" }] },
+  ],
+  PRO: [
+    { title: "Suppliers", permissionResource: "suppliers", endpoint: "/procurement/suppliers/?page_size=50", columns: [{ key: "supplier_code", label: "Supplier" }, { key: "name", label: "Name" }, { key: "status", label: "Status" }] },
+    { title: "Requisitions", permissionResource: "requisitions", endpoint: "/procurement/requisitions/?page_size=50", columns: [{ key: "requisition_number", label: "Requisition" }, { key: "department_name", label: "Department" }, { key: "status", label: "Status" }, { key: "requested_at", label: "Requested" }], create: { title: "Create purchase requisition", endpoint: "/procurement/requisitions/", permissionResource: "requisitions", note: "Enter lines as a JSON array matching the API schema; the API validates quantities, catalog references and approval policy.", fields: [{ key: "department_id", label: "Department ID (UUID)", required: true }, { key: "needed_by", label: "Needed by", type: "date" }, { key: "justification", label: "Justification", type: "textarea" }, { key: "lines", label: "Requisition lines (JSON array)", type: "json", required: true, placeholder: '[{"inventory_item_id":"…","description":"…","quantity":"1","unit_of_measure":"each"}]' }] } },
+    { title: "Purchase orders", permissionResource: "purchase_orders", endpoint: "/procurement/orders/?page_size=50", columns: [{ key: "order_number", label: "Order" }, { key: "supplier_name", label: "Supplier" }, { key: "status", label: "Status" }, { key: "total_amount", label: "Total" }] },
+    { title: "Goods receipts", permissionResource: "goods_receipts", endpoint: "/procurement/goods-receipts/?page_size=50", columns: [{ key: "receipt_number", label: "Receipt" }, { key: "purchase_order_number", label: "Purchase order" }, { key: "status", label: "Status" }, { key: "received_at", label: "Received" }] },
+  ],
+  INV: [
+    { title: "Items", permissionResource: "items", endpoint: "/inventory/items/?page_size=50", columns: [{ key: "item_code", label: "Item" }, { key: "name", label: "Name" }, { key: "category_name", label: "Category" }, { key: "unit_of_measure", label: "Unit" }] },
+    { title: "Stock batches", permissionResource: "batches", endpoint: "/inventory/batches/?page_size=50", columns: [{ key: "batch_number", label: "Batch" }, { key: "item_name", label: "Item" }, { key: "store_name", label: "Store" }, { key: "quantity_available", label: "Available" }, { key: "expiry_date", label: "Expiry" }] },
+    { title: "Department requests", permissionResource: "issue_request", endpoint: "/inventory/requests/?page_size=50", columns: [{ key: "request_number", label: "Request" }, { key: "department_name", label: "Department" }, { key: "status", label: "Status" }, { key: "requested_at", label: "Requested" }], create: { title: "Request stock from a store", endpoint: "/inventory/requests/", permissionResource: "issue_request", note: "This submits a department request for review. It does not issue stock or change available quantities.", fields: [{ key: "store_id", label: "Store ID (UUID)", required: true }, { key: "requesting_department_id", label: "Department ID (UUID)", required: true }, { key: "inventory_item_id", label: "Item ID (UUID)", required: true }, { key: "requested_quantity", label: "Quantity", type: "number", required: true }, { key: "justification", label: "Justification", type: "textarea" }] } },
+    { title: "Stock movements", permissionResource: "movement", permissionResources: ["movement", "batches"], endpoint: "/inventory/movements/?page_size=50", columns: [{ key: "movement_number", label: "Movement" }, { key: "movement_type", label: "Type" }, { key: "item_name", label: "Item" }, { key: "quantity", label: "Quantity" }, { key: "created_at", label: "Date" }] },
+  ],
+  TEL: [
+    { title: "Availability", permissionResource: "availability", endpoint: "/telemedicine/availability/", queryFields: [{ key: "doctor_id", label: "Doctor ID (UUID)", required: true }, { key: "date", label: "Date", type: "date", required: true }], columns: [{ key: "doctor_name", label: "Doctor" }, { key: "department_name", label: "Department" }, { key: "starts_at", label: "Available from" }, { key: "ends_at", label: "Available until" }] },
+    { title: "Consultation consents", permissionResource: "consent", endpoint: "/telemedicine/consents/?page_size=50", columns: [{ key: "id", label: "Consent ID" }, { key: "patient", label: "Patient ID" }, { key: "consent_type", label: "Type" }, { key: "consent_status", label: "Status" }, { key: "captured_at", label: "Recorded" }], create: { title: "Capture telemedicine consent", endpoint: "/telemedicine/consents/", permissionResource: "consent", note: "Consent is stored through the backend. Booking remains subject to patient, doctor, schedule and provider policy checks.", fields: [{ key: "patient_id", label: "Patient ID (UUID)" }, { key: "consent_type", label: "Consent type", type: "select", options: [{ value: "telemedicine", label: "Telemedicine video consultation" }, { value: "telemedicine_assisted", label: "Assisted telemedicine consultation" }] }, { key: "witness_name", label: "Witness name" }, { key: "valid_until", label: "Valid until", type: "datetime-local" }] }, additionalCreates: [{ title: "Request a telemedicine booking", endpoint: "/telemedicine/bookings/", permissionResource: "booking", note: "A valid patient, doctor, department and recorded consent are required. The backend decides provider availability; this request does not start a video session.", fields: [{ key: "patient_id", label: "Patient ID (UUID)" }, { key: "doctor_id", label: "Doctor ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)", required: true }, { key: "consent_record_id", label: "Consent ID (UUID)", required: true }, { key: "start_at", label: "Start time", type: "datetime-local", required: true }, { key: "chief_complaint", label: "Reason for consultation", type: "textarea" }] }] },
+    { title: "Sessions", permissionResource: "session", endpoint: "/telemedicine/sessions/?page_size=50", columns: [{ key: "consultation_number", label: "Consultation" }, { key: "patient_name", label: "Patient" }, { key: "doctor_registration_number", label: "Doctor registration" }, { key: "status", label: "Status" }, { key: "provider_adapter_key", label: "Provider adapter" }] },
+    { title: "Consultation history", permissionResource: "session", endpoint: "/telemedicine/history/?page_size=50", columns: [{ key: "consultation_number", label: "Consultation" }, { key: "patient_name", label: "Patient" }, { key: "doctor_registration_number", label: "Doctor registration" }, { key: "ended_at", label: "Completed" }] },
+  ],
+  RUR: [
+    { title: "Health camps", permissionResource: "camp", endpoint: "/rural/camps/?page_size=50", columns: [{ key: "camp_number", label: "Camp" }, { key: "title_en", label: "Title" }, { key: "village_or_locality", label: "Village/locality" }, { key: "scheduled_date", label: "Date" }, { key: "status", label: "Status" }], create: { title: "Schedule a health camp", endpoint: "/rural/camps/", permissionResource: "camp", note: "Camp creation is a live operational record. The API checks department and lead-user authorization.", fields: [{ key: "department_id", label: "Department ID (UUID)", required: true }, { key: "title_en", label: "Camp title", required: true }, { key: "village_or_locality", label: "Village or locality", required: true }, { key: "district", label: "District", required: true }, { key: "scheduled_date", label: "Date", type: "date", required: true }] } },
+    { title: "Referrals", permissionResource: "referral", endpoint: "/rural/referrals/?page_size=50", columns: [{ key: "referral_number", label: "Referral" }, { key: "patient_name", label: "Patient" }, { key: "target_department_name", label: "Referred to" }, { key: "status", label: "Status" }] },
+    { title: "Concessions", permissionResource: "concession_tag", endpoint: "/rural/concessions/?page_size=50", columns: [{ key: "tag_number", label: "Reference" }, { key: "patient_name", label: "Patient" }, { key: "concession_category", label: "Category" }, { key: "verification_status", label: "Review" }] },
+  ],
+  MRD: [
+    { title: "Medical record index", permissionResource: "record_index", endpoint: "/mrd/records/?page_size=50", columns: [{ key: "record_number", label: "Record" }, { key: "patient_uhid", label: "UHID" }, { key: "patient_name", label: "Patient" }, { key: "record_source_type", label: "Source" }, { key: "completeness_status", label: "Completeness" }] },
+    { title: "Record requests", permissionResource: "record_request", endpoint: "/mrd/requests/?page_size=50", columns: [{ key: "request_number", label: "Request" }, { key: "record_number", label: "Record" }, { key: "requester_name", label: "Requester" }, { key: "status", label: "Status" }, { key: "requested_at", label: "Requested" }], create: { title: "Request access to a record", endpoint: "/mrd/requests/", permissionResource: "record_request", note: "Access requests are reviewed and released only after identity and authority checks. Submitting a request does not grant record access.", fields: [{ key: "record_id", label: "Medical record ID (UUID)", required: true }, { key: "requester_name", label: "Requester name", required: true }, { key: "requester_type", label: "Requester type", required: true, placeholder: "Use an allowed backend request purpose" }, { key: "requested_scope", label: "Requested scope", required: true, placeholder: "Use an allowed backend scope" }, { key: "justification", label: "Justification", type: "textarea", required: true }] } },
+    { title: "Access audit", permissionResource: "access_audit", endpoint: "/mrd/access-logs/?page_size=50", columns: [{ key: "record_number", label: "Record" }, { key: "actor_name", label: "User" }, { key: "action", label: "Action" }, { key: "occurred_at", label: "When" }] },
+  ],
+  QLT: [
+    { title: "Incidents", permissionResource: "incident", endpoint: "/quality/incidents/?page_size=50", columns: [{ key: "incident_number", label: "Incident" }, { key: "title", label: "Title" }, { key: "incident_domain", label: "Domain" }, { key: "severity", label: "Severity" }, { key: "status", label: "Status" }], create: { title: "Report a quality incident", endpoint: "/quality/incidents/", permissionResource: "incident", note: "Incident classification is required. Confidentiality and review status follow backend policy; reporting does not close an incident.", fields: [{ key: "category_config_id", label: "Incident category ID (UUID)", required: true }, { key: "occurred_at", label: "Occurred at", type: "datetime-local", required: true }, { key: "title", label: "Title", required: true }, { key: "description", label: "Description", type: "textarea", required: true }] } },
+    { title: "Grievances", permissionResource: "grievance", endpoint: "/quality/grievances/?page_size=50", columns: [{ key: "grievance_number", label: "Grievance" }, { key: "subject", label: "Subject" }, { key: "severity", label: "Severity" }, { key: "status", label: "Status" }] },
+    { title: "Infection control", permissionResource: "infection_control", endpoint: "/quality/infections/?page_size=50", columns: [{ key: "infection_number", label: "Record" }, { key: "infection_type", label: "Type" }, { key: "severity", label: "Severity" }, { key: "status", label: "Status" }] },
+    { title: "Corrective actions", permissionResource: "capa", endpoint: "/quality/capas/?page_size=50", columns: [{ key: "action_number", label: "Action" }, { key: "title", label: "Title" }, { key: "action_type", label: "Type" }, { key: "status", label: "Status" }, { key: "due_date", label: "Due" }] },
+    { title: "Quality categories", permissionResource: "category", endpoint: "/quality/categories/?page_size=50", columns: [{ key: "id", label: "Category ID" }, { key: "category_code", label: "Code" }, { key: "name", label: "Name" }, { key: "is_active", label: "Active" }] },
+    { title: "Quality indicators", permissionResource: "indicator", endpoint: "/quality/indicators/?page_size=50", columns: [{ key: "indicator_code", label: "Indicator" }, { key: "name", label: "Name" }, { key: "value", label: "Value" }, { key: "period_label", label: "Period" }] },
+  ],
+};
+
+function hasResourcePermission(
+  permissions: readonly EffectivePermission[],
+  code: ModuleCode,
+  resource: string,
+  action: string,
+): boolean {
+  return permissions.some(
+    (permission) =>
+      permission.module_code === `FR-${code}` &&
+      permission.resource_code === resource &&
+      permission.action === action,
+  );
+}
+
+function normalizeRecords(value: unknown): JsonRecord[] {
+  if (Array.isArray(value)) return value.filter(isRecord);
+  if (isRecord(value)) {
+    for (const key of ["results", "items", "records", "slots", "data"]) {
+      if (Array.isArray(value[key])) return (value[key] as unknown[]).filter(isRecord);
+    }
+    return [value];
+  }
+  return [];
+}
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function cellValue(record: JsonRecord, key: string): string {
+  const value = key.split(".").reduce<unknown>((current, part) => {
+    return isRecord(current) ? current[part] : undefined;
+  }, record);
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function getErrorMessage(error: unknown): string {
+  const apiError = error as Partial<ApiErrorEnvelope> | undefined;
+  return apiError?.error?.message ?? "The live workspace could not load. Check access and retry.";
+}
+
+function createValueKey(endpoint: string, fieldKey: string): string {
+  return `${endpoint}:${fieldKey}`;
+}
+
+export function OperationalModuleWorkspace({
+  moduleCode,
+  effectivePermissions,
+}: {
+  moduleCode: ModuleCode;
+  effectivePermissions: readonly EffectivePermission[];
+}) {
+  const visibleResources = useMemo(
+    () => RESOURCES[moduleCode].filter((resource) => (resource.permissionResources ?? [resource.permissionResource]).every((permissionResource) => hasResourcePermission(effectivePermissions, moduleCode, permissionResource, "view"))),
+    [effectivePermissions, moduleCode],
+  );
+  const [activeTitle, setActiveTitle] = useState(visibleResources[0]?.title ?? "");
+  const [records, setRecords] = useState<JsonRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [createValues, setCreateValues] = useState<Record<string, string | boolean>>({});
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<Record<string, string>>({});
+  const [createSuccess, setCreateSuccess] = useState<Record<string, string>>({});
+  const [queryValues, setQueryValues] = useState<Record<string, string>>({});
+  const [queryReady, setQueryReady] = useState(false);
+  const activeResource = visibleResources.find((resource) => resource.title === activeTitle) ?? visibleResources[0];
+  const createConfigs = activeResource ? [activeResource.create, ...(activeResource.additionalCreates ?? [])].filter((config): config is CreateConfig => Boolean(config)) : [];
+
+  async function submitCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const endpoint = event.currentTarget.dataset.endpoint;
+    if (!endpoint) return;
+    const createConfig = createConfigs.find((config) => config.endpoint === endpoint);
+    if (!createConfig || !hasResourcePermission(effectivePermissions, moduleCode, createConfig.permissionResource, createConfig.permissionAction ?? "create")) return;
+    setCreating(true);
+    setCreateError((current) => ({ ...current, [endpoint]: "" }));
+    setCreateSuccess((current) => ({ ...current, [endpoint]: "" }));
+    try {
+      const payload: JsonRecord = {};
+      for (const field of createConfig.fields) {
+        const value = createValues[createValueKey(endpoint, field.key)];
+        if (field.type === "checkbox") {
+          if (value === true) payload[field.key] = true;
+          continue;
+        }
+        if (typeof value !== "string" || value.trim() === "") continue;
+        if (field.type === "number") payload[field.key] = Number(value);
+        else if (field.type === "json") payload[field.key] = JSON.parse(value);
+        else payload[field.key] = value;
+      }
+      const response = await apiRequestLive<unknown>(createConfig.endpoint, { method: "POST", body: JSON.stringify(payload) });
+      const created = isRecord(response.data) ? response.data : null;
+      const reference = created?.id ?? created?.record_number ?? created?.request_number ?? created?.visit_number ?? created?.admission_number ?? created?.episode_number;
+      setCreateSuccess((current) => ({ ...current, [endpoint]: reference ? `Saved successfully (${String(reference)}).` : "Saved successfully." }));
+      setCreateValues({});
+      setRefreshKey((key) => key + 1);
+    } catch (requestError) {
+      setCreateError((current) => ({ ...current, [endpoint]: getErrorMessage(requestError) }));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!activeResource) {
+      setRecords([]);
+      setError("");
+      return;
+    }
+    if (activeResource.queryFields && !queryReady) {
+      setRecords([]);
+      setError("");
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    const query = new URLSearchParams();
+    activeResource.queryFields?.forEach((field) => {
+      const value = queryValues[field.key]?.trim();
+      if (value) query.set(field.key, value);
+    });
+    const endpoint = query.size ? `${activeResource.endpoint}?${query.toString()}` : activeResource.endpoint;
+    apiRequestLive<unknown>(endpoint)
+      .then((response) => {
+        if (!cancelled) setRecords(normalizeRecords(response.data));
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) {
+          setRecords([]);
+          setError(getErrorMessage(requestError));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeResource, queryReady, queryValues, refreshKey]);
+
+  const filteredRecords = records.filter((record) =>
+    activeResource?.columns
+      .map((column) => cellValue(record, column.key))
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.trim().toLowerCase()),
+  );
+
+  useEffect(() => {
+    if (visibleResources.length && !visibleResources.some((resource) => resource.title === activeTitle)) {
+      setActiveTitle(visibleResources[0].title);
+    }
+  }, [activeTitle, visibleResources]);
+
+  if (!visibleResources.length) {
+    return (
+      <Card role="status">
+        <h3 className="font-semibold">No authorized live views</h3>
+        <p className="mt-1 text-sm text-muted">
+          The active backend workspace permissions do not include a view grant for this module's resources.
+        </p>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold">{activeResource?.title}</h3>
+          <p className="mt-1 text-sm text-muted">Live records from the authorized workspace API. API errors are shown directly; this screen does not replace them with demo rows.</p>
+        </div>
+        <button className="rounded-lg border border-line px-3 py-2 text-sm font-semibold" type="button" onClick={() => setRefreshKey((key) => key + 1)}>
+          Refresh
+        </button>
+      </div>
+      <nav className="flex flex-wrap gap-2" aria-label={`${moduleCode} live resources`}>
+        {visibleResources.map((resource) => (
+          <button key={resource.title} type="button" className={`rounded-full border px-3 py-1.5 text-sm ${activeResource?.title === resource.title ? "border-teal bg-teal text-white" : "border-line text-ink"}`} onClick={() => { setActiveTitle(resource.title); setFilter(""); setQueryReady(false); }}>
+            {resource.title}
+          </button>
+        ))}
+      </nav>
+      <label className="block max-w-md text-sm">
+        Search loaded records
+        <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" value={filter} onChange={(event) => setFilter(event.target.value)} />
+      </label>
+      {activeResource?.queryFields ? (
+        <form className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(event) => { event.preventDefault(); setQueryReady(true); setRefreshKey((key) => key + 1); }}>
+          {activeResource.queryFields.map((field) => (
+            <label className="block text-sm" key={field.key}>
+              {field.label}{field.required ? " *" : ""}
+              <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type={field.type ?? "text"} required={field.required} value={queryValues[field.key] ?? ""} onChange={(event) => setQueryValues((current) => ({ ...current, [field.key]: event.target.value }))} />
+            </label>
+          ))}
+          <button className="rounded-lg border border-line px-3 py-2 text-sm font-semibold" type="submit">Check availability</button>
+        </form>
+      ) : null}
+      {loading ? <p role="status" className="text-sm text-muted">Loading live records…</p> : null}
+      {error ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">{error}</p> : null}
+      {createConfigs.map((createConfig) => {
+        const action = createConfig.permissionAction ?? "create";
+        const canCreate = hasResourcePermission(effectivePermissions, moduleCode, createConfig.permissionResource, action);
+        return canCreate ? (
+        <form className="space-y-3 rounded-xl border border-line p-4" data-endpoint={createConfig.endpoint} key={createConfig.endpoint} onSubmit={submitCreate}>
+          <div>
+            <h4 className="font-semibold">{createConfig.title}</h4>
+            <p className="mt-1 text-sm text-muted">{createConfig.note}</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {createConfig.fields.map((field) => (
+                <label className={`block text-sm ${field.type === "textarea" || field.type === "json" ? "sm:col-span-2" : ""}`} key={`${createConfig.endpoint}:${field.key}`}>
+                {field.label}{field.required ? " *" : ""}
+                {field.type === "checkbox" ? (
+                  <input className="ml-2 align-middle" type="checkbox" checked={createValues[createValueKey(createConfig.endpoint, field.key)] === true} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.checked }))} />
+                ) : field.type === "select" ? (
+                  <select className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" required={field.required} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))}>
+                    <option value="">Select…</option>
+                    {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                ) : field.type === "textarea" || field.type === "json" ? (
+                  <textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs" required={field.required} placeholder={field.placeholder} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))} />
+                ) : (
+                  <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type={field.type ?? "text"} required={field.required} placeholder={field.placeholder} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))} />
+                )}
+              </label>
+            ))}
+          </div>
+          {createError[createConfig.endpoint] ? <p role="alert" className="text-sm text-red-700">{createError[createConfig.endpoint]}</p> : null}
+          {createSuccess[createConfig.endpoint] ? <p role="status" className="text-sm text-emerald-700">{createSuccess[createConfig.endpoint]}</p> : null}
+          <button className="rounded-lg bg-teal px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" type="submit" disabled={creating}>{creating ? "Saving…" : "Submit to live API"}</button>
+        </form>
+      ) : createConfig ? (
+        <p key={createConfig.endpoint} className="rounded-lg border border-line p-3 text-sm text-muted">{createConfig.title} requires the backend “{action}” permission for {createConfig.permissionResource}; no action is available for this account.</p>
+      ) : null;
+      })}
+      {!loading && !error ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-sm">
+            <thead><tr className="border-b border-line text-xs uppercase text-muted">{activeResource?.columns.map((column) => <th className="p-2" key={column.key}>{column.label}</th>)}</tr></thead>
+            <tbody>
+              {filteredRecords.map((record, index) => (
+                <tr className="border-b border-line/70" key={String(record.id ?? record.uuid ?? record.record_number ?? index)}>
+                  {activeResource?.columns.map((column) => <td className="p-2 align-top" key={column.key}>{cellValue(record, column.key)}</td>)}
+                </tr>
+              ))}
+              {!filteredRecords.length ? <tr><td className="p-4 text-muted" colSpan={activeResource?.columns.length ?? 1}>No live records match this view.</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
