@@ -126,7 +126,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "emergency",
     screens: ["Triage board", "Emergency census"],
     integration: "partial",
-    sourceNote: "Emergency visits now read and register through scoped APIs; triage, assessment, orders, disposition and reconciliation actions remain",
+    sourceNote: "Emergency visits read and register through scoped APIs; triage is now a confirmed permission-gated API action with an idempotency key; assessment, orders, disposition and reconciliation remain",
   },
   {
     code: "IPD",
@@ -253,7 +253,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "insurance",
     screens: ["Scheme eligibility", "Authorization"],
     integration: "partial",
-    sourceNote: "Scheme, beneficiary, authorization and claim records read from canonical APIs; unverified beneficiary capture and authorized authorization submission are connected; eligibility and external authorization/settlement responses are not fabricated",
+    sourceNote: "Scheme, beneficiary, authorization and claim records read from canonical APIs; unverified beneficiary capture, authorization submission and permission-gated local authorization decisions are connected; eligibility verification and external scheme/settlement responses are not fabricated",
   },
   {
     code: "FIN",
@@ -410,7 +410,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     screens: ["Record requests", "Disclosure review"],
     integration: "partial",
     sourceNote:
-      "Record index, disclosure requests and access audit read from canonical APIs with access-request submission; document upload, identity review and release remain guarded by encounter-specific clearance",
+      "Record index, disclosure requests and access audit read from canonical APIs; request decisions and release use permission-gated API actions with explicit identity and authority checks; document upload and browser-verified disclosure persistence remain incomplete",
   },
   {
     code: "QLT",

@@ -36,9 +36,12 @@ interface RowActionConfig {
   label: string;
   endpointBase?: string;
   endpointSuffix: string;
+  idempotencyHeader?: string;
   permissionResource: string;
   permissionAction: string;
+  requiredPermissions?: readonly { resource: string; action: string }[];
   confirmation: string;
+  fields?: readonly MutationField[];
 }
 
 interface ResourceConfig {
@@ -56,10 +59,11 @@ interface ResourceConfig {
 interface PendingRowAction {
   action: RowActionConfig;
   record: JsonRecord;
+  idempotencyKey?: string;
 }
 
 const RESOURCES: Record<ModuleCode, readonly ResourceConfig[]> = {
-  ER: [{ title: "Emergency visits", permissionResource: "visit", endpoint: "/emergency/visits/?page_size=50", columns: [{ key: "visit_number", label: "Visit" }, { key: "patient_name", label: "Patient" }, { key: "arrival_mode", label: "Arrival" }, { key: "chief_complaint", label: "Presenting complaint" }, { key: "status", label: "Status" }], create: { title: "Register emergency visit", endpoint: "/emergency/visits/", permissionResource: "visit", note: "A known patient ID is required here. Unidentified-patient registration has its own API and will be exposed with its identity-review workflow.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)" }, { key: "chief_complaint", label: "Presenting complaint", required: true }] } }],
+  ER: [{ title: "Emergency visits", permissionResource: "visit", endpoint: "/emergency/visits/?page_size=50", columns: [{ key: "visit_number", label: "Visit" }, { key: "patient_name", label: "Patient" }, { key: "arrival_mode", label: "Arrival" }, { key: "chief_complaint", label: "Presenting complaint" }, { key: "status", label: "Status" }], create: { title: "Register emergency visit", endpoint: "/emergency/visits/", permissionResource: "visit", note: "A known patient ID is required here. Unidentified-patient registration has its own identity-review workflow.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)" }, { key: "chief_complaint", label: "Presenting complaint", required: true }] }, rowActions: [{ label: "Record triage", endpointSuffix: "triage/", idempotencyHeader: "Idempotency-Key", permissionResource: "triage", permissionAction: "create", confirmation: "Record triage for this emergency visit. Enter the assessed urgency; the backend validates and audits this clinical decision.", fields: [{ key: "triage_category", label: "Triage category", type: "select", required: true, options: [{ value: "red", label: "Red — immediate" }, { value: "orange", label: "Orange — very urgent" }, { value: "yellow", label: "Yellow — urgent" }, { value: "green", label: "Green — standard" }, { value: "black", label: "Expectant / deceased" }] }, { key: "priority_score", label: "Priority score (1–5)", type: "number" }, { key: "is_retriage", label: "This is a re-triage", type: "checkbox" }, { key: "temperature_c", label: "Temperature (°C)", type: "number" }, { key: "pulse_bpm", label: "Pulse (bpm)", type: "number" }, { key: "respiratory_rate", label: "Respiratory rate", type: "number" }, { key: "systolic_bp_mmhg", label: "Systolic BP", type: "number" }, { key: "diastolic_bp_mmhg", label: "Diastolic BP", type: "number" }, { key: "spo2_percent", label: "SpO₂ (%)", type: "number" }, { key: "gcs_score", label: "GCS score", type: "number" }, { key: "pain_score", label: "Pain score", type: "number" }] }] }],
   IPD: [{ title: "Admissions", permissionResource: "admission", endpoint: "/ipd/admissions/?page_size=50", columns: [{ key: "admission_number", label: "Admission" }, { key: "patient_name", label: "Patient" }, { key: "admission_status", label: "Status" }, { key: "ward_name", label: "Ward" }, { key: "bed_code", label: "Bed" }], create: { title: "Create admission request", endpoint: "/ipd/admissions/", permissionResource: "admission", note: "The server validates admission eligibility, active department/doctor/bed records, conflicts and required approval. IDs must refer to records visible to this workspace.", fields: [{ key: "admission_source", label: "Admission source", type: "select", required: true, options: [{ value: "opd_recommendation", label: "OPD recommendation" }, { value: "emergency_referral", label: "Emergency referral" }, { value: "direct_inpatient", label: "Direct planned admission" }] }, { key: "admission_category", label: "Admission category", type: "select", required: true, options: [{ value: "medical", label: "Medical" }, { value: "surgical", label: "Surgical" }, { value: "icu", label: "Critical care / ICU" }, { value: "maternity", label: "Maternity" }, { value: "pediatric", label: "Pediatric" }, { value: "observation", label: "Observation" }, { value: "isolation", label: "Isolation care" }] }, { key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)", required: true }, { key: "admitting_doctor_id", label: "Admitting doctor ID (UUID)" }, { key: "provisional_diagnosis", label: "Provisional diagnosis", required: true }, { key: "chief_complaint", label: "Chief complaint", required: true }, { key: "clinical_summary", label: "Clinical summary", required: true }, { key: "bed_id", label: "Requested bed ID (UUID)" }] } }],
   BED: [
     { title: "Bed occupancy", permissionResource: "bed", endpoint: "/beds/occupancy/", columns: [{ key: "ward_name", label: "Ward" }, { key: "room_number", label: "Room" }, { key: "bed_code", label: "Bed" }, { key: "status", label: "Status" }, { key: "patient_name", label: "Patient" }] },
@@ -73,7 +77,7 @@ const RESOURCES: Record<ModuleCode, readonly ResourceConfig[]> = {
   GOV: [
     { title: "Schemes", permissionResource: "scheme_rule", endpoint: "/government-schemes/schemes/?page_size=50", columns: [{ key: "id", label: "ID" }, { key: "scheme_code", label: "Scheme" }, { key: "name_en", label: "Name" }, { key: "scheme_category", label: "Category" }, { key: "is_active", label: "Active" }] },
     { title: "Beneficiaries", permissionResource: "beneficiary", endpoint: "/government-schemes/beneficiaries/?page_size=50", columns: [{ key: "beneficiary_number", label: "Beneficiary" }, { key: "patient_name", label: "Patient" }, { key: "scheme_name", label: "Scheme" }, { key: "verification_status", label: "Verification" }], create: { title: "Register beneficiary for verification", endpoint: "/government-schemes/beneficiaries/", permissionResource: "beneficiary", note: "New entries remain documented-unverified until an authorized verification workflow completes. This does not confirm scheme eligibility.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "scheme_info_id", label: "Scheme ID (UUID)", required: true }, { key: "beneficiary_scheme_id", label: "Scheme beneficiary reference", required: true }, { key: "valid_from", label: "Valid from", type: "date", required: true }, { key: "valid_to", label: "Valid to", type: "date", required: true }] } },
-    { title: "Authorizations", permissionResource: "authorization", endpoint: "/government-schemes/authorizations/?page_size=50", columns: [{ key: "authorization_number", label: "Authorization" }, { key: "beneficiary_name", label: "Beneficiary" }, { key: "status", label: "Status" }, { key: "requested_amount", label: "Requested" }], rowActions: [{ label: "Submit for authorization", endpointSuffix: "submit/", permissionResource: "authorization", permissionAction: "update", confirmation: "Submit this request to the locally configured authorization review queue? No external scheme response will be fabricated." }] },
+    { title: "Authorizations", permissionResource: "authorization", endpoint: "/government-schemes/authorizations/?page_size=50", columns: [{ key: "authorization_number", label: "Authorization" }, { key: "beneficiary_name", label: "Beneficiary" }, { key: "status", label: "Status" }, { key: "requested_amount", label: "Requested" }], rowActions: [{ label: "Submit for authorization", endpointSuffix: "submit/", permissionResource: "authorization", permissionAction: "update", confirmation: "Submit this request to the locally configured authorization review queue? No external scheme response will be fabricated." }, { label: "Record decision", endpointSuffix: "decide/", permissionResource: "authorization", permissionAction: "approve", confirmation: "Record the scheme authorization decision. Confirm the decision and any approved amount; backend policy will validate the transition.", fields: [{ key: "decision", label: "Decision", type: "select", required: true, options: [{ value: "query_raised", label: "Raise query" }, { value: "approved", label: "Approve" }, { value: "partially_approved", label: "Partially approve" }, { value: "rejected", label: "Reject" }, { value: "cancelled", label: "Cancel" }] }, { key: "approved_amount", label: "Approved amount", type: "number" }, { key: "govt_auth_reference", label: "Government authorization reference" }, { key: "decision_notes", label: "Decision notes", type: "textarea" }] }] },
     { title: "Scheme claims", permissionResource: "claim", endpoint: "/government-schemes/claims/?page_size=50", columns: [{ key: "claim_number", label: "Claim" }, { key: "patient_name", label: "Patient" }, { key: "scheme_name", label: "Scheme" }, { key: "status", label: "Status" }, { key: "claim_amount", label: "Amount" }] },
   ],
   PRO: [
@@ -101,7 +105,7 @@ const RESOURCES: Record<ModuleCode, readonly ResourceConfig[]> = {
   ],
   MRD: [
     { title: "Medical record index", permissionResource: "record_index", endpoint: "/mrd/records/?page_size=50", columns: [{ key: "record_number", label: "Record" }, { key: "patient_uhid", label: "UHID" }, { key: "patient_name", label: "Patient" }, { key: "record_source_type", label: "Source" }, { key: "completeness_status", label: "Completeness" }] },
-    { title: "Record requests", permissionResource: "record_request", endpoint: "/mrd/requests/?page_size=50", columns: [{ key: "request_number", label: "Request" }, { key: "record_number", label: "Record" }, { key: "requester_name", label: "Requester" }, { key: "status", label: "Status" }, { key: "requested_at", label: "Requested" }], create: { title: "Request access to a record", endpoint: "/mrd/requests/", permissionResource: "record_request", note: "Access requests are reviewed and released only after identity and authority checks. Submitting a request does not grant record access.", fields: [{ key: "record_id", label: "Medical record ID (UUID)", required: true }, { key: "requester_name", label: "Requester name", required: true }, { key: "requester_type", label: "Requester type", required: true, placeholder: "Use an allowed backend request purpose" }, { key: "requested_scope", label: "Requested scope", required: true, placeholder: "Use an allowed backend scope" }, { key: "justification", label: "Justification", type: "textarea", required: true }] } },
+    { title: "Record requests", permissionResource: "record_request", endpoint: "/mrd/requests/?page_size=50", columns: [{ key: "request_number", label: "Request" }, { key: "record_number", label: "Record" }, { key: "requester_name", label: "Requester" }, { key: "status", label: "Status" }, { key: "requested_at", label: "Requested" }], create: { title: "Request access to a record", endpoint: "/mrd/requests/", permissionResource: "record_request", note: "Access requests are reviewed and released only after identity and authority checks. Submitting a request does not grant record access.", fields: [{ key: "record_id", label: "Medical record ID (UUID)", required: true }, { key: "requester_name", label: "Requester name", required: true }, { key: "requester_type", label: "Requester type", required: true, placeholder: "Use an allowed backend request purpose" }, { key: "requested_scope", label: "Requested scope", required: true, placeholder: "Use an allowed backend scope" }, { key: "justification", label: "Justification", type: "textarea", required: true }] }, rowActions: [{ label: "Decide request", endpointSuffix: "decide/", permissionResource: "record_request", permissionAction: "approve", requiredPermissions: [{ resource: "record_request", action: "reject" }], confirmation: "Approve or reject this medical-record access request. The API requires both decision permissions and validates policy.", fields: [{ key: "decision", label: "Decision", type: "select", required: true, options: [{ value: "approve", label: "Approve" }, { value: "reject", label: "Reject" }] }, { key: "identity_verified", label: "Requester identity verified", type: "checkbox" }, { key: "authority_verified", label: "Authority verified", type: "checkbox" }, { key: "decision_notes", label: "Decision notes", type: "textarea" }] }, { label: "Release record access", endpointSuffix: "release/", permissionResource: "record_request", permissionAction: "release", confirmation: "Authorize release only after completing both checks. The backend will block release unless identity and authority verification are true.", fields: [{ key: "identity_verified", label: "Requester identity verified", type: "checkbox", required: true }, { key: "authority_verified", label: "Authority verified", type: "checkbox", required: true }, { key: "release_notes", label: "Release notes", type: "textarea" }] }] },
     { title: "Access audit", permissionResource: "access_audit", endpoint: "/mrd/access-logs/?page_size=50", columns: [{ key: "record_number", label: "Record" }, { key: "actor_name", label: "User" }, { key: "action", label: "Action" }, { key: "occurred_at", label: "When" }] },
   ],
   QLT: [
@@ -162,6 +166,10 @@ function createValueKey(endpoint: string, fieldKey: string): string {
   return `${endpoint}:${fieldKey}`;
 }
 
+function rowActionValueKey(action: RowActionConfig, fieldKey: string): string {
+  return `${action.endpointBase ?? ""}:${action.endpointSuffix}:${fieldKey}`;
+}
+
 export function OperationalModuleWorkspace({
   moduleCode,
   effectivePermissions,
@@ -189,9 +197,10 @@ export function OperationalModuleWorkspace({
   const [rowActionBusy, setRowActionBusy] = useState(false);
   const [rowActionMessage, setRowActionMessage] = useState("");
   const [rowActionError, setRowActionError] = useState("");
+  const [rowActionValues, setRowActionValues] = useState<Record<string, string | boolean>>({});
   const activeResource = visibleResources.find((resource) => resource.title === activeTitle) ?? visibleResources[0];
   const createConfigs = activeResource ? [activeResource.create, ...(activeResource.additionalCreates ?? [])].filter((config): config is CreateConfig => Boolean(config)) : [];
-  const availableRowActions = (activeResource?.rowActions ?? []).filter((action) => hasResourcePermission(effectivePermissions, moduleCode, action.permissionResource, action.permissionAction));
+  const availableRowActions = (activeResource?.rowActions ?? []).filter((action) => hasResourcePermission(effectivePermissions, moduleCode, action.permissionResource, action.permissionAction) && (action.requiredPermissions ?? []).every(({ resource, action: permissionAction }) => hasResourcePermission(effectivePermissions, moduleCode, resource, permissionAction)));
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -238,11 +247,24 @@ export function OperationalModuleWorkspace({
     try {
       const endpointBase = pendingRowAction.action.endpointBase ?? activeResource.endpoint.split("?")[0];
       const endpoint = `${endpointBase}${String(rowId)}/${pendingRowAction.action.endpointSuffix}`;
-      const response = await apiRequestLive<unknown>(endpoint, { method: "POST" });
+      const payload: JsonRecord = {};
+      for (const field of pendingRowAction.action.fields ?? []) {
+        const value = rowActionValues[rowActionValueKey(pendingRowAction.action, field.key)];
+        if (field.type === "checkbox") {
+          if (value === true) payload[field.key] = true;
+          continue;
+        }
+        if (typeof value !== "string" || value.trim() === "") continue;
+        if (field.type === "number") payload[field.key] = Number(value);
+        else if (field.type === "json") payload[field.key] = JSON.parse(value);
+        else payload[field.key] = value;
+      }
+      const response = await apiRequestLive<unknown>(endpoint, { method: "POST", ...(pendingRowAction.action.idempotencyHeader && pendingRowAction.idempotencyKey ? { headers: { [pendingRowAction.action.idempotencyHeader]: pendingRowAction.idempotencyKey } } : {}), ...(Object.keys(payload).length ? { body: JSON.stringify(payload) } : {}) });
       const result = isRecord(response.data) ? response.data : null;
-      const reference = result?.authorization_number ?? result?.requisition_number ?? result?.order_number ?? result?.consultation_number ?? result?.id;
+      const reference = result?.authorization_number ?? result?.requisition_number ?? result?.order_number ?? result?.consultation_number ?? result?.request_number ?? result?.id;
       setRowActionMessage(reference ? `${pendingRowAction.action.label} completed (${String(reference)}).` : `${pendingRowAction.action.label} completed.`);
       setPendingRowAction(null);
+      setRowActionValues({});
       setRefreshKey((key) => key + 1);
     } catch (requestError) {
       setRowActionError(getErrorMessage(requestError));
@@ -353,13 +375,20 @@ export function OperationalModuleWorkspace({
       {rowActionMessage ? <p role="status" className="text-sm text-emerald-700">{rowActionMessage}</p> : null}
       {rowActionError ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">{rowActionError}</p> : null}
       {pendingRowAction ? (
-        <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950" role="group" aria-label="Confirm workflow action">
+        <form className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950" role="group" aria-label="Confirm workflow action" onSubmit={(event) => { event.preventDefault(); void confirmRowAction(); }}>
           <p className="font-semibold">{pendingRowAction.action.confirmation}</p>
+          {pendingRowAction.action.fields?.length ? <div className="grid gap-3 sm:grid-cols-2">{pendingRowAction.action.fields.map((field) => {
+            const key = rowActionValueKey(pendingRowAction.action, field.key);
+            return <label className={`block text-sm ${field.type === "textarea" || field.type === "json" ? "sm:col-span-2" : ""}`} key={key}>
+              {field.label}{field.required ? " *" : ""}
+              {field.type === "checkbox" ? <input className="ml-2 align-middle" type="checkbox" required={field.required} checked={rowActionValues[key] === true} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.checked }))} /> : field.type === "select" ? <select className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" required={field.required} value={String(rowActionValues[key] ?? "")} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))}><option value="">Select…</option>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === "textarea" || field.type === "json" ? <textarea className="mt-1 min-h-24 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" required={field.required} value={String(rowActionValues[key] ?? "")} placeholder={field.placeholder} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))} /> : <input className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" type={field.type ?? "text"} step={field.type === "number" ? "any" : undefined} required={field.required} value={String(rowActionValues[key] ?? "")} placeholder={field.placeholder} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))} />}
+            </label>;
+          })}</div> : null}
           <div className="flex flex-wrap gap-2">
-            <button className="rounded-lg bg-amber-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60" type="button" disabled={rowActionBusy} onClick={() => void confirmRowAction()}>{rowActionBusy ? "Submitting…" : `Confirm ${pendingRowAction.action.label}`}</button>
+            <button className="rounded-lg bg-amber-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60" type="submit" disabled={rowActionBusy}>{rowActionBusy ? "Submitting…" : `Confirm ${pendingRowAction.action.label}`}</button>
             <button className="rounded-lg border border-amber-700 px-3 py-2 text-sm font-semibold" type="button" disabled={rowActionBusy} onClick={() => setPendingRowAction(null)}>Cancel</button>
           </div>
-        </div>
+        </form>
       ) : null}
       {createConfigs.map((createConfig) => {
         const action = createConfig.permissionAction ?? "create";
@@ -384,7 +413,7 @@ export function OperationalModuleWorkspace({
                 ) : field.type === "textarea" || field.type === "json" ? (
                   <textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs" required={field.required} placeholder={field.placeholder} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))} />
                 ) : (
-                  <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type={field.type ?? "text"} required={field.required} placeholder={field.placeholder} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))} />
+                  <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type={field.type ?? "text"} step={field.type === "number" ? "any" : undefined} required={field.required} placeholder={field.placeholder} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))} />
                 )}
               </label>
             ))}
@@ -405,7 +434,7 @@ export function OperationalModuleWorkspace({
               {filteredRecords.map((record, index) => (
                 <tr className="border-b border-line/70" key={String(record.id ?? record.uuid ?? record.record_number ?? index)}>
                   {activeResource?.columns.map((column) => <td className="p-2 align-top" key={column.key}>{cellValue(record, column.key)}</td>)}
-                  {availableRowActions.length ? <td className="p-2 align-top"><div className="flex flex-wrap gap-2">{availableRowActions.map((action) => <button key={action.label} className="rounded-lg border border-line px-2 py-1 text-xs font-semibold disabled:opacity-60" type="button" disabled={!record.id && !record.uuid} onClick={() => { setRowActionError(""); setPendingRowAction({ action, record }); }}>{action.label}</button>)}</div></td> : null}
+                  {availableRowActions.length ? <td className="p-2 align-top"><div className="flex flex-wrap gap-2">{availableRowActions.map((action) => <button key={action.label} className="rounded-lg border border-line px-2 py-1 text-xs font-semibold disabled:opacity-60" type="button" disabled={!record.id && !record.uuid} onClick={() => { setRowActionError(""); setPendingRowAction({ action, record, ...(action.idempotencyHeader ? { idempotencyKey: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` } : {}) }); }}>{action.label}</button>)}</div></td> : null}
                 </tr>
               ))}
               {!filteredRecords.length ? <tr><td className="p-4 text-muted" colSpan={(activeResource?.columns.length ?? 1) + (availableRowActions.length ? 1 : 0)}>No live records match this view.</td></tr> : null}

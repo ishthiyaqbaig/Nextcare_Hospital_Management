@@ -11,6 +11,10 @@ const emergency = findPortalBySlug("emergency")!;
 const emergencyModule = MODULE_BY_CODE.get("ER")!;
 const doctor = findPortalBySlug("doctor")!;
 const telemedicineModule = MODULE_BY_CODE.get("TEL")!;
+const medicalRecordsPortal = findPortalBySlug("medical-records")!;
+const medicalRecordsModule = MODULE_BY_CODE.get("MRD")!;
+const insurancePortal = findPortalBySlug("insurance")!;
+const governmentModule = MODULE_BY_CODE.get("GOV")!;
 
 describe("module dashboard access", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -70,6 +74,43 @@ describe("module dashboard access", () => {
     }));
   });
 
+  it("records emergency triage with the required idempotency header after explicit confirmation", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/emergency/visits/?page_size=50" ? [{ id: "visit-uuid", visit_number: "ER-001", status: "active" }] : { id: "triage-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={emergencyModule}
+        portal={emergency}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-ER", resource_code: "visit", action: "view", scope_type: "hospital" },
+          { module_code: "FR-ER", resource_code: "triage", action: "create", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("ER-001");
+    fireEvent.click(screen.getByRole("button", { name: "Record triage" }));
+    fireEvent.change(screen.getByLabelText("Triage category *"), { target: { value: "red" } });
+    fireEvent.change(screen.getByLabelText("Pulse (bpm)"), { target: { value: "110" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Record triage" }));
+    await screen.findByText("Record triage completed (triage-uuid).");
+    await waitFor(() => {
+      const call = apiRequest.mock.calls.find(([path]) => path === "/emergency/visits/visit-uuid/triage/");
+      expect(call?.[1]).toMatchObject({
+        method: "POST",
+        body: JSON.stringify({ triage_category: "red", pulse_bpm: 110 }),
+      });
+      expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+    });
+  });
+
   it("requires a backend booking approval grant and confirmation before approving telemedicine", async () => {
     const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockResolvedValue({
       data: [{ id: "consultation-uuid", consultation_number: "TEL-001" }],
@@ -97,6 +138,112 @@ describe("module dashboard access", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm Approve booking" }));
     await screen.findByText("Approve booking completed.");
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/telemedicine/bookings/consultation-uuid/approve/", { method: "POST" }));
+  });
+
+  it("requires both backend decision permissions before showing MRD review actions", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/mrd/requests/?page_size=50" ? [{ id: "request-uuid", request_number: "MRD-001", status: "submitted" }] : [],
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={medicalRecordsModule}
+        portal={medicalRecordsPortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-MRD", resource_code: "record_index", action: "view", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "record_request", action: "view", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "access_audit", action: "view", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "record_request", action: "approve", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Record requests" }));
+    await screen.findByText("MRD-001");
+    expect(screen.queryByRole("button", { name: "Decide request" })).not.toBeInTheDocument();
+    expect(apiRequest).toHaveBeenCalledWith("/mrd/requests/?page_size=50");
+  });
+
+  it("records an MRD decision only after collecting a choice and explicit confirmation", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/mrd/requests/?page_size=50" ? [{ id: "request-uuid", request_number: "MRD-001", status: "submitted" }] : { request_number: "MRD-001" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={medicalRecordsModule}
+        portal={medicalRecordsPortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-MRD", resource_code: "record_index", action: "view", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "record_request", action: "view", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "access_audit", action: "view", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "record_request", action: "approve", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "record_request", action: "reject", scope_type: "hospital" },
+          { module_code: "FR-MRD", resource_code: "record_request", action: "release", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Record requests" }));
+    await screen.findByText("MRD-001");
+    fireEvent.click(screen.getByRole("button", { name: "Decide request" }));
+    fireEvent.change(screen.getByLabelText("Decision *"), { target: { value: "approve" } });
+    fireEvent.click(screen.getByLabelText("Requester identity verified"));
+    fireEvent.change(screen.getByLabelText("Decision notes"), { target: { value: "Verified against signed authority." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Decide request" }));
+    await screen.findByText("Decide request completed (MRD-001).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/mrd/requests/request-uuid/decide/", {
+      method: "POST",
+      body: JSON.stringify({ decision: "approve", identity_verified: true, decision_notes: "Verified against signed authority." }),
+    }));
+  });
+
+  it("records a permission-gated government authorization decision through its canonical API", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/government-schemes/authorizations/?page_size=50" ? [{ id: "authorization-uuid", authorization_number: "GOV-001", status: "submitted" }] : { authorization_number: "GOV-001" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={governmentModule}
+        portal={insurancePortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-GOV", resource_code: "scheme_rule", action: "view", scope_type: "hospital" },
+          { module_code: "FR-GOV", resource_code: "beneficiary", action: "view", scope_type: "hospital" },
+          { module_code: "FR-GOV", resource_code: "authorization", action: "view", scope_type: "hospital" },
+          { module_code: "FR-GOV", resource_code: "authorization", action: "approve", scope_type: "hospital" },
+          { module_code: "FR-GOV", resource_code: "claim", action: "view", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Authorizations" }));
+    await screen.findByText("GOV-001");
+    fireEvent.click(screen.getByRole("button", { name: "Record decision" }));
+    fireEvent.change(screen.getByLabelText("Decision *"), { target: { value: "partially_approved" } });
+    fireEvent.change(screen.getByLabelText("Approved amount"), { target: { value: "1234.56" } });
+    fireEvent.change(screen.getByLabelText("Decision notes"), { target: { value: "Approved within policy." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Record decision" }));
+    await screen.findByText("Record decision completed (GOV-001).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/government-schemes/authorizations/authorization-uuid/decide/", {
+      method: "POST",
+      body: JSON.stringify({ decision: "partially_approved", approved_amount: 1234.56, decision_notes: "Approved within policy." }),
+    }));
   });
 
   it("uses effective backend view permission for module directory access", () => {
