@@ -135,7 +135,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "ipd",
     screens: ["Admission board", "Discharge readiness"],
     integration: "partial",
-    sourceNote: "Admissions read and accept create requests through scoped APIs; team, orders, progress notes, transfer and discharge lifecycles remain",
+    sourceNote: "Admissions read and accept create requests through scoped APIs; authorized users can initiate discharge or finalize a server-validated summary with bed release; team, orders, progress notes and transfer lifecycles remain",
   },
   {
     code: "BED",

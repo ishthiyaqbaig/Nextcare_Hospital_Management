@@ -15,6 +15,8 @@ const medicalRecordsPortal = findPortalBySlug("medical-records")!;
 const medicalRecordsModule = MODULE_BY_CODE.get("MRD")!;
 const insurancePortal = findPortalBySlug("insurance")!;
 const governmentModule = MODULE_BY_CODE.get("GOV")!;
+const inpatientPortal = findPortalBySlug("ipd")!;
+const inpatientModule = MODULE_BY_CODE.get("IPD")!;
 
 describe("module dashboard access", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -244,6 +246,44 @@ describe("module dashboard access", () => {
       method: "POST",
       body: JSON.stringify({ decision: "partially_approved", approved_amount: 1234.56, decision_notes: "Approved within policy." }),
     }));
+  });
+
+  it("finalizes IPD discharge through the release API with a stable idempotency key", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ipd/admissions/?page_size=50" ? [{ id: "admission-uuid", admission_number: "IPD-001", admission_status: "discharge_initiated" }] : { admission_number: "IPD-001" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={inpatientModule}
+        portal={inpatientPortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-IPD", resource_code: "admission", action: "view", scope_type: "hospital" },
+          { module_code: "FR-IPD", resource_code: "admission", action: "release", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("IPD-001");
+    fireEvent.click(screen.getByRole("button", { name: "Complete discharge" }));
+    fireEvent.change(screen.getByLabelText("Discharge type *"), { target: { value: "routine" } });
+    fireEvent.change(screen.getByLabelText("Final diagnosis *"), { target: { value: "Community acquired pneumonia" } });
+    fireEvent.change(screen.getByLabelText("Hospital course *"), { target: { value: "Completed five days of inpatient antibiotic therapy." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Complete discharge" }));
+    await screen.findByText("Complete discharge completed (IPD-001).");
+    await waitFor(() => {
+      const call = apiRequest.mock.calls.find(([path]) => path === "/ipd/admissions/admission-uuid/discharge/");
+      expect(call?.[1]).toMatchObject({
+        method: "POST",
+        body: JSON.stringify({ discharge_type: "routine", final_diagnosis: "Community acquired pneumonia", hospital_course: "Completed five days of inpatient antibiotic therapy." }),
+      });
+      expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+    });
   });
 
   it("uses effective backend view permission for module directory access", () => {
