@@ -22,6 +22,8 @@ from .models import (
     Permission,
     PermissionAction,
     Role,
+    RolePermission,
+    ScopeType,
     User,
     UserRole,
     UserSession,
@@ -60,6 +62,41 @@ from .services import (
     logout_session,
     select_workspace_grant,
 )
+
+
+def _effective_permissions_for_grant(grant):
+    """Return only permission bindings effective for the selected grant scope."""
+    if grant is None:
+        return []
+    bindings = RolePermission.objects.select_related("permission").filter(
+        role=grant.user_role.role
+    )
+    if grant.user_role.department_id:
+        bindings = bindings.filter(
+            Q(scope_type=ScopeType.HOSPITAL)
+            | Q(scope_type=ScopeType.DEPARTMENT)
+            | Q(scope_type=ScopeType.SELF)
+        )
+    else:
+        bindings = bindings.filter(
+            Q(scope_type=ScopeType.HOSPITAL) | Q(scope_type=ScopeType.SELF)
+        )
+    if grant.user_role.user.identity_type != "patient":
+        bindings = bindings.exclude(scope_type=ScopeType.SELF)
+    return [
+        {
+            "module_code": binding.permission.module_code,
+            "resource_code": binding.permission.resource_code,
+            "action": binding.permission.action,
+            "scope_type": binding.scope_type,
+        }
+        for binding in bindings.order_by(
+            "permission__module_code",
+            "permission__resource_code",
+            "permission__action",
+            "scope_type",
+        )
+    ]
 
 
 class PublicPortalCatalogView(APIView):
@@ -222,6 +259,13 @@ class MeView(APIView):
                 "username": request.user.username,
                 "full_name": request.user.full_name,
                 "identity_type": request.user.identity_type,
+                "last_login_at": request.user.last_login_at,
+                "roles": list(
+                    active_grants_for_user(request.user)
+                    .values_list("user_role__role__code", flat=True)
+                    .distinct()
+                ),
+                "effective_permissions": _effective_permissions_for_grant(active_grant),
                 "active_workspace": (
                     {
                         "grant_id": str(active_grant.id),

@@ -11,15 +11,21 @@ function unauthenticatedApi() {
 }
 
 function authenticatedApi() {
+  let authenticated = false;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const path = new URL(String(input), window.location.href).pathname;
     const envelope = (data: unknown) => Response.json({ data, meta: { request_id: null, timestamp: "", pagination: { page: 1, page_size: 20, total_count: 0, total_pages: 1 } }, links: null });
     if (path.endsWith("/auth/portals/")) return envelope([]);
-    if (path.endsWith("/auth/me/")) return Response.json({ error: { code: "AUTH_REQUIRED", message: "Authentication required" } }, { status: 401 });
-    if (path.endsWith("/auth/unified-login/")) return envelope({
-      user: { id: "user-1", username: "testuser", full_name: "Test User", identity_type: "staff" },
-      active_workspace: { grant_id: "grant-doctor", slug: "doctor", name: "Doctor", portal_index: 3, audience: "staff", role_code: "R-03" },
-    });
+    if (path.endsWith("/auth/me/")) return authenticated
+      ? envelope({ id: "user-1", username: "testuser", full_name: "Test User", identity_type: "staff", roles: ["R-03"], last_login_at: "2026-12-14T09:00:00Z", effective_permissions: [{ module_code: "FR-OPD", resource_code: "encounter", action: "view", scope_type: "department" }], active_workspace: { grant_id: "grant-doctor", slug: "doctor", name: "Doctor", portal_index: 3, audience: "staff", role_code: "R-03" } })
+      : Response.json({ error: { code: "AUTH_REQUIRED", message: "Authentication required" } }, { status: 401 });
+    if (path.endsWith("/auth/unified-login/")) {
+      authenticated = true;
+      return envelope({
+        user: { id: "user-1", username: "testuser", full_name: "Test User", identity_type: "staff" },
+        active_workspace: { grant_id: "grant-doctor", slug: "doctor", name: "Doctor", portal_index: 3, audience: "staff", role_code: "R-03" },
+      });
+    }
     if (path.endsWith("/auth/workspaces/")) return envelope([
       { grant_id: "grant-doctor", workspace_slug: "doctor", workspace_name: "Doctor", portal_index: 3, role_code: "R-03", department_id: null },
     ]);

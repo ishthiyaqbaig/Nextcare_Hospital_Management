@@ -26,6 +26,9 @@ import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
+import { IcuWorkspace } from "@/features/icu/IcuWorkspace";
+import { InsuranceWorkspace } from "@/features/insurance/InsuranceWorkspace";
+import { ReportingDashboard } from "@/features/reporting/ReportingDashboard";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { PayrollWorkspace } from "@/features/payroll/PayrollWorkspace";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
@@ -33,24 +36,29 @@ import { Card } from "@/components/ui/card";
 import type { PreferredLanguage } from "@/features/patients/types";
 import {
   canOpenDemoModule,
+  moduleRouteIsAuthorized,
   modulesForPortal,
   type FunctionalModule,
+  type EffectivePermission,
 } from "./moduleRegistry";
 import { DemoWorkspace } from "./demoWorkspace";
 
 const INTEGRATION_LABELS = {
   api: "Connected feature workflow",
-  partial: "Connected workflow with an isolated preview for the missing part",
+  partial: "Connected APIs with remaining workflow gaps",
   demo: "Isolated browser demo",
   public: "Public website workflow",
+  "backend-only": "Backend-only module",
 } as const;
 
 export function ModuleDirectory({
   portal,
   roleCode,
+  effectivePermissions,
 }: {
   portal: V4PortalMeta;
   roleCode: string;
+  effectivePermissions: readonly EffectivePermission[];
 }) {
   const navigate = useNavigate();
   const modules = modulesForPortal(portal.slug);
@@ -65,7 +73,9 @@ export function ModuleDirectory({
       </Card>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {modules.map((module) => {
-          const allowed = canOpenDemoModule(module.code, roleCode);
+          const allowed =
+            (module.integration !== "demo" || canOpenDemoModule(module.code, roleCode)) &&
+            moduleRouteIsAuthorized(module.code, portal.slug, [portal.slug], effectivePermissions);
           const integrationLabel = INTEGRATION_LABELS[module.integration];
           return (
             <Card className="flex h-full flex-col gap-3" key={module.code}>
@@ -102,7 +112,7 @@ export function ModuleDirectory({
                   navigate(`/portal/${portal.slug}/modules/${module.code}`)
                 }
               >
-                {allowed ? "Open workspace" : "Role preview restricted"}
+                {allowed ? "Open workspace" : "Permission restricted"}
               </button>
             </Card>
           );
@@ -127,6 +137,7 @@ export function ModuleDashboard({
   departmentId,
   language,
   grants,
+  effectivePermissions,
   onNavigatePath,
 }: {
   module: FunctionalModule;
@@ -136,14 +147,20 @@ export function ModuleDashboard({
   departmentId?: string | null;
   language: PreferredLanguage;
   grants: WorkspaceGrantSummary[];
+  effectivePermissions: readonly EffectivePermission[];
   onNavigatePath: (path: string) => void;
 }) {
   const [patientRevision, setPatientRevision] = useState(0);
   const [selectedPatient, setSelectedPatient] = useState<string | null>(null);
-  if (
-    (module.integration === "demo" || module.integration === "partial") &&
-    !canOpenDemoModule(module.code, roleCode)
-  ) {
+  if (!moduleRouteIsAuthorized(module.code, portal.slug, [portal.slug], effectivePermissions)) {
+    return (
+      <Card className="space-y-2">
+        <h2 className="font-semibold">Module access restricted</h2>
+        <p className="text-sm text-muted">This workspace grant does not include an effective view permission for this module.</p>
+      </Card>
+    );
+  }
+  if (module.integration === "demo" && !canOpenDemoModule(module.code, roleCode)) {
     return (
       <Card className="space-y-2">
         <h2 className="font-semibold">Module preview restricted</h2>
@@ -162,6 +179,18 @@ export function ModuleDashboard({
 
   let content: ReactNode;
   switch (module.code) {
+    case "ICU":
+      content = <IcuWorkspace />;
+      break;
+    case "INS":
+      content = (
+        <InsuranceWorkspace
+          activeTab="Claims"
+          language={language}
+          onNavigateTab={() => undefined}
+        />
+      );
+      break;
     case "ADM":
       content = (
         <AdministrationWorkspace
@@ -354,6 +383,9 @@ export function ModuleDashboard({
         />
       );
       break;
+    case "RPT":
+      content = <ReportingDashboard language={language} />;
+      break;
     case "COM":
       content = (
         <div className="space-y-4">
@@ -396,19 +428,15 @@ export function ModuleDashboard({
     case "ER":
     case "IPD":
     case "BED":
-    case "ICU":
     case "OT":
     case "MAT":
-    case "INS":
     case "GOV":
     case "PRO":
     case "INV":
-    case "MOR":
     case "TEL":
     case "RUR":
     case "MRD":
     case "QLT":
-    case "RPT":
       content = (
         <DemoWorkspace module={module} roleCode={roleCode} scopeId={scopeId} />
       );

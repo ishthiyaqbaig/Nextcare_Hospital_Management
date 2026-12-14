@@ -1,4 +1,4 @@
-export type ModuleIntegration = "api" | "partial" | "demo" | "public";
+export type ModuleIntegration = "api" | "partial" | "demo" | "public" | "backend-only";
 
 export interface FunctionalModule {
   code: string;
@@ -8,6 +8,38 @@ export interface FunctionalModule {
   screens: readonly string[];
   integration: ModuleIntegration;
   sourceNote: string;
+}
+
+export interface EffectivePermission {
+  module_code: string;
+  resource_code: string;
+  action: string;
+  scope_type: string;
+}
+
+const MODULE_PERMISSION_CODES: Readonly<Record<string, string>> = {
+  PAT: "FR-PAT",
+  APT: "FR-APT",
+  QUE: "FR-QUE",
+  OPD: "FR-OPD",
+  EMR: "FR-EMR",
+  RX: "FR-RX",
+  PHM: "FR-PHM",
+  POR: "FR-POR",
+};
+
+export function modulePermissionCode(code: string): string {
+  return MODULE_PERMISSION_CODES[code.toUpperCase()] ?? `FR-${code.toUpperCase()}`;
+}
+
+export function hasEffectiveModulePermission(
+  code: string,
+  permissions: readonly EffectivePermission[],
+): boolean {
+  const permissionCode = modulePermissionCode(code);
+  return permissions.some(
+    (permission) => permission.module_code === permissionCode && permission.action === "view",
+  );
 }
 
 // This register separates frontend connectivity from backend availability.
@@ -129,8 +161,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Critical observations and ICU census",
     portalSlug: "icu",
     screens: ["Critical observations", "ICU census"],
-    integration: "demo",
-    sourceNote: "Backend API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "ICU stays, occupancy, flowsheets, and nursing synchronization use live APIs; other workflows remain incomplete",
   },
   {
     code: "OT",
@@ -211,8 +243,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Claims worklist and third-party review",
     portalSlug: "insurance",
     screens: ["Claims worklist", "TPA review"],
-    integration: "demo",
-    sourceNote: "Backend claims API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Claims and pre-authorizations read from canonical insurance APIs; payer connection and write-workflow UI remain incomplete",
   },
   {
     code: "GOV",
@@ -330,8 +362,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "Mortuary register and release review",
     portalSlug: "facilities",
     screens: ["Mortuary register", "Release review"],
-    integration: "demo",
-    sourceNote: "Backend mortuary API exists; this frontend module remains an isolated demo preview",
+    integration: "backend-only",
+    sourceNote: "Backend-only scope; no authenticated frontend workspace is exposed",
   },
   {
     code: "POR",
@@ -395,8 +427,8 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     description: "KPI dashboard and report filters",
     portalSlug: "management",
     screens: ["KPI dashboard", "Report filters"],
-    integration: "demo",
-    sourceNote: "Backend reporting API exists; this frontend module remains an isolated demo preview",
+    integration: "partial",
+    sourceNote: "Role-scoped aggregate dashboard reads live reporting APIs; report filters, exports and department-level workflow remain incomplete",
   },
   {
     code: "WEB",
@@ -423,19 +455,25 @@ export const MODULE_BY_CODE = new Map(
   FUNCTIONAL_MODULES.map((module) => [module.code, module]),
 );
 export const modulesForPortal = (portalSlug: string) =>
-  FUNCTIONAL_MODULES.filter((module) => module.portalSlug === portalSlug);
+  FUNCTIONAL_MODULES.filter(
+    (module) => module.portalSlug === portalSlug && module.integration !== "backend-only",
+  );
 
 export function moduleRouteIsAuthorized(
   code: string,
   workspaceSlug: string,
   grantedWorkspaceSlugs: readonly string[],
+  effectivePermissions?: readonly EffectivePermission[],
 ): boolean {
   const module = MODULE_BY_CODE.get(code.toUpperCase());
-  return Boolean(
+  const authorized = Boolean(
     module &&
+    module.integration !== "backend-only" &&
     module.portalSlug === workspaceSlug &&
     grantedWorkspaceSlugs.includes(workspaceSlug),
   );
+  if (!authorized) return false;
+  return effectivePermissions === undefined || hasEffectiveModulePermission(code, effectivePermissions);
 }
 
 // These allowlists only govern mock preview screens. API backed screens continue
@@ -453,7 +491,6 @@ export const DEMO_MODULE_ROLE_ALLOWLIST: Readonly<
   GOV: ["R-02", "R-10", "R-11", "R-15"],
   PRO: ["R-13", "R-15"],
   INV: ["R-13", "R-15"],
-  MOR: ["R-01", "R-04", "R-15"],
   TEL: ["R-03", "R-05", "R-14"],
   RUR: ["R-05", "R-14", "R-15"],
   MRD: ["R-01", "R-14", "R-15"],

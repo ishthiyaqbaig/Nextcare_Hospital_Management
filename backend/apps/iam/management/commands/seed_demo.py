@@ -63,11 +63,6 @@ class Command(BaseCommand):
             action="store_true",
             help="Do not create or update synthetic public website content.",
         )
-        parser.add_argument(
-            "--preserve-existing-permissions",
-            action="store_true",
-            help="Do not remove existing role-permission bindings during demo seeding.",
-        )
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -881,14 +876,6 @@ class Command(BaseCommand):
                 module_code=mod, resource_code=res, action=act
             )
             perms[(mod, res, act)] = p
-
-        if not options.get("preserve_existing_permissions"):
-            # Remove legacy DEPARTMENT-scoped bindings for R-05 on front-office/admin-read modules (CR-05)
-            RolePermission.objects.filter(
-                role=roles["R-05"],
-                permission__module_code__in=["FR-PAT", "FR-APT", "FR-QUE", "FR-ADM"],
-                scope_type=ScopeType.DEPARTMENT,
-            ).delete()
 
         role_perm_matrix = [
             ("R-01", ("FR-ADM", "master_data", PermissionAction.VIEW), ScopeType.HOSPITAL),
@@ -2511,6 +2498,39 @@ class Command(BaseCommand):
             is_staff=True,
         )
 
+        demo_director_user = _ensure_user(
+            username="demo.director",
+            first_name="Demo",
+            last_name="Director",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+        )
+        demo_radiologist_user = _ensure_user(
+            username="demo.radiologist",
+            first_name="Demo",
+            last_name="Radiologist",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+        )
+        demo_auditor_user = _ensure_user(
+            username="demo.auditor",
+            first_name="Demo",
+            last_name="Auditor",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+        )
+        demo_it_admin_user = _ensure_user(
+            username="demo.itadmin",
+            first_name="Demo",
+            last_name="IT Administrator",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+        )
+
         demo_doctor_user = _ensure_user(
             username="demo.doctor",
             first_name="Demo",
@@ -2529,6 +2549,7 @@ class Command(BaseCommand):
         )
         staff_accounts = [
             (admin_user, "R-01", None, ["administration", "management", "facilities", "ipd", "emergency", "operation-theatre", "icu", "maternity", "medical-records", "supply-chain"]),
+            (demo_director_user, "R-02", None, ["management"]),
             (
                 _ensure_user(
                     username="demo.reception",
@@ -2611,7 +2632,7 @@ class Command(BaseCommand):
                 ),
                 "R-10",
                 departments["BIL"],
-                ["billing"],
+                ["billing", "insurance"],
             ),
             (
                 _ensure_user(
@@ -2658,6 +2679,9 @@ class Command(BaseCommand):
                 departments["ADM"],
                 ["supply-chain"],
             ),
+            (demo_radiologist_user, "R-09", departments["RAD"], ["radiology"]),
+            (demo_auditor_user, "R-15", None, ["management"]),
+            (demo_it_admin_user, "R-16", None, ["administration"]),
         ]
 
         for user_obj, role_code, dept_obj, portal_slugs in staff_accounts:

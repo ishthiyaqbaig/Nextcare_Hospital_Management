@@ -391,18 +391,24 @@ def authenticate_portal_login(
 def authenticate_unified_login(
     request, *, identifier: str, password: str, audience: str
 ) -> tuple[User, WorkspaceGrant, UserSession]:
-    """Sign in by email or username and select an already-authorised workspace.
+    """Sign in by supported account identifier and select an authorized workspace.
 
     This intentionally never invents a role: the selected workspace is an existing,
     active grant for the authenticated identity and is then processed by the same
     lockout, session rotation and audit path as portal login.
     """
     normalized_identifier = identifier.strip()
-    user = User.objects.filter(
-        Q(username=normalized_identifier) | Q(email__iexact=normalized_identifier)
-    ).first()
-    if user is None:
+    candidates = User.objects.filter(
+        Q(username__iexact=normalized_identifier)
+        | Q(email__iexact=normalized_identifier)
+        | Q(phone=normalized_identifier)
+        | Q(hr_employee__employee_code__iexact=normalized_identifier)
+        | Q(patient_profile__uhid__iexact=normalized_identifier)
+    ).distinct()
+    # Ambiguous shared identifiers fail closed. Never select an arbitrary account.
+    if candidates.count() != 1:
         raise LoginError("INVALID_CREDENTIALS", "Invalid credentials.", 401)
+    user = candidates.first()
 
     grants = active_grants_for_user(user).filter(
         workspace__audience=audience or user.identity_type,

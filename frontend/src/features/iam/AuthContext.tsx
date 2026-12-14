@@ -19,6 +19,9 @@ interface MeResponse {
   username: string;
   full_name: string;
   identity_type: "staff" | "patient";
+  roles: string[];
+  last_login_at: string | null;
+  effective_permissions: NonNullable<AuthenticatedUser["effective_permissions"]>;
   active_workspace: ActiveWorkspaceInfo | null;
 }
 
@@ -45,6 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         username: me.data.username,
         full_name: me.data.full_name,
         identity_type: me.data.identity_type,
+        roles: me.data.roles,
+        last_login_at: me.data.last_login_at,
+        effective_permissions: me.data.effective_permissions,
       });
       setActiveWorkspace(me.data.active_workspace);
       const wsList = await apiRequest<WorkspaceGrantSummary[]>("/auth/workspaces/");
@@ -79,7 +85,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ username, password, workspace_slug }),
       });
       setUser(res.data.user);
-      setActiveWorkspace(res.data.active_workspace);
+      const me = await apiRequest<MeResponse>("/auth/me/");
+      setUser({ ...res.data.user, roles: me.data.roles, last_login_at: me.data.last_login_at, effective_permissions: me.data.effective_permissions });
+      setActiveWorkspace(me.data.active_workspace ?? res.data.active_workspace);
       const wsList = await apiRequest<WorkspaceGrantSummary[]>("/auth/workspaces/");
       setGrants(wsList.data);
       return res.data.active_workspace;
@@ -95,7 +103,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ identifier, password, ...(audience ? { audience } : {}) }),
       });
       setUser(res.data.user);
-      setActiveWorkspace(res.data.active_workspace);
+      const me = await apiRequest<MeResponse>("/auth/me/");
+      setUser({ ...res.data.user, roles: me.data.roles, last_login_at: me.data.last_login_at, effective_permissions: me.data.effective_permissions });
+      setActiveWorkspace(me.data.active_workspace ?? res.data.active_workspace);
       const wsList = await apiRequest<WorkspaceGrantSummary[]>("/auth/workspaces/");
       setGrants(wsList.data);
       return res.data.active_workspace;

@@ -2,24 +2,33 @@
 
 ## Implementation evidence
 
-- Frontend unified login calls `/auth/unified-login/`; session restoration loads `/auth/me/` and workspace grants; logout calls `/auth/logout/` (`frontend/src/features/iam/AuthContext.tsx`, `PortalGateway.tsx`).
-- Backend `backend/apps/iam/services.py` validates account state, login lockout, identity audience, workspace grant, persists login time/session and emits audit records. `backend/apps/iam/authentication.py` validates session state. Scoped permissions are enforced by backend permission classes and domain handlers.
-- Login/logout, session restoration, lockout, account deactivation/session revocation, permission denial, audit redaction and session administration tests exist in `backend/apps/iam/test_security_integration.py` and `backend/apps/audit/tests.py`.
+- Frontend unified login calls `/auth/unified-login/`; session restoration loads `/auth/me/` and workspace grants; logout calls `/auth/logout/` (`frontend/src/features/iam/AuthContext.tsx`).
+- Backend login resolves username, employee code, patient UHID, email and registered phone; ambiguous identifiers fail closed (`backend/apps/iam/services.py`).
+- `/auth/me/` returns the active workspace, assigned role codes, last successful login time and effective permissions scoped to the selected grant (`backend/apps/iam/views.py`). Frontend route visibility uses that effective permission response; backend permission classes remain authoritative.
+- The seed command no longer deletes any role-permission bindings. Repeated-seed coverage asserts a pre-existing R-05 grant survives (`backend/apps/iam/management/commands/seed_demo.py`, `backend/apps/iam/test_security_integration.py`).
 
-## Acceptance result
+## Browser acceptance executed
 
-The repository tests exercise backend API clients and database-backed fixtures. A browser-driven login that proves the frontend-selected workspace, PostgreSQL `last_login_at`, audit visibility in a second administrator browser context, refresh persistence and invalidated-cookie rejection has **not been executed**. Do not call the full mandatory 16-step scenario passed until that run is recorded.
+Playwright ran against the Vite frontend, the rebuilt API and the existing isolated PostgreSQL service. Synthetic nursing, billing and administrator accounts were used in separate browser contexts. The focused browser checks passed on 14 Dec 2026:
 
-| Check | Code/test evidence | Status in this verification |
-|---|---|---|
-| Real login API and correct workspace selection | Auth service and IAM API tests | Backend tests execute; browser flow NOT VERIFIED |
-| Persistent login timestamp and session | `authenticate_portal_login`; IAM database tests | Backend tests execute; browser-to-DB flow NOT VERIFIED |
-| Audit login/failure events | IAM service + audit tests | Backend tests execute; administrator cross-session UI NOT VERIFIED |
-| Failed password handling/lockout | IAM security integration tests | Backend test coverage present; full suite had 421/427 passes and all six initial failures passed focused reruns (see test report) |
-| Logout/session revocation | IAM security integration tests | Backend test coverage present; real browser cookie flow NOT VERIFIED |
-| Deactivation/revocation | IAM security integration tests | Backend test coverage present; real browser flow NOT VERIFIED |
-| All 16 roles | `BASELINE_ROLES`, seeded grant policy and API permission tests | Not separately authenticated and tested across 16 browser contexts; NOT VERIFIED |
-| Effective UI module/action permissions | Workspace grant summary available; no effective module/action list in current frontend contract | BLOCKED / incomplete UI capability; backend checks stay authoritative |
-| Password reset/MFA/external OTP or email | Provider configuration and approved source policy not established here | NOT VERIFIED; no external delivery claimed |
+| Check | Result |
+|---|---|
+| Anonymous `/portal/icu` access redirects to login | PASS |
+| Real unified login selects authorized workspace and restores `/auth/me/` | PASS |
+| Successful login timestamp persists; invalid-password attempt leaves it unchanged | PASS |
+| Separate administrator context reads the account timestamp and `auth.login` audit event | PASS |
+| Administrator refresh preserves the same database-backed timestamp | PASS |
+| Logout invalidates the session and protected route redirects | PASS |
+| Authenticated claims and pre-authorization list API reads return 200 | PASS |
+| R-10 synthetic billing grant opens the Insurance workspace and reads live claim/preauth APIs | PASS |
 
-No demo credential is embedded or created by this report. Use only synthetic accounts in an isolated local database with an operator-configured development password; never commit that password.
+The integration database query also confirmed a persisted `last_login_at`, a successful `auth.login` event, and all 16 baseline role codes assigned by the demo seed. The public website seed was skipped and both website page/settings tables remain empty in this isolated database.
+
+## Remaining verification limits
+
+- Browser authentication was exercised for synthetic R-04, R-10 and R-01 accounts; the other 13 roles have not each completed a browser login scenario.
+- Session-expiration, account deactivation, permission revocation, privileged-account policy and external password-reset/MFA delivery are not covered by this browser run.
+- Effective permission serialization and filtering have focused backend and frontend tests, but department-scope behavior has not been browser-tested across all workspaces.
+- The complete backend suite was not rerun: only `nextcare_dev` and the standard `postgres` database exist in the current isolated project. The requested test runner creates a separate test database, which conflicts with the explicit prohibition on additional databases. No test database was created and `nextcare_dev` was not used for destructive test execution.
+
+No credentials or authentication tokens are stored in this report.

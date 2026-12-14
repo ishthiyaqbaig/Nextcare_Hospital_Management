@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   canOpenDemoModule,
+  hasEffectiveModulePermission,
   FUNCTIONAL_MODULES,
+  modulePermissionCode,
   moduleRouteIsAuthorized,
+  modulesForPortal,
   MODULE_BY_CODE,
 } from "./moduleRegistry";
 
@@ -28,5 +31,33 @@ describe("functional module registry", () => {
     expect(canOpenDemoModule("ER", "R-03")).toBe(true);
     expect(canOpenDemoModule("ER", "R-01")).toBe(false);
     expect(canOpenDemoModule("APT", "R-01")).toBe(true);
+  });
+
+  it("requires backend-resolved module permissions for module routes", () => {
+    const permissions = [
+      { module_code: "FR-POR", resource_code: "own_records", action: "view", scope_type: "self" },
+    ];
+    expect(modulePermissionCode("POR")).toBe("FR-POR");
+    expect(hasEffectiveModulePermission("POR", permissions)).toBe(true);
+    expect(moduleRouteIsAuthorized("POR", "patient", ["patient"], permissions)).toBe(true);
+    expect(moduleRouteIsAuthorized("APT", "patient", ["patient"], permissions)).toBe(false);
+  });
+
+  it("retains Mortuary in the functional inventory without exposing a frontend workspace", () => {
+    expect(MODULE_BY_CODE.get("MOR")?.integration).toBe("backend-only");
+    expect(modulesForPortal("facilities").some((module) => module.code === "MOR")).toBe(false);
+    expect(moduleRouteIsAuthorized("MOR", "facilities", ["facilities"])).toBe(false);
+  });
+
+  it("marks Insurance as a partial canonical API workspace", () => {
+    expect(MODULE_BY_CODE.get("INS")?.integration).toBe("partial");
+    expect(moduleRouteIsAuthorized("INS", "insurance", ["insurance"])).toBe(true);
+  });
+
+  it("marks reporting as a partial canonical API workspace", () => {
+    expect(MODULE_BY_CODE.get("RPT")?.integration).toBe("partial");
+    expect(moduleRouteIsAuthorized("RPT", "management", ["management"], [
+      { module_code: "FR-RPT", resource_code: "dashboard", action: "view", scope_type: "hospital" },
+    ])).toBe(true);
   });
 });

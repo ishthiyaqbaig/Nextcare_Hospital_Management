@@ -1,34 +1,19 @@
-﻿import { apiRequest } from "@/lib/api/client";
-import { isMockMode } from "@/services/mock/provider";
-import type { InsuranceAuthorization, InsuranceClaim, InsuranceClaimAction, InsurancePayerOutcome } from "./types";
+import { apiRequest } from "@/lib/api/client";
+import type { InsuranceClaim, InsurancePreAuthorization } from "./types";
 
-const BASE = "/insurance/demo/";
-function assertDemoMode() {
-  if (!isMockMode) throw new Error("Insurance demo workflow is available only in mock preview mode.");
+const PAGE_SIZE = "100";
+
+export async function listInsuranceClaims(): Promise<InsuranceClaim[]> {
+  const response = await apiRequest<InsuranceClaim[]>(`/insurance/claims/?page_size=${PAGE_SIZE}`);
+  return response.data;
 }
-export async function listDemoClaims(): Promise<InsuranceClaim[]> {
-  assertDemoMode();
-  return (await apiRequest<InsuranceClaim[]>(`${BASE}claims/`)).data;
+
+export async function getInsuranceClaim(id: string): Promise<InsuranceClaim> {
+  const response = await apiRequest<InsuranceClaim>(`/insurance/claims/${encodeURIComponent(id)}/`);
+  return response.data;
 }
-export async function listDemoAuthorizations(): Promise<InsuranceAuthorization[]> {
-  assertDemoMode();
-  return (await apiRequest<InsuranceAuthorization[]>(`${BASE}authorizations/`)).data;
-}
-export async function createDemoClaim(): Promise<InsuranceClaim> {
-  assertDemoMode();
-  return (await apiRequest<InsuranceClaim>(`${BASE}claims/`, { method: "POST", body: JSON.stringify({}) })).data;
-}
-export async function actOnDemoClaim(id: string, action: InsuranceClaimAction, outcome?: InsurancePayerOutcome): Promise<InsuranceClaim> {
-  assertDemoMode();
-  return (await apiRequest<InsuranceClaim>(`${BASE}claims/${encodeURIComponent(id)}/actions/`, {
-    method: "POST",
-    body: JSON.stringify({ action, outcome }),
-  })).data;
-}
-export async function recordDemoAuthorizationResponse(reference: string, outcome: InsurancePayerOutcome): Promise<InsuranceAuthorization> {
-  assertDemoMode();
-  return (await apiRequest<InsuranceAuthorization>(`${BASE}authorizations/${encodeURIComponent(reference)}/actions/`, {
-    method: "POST",
-    body: JSON.stringify({ outcome }),
-  })).data;
+
+export async function listInsurancePreAuthorizations(): Promise<InsurancePreAuthorization[]> {
+  const response = await apiRequest<InsurancePreAuthorization[]>(`/insurance/preauths/?page_size=${PAGE_SIZE}`);
+  return response.data;
 }

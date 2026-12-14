@@ -3,31 +3,35 @@
 ## Environment
 
 - Worktree: `C:\Users\ishth\.codex\worktrees\full-stack-integration\Nextcare`
-- Baseline: `ce74402fb7dc39a719b129487d586123d58f9b4d`, local branch `codex/full-stack-integration` based on `integration/full-stack-44-modules`.
-- Node dependency install: `npm ci` completed (392 packages); npm reported 3 dependency advisories (1 moderate, 2 critical). No automatic dependency update was applied.
-- Isolated Docker Compose project: `nextcare-codex-integration`; PostgreSQL and Redis use separate containers/network/volume.
+- Branch under development: `codex/full-stack-integration`, based on remote `integration/full-stack-44-modules` at `fb3a5f7b3983eb4d82571e7f3f8a52375747d76b`.
+- Existing isolated Compose project: `nextcare-codex-integration`; existing `api-web`, PostgreSQL and Redis services reused. No new container or database was created.
+- PostgreSQL inventory at verification time: `nextcare_dev` and standard `postgres` only. The isolated `nextcare_dev` had no application tables before migrations. Repository migrations were applied there; the database is not the user's local `D:\Nextcare` database.
+- Synthetic seeding used `seed_demo --skip-public-website`. Website page and settings tables remain empty. Existing seeded-account passwords are preserved by default; transient E2E credentials were set only for synthetic users inside the isolated database and were not printed or committed.
 
 ## Results
 
-| Command | Result |
+| Command / flow | Result |
 |---|---|
-| `npm run lint` | Exit 0; six existing warnings, including refresh-boundary and missing hook dependency warnings. No public website file was changed. |
-| `npm run build` | Exit 0; Vite reports the existing large-chunk warning (largest JS chunk about 1.27 MB). |
-| `npm test -- --run --maxWorkers=1 --minWorkers=1` | **34 files passed, 124 tests passed**, exit 0. The serial run also resolves a transient test failure observed when the suite ran alongside the build/lint processes. React `act(...)` warnings were printed for app localization tests. |
-| `npm run format:check` | Exit 1; Prettier reports 131 existing frontend files out of format. No mass reformat was applied because it would create broad unrelated churn and touch the user-frozen public website source. |
-| `python manage.py check --database default` in isolated API container | Passed: no issues. |
-| `python manage.py makemigrations --check --dry-run` in isolated API container | Passed: no changes detected. |
-| Initial full `pytest` run in isolated API container | **421 passed, 6 failed, 427 collected.** Four contract tests failed because the image omitted top-level `contracts/`; one integration test used Docker settings instead of test settings, so Celery `on_commit` work was not eager; the ICU and IPD handoff tests exposed issues requiring focused reruns. |
-| Focused reruns of the six failures | **6 passed.** After copying `contracts/` into the existing test container, ICU admission/occupancy, IPD discharge-to-cleaning handoff, inventory FEFO, patient outbox contract, and billing schema tests passed. The missing-tariff replay test passed with `--ds=config.settings.test`, which restores eager Celery behavior. |
-| `test_seed_demo_can_preserve_frozen_public_website` | **1 passed** in 8.09s on the existing isolated test database. The command seeds synthetic modules while leaving `WebsiteSettings` and `WebsitePage` empty, and `--preserve-existing-permissions` retains a pre-existing role-permission binding. |
-| Actual `nextcare_dev` database `check`, migration, and seed | Django check passed, no model migration drift, all pending migrations applied, and `seed_demo --skip-public-website` completed twice with stable summary counts. No additional database/container was created. This is a development-data smoke check, not an isolated full-stack acceptance run. |
+| `npm test -- --no-file-parallelism --maxWorkers=1` | **36 files passed, 131 tests passed.** jsdom emitted non-failing “navigation not implemented” messages from existing tests. |
+| `npm run build` | Passed (`tsc -b` and Vite build). Existing large-chunk warning remains; largest JS bundle is about 1.29 MB. |
+| `npm run lint` | Passed with 0 errors and 6 warnings. Existing warnings include `PublicCare.tsx`, diagnostics hook dependencies, and `ThemeProvider`; no public source was changed. |
+| `npm audit --audit-level=moderate` | **0 vulnerabilities** after updating the frontend test dependencies. |
+| `npm run test:e2e` with synthetic account env | **5 browser tests passed:** unauthenticated ICU-route protection; real unified login, workspace selection and logout; separate admin context verifies last login time, `auth.login` audit event, timestamp stability after invalid password and refresh persistence; synthetic billing user opens Insurance and reads live claims/pre-authorization APIs; administrator opens RPT, reads the role-scoped aggregate dashboard and does not call patient drilldown. |
+| Insurance component tests | Passed in the current full frontend run; claims, pre-authorization and detail panels use canonical API response contracts rather than the former local payer-response simulator. |
+| `python manage.py check --database default` in existing API service | Passed: no issues. |
+| `python manage.py makemigrations --check --dry-run` | Passed: no model migration drift. |
+| Read-only isolated DB verification | Confirmed R-01 through R-16 role assignments; Director `last_login_at` and successful `auth.login` persisted; public website page and settings counts are both zero. |
+
+## Backend regression suite limitation
+
+The requested full pytest rerun and focused ICU / clinical-handoff backend reruns were **not executed** in this increment. The existing Compose database contains only `nextcare_dev` and `postgres`; no pytest database exists to reuse. The Django test runner creates a separate database, which conflicts with the supplied instruction “No ... additional databases.” Running destructive tests against the migrated `nextcare_dev` would also conflict with “Do not perform further destructive operations against `nextcare_dev`.” No new database was created. The previous recorded full-suite baseline remains **421/427 passed**, and its six prior focused reruns passed, but those results do not constitute a complete current regression run.
+
+Earlier focused IAM/seed backend execution recorded 3 passing tests before the latest synthetic-role additions. Do not treat that as validation of all current backend changes.
 
 ## Not executed / not claimed
 
-- Playwright/browser E2E: no project Playwright dependency/script is declared in the frontend package. A full multi-role browser scenario was not run.
-- Original SRS tests TC-001–TC-040: source SRS is not in the repository.
-- All 16 browser role accounts, cross-context login activity synchronization, all 44 modules' HTTP/database effects, external payer/OTP/provider calls and production deployment checks: NOT VERIFIED.
-
-The full backend suite was **not rerun after the six focused fixes** to avoid redundant testing. The 421/427 result remains the full-suite evidence; the six individual failures now have passing focused reruns.
-
-The full-suite result and focused reruns above are the recorded evidence; the full suite was not repeated after the focused fixes.
+- Full backend regression suite; all TC-001–TC-040 acceptance scenarios.
+- Browser sign-in for all 16 roles, or full end-to-end persistence/synchronization for all 43 frontend-scope modules.
+- Cross-department ICU observation-to-nursing persistence in a real browser/database workflow.
+- External payer, scheme, OTP, email or production-provider flows.
+- Complete 44-module functional integration or release readiness.

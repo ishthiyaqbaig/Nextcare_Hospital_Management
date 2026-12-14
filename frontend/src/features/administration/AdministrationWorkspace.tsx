@@ -30,6 +30,7 @@ import {
   listDocumentSequences,
   listIamPermissions,
   listIamRoles,
+  listIamUsers,
   listServiceCatalog,
   listSpecializations,
   listTariffs,
@@ -46,6 +47,7 @@ import {
   type AuditEventItem,
   type IamPermissionCatalogItem,
   type IamRoleCatalogItem,
+  type IamUserSummary,
   type ResolvedTariff,
 } from "./api";
 
@@ -184,6 +186,7 @@ export function AdministrationWorkspace({
   const [tariffs, setTariffs] = useState<AdminTariff[]>([]);
   const [sequences, setSequences] = useState<AdminDocumentSequence[]>([]);
   const [roles, setRoles] = useState<IamRoleCatalogItem[]>([]);
+  const [iamUsers, setIamUsers] = useState<IamUserSummary[]>([]);
   const [permissions, setPermissions] = useState<IamPermissionCatalogItem[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEventItem[]>([]);
   const [auditCount, setAuditCount] = useState<number | null>(null);
@@ -200,8 +203,6 @@ export function AdministrationWorkspace({
   const [svcSearch, setSvcSearch] = useState("");
   const [tariffSearch, setTariffSearch] = useState("");
   const [roleSearch, setRoleSearch] = useState("");
-  const [newRoleName, setNewRoleName] = useState("");
-  const [showRoleForm, setShowRoleForm] = useState(false);
   const [permModuleFilter, setPermModuleFilter] = useState("");
 
   // Create form states
@@ -263,6 +264,7 @@ export function AdministrationWorkspace({
       setSequences(seqs);
       setRoles(roleList);
       setPermissions(permList);
+      void listIamUsers().then(setIamUsers).catch(() => setIamUsers([]));
       if (!newTariffSvcId && svcs.length > 0) {
         setNewTariffSvcId(svcs[0].id);
       }
@@ -622,9 +624,7 @@ export function AdministrationWorkspace({
                       ariaLabel="Filter roles"
                     />
                   </div>
-                  <Button type="button" onClick={() => setShowRoleForm((value) => !value)}>Add role</Button>
                 </div>
-                {showRoleForm && <form className="flex flex-wrap items-end gap-3 rounded-lg bg-canvas p-3" onSubmit={(event) => { event.preventDefault(); const name = newRoleName.trim(); if (!name) return; setRoles((items) => [...items, { id: `demo-role-${Date.now()}`, code: name.toUpperCase().replace(/\s+/g, "-"), name, description: "Demo access role", is_active: true }]); setNewRoleName(""); setShowRoleForm(false); setStatusNotice(`${name} was added for this demonstration.`); }}><FormField label="Role name" id="new-role"><input id="new-role" value={newRoleName} onChange={(event) => setNewRoleName(event.target.value)} placeholder="e.g. Front Desk Supervisor" className="w-72 rounded-lg border border-line bg-surface px-3 py-2 text-sm" required /></FormField><Button type="submit">Save role</Button></form>}
                 {filteredRoles.length === 0 ? (
                   <EmptyState title="No matching roles" description="Adjust your search filter." />
                 ) : (
@@ -643,10 +643,30 @@ export function AdministrationWorkspace({
                           />
                         ),
                       },
-                      { key: "actions", header: "Actions", render: (r) => <Button type="button" variant="secondary" onClick={() => { setRoles((items) => items.filter((item) => item.id !== r.id)); setStatusNotice(`${r.name} was removed from this demonstration.`); }}>Remove</Button> },
                     ]}
                     rows={filteredRoles}
                     rowKey={(r) => r.id}
+                  />
+                )}
+              </Card>
+
+              <Card className="space-y-4">
+                <div>
+                  <h3 className="text-base font-semibold">Account activity</h3>
+                  <p className="text-xs text-muted">Successful application logins recorded by the authentication service.</p>
+                </div>
+                {iamUsers.length === 0 ? (
+                  <EmptyState title="No accounts available" description="Authorized IAM accounts will appear here." />
+                ) : (
+                  <DataTable
+                    columns={[
+                      { key: "account", header: "Account", render: (account) => <span>{account.first_name} {account.last_name}<span className="block text-xs text-muted">{account.username}</span></span> },
+                      { key: "identity", header: "Identity", render: (account) => account.identity_type },
+                      { key: "state", header: "State", render: (account) => <StatusBadge label={account.account_state} tone={account.is_active ? "ok" : "warn"} /> },
+                      { key: "lastLogin", header: "Last successful login (IST)", render: (account) => account.last_login_at ? new Date(account.last_login_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Never" },
+                    ]}
+                    rows={iamUsers}
+                    rowKey={(account) => account.id}
                   />
                 )}
               </Card>

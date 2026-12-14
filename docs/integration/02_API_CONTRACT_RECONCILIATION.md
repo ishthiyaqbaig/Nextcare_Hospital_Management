@@ -11,7 +11,9 @@
 
 | Area | Frontend contract | Backend contract | Result |
 |---|---|---|---|
-| Session | `AuthContext` primes CSRF, then calls `/auth/me/` and `/auth/workspaces/`; login sends identifier/password | Django session + `UserSession`, active `WorkspaceGrant`, CSRF-protected writes | Connected by implementation; full browser persistence acceptance remains NOT VERIFIED. |
+| Session / effective identity | `AuthContext` primes CSRF, posts unified identifier/password, then loads `/auth/me/` and `/auth/workspaces/` | Django session + `UserSession`, active `WorkspaceGrant`; `/auth/me/` returns roles, last login and selected-grant effective permissions | Real frontend login, workspace selection, timestamp persistence, administrator activity/audit read, refresh and logout passed browser tests. All-role acceptance remains NOT VERIFIED. |
+| Local browser security origin | Playwright uses `http://127.0.0.1:5174` and proxies API calls | Django validates CSRF trusted origin | Initial request failed with 403; isolated Compose API now trusts the Vite and Playwright origins. Browser auth rerun passes. |
+| ICU clinical observations | `IcuWorkspace` uses typed stays, occupancy, worklist, detail and flowsheet API client | `/icu/` routes in `apps.icu`; flowsheet create can request nursing sync | API wrapper and component tests pass; persisted downstream nursing read remains NOT VERIFIED in browser. |
 | Connected workspace features | Feature wrappers use `/api/v1` resource families with `credentials: include` | Domain DRF apps validate session, workspace and scoped permission | Connected where `MODULE_IMPLEMENTATION_MATRIX.md` says API; individual action acceptance remains NOT VERIFIED. |
 | Demo-only module screens | Local browser synthetic data | Backend APIs exist for many corresponding domains | No request is made by those screens; NOT INTEGRATED. |
 | Partial modules | API for the connected portion; synthetic or unavailable areas disclosed | Backend capability may exceed UI coverage | PARTIALLY INTEGRATED; details in `docs/frontend/BACKEND_INTEGRATION_BLOCKERS.md`. |
@@ -25,4 +27,9 @@ No contract mismatch is declared without an observed failing request/response pa
 
 ## Corrections in this work
 
-No endpoint, serializer, or request payload was changed because the frontend specification and business acceptance source are missing and the current tests did not establish a contract defect. Do not remove these blockers by fabricating policy or success responses. A route-by-route request/response capture is still required before final contract reconciliation.
+- Unified login now resolves username, employee code, UHID, email and phone, and fails closed for ambiguous identifiers (`backend/apps/iam/services.py`).
+- `/auth/me/` now includes the active grant's effective permission tuples, assigned role codes and persistent login time (`backend/apps/iam/views.py`, `serializers.py`). The frontend gates module routes with that response; server authorization remains authoritative.
+- The local API service now trusts the configured Playwright origin so CSRF-protected browser login works in the isolated test project.
+- The ICU workspace uses its typed live API wrapper rather than the local demo provider.
+
+No clinical compatibility, blood release, payer/scheme response or financial posting policy was inferred. The source BRD/FRD/SRS containing detailed business rules and TC acceptance scenarios was not present among the supplied files; per-action contract and requirements acceptance remain incomplete.

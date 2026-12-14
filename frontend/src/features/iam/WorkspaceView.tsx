@@ -22,6 +22,7 @@ import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
 import { DoctorPaperPrescriptionPanel } from "@/features/opd/DoctorPaperPrescriptionPanel";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
+import { IcuWorkspace } from "@/features/icu/IcuWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientPortalWorkspace } from "@/features/patients/PatientPortalWorkspace";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
@@ -136,7 +137,7 @@ export function WorkspaceView({
     return <Navigate to={`/login/${portal.slug}`} replace />;
   }
 
-  if (isModuleRoute && !moduleRouteIsAuthorized(moduleId ?? "", portal.slug, grants.map((grant) => grant.workspace_slug))) {
+  if (isModuleRoute && !moduleRouteIsAuthorized(moduleId ?? "", portal.slug, grants.map((grant) => grant.workspace_slug), user.effective_permissions ?? [])) {
     return <Navigate to={`/portal/${portal.slug}/modules`} replace />;
   }
 
@@ -185,10 +186,11 @@ export function WorkspaceView({
           departmentId={authorizedGrant.department_id}
           language={language}
           grants={grants}
+          effectivePermissions={user.effective_permissions ?? []}
           onNavigatePath={navigate}
         />
       ) : isModuleDirectory ? (
-        <ModuleDirectory portal={portal} roleCode={authorizedGrant.role_code} />
+        <ModuleDirectory portal={portal} roleCode={authorizedGrant.role_code} effectivePermissions={user.effective_permissions ?? []} />
       ) : portal.slug === "administration" ? (
         <AdministrationWorkspace
           portal={portal}
@@ -289,7 +291,7 @@ export function WorkspaceView({
       ) : portal.slug === "ipd" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "icu" ? (
-        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+        <IcuWorkspace />
       ) : portal.slug === "operation-theatre" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "maternity" ? (

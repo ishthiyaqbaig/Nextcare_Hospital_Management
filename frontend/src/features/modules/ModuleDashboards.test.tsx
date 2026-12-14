@@ -20,24 +20,25 @@ describe("module dashboard access", () => {
         departmentId={null}
         language="en"
         grants={[]}
+        effectivePermissions={[{ module_code: "FR-ER", resource_code: "visit", action: "view", scope_type: "hospital" }]}
         onNavigatePath={() => {}}
       />,
     );
     expect(screen.getByText(/module preview restricted/i)).toBeInTheDocument();
-    expect(screen.getByText(/frontend preview aid/i)).toBeInTheDocument();
+    expect(screen.getByText(/demo-only screen mapping/i)).toBeInTheDocument();
   });
 
   it("marks unavailable mock roles as restricted in the module directory", () => {
     render(
       <MemoryRouter>
-        <ModuleDirectory portal={emergency} roleCode="R-01" />
+        <ModuleDirectory portal={emergency} roleCode="R-01" effectivePermissions={[{ module_code: "FR-ER", resource_code: "visit", action: "view", scope_type: "hospital" }]} />
       </MemoryRouter>,
     );
     expect(
       screen.getByText("Emergency & Casualty Management"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /role preview restricted/i }),
+      screen.getByRole("button", { name: /permission restricted/i }),
     ).toBeDisabled();
   });
 });

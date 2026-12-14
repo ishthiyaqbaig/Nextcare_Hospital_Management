@@ -80,6 +80,7 @@ class UserSummarySerializer(serializers.ModelSerializer):
             "identity_type",
             "account_state",
             "is_active",
+            "last_login_at",
             "created_at",
             "updated_at",
         )

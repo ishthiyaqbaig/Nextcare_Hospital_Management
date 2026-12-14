@@ -7,6 +7,16 @@ export interface AuthenticatedUser {
   username: string;
   full_name: string;
   identity_type: "staff" | "patient";
+  roles?: string[];
+  last_login_at?: string | null;
+  effective_permissions?: EffectivePermission[];
+}
+
+export interface EffectivePermission {
+  module_code: string;
+  resource_code: string;
+  action: string;
+  scope_type: "hospital" | "department" | "self" | "assigned_patient";
 }
 
 export interface ActiveWorkspaceInfo {

@@ -1,5 +1,5 @@
 import type { ApiSuccessEnvelope } from "@/lib/api/client";
-import type { InsuranceAuthorization, InsuranceClaim, InsuranceClaimAction, InsurancePayerOutcome } from "@/features/insurance/types";
+import type { DemoInsuranceAuthorization, DemoInsuranceClaim, InsuranceClaimAction, InsurancePayerOutcome } from "@/features/insurance/types";
 import type { RefundRecord } from "@/features/payments/api";
 
 export const isMockMode = import.meta.env.VITE_API_MODE === "mock";
@@ -379,7 +379,7 @@ function getBloodDemoUnits() {
   return bloodUnitDemo.map((unit) => unit.unit_reference === "DEMO-UNIT-001"
     ? { ...unit, status: bloodWorkflowUnitStatus, screening_status: "Demo simulation only", request_reference: "DEMO-REQ-001" }
     : unit);
-}const insuranceDemoClaims: InsuranceClaim[] = [
+}const insuranceDemoClaims: DemoInsuranceClaim[] = [
   {
     id: "insurance-demo-1001", claim_reference: "CLM-DEMO-1001", patient_label: "Demo Patient A", insurer_name: "Northstar Health TPA", authorization_reference: "AUTH-DEMO-2041", billing_review_status: "approved", billing_review_note: "Demo billing review cleared the service lines and total.", billing_reviewed_at: "2026-12-11T08:45:00+05:30", total_amount: "18400.00", currency: "INR", submitted_at: "2026-12-11T09:30:00+05:30", status: "correction_requested", document_references: ["DEMO-DOC-1001", "DEMO-DOC-1002"], services: [{ service: "Inpatient ward care", service_date: "2026-12-10", amount: "16000.00", treatment_summary: "Two-day demo admission with routine ward monitoring and nursing care.", charge_breakdown: [{ item: "Ward accommodation", amount: "10000.00" }, { item: "Nursing and monitoring", amount: "6000.00" }] }, { service: "Diagnostic services", service_date: "2026-12-10", amount: "2400.00", treatment_summary: "Demo blood count and metabolic panel ordered during the stay.", charge_breakdown: [{ item: "Blood count panel", amount: "900.00" }, { item: "Metabolic panel", amount: "1500.00" }] }], payer_response: "Demo payer requested an itemized service note.", resubmission_reason: "Attach the requested itemized service note before resubmission.", history: [{ action: "Billing review approved", actor: "Demo Billing", occurred_at: "2026-12-11T08:45:00+05:30", detail: "Demo billing review cleared the service lines and total." }, { action: "Claim submitted", actor: "Demo Insurance Staff", occurred_at: "2026-12-11T09:30:00+05:30", detail: "Sent to the simulated payer queue." }, { action: "Correction requested", actor: "Demo Payer", occurred_at: "2026-12-12T10:00:00+05:30", detail: "An itemized service note was requested." }],
   },
@@ -390,30 +390,30 @@ function getBloodDemoUnits() {
     id: "insurance-demo-1003", claim_reference: "CLM-DEMO-1003", patient_label: "Demo Patient C", insurer_name: "Northstar Health TPA", authorization_reference: "AUTH-DEMO-2039", billing_review_status: "approved", billing_review_note: "Demo billing review cleared the service lines and total.", billing_reviewed_at: "2026-12-08T10:30:00+05:30", total_amount: "9800.00", currency: "INR", submitted_at: "2026-12-08T11:15:00+05:30", status: "approved", document_references: ["DEMO-DOC-0991"], services: [{ service: "Emergency consultation and imaging", service_date: "2026-12-07", amount: "9800.00", treatment_summary: "Demo emergency assessment followed by physician consultation, chest imaging, and laboratory checks.", charge_breakdown: [{ item: "Emergency assessment", amount: "2800.00" }, { item: "Physician consultation", amount: "1800.00" }, { item: "Chest imaging", amount: "3200.00" }, { item: "Laboratory checks", amount: "2000.00" }] }], payer_response: "Demo payer approved the submitted claim.", resubmission_reason: null, history: [{ action: "Billing review approved", actor: "Demo Billing", occurred_at: "2026-12-08T10:30:00+05:30", detail: "Demo billing review cleared the service lines and total." }, { action: "Claim submitted", actor: "Demo Insurance Staff", occurred_at: "2026-12-08T11:15:00+05:30", detail: "Sent to the simulated payer queue." }, { action: "Approved", actor: "Demo Payer", occurred_at: "2026-12-09T14:20:00+05:30", detail: "Demo response only; no payment or settlement was created." }],
   },
 ];
-const insuranceDemoAuthorizations: InsuranceAuthorization[] = [
+const insuranceDemoAuthorizations: DemoInsuranceAuthorization[] = [
   { reference: "AUTH-DEMO-2039", patient_label: "Demo Patient C", insurer_name: "Northstar Health TPA", service_summary: "Emergency consultation and imaging", requested_amount: "9800.00", requested_at: "2026-12-07T08:00:00+05:30", status: "approved" },
   { reference: "AUTH-DEMO-2041", patient_label: "Demo Patient A", insurer_name: "Northstar Health TPA", service_summary: "Inpatient care bundle", requested_amount: "18400.00", requested_at: "2026-12-10T15:00:00+05:30", status: "approved" },
   { reference: "AUTH-DEMO-2042", patient_label: "Demo Patient B", insurer_name: "Cedar Mutual Health", service_summary: "Day care procedure", requested_amount: "6200.00", requested_at: "2026-12-12T09:10:00+05:30", status: "pending" },
   { reference: "AUTH-DEMO-2043", patient_label: "Demo Patient C", insurer_name: "Northstar Health TPA", service_summary: "Follow-up imaging", requested_amount: "3200.00", requested_at: "2026-12-13T08:45:00+05:30", status: "correction_requested" },
 ];
-function createInsuranceDemoClaim(): InsuranceClaim {
+function createInsuranceDemoClaim(): DemoInsuranceClaim {
   const serial = insuranceDemoClaims.length + 1001;
   const authorizationReference = `AUTH-DEMO-${serial + 1040}`;
   if (!insuranceDemoAuthorizations.some((authorization) => authorization.reference === authorizationReference)) insuranceDemoAuthorizations.unshift({ reference: authorizationReference, patient_label: "Demo Patient D", insurer_name: "Cedar Mutual Health", service_summary: "Outpatient service bundle", requested_amount: "3200.00", requested_at: new Date().toISOString(), status: "pending" });
-  const claim: InsuranceClaim = {
+  const claim: DemoInsuranceClaim = {
     id: `insurance-demo-${serial}`, claim_reference: `CLM-DEMO-${serial}`, patient_label: "Demo Patient D", insurer_name: "Cedar Mutual Health", authorization_reference: authorizationReference, billing_review_status: "pending", billing_review_note: null, billing_reviewed_at: null, total_amount: "3200.00", currency: "INR", submitted_at: null, status: "draft", document_references: ["DEMO-DOC-1004"], services: [{ service: "Outpatient service bundle", service_date: "2026-12-13", amount: "3200.00", treatment_summary: "Demo outpatient evaluation with a diagnostic panel and routine procedure supplies.", charge_breakdown: [{ item: "Outpatient evaluation", amount: "1200.00" }, { item: "Diagnostic panel", amount: "800.00" }, { item: "Procedure supplies", amount: "1200.00" }] }], payer_response: null, resubmission_reason: null, history: [],
   };
   insuranceDemoClaims.unshift(claim);
   return claim;
 }
-function recordInsuranceDemoAuthorizationResponse(reference: string, outcome: InsurancePayerOutcome): InsuranceAuthorization {
+function recordInsuranceDemoAuthorizationResponse(reference: string, outcome: InsurancePayerOutcome): DemoInsuranceAuthorization {
   const authorization = insuranceDemoAuthorizations.find((entry) => entry.reference === reference);
   if (!authorization) throw { error: { code: "AUTHORIZATION_NOT_FOUND", message: "The demo authorization was not found." } };
   if (!["pending", "correction_requested"].includes(authorization.status)) throw { error: { code: "INVALID_AUTHORIZATION_TRANSITION", message: "Only pending demo authorizations can receive a response." } };
   authorization.status = outcome;
   return authorization;
 }
-function actOnInsuranceDemoClaim(id: string, action: InsuranceClaimAction, outcome?: InsurancePayerOutcome): InsuranceClaim {
+function actOnInsuranceDemoClaim(id: string, action: InsuranceClaimAction, outcome?: InsurancePayerOutcome): DemoInsuranceClaim {
   const claim = insuranceDemoClaims.find((entry) => entry.id === id);
   if (!claim) throw { error: { code: "CLAIM_NOT_FOUND", message: "The demo claim was not found." } };
   const now = new Date().toISOString();

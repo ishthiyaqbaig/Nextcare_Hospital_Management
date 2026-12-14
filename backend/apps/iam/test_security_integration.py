@@ -309,6 +309,68 @@ def test_authorized_staff_login_session_restoration_and_logout(iam_fixture):
 
 
 @pytest.mark.db
+def test_unified_login_resolves_phone_and_returns_effective_permissions(iam_fixture):
+    user = iam_fixture["rec_user"]
+    user.email = f"{iam_fixture['suffix'].lower()}@example.test"
+    user.phone = f"+9199{iam_fixture['suffix'][:8]}"
+    user.save(update_fields=["email", "phone"])
+    original_login = user.last_login_at
+
+    client = APIClient()
+    response = client.post(
+        "/api/v1/auth/unified-login/",
+        {"identifier": user.phone, "password": "TestStaff!Password1", "audience": "staff"},
+        format="json",
+    )
+    assert response.status_code == 200
+    user.refresh_from_db()
+    assert user.last_login_at is not None
+    assert original_login is None or user.last_login_at > original_login
+    assert AuditEvent.objects.filter(actor_user=user, action="auth.login").exists()
+
+    me = client.get("/api/v1/auth/me/")
+    assert me.status_code == 200
+    data = me.json()["data"]
+    assert data["roles"] == ["R-05"]
+    assert {
+        "module_code": "FR-PAT",
+        "resource_code": "patient",
+        "action": "create",
+        "scope_type": "department",
+    } in data["effective_permissions"]
+
+    invalid = APIClient().post(
+        "/api/v1/auth/unified-login/",
+        {"identifier": user.username, "password": "WrongPassword!", "audience": "staff"},
+        format="json",
+    )
+    assert invalid.status_code == 401
+    user.refresh_from_db()
+    successful_login_at = user.last_login_at
+
+    # Shared phone numbers are valid patient data; login must fail closed rather
+    # than selecting whichever account happens to be returned first.
+    duplicate = User.objects.create_user(
+        username=f"test.duplicate.{iam_fixture['suffix']}",
+        password="TestPatient!Password1",
+        first_name="Duplicate",
+        identity_type=IdentityType.PATIENT,
+        account_state=AccountState.ACTIVE,
+        is_active=True,
+        phone=user.phone,
+    )
+    ambiguous = APIClient().post(
+        "/api/v1/auth/unified-login/",
+        {"identifier": user.phone, "password": "TestStaff!Password1", "audience": "staff"},
+        format="json",
+    )
+    assert ambiguous.status_code == 401
+    assert User.objects.filter(id=duplicate.id).exists()
+    user.refresh_from_db()
+    assert user.last_login_at == successful_login_at
+
+
+@pytest.mark.db
 def test_invalid_inactive_suspended_and_locked_rejections(iam_fixture):
     client = APIClient()
 
@@ -582,7 +644,7 @@ def test_seed_demo_idempotency(db):
         WorkspaceGrant.objects.count(),
         Tariff.objects.count(),
     )
-    call_command("seed_demo")
+    call_command("seed_demo", skip_public_website=True)
     first_counts = (
         Role.objects.count(),
         Workspace.objects.count(),
@@ -591,7 +653,15 @@ def test_seed_demo_idempotency(db):
         WorkspaceGrant.objects.count(),
         Tariff.objects.count(),
     )
-    call_command("seed_demo")
+    retained_permission = Permission.objects.get(
+        module_code="FR-PAT", resource_code="patient", action=PermissionAction.VIEW
+    )
+    legacy_binding, _ = RolePermission.objects.get_or_create(
+        role=Role.objects.get(code="R-05"),
+        permission=retained_permission,
+        scope_type=ScopeType.DEPARTMENT,
+    )
+    call_command("seed_demo", skip_public_website=True)
     second_counts = (
         Role.objects.count(),
         Workspace.objects.count(),
@@ -605,6 +675,18 @@ def test_seed_demo_idempotency(db):
     assert first_counts[1] >= before_counts[1]
     assert Role.objects.filter(code="R-01").exists()
     assert Workspace.objects.filter(slug="administration").exists()
+    assert RolePermission.objects.filter(id=legacy_binding.id).exists()
+    assert RolePermission.objects.filter(
+        role=legacy_binding.role,
+        permission=retained_permission,
+        scope_type=ScopeType.DEPARTMENT,
+    ).count() == 1
+    assert WorkspaceGrant.objects.filter(
+        user_role__user__username="demo.billing",
+        user_role__role__code="R-10",
+        workspace__slug="insurance",
+        revoked_at__isnull=True,
+    ).exists()
 
 
 async def _ws_handshake_and_receive(
