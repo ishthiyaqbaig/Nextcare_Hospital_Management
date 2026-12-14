@@ -32,6 +32,15 @@ interface CreateConfig {
   note: string;
 }
 
+interface RowActionConfig {
+  label: string;
+  endpointBase?: string;
+  endpointSuffix: string;
+  permissionResource: string;
+  permissionAction: string;
+  confirmation: string;
+}
+
 interface ResourceConfig {
   title: string;
   permissionResource: string;
@@ -41,6 +50,12 @@ interface ResourceConfig {
   queryFields?: readonly MutationField[];
   create?: CreateConfig;
   additionalCreates?: readonly CreateConfig[];
+  rowActions?: readonly RowActionConfig[];
+}
+
+interface PendingRowAction {
+  action: RowActionConfig;
+  record: JsonRecord;
 }
 
 const RESOURCES: Record<ModuleCode, readonly ResourceConfig[]> = {
@@ -58,13 +73,13 @@ const RESOURCES: Record<ModuleCode, readonly ResourceConfig[]> = {
   GOV: [
     { title: "Schemes", permissionResource: "scheme_rule", endpoint: "/government-schemes/schemes/?page_size=50", columns: [{ key: "id", label: "ID" }, { key: "scheme_code", label: "Scheme" }, { key: "name_en", label: "Name" }, { key: "scheme_category", label: "Category" }, { key: "is_active", label: "Active" }] },
     { title: "Beneficiaries", permissionResource: "beneficiary", endpoint: "/government-schemes/beneficiaries/?page_size=50", columns: [{ key: "beneficiary_number", label: "Beneficiary" }, { key: "patient_name", label: "Patient" }, { key: "scheme_name", label: "Scheme" }, { key: "verification_status", label: "Verification" }], create: { title: "Register beneficiary for verification", endpoint: "/government-schemes/beneficiaries/", permissionResource: "beneficiary", note: "New entries remain documented-unverified until an authorized verification workflow completes. This does not confirm scheme eligibility.", fields: [{ key: "patient_id", label: "Patient ID (UUID)", required: true }, { key: "scheme_info_id", label: "Scheme ID (UUID)", required: true }, { key: "beneficiary_scheme_id", label: "Scheme beneficiary reference", required: true }, { key: "valid_from", label: "Valid from", type: "date", required: true }, { key: "valid_to", label: "Valid to", type: "date", required: true }] } },
-    { title: "Authorizations", permissionResource: "authorization", endpoint: "/government-schemes/authorizations/?page_size=50", columns: [{ key: "authorization_number", label: "Authorization" }, { key: "beneficiary_name", label: "Beneficiary" }, { key: "status", label: "Status" }, { key: "requested_amount", label: "Requested" }] },
+    { title: "Authorizations", permissionResource: "authorization", endpoint: "/government-schemes/authorizations/?page_size=50", columns: [{ key: "authorization_number", label: "Authorization" }, { key: "beneficiary_name", label: "Beneficiary" }, { key: "status", label: "Status" }, { key: "requested_amount", label: "Requested" }], rowActions: [{ label: "Submit for authorization", endpointSuffix: "submit/", permissionResource: "authorization", permissionAction: "update", confirmation: "Submit this request to the locally configured authorization review queue? No external scheme response will be fabricated." }] },
     { title: "Scheme claims", permissionResource: "claim", endpoint: "/government-schemes/claims/?page_size=50", columns: [{ key: "claim_number", label: "Claim" }, { key: "patient_name", label: "Patient" }, { key: "scheme_name", label: "Scheme" }, { key: "status", label: "Status" }, { key: "claim_amount", label: "Amount" }] },
   ],
   PRO: [
     { title: "Suppliers", permissionResource: "suppliers", endpoint: "/procurement/suppliers/?page_size=50", columns: [{ key: "supplier_code", label: "Supplier" }, { key: "name", label: "Name" }, { key: "status", label: "Status" }] },
-    { title: "Requisitions", permissionResource: "requisitions", endpoint: "/procurement/requisitions/?page_size=50", columns: [{ key: "requisition_number", label: "Requisition" }, { key: "department_name", label: "Department" }, { key: "status", label: "Status" }, { key: "requested_at", label: "Requested" }], create: { title: "Create purchase requisition", endpoint: "/procurement/requisitions/", permissionResource: "requisitions", note: "Enter lines as a JSON array matching the API schema; the API validates quantities, catalog references and approval policy.", fields: [{ key: "department_id", label: "Department ID (UUID)", required: true }, { key: "needed_by", label: "Needed by", type: "date" }, { key: "justification", label: "Justification", type: "textarea" }, { key: "lines", label: "Requisition lines (JSON array)", type: "json", required: true, placeholder: '[{"inventory_item_id":"…","description":"…","quantity":"1","unit_of_measure":"each"}]' }] } },
-    { title: "Purchase orders", permissionResource: "purchase_orders", endpoint: "/procurement/orders/?page_size=50", columns: [{ key: "order_number", label: "Order" }, { key: "supplier_name", label: "Supplier" }, { key: "status", label: "Status" }, { key: "total_amount", label: "Total" }] },
+    { title: "Requisitions", permissionResource: "requisitions", endpoint: "/procurement/requisitions/?page_size=50", columns: [{ key: "requisition_number", label: "Requisition" }, { key: "department_name", label: "Department" }, { key: "status", label: "Status" }, { key: "requested_at", label: "Requested" }], create: { title: "Create purchase requisition", endpoint: "/procurement/requisitions/", permissionResource: "requisitions", note: "Enter lines as a JSON array matching the API schema; the API validates quantities, catalog references and approval policy.", fields: [{ key: "department_id", label: "Department ID (UUID)", required: true }, { key: "needed_by", label: "Needed by", type: "date" }, { key: "justification", label: "Justification", type: "textarea" }, { key: "lines", label: "Requisition lines (JSON array)", type: "json", required: true, placeholder: '[{"inventory_item_id":"…","description":"…","quantity":"1","unit_of_measure":"each"}]' }] }, rowActions: [{ label: "Submit", endpointSuffix: "submit/", permissionResource: "requisitions", permissionAction: "update", confirmation: "Submit this requisition for review? The backend will enforce its approval policy." }, { label: "Approve", endpointSuffix: "approve/", permissionResource: "requisitions", permissionAction: "approve", confirmation: "Approve this requisition? The backend will enforce approval limits and workflow state." }] },
+    { title: "Purchase orders", permissionResource: "purchase_orders", endpoint: "/procurement/orders/?page_size=50", columns: [{ key: "order_number", label: "Order" }, { key: "supplier_name", label: "Supplier" }, { key: "status", label: "Status" }, { key: "total_amount", label: "Total" }], rowActions: [{ label: "Submit", endpointSuffix: "submit/", permissionResource: "purchase_orders", permissionAction: "update", confirmation: "Submit this purchase order? The backend will enforce its approval policy." }, { label: "Approve", endpointSuffix: "approve/", permissionResource: "purchase_orders", permissionAction: "approve", confirmation: "Approve this purchase order? This may create a purchasing commitment and is validated by backend policy." }] },
     { title: "Goods receipts", permissionResource: "goods_receipts", endpoint: "/procurement/goods-receipts/?page_size=50", columns: [{ key: "receipt_number", label: "Receipt" }, { key: "purchase_order_number", label: "Purchase order" }, { key: "status", label: "Status" }, { key: "received_at", label: "Received" }] },
   ],
   INV: [
@@ -76,7 +91,7 @@ const RESOURCES: Record<ModuleCode, readonly ResourceConfig[]> = {
   TEL: [
     { title: "Availability", permissionResource: "availability", endpoint: "/telemedicine/availability/", queryFields: [{ key: "doctor_id", label: "Doctor ID (UUID)", required: true }, { key: "date", label: "Date", type: "date", required: true }], columns: [{ key: "doctor_name", label: "Doctor" }, { key: "department_name", label: "Department" }, { key: "starts_at", label: "Available from" }, { key: "ends_at", label: "Available until" }] },
     { title: "Consultation consents", permissionResource: "consent", endpoint: "/telemedicine/consents/?page_size=50", columns: [{ key: "id", label: "Consent ID" }, { key: "patient", label: "Patient ID" }, { key: "consent_type", label: "Type" }, { key: "consent_status", label: "Status" }, { key: "captured_at", label: "Recorded" }], create: { title: "Capture telemedicine consent", endpoint: "/telemedicine/consents/", permissionResource: "consent", note: "Consent is stored through the backend. Booking remains subject to patient, doctor, schedule and provider policy checks.", fields: [{ key: "patient_id", label: "Patient ID (UUID)" }, { key: "consent_type", label: "Consent type", type: "select", options: [{ value: "telemedicine", label: "Telemedicine video consultation" }, { value: "telemedicine_assisted", label: "Assisted telemedicine consultation" }] }, { key: "witness_name", label: "Witness name" }, { key: "valid_until", label: "Valid until", type: "datetime-local" }] }, additionalCreates: [{ title: "Request a telemedicine booking", endpoint: "/telemedicine/bookings/", permissionResource: "booking", note: "A valid patient, doctor, department and recorded consent are required. The backend decides provider availability; this request does not start a video session.", fields: [{ key: "patient_id", label: "Patient ID (UUID)" }, { key: "doctor_id", label: "Doctor ID (UUID)", required: true }, { key: "department_id", label: "Department ID (UUID)", required: true }, { key: "consent_record_id", label: "Consent ID (UUID)", required: true }, { key: "start_at", label: "Start time", type: "datetime-local", required: true }, { key: "chief_complaint", label: "Reason for consultation", type: "textarea" }] }] },
-    { title: "Sessions", permissionResource: "session", endpoint: "/telemedicine/sessions/?page_size=50", columns: [{ key: "consultation_number", label: "Consultation" }, { key: "patient_name", label: "Patient" }, { key: "doctor_registration_number", label: "Doctor registration" }, { key: "status", label: "Status" }, { key: "provider_adapter_key", label: "Provider adapter" }] },
+    { title: "Sessions", permissionResource: "session", endpoint: "/telemedicine/sessions/?page_size=50", columns: [{ key: "consultation_number", label: "Consultation" }, { key: "patient_name", label: "Patient" }, { key: "doctor_registration_number", label: "Doctor registration" }, { key: "status", label: "Status" }, { key: "provider_adapter_key", label: "Provider adapter" }], rowActions: [{ label: "Approve booking", endpointBase: "/telemedicine/bookings/", endpointSuffix: "approve/", permissionResource: "booking", permissionAction: "approve", confirmation: "Approve this telemedicine booking? This will not start an external video session." }] },
     { title: "Consultation history", permissionResource: "session", endpoint: "/telemedicine/history/?page_size=50", columns: [{ key: "consultation_number", label: "Consultation" }, { key: "patient_name", label: "Patient" }, { key: "doctor_registration_number", label: "Doctor registration" }, { key: "ended_at", label: "Completed" }] },
   ],
   RUR: [
@@ -170,8 +185,13 @@ export function OperationalModuleWorkspace({
   const [createSuccess, setCreateSuccess] = useState<Record<string, string>>({});
   const [queryValues, setQueryValues] = useState<Record<string, string>>({});
   const [queryReady, setQueryReady] = useState(false);
+  const [pendingRowAction, setPendingRowAction] = useState<PendingRowAction | null>(null);
+  const [rowActionBusy, setRowActionBusy] = useState(false);
+  const [rowActionMessage, setRowActionMessage] = useState("");
+  const [rowActionError, setRowActionError] = useState("");
   const activeResource = visibleResources.find((resource) => resource.title === activeTitle) ?? visibleResources[0];
   const createConfigs = activeResource ? [activeResource.create, ...(activeResource.additionalCreates ?? [])].filter((config): config is CreateConfig => Boolean(config)) : [];
+  const availableRowActions = (activeResource?.rowActions ?? []).filter((action) => hasResourcePermission(effectivePermissions, moduleCode, action.permissionResource, action.permissionAction));
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -205,6 +225,29 @@ export function OperationalModuleWorkspace({
       setCreateError((current) => ({ ...current, [endpoint]: getErrorMessage(requestError) }));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function confirmRowAction() {
+    if (!pendingRowAction || !activeResource) return;
+    const rowId = pendingRowAction.record.id ?? pendingRowAction.record.uuid;
+    if (!rowId) return;
+    setRowActionBusy(true);
+    setRowActionError("");
+    setRowActionMessage("");
+    try {
+      const endpointBase = pendingRowAction.action.endpointBase ?? activeResource.endpoint.split("?")[0];
+      const endpoint = `${endpointBase}${String(rowId)}/${pendingRowAction.action.endpointSuffix}`;
+      const response = await apiRequestLive<unknown>(endpoint, { method: "POST" });
+      const result = isRecord(response.data) ? response.data : null;
+      const reference = result?.authorization_number ?? result?.requisition_number ?? result?.order_number ?? result?.consultation_number ?? result?.id;
+      setRowActionMessage(reference ? `${pendingRowAction.action.label} completed (${String(reference)}).` : `${pendingRowAction.action.label} completed.`);
+      setPendingRowAction(null);
+      setRefreshKey((key) => key + 1);
+    } catch (requestError) {
+      setRowActionError(getErrorMessage(requestError));
+    } finally {
+      setRowActionBusy(false);
     }
   }
 
@@ -307,6 +350,17 @@ export function OperationalModuleWorkspace({
       ) : null}
       {loading ? <p role="status" className="text-sm text-muted">Loading live records…</p> : null}
       {error ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">{error}</p> : null}
+      {rowActionMessage ? <p role="status" className="text-sm text-emerald-700">{rowActionMessage}</p> : null}
+      {rowActionError ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">{rowActionError}</p> : null}
+      {pendingRowAction ? (
+        <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950" role="group" aria-label="Confirm workflow action">
+          <p className="font-semibold">{pendingRowAction.action.confirmation}</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-lg bg-amber-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60" type="button" disabled={rowActionBusy} onClick={() => void confirmRowAction()}>{rowActionBusy ? "Submitting…" : `Confirm ${pendingRowAction.action.label}`}</button>
+            <button className="rounded-lg border border-amber-700 px-3 py-2 text-sm font-semibold" type="button" disabled={rowActionBusy} onClick={() => setPendingRowAction(null)}>Cancel</button>
+          </div>
+        </div>
+      ) : null}
       {createConfigs.map((createConfig) => {
         const action = createConfig.permissionAction ?? "create";
         const canCreate = hasResourcePermission(effectivePermissions, moduleCode, createConfig.permissionResource, action);
@@ -346,14 +400,15 @@ export function OperationalModuleWorkspace({
       {!loading && !error ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead><tr className="border-b border-line text-xs uppercase text-muted">{activeResource?.columns.map((column) => <th className="p-2" key={column.key}>{column.label}</th>)}</tr></thead>
+            <thead><tr className="border-b border-line text-xs uppercase text-muted">{activeResource?.columns.map((column) => <th className="p-2" key={column.key}>{column.label}</th>)}{availableRowActions.length ? <th className="p-2">Actions</th> : null}</tr></thead>
             <tbody>
               {filteredRecords.map((record, index) => (
                 <tr className="border-b border-line/70" key={String(record.id ?? record.uuid ?? record.record_number ?? index)}>
                   {activeResource?.columns.map((column) => <td className="p-2 align-top" key={column.key}>{cellValue(record, column.key)}</td>)}
+                  {availableRowActions.length ? <td className="p-2 align-top"><div className="flex flex-wrap gap-2">{availableRowActions.map((action) => <button key={action.label} className="rounded-lg border border-line px-2 py-1 text-xs font-semibold disabled:opacity-60" type="button" disabled={!record.id && !record.uuid} onClick={() => { setRowActionError(""); setPendingRowAction({ action, record }); }}>{action.label}</button>)}</div></td> : null}
                 </tr>
               ))}
-              {!filteredRecords.length ? <tr><td className="p-4 text-muted" colSpan={activeResource?.columns.length ?? 1}>No live records match this view.</td></tr> : null}
+              {!filteredRecords.length ? <tr><td className="p-4 text-muted" colSpan={(activeResource?.columns.length ?? 1) + (availableRowActions.length ? 1 : 0)}>No live records match this view.</td></tr> : null}
             </tbody>
           </table>
         </div>

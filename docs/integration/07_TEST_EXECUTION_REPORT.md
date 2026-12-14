@@ -13,8 +13,8 @@
 | Command / flow | Result |
 |---|---|
 | `npm test -- --no-file-parallelism --maxWorkers=1` | **36 files passed, 133 tests passed** after adding Pharmacy dispense workflow coverage. Duration 143.57s. jsdom emitted non-failing “navigation not implemented” messages from existing tests. |
-| `npm run build` | Passed for the current live-module integration increment (`tsc -b` and Vite build). Existing large-chunk warning remains; largest JS bundle is about 1.37 MB. |
-| `npm test -- --run src/features/modules/ModuleDashboards.test.tsx src/features/modules/moduleRegistry.test.ts` | **2 files, 10 tests passed** after replacing local demo workspaces with live API reads and permission-gated create actions. |
+| `npm run build` | Passed for the current live-module integration increment (`tsc -b` and Vite build). Existing large-chunk warning remains; largest JS bundle is about 1.38 MB. |
+| `npm test -- --run src/features/modules/ModuleDashboards.test.tsx src/features/modules/moduleRegistry.test.ts` | **2 files, 11 tests passed** after replacing local demo workspaces with live API reads, permission-gated create actions, and a confirmed telemedicine approval action. |
 | `npm run lint` | Passed with 0 errors and 6 warnings. Warnings are in unchanged `PublicCare.tsx`, diagnostics hook dependencies, and `ThemeProvider`; no public source was changed. |
 | `npm audit --audit-level=moderate` | **0 vulnerabilities** after updating the frontend test dependencies. |
 | `npm run test:e2e` with synthetic account env | **5 browser tests passed** against the current worktree (31.6s): unauthenticated ICU-route protection; real unified login, workspace selection and logout; separate admin context verifies last login time, `auth.login` audit event, timestamp stability after invalid password and refresh persistence; synthetic billing user opens Insurance and reads live claims/pre-authorization APIs; administrator opens RPT, reads the role-scoped aggregate dashboard and does not call patient drilldown. Pharmacy dispense is covered by component tests, not this browser suite. |

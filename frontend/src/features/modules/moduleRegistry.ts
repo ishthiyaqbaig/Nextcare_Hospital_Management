@@ -253,7 +253,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "insurance",
     screens: ["Scheme eligibility", "Authorization"],
     integration: "partial",
-    sourceNote: "Scheme, beneficiary, authorization and claim records read from canonical APIs; unverified beneficiary capture is connected; eligibility and external authorization/settlement responses are not fabricated",
+    sourceNote: "Scheme, beneficiary, authorization and claim records read from canonical APIs; unverified beneficiary capture and authorized authorization submission are connected; eligibility and external authorization/settlement responses are not fabricated",
   },
   {
     code: "FIN",
@@ -299,7 +299,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "supply-chain",
     screens: ["Purchase orders", "Receiving"],
     integration: "partial",
-    sourceNote: "Supplier, requisition, purchase-order and goods-receipt records read from canonical APIs with requisition creation; approval/RFQ/PO/receipt and AP handoffs remain",
+    sourceNote: "Supplier, requisition, purchase-order and goods-receipt records read from canonical APIs; requisition creation/submission/approval and PO submission/approval are connected; RFQ/receipt/AP handoffs remain",
   },
   {
     code: "INV",
@@ -381,7 +381,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "doctor",
     screens: ["Teleconsultation schedule", "Visit requests"],
     integration: "partial",
-    sourceNote: "Availability, consent, booking, session and history use canonical APIs with consent capture and booking requests; provider session remains fail-closed and is not simulated",
+    sourceNote: "Availability, consent, booking, session and history use canonical APIs with consent capture, booking requests and permission-gated booking approval; provider session remains fail-closed and is not simulated",
   },
   {
     code: "COM",
