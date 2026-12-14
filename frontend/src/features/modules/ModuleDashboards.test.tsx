@@ -24,6 +24,8 @@ const supplyChainPortal = findPortalBySlug("supply-chain")!;
 const inventoryModule = MODULE_BY_CODE.get("INV")!;
 const maternityPortal = findPortalBySlug("maternity")!;
 const maternityModule = MODULE_BY_CODE.get("MAT")!;
+const operationTheatrePortal = findPortalBySlug("operation-theatre")!;
+const operationTheatreModule = MODULE_BY_CODE.get("OT")!;
 
 describe("module dashboard access", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -446,6 +448,38 @@ describe("module dashboard access", () => {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/maternity/episodes/episode-uuid/labour-delivery/", {
       method: "POST",
       body: JSON.stringify({ labour_onset_type: "spontaneous", delivery_mode: "normal_vaginal", delivery_completed_at: "2026-12-14T14:30", maternal_outcome: "stable", estimated_blood_loss_ml: 350 }),
+    }));
+  });
+
+  it("verifies existing patient consent for a scheduled surgery through the OT API", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-001", procedure_name: "Demo procedure", status: "scheduled" }] : { id: "surgery-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "consent", action: "approve", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-001");
+    fireEvent.click(screen.getByRole("button", { name: "Verify surgical consent" }));
+    fireEvent.change(screen.getByLabelText("Patient consent ID (UUID) *"), { target: { value: "consent-uuid" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Verify surgical consent" }));
+    await screen.findByText("Verify surgical consent completed (surgery-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/ot/surgeries/surgery-uuid/verify-consent/", {
+      method: "POST",
+      body: JSON.stringify({ consent_id: "consent-uuid" }),
     }));
   });
 
