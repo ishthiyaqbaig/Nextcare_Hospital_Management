@@ -483,6 +483,71 @@ describe("module dashboard access", () => {
     }));
   });
 
+  it("submits CSSD batch verification details through the surgery workflow API", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-002", procedure_name: "Demo procedure", status: "scheduled" }] : { id: "validation-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-04"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "sterile_batch", action: "approve", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-002");
+    fireEvent.click(screen.getByRole("button", { name: "Verify CSSD sterile batch" }));
+    fireEvent.change(screen.getByLabelText("CSSD batch number *"), { target: { value: "CSSD-2026-009" } });
+    fireEvent.change(screen.getByLabelText("Instrument pack code *"), { target: { value: "ORTHO-SET-04" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Verify CSSD sterile batch" }));
+    await screen.findByText("Verify CSSD sterile batch completed (validation-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/ot/surgeries/surgery-uuid/verify-sterile-batch/", {
+      method: "POST",
+      body: JSON.stringify({ batch_number: "CSSD-2026-009", instrument_pack_code: "ORTHO-SET-04" }),
+    }));
+  });
+
+  it("starts surgery with the backend safety gates and an idempotency key", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-003", procedure_name: "Demo procedure", status: "preop_ready" }] : { id: "surgery-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "surgery", action: "update", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-003");
+    fireEvent.click(screen.getByRole("button", { name: "Start surgery" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Start surgery" }));
+    await screen.findByText("Start surgery completed (surgery-uuid).");
+    await waitFor(() => {
+      const call = apiRequest.mock.calls.find(([path]) => path === "/ot/surgeries/surgery-uuid/start/");
+      expect(call?.[1]?.method).toBe("POST");
+      expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+    });
+  });
+
   it("uses effective backend view permission for module directory access", () => {
     render(
       <MemoryRouter>
