@@ -17,6 +17,7 @@ const insurancePortal = findPortalBySlug("insurance")!;
 const governmentModule = MODULE_BY_CODE.get("GOV")!;
 const inpatientPortal = findPortalBySlug("ipd")!;
 const inpatientModule = MODULE_BY_CODE.get("IPD")!;
+const bedsModule = MODULE_BY_CODE.get("BED")!;
 
 describe("module dashboard access", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -281,6 +282,45 @@ describe("module dashboard access", () => {
       expect(call?.[1]).toMatchObject({
         method: "POST",
         body: JSON.stringify({ discharge_type: "routine", final_diagnosis: "Community acquired pneumonia", hospital_course: "Completed five days of inpatient antibiotic therapy." }),
+      });
+      expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+    });
+  });
+
+  it("transitions bed cleaning status using the displayed version and an idempotency key", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/beds/?page_size=50" ? [{ id: "bed-uuid", bed_code: "W1-01", status: "cleaning_required", version: 4 }] : { id: "bed-uuid", status: "available", version: 5 },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={bedsModule}
+        portal={inpatientPortal}
+        roleCode="R-04"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-BED", resource_code: "bed", action: "view", scope_type: "hospital" },
+          { module_code: "FR-BED", resource_code: "bed", action: "update", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Beds" }));
+    await screen.findByText("W1-01");
+    fireEvent.click(screen.getByRole("button", { name: "Transition bed status" }));
+    expect(screen.getByLabelText("Current record version *")).toHaveValue(4);
+    fireEvent.change(screen.getByLabelText("Transition *"), { target: { value: "complete_cleaning" } });
+    fireEvent.change(screen.getByLabelText("Reason / audit note"), { target: { value: "Terminal cleaning completed and checked." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Transition bed status" }));
+    await screen.findByText("Transition bed status completed (bed-uuid).");
+    await waitFor(() => {
+      const call = apiRequest.mock.calls.find(([path]) => path === "/beds/bed-uuid/status/");
+      expect(call?.[1]).toMatchObject({
+        method: "POST",
+        body: JSON.stringify({ action: "complete_cleaning", reason: "Terminal cleaning completed and checked.", expected_version: 4 }),
       });
       expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
     });

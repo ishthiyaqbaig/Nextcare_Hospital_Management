@@ -144,7 +144,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "ipd",
     screens: ["Bed map", "Transfer requests"],
     integration: "partial",
-    sourceNote: "Bed occupancy and records read from scoped APIs with bed configuration; reservations, allocation, transfer, release and status workflows remain",
+    sourceNote: "Bed occupancy and records read from scoped APIs with bed configuration; permission-gated cleaning, isolation, and maintenance transitions now use the API version and idempotency checks; reservations, allocation, transfer, and release remain",
   },
   {
     code: "NUR",
