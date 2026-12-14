@@ -5,6 +5,7 @@ import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorks
 import { PublicCare } from "@/app/PublicCare";
 import { AmbulanceWorkspace } from "@/features/ambulance/AmbulanceWorkspace";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { SystemBackupPanel } from "@/features/administration/SystemBackupPanel";
 import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
 import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
@@ -20,6 +21,7 @@ import { PatientPortalWorkspace } from "@/features/patients/PatientPortalWorkspa
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
 import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
+import { FinanceJournalPanel } from "@/features/payments/FinanceJournalPanel";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
@@ -299,11 +301,7 @@ export function ModuleDashboard({
             activeTab="Reports"
             language={language}
           />
-          <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-            Collections and refund approval are connected. Journal and settlement
-            posting configuration is backend-supported, but the frontend does
-            not expose those workflows; expenses have no connected live API.
-          </p>
+          <FinanceJournalPanel permissions={effectivePermissions} />
         </div>
       );
       break;
@@ -384,12 +382,7 @@ export function ModuleDashboard({
             activeTab="Audit"
             language={language}
           />
-          <Card className="space-y-2" role="status">
-            <h2 className="font-semibold">Backup operations are not connected</h2>
-            <p className="text-sm text-muted">
-              FR-SYS backup and isolated restore APIs exist, but this frontend has no operational backup client. No synthetic backup status is shown.
-            </p>
-          </Card>
+          <SystemBackupPanel />
         </div>
       );
       break;

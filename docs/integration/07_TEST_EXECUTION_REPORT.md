@@ -10,6 +10,18 @@
 
 ## Results
 
+### Current continuation (15 Dec 2026)
+
+| Command / flow | Result |
+|---|---|
+| `npm test -- --run` | **35 files, 146 passed / 4 failed (150 total).** Failures were the existing protected-route login-text expectation, admin empty-state asynchronous wait, and Nursing/Prescription tests exceeding the 5-second timeout. No changed INS/FIN/SYS panel had a dedicated component test. |
+| `npm run build` | **Passed** (`tsc -b`, Vite build). Existing >500 kB chunk warning remains; largest JS output 1,431.53 kB. |
+| `docker compose -f docker-compose.yml -p nextcare-codex-integration exec -T api-web pytest --ds=config.settings.test --reuse-db --durations=10` | **429 passed, 0 failed** in 1,630.54s. Used the existing PostgreSQL container and temporary `test_nextcare_dev` only. After the run, the temporary DB was dropped; a read-only query verified that only `nextcare_dev` remains. |
+| 16-role Playwright login attempt | **Not accepted:** the 16 existing synthetic identifiers exist, but the stored seed password matched zero of them and authenticated requests returned HTTP 401. No password resets or writes to `nextcare_dev` were made. The stack exposes only its normal API connection to `nextcare_dev`; no temporary test-DB browser API endpoint is available. |
+| Public website | No public website source or content changed. |
+
+### Earlier verified results
+
 | Command / flow | Result |
 |---|---|
 | `npm test -- --no-file-parallelism --maxWorkers=1` | **36 files passed, 133 tests passed** after adding Pharmacy dispense workflow coverage. Duration 143.57s. jsdom emitted non-failing “navigation not implemented” messages from existing tests. |

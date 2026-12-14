@@ -36,11 +36,12 @@ Authentication and active workspace grant precede every protected route. Canonic
 
 Detailed screen/action inventory and validation evidence are in `FRONTEND_BACKEND_INTEGRATION_MATRIX.md` and the remaining reports in this directory. No source implementation is labelled integrated solely because an endpoint or screen exists.
 
-## Latest continuation run (14 Dec 2026)
+## Latest continuation run (15 Dec 2026)
 
-- Frontend regression: **35 test files, 150 tests passed**. The suite emits existing jsdom navigation-not-implemented messages from tests that exercise external links; they do not fail the run.
-- Frontend production verification: `tsc -b` and Vite build passed. Vite retains the existing large JavaScript chunk warning (1,421.06 kB uncompressed).
-- Backend `manage.py check`: no issues (0 silenced).
-- Read-only DB inspection used the already-running `nextcare-codex-integration` Compose project and existing `nextcare_dev`; Django reports 333 tables. Only `nextcare_dev` and PostgreSQL's built-in `postgres` database exist. No migrations, test DBs, fixture writes, backups, or resets were run during this continuation.
-- Browser role acceptance and cross-dashboard persistence: **NOT VERIFIED** because E2E credential variables are absent. Backend test suite was not run because the normal Django runner would need a `test_nextcare_dev` database, which does not exist and creating another database is prohibited.
-- The frozen public site has no source changes in this continuation.
+- Frontend regression: **35 files, 146/150 tests passed**. Four existing tests failed in routing text, asynchronous admin loading, and nursing/prescription timeout checks; none targets the newly changed INS/FIN/SYS panels. jsdom also logged its existing unsupported external-navigation messages.
+- Frontend production build: `tsc -b` and Vite passed after the final UI changes. Existing large JavaScript chunk warning remains (1,431.53 kB uncompressed).
+- Backend regression: **429 passed, 0 failed** in 1,630.54s using the previously approved temporary pytest database.
+- Temporary DB cleanup: `test_nextcare_dev` was dropped after pytest; a read-only database-name query confirmed only `nextcare_dev` remains. No application data was written to `nextcare_dev` during this run.
+- E2E credential check: all 16 existing synthetic account identifiers are present, but the stored seed password matches none. The role browser run returned HTTP 401 for the authenticated tests. No account password was reset, no account was created in `nextcare_dev`, and all-role browser acceptance remains **NOT VERIFIED**. The existing API is configured to `nextcare_dev`; the isolated test DB is not exposed through a separate browser API endpoint.
+- Cross-dashboard persistence has backend integration-test coverage, but full 16-role browser persistence remains **NOT VERIFIED**.
+- The frozen public website has no source changes in this continuation.
