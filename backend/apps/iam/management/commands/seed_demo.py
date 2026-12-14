@@ -63,6 +63,16 @@ class Command(BaseCommand):
             action="store_true",
             help="Do not create or update synthetic public website content.",
         )
+        parser.add_argument(
+            "--preserve-existing-permissions",
+            action="store_true",
+            default=True,
+            dest="preserve_existing_permissions",
+            help=(
+                "Preserve existing role-permission bindings. This is already the "
+                "default behavior; the option remains available for explicit callers."
+            ),
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):

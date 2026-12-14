@@ -19,6 +19,6 @@ An older seeder version contained a deletion filter for department-scoped R-05 g
 
 ## Regression limits
 
-The previous full backend test result was 421/427, and the six initial failures passed focused reruns. The full suite and current focused ICU / clinical-handoff reruns were not executed in this increment: the existing isolated PostgreSQL contains no reusable pytest database, and creating one conflicts with the active no-additional-databases instruction. Destructive backend tests were not run on the migrated isolated `nextcare_dev` or the shared development database.
+The complete backend regression passed **429/429** under `config.settings.test` in a temporary `test_nextcare_dev` database. The database was created for the focused/full pytest runs and dropped afterward; the only databases remaining are `nextcare_dev` and the standard `postgres`. Both requested focused tests passed, and the seed command regression was fixed and passed. The application `nextcare_dev` and shared `D:\Nextcare` database were not used for destructive test execution.
 
-Foreign-key, financial, stock and complete cross-dashboard reconciliation remain unverified. Website schema tables are empty in the isolated database; no public content was seeded or modified.
+Foreign-key, financial, stock and complete cross-dashboard reconciliation still require workflow-level verification beyond backend unit/integration tests. Website schema tables in the application `nextcare_dev` remain empty; no public content was seeded or modified.
