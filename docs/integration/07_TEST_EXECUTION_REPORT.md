@@ -18,6 +18,7 @@
 | `npm run build` | **Passed** (`tsc -b`, Vite build). Existing >500 kB chunk warning remains; largest JS output 1,431.53 kB. |
 | `docker compose -f docker-compose.yml -p nextcare-codex-integration exec -T api-web pytest --ds=config.settings.test --reuse-db --durations=10` | **429 passed, 0 failed** in 1,630.54s. Used the existing PostgreSQL container and temporary `test_nextcare_dev` only. After the run, the temporary DB was dropped; a read-only query verified that only `nextcare_dev` remains. |
 | 16-role Playwright login attempt | **Not accepted:** the 16 existing synthetic identifiers exist, but the stored seed password matched zero of them and authenticated requests returned HTTP 401. No password resets or writes to `nextcare_dev` were made. The stack exposes only its normal API connection to `nextcare_dev`; no temporary test-DB browser API endpoint is available. |
+| Push and CI | Commit `f7fc828` was pushed as a fast-forward from `6e4ae36` to `integration/full-stack-44-modules`; `git ls-remote` matched `f7fc828`. Hosted CI could not be verified: GitHub CLI is unavailable and the check-runs API endpoint was inaccessible. |
 | Public website | No public website source or content changed. |
 
 ### Earlier verified results
