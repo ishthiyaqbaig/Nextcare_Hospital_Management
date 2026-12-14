@@ -180,7 +180,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "maternity",
     screens: ["Maternal census", "Newborn register"],
     integration: "partial",
-    sourceNote: "Maternity episodes read from scoped APIs with episode creation; antenatal, labour, newborn and postnatal workflows remain; blood issue remains policy-gated",
+    sourceNote: "Maternity episodes read from scoped APIs with episode creation and permission-gated labour/delivery outcome recording; antenatal, newborn, postnatal and discharge workflows remain; blood issue remains policy-gated",
   },
   {
     code: "LAB",

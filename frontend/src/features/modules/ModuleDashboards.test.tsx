@@ -22,6 +22,8 @@ const qualityPortal = findPortalBySlug("quality")!;
 const qualityModule = MODULE_BY_CODE.get("QLT")!;
 const supplyChainPortal = findPortalBySlug("supply-chain")!;
 const inventoryModule = MODULE_BY_CODE.get("INV")!;
+const maternityPortal = findPortalBySlug("maternity")!;
+const maternityModule = MODULE_BY_CODE.get("MAT")!;
 
 describe("module dashboard access", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -408,6 +410,43 @@ describe("module dashboard access", () => {
       });
       expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
     });
+  });
+
+  it("records clinician-confirmed maternity delivery details with both labour grants", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/maternity/episodes/?page_size=50" ? [{ id: "episode-uuid", episode_number: "MAT-001", status: "in_labour" }] : { id: "delivery-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={maternityModule}
+        portal={maternityPortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-MAT", resource_code: "admission", action: "view", scope_type: "hospital" },
+          { module_code: "FR-MAT", resource_code: "labour", action: "create", scope_type: "hospital" },
+          { module_code: "FR-MAT", resource_code: "labour", action: "update", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("MAT-001");
+    fireEvent.click(screen.getByRole("button", { name: "Record delivery outcome" }));
+    fireEvent.change(screen.getByLabelText("Labour onset *"), { target: { value: "spontaneous" } });
+    fireEvent.change(screen.getByLabelText("Delivery mode *"), { target: { value: "normal_vaginal" } });
+    fireEvent.change(screen.getByLabelText("Delivery completed at *"), { target: { value: "2026-12-14T14:30" } });
+    fireEvent.change(screen.getByLabelText("Maternal outcome *"), { target: { value: "stable" } });
+    fireEvent.change(screen.getByLabelText("Estimated blood loss (mL)"), { target: { value: "350" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Record delivery outcome" }));
+    await screen.findByText("Record delivery outcome completed (delivery-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/maternity/episodes/episode-uuid/labour-delivery/", {
+      method: "POST",
+      body: JSON.stringify({ labour_onset_type: "spontaneous", delivery_mode: "normal_vaginal", delivery_completed_at: "2026-12-14T14:30", maternal_outcome: "stable", estimated_blood_loss_ml: 350 }),
+    }));
   });
 
   it("uses effective backend view permission for module directory access", () => {
