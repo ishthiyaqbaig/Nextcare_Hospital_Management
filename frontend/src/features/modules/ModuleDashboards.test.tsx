@@ -18,6 +18,8 @@ const governmentModule = MODULE_BY_CODE.get("GOV")!;
 const inpatientPortal = findPortalBySlug("ipd")!;
 const inpatientModule = MODULE_BY_CODE.get("IPD")!;
 const bedsModule = MODULE_BY_CODE.get("BED")!;
+const qualityPortal = findPortalBySlug("quality")!;
+const qualityModule = MODULE_BY_CODE.get("QLT")!;
 
 describe("module dashboard access", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -324,6 +326,46 @@ describe("module dashboard access", () => {
       });
       expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
     });
+  });
+
+  it("records a quality incident investigation only with both review grants", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/quality/incidents/?page_size=50" ? [{ id: "incident-uuid", incident_number: "QLT-001", status: "under_review" }] : { id: "incident-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    const basePermissions = [
+      { module_code: "FR-QLT", resource_code: "incident", action: "view", scope_type: "hospital" },
+      { module_code: "FR-QLT", resource_code: "incident", action: "update", scope_type: "hospital" },
+    ];
+    const view = (permissions: typeof basePermissions) => render(
+      <ModuleDashboard
+        module={qualityModule}
+        portal={qualityPortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={permissions}
+        onNavigatePath={() => {}}
+      />,
+    );
+    const first = view(basePermissions);
+    await screen.findByText("QLT-001");
+    expect(screen.queryByRole("button", { name: "Record investigation" })).not.toBeInTheDocument();
+    first.unmount();
+
+    view([...basePermissions, { module_code: "FR-QLT", resource_code: "incident", action: "approve", scope_type: "hospital" }]);
+    await screen.findByText("QLT-001");
+    fireEvent.click(screen.getByRole("button", { name: "Record investigation" }));
+    fireEvent.change(screen.getByLabelText("Root-cause analysis *"), { target: { value: "Medication reconciliation omission." } });
+    fireEvent.change(screen.getByLabelText("Investigation findings *"), { target: { value: "Discharge list did not include the home medicine." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Record investigation" }));
+    await screen.findByText("Record investigation completed (incident-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/quality/incidents/incident-uuid/investigate/", {
+      method: "POST",
+      body: JSON.stringify({ root_cause_analysis: "Medication reconciliation omission.", investigation_findings: "Discharge list did not include the home medicine." }),
+    }));
   });
 
   it("uses effective backend view permission for module directory access", () => {

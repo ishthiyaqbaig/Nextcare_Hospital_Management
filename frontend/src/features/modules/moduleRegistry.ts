@@ -419,7 +419,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "quality",
     screens: ["Incident register", "Corrective actions"],
     integration: "partial",
-    sourceNote: "Incidents, grievances, infection control, CAPA and indicators read from canonical APIs with incident reporting; assignment, investigation, corrective-action and closure mutations remain",
+    sourceNote: "Incidents, grievances, infection control, CAPA and indicators read from canonical APIs with incident reporting; incident assignment, investigation and closure now call permission-gated endpoints; corrective-action and broader case workflows remain",
   },
   {
     code: "RPT",
