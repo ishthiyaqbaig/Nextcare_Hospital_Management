@@ -390,7 +390,6 @@ export function WorkspaceView({
         <PharmacyQueue
           language={language}
           onOpenPrescriptions={() => setActiveTab("Prescriptions")}
-          onOpenBilling={(prescriptionId) => navigate(`/portal/billing?prescription=${encodeURIComponent(prescriptionId)}`)}
         />
       ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
         <PrescriptionPanel

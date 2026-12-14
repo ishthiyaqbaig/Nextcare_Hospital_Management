@@ -111,6 +111,63 @@ export async function listPrescriptionsApi(filters?: {
   return { items: res.data, totalCount };
 }
 
+export interface PharmacyDispenseResult {
+  prescription_id: string;
+  item_id: string;
+  requested_quantity: string;
+  dispensed_quantity: string;
+  backorder_quantity: string;
+  issue_movements: Array<{
+    movement_id: string;
+    movement_number: string;
+    quantity_issued: string;
+    batch_id: string;
+  }>;
+  billing_handoff: string;
+  billing_event_ids?: string[];
+}
+
+export interface PharmacyDispenseHistory {
+  prescription_id: string;
+  prescription_number: string;
+  dispenses: Array<{
+    movement_id: string;
+    movement_number: string;
+    prescription_item_id: string;
+    item_code: string;
+    item_name: string;
+    batch_number: string;
+    quantity: string;
+    occurred_at: string;
+  }>;
+}
+
+export async function dispensePrescriptionItemApi(
+  prescriptionId: string,
+  itemId: string,
+  quantity: string,
+  idempotencyKey: string,
+): Promise<PharmacyDispenseResult> {
+  const res = await apiRequest<PharmacyDispenseResult>(
+    `/pharmacy/prescriptions/${prescriptionId}/dispense/`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ item_id: itemId, quantity }),
+    },
+  );
+  return res.data;
+}
+
+export async function getPharmacyDispenseHistoryApi(
+  prescriptionId: string,
+): Promise<PharmacyDispenseHistory> {
+  const res = await apiRequest<PharmacyDispenseHistory>(
+    `/pharmacy/prescriptions/${prescriptionId}/history/`,
+  );
+  return res.data;
+}
+
 export async function getPrescriptionDetailApi(
   prescriptionId: string,
 ): Promise<PrescriptionRecord> {

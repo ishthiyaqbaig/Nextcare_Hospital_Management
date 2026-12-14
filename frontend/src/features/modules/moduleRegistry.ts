@@ -208,7 +208,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     screens: ["Dispensing queue", "Batch expiry"],
     integration: "partial",
     sourceNote:
-      "Prescription queue is connected; the frontend does not yet call backend dispensing and inventory batch operations",
+      "Finalized prescriptions, FEFO dispense, persisted issue history, and billing handoff use live APIs; returns and full downstream workflow verification remain",
   },
   {
     code: "BBK",

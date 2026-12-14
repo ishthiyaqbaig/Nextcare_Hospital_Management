@@ -283,11 +283,6 @@ export function ModuleDashboard({
               onNavigatePath(`/portal/${portal.slug}/modules/RX`)
             }
           />
-          <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-            Prescription review is connected. The frontend does not yet call the
-            authorized dispense and inventory batch operations, so no stock
-            change or successful dispensing is shown here.
-          </p>
         </div>
       );
       break;
