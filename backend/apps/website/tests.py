@@ -1069,3 +1069,29 @@ def test_web_seed_demo_idempotency(settings):
     assert WebsiteSettings.objects.count() == 1
     assert DocumentNumberSequence.objects.filter(document_type="WEBSITE_ENQUIRY").exists()
     assert DocumentNumberSequence.objects.filter(document_type="WEBSITE_APPT_REQUEST").exists()
+
+
+@pytest.mark.django_db
+def test_seed_demo_can_preserve_frozen_public_website(settings):
+    _setup_web_env()
+    settings.DEBUG = True
+
+    call_command(
+        "seed_demo", skip_public_website=True, preserve_existing_permissions=True
+    )
+
+    role = Role.objects.get(code="R-05")
+    permission = Permission.objects.get(
+        module_code="FR-PAT", resource_code="patient", action=PermissionAction.VIEW
+    )
+    binding = RolePermission.objects.create(
+        role=role, permission=permission, scope_type=ScopeType.DEPARTMENT
+    )
+
+    call_command(
+        "seed_demo", skip_public_website=True, preserve_existing_permissions=True
+    )
+
+    assert WebsiteSettings.objects.count() == 0
+    assert WebsitePage.objects.count() == 0
+    assert RolePermission.objects.filter(pk=binding.pk).exists()

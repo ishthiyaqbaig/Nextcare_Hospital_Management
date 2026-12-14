@@ -57,6 +57,18 @@ def _resolve_dev_password(repo_root: Path) -> str:
 class Command(BaseCommand):
     help = "Idempotently seed synthetic NextCare baseline data for local development only."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--skip-public-website",
+            action="store_true",
+            help="Do not create or update synthetic public website content.",
+        )
+        parser.add_argument(
+            "--preserve-existing-permissions",
+            action="store_true",
+            help="Do not remove existing role-permission bindings during demo seeding.",
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
         if not settings.DEBUG:
@@ -870,12 +882,13 @@ class Command(BaseCommand):
             )
             perms[(mod, res, act)] = p
 
-        # Remove legacy DEPARTMENT-scoped bindings for R-05 on front-office/admin-read modules (CR-05)
-        RolePermission.objects.filter(
-            role=roles["R-05"],
-            permission__module_code__in=["FR-PAT", "FR-APT", "FR-QUE", "FR-ADM"],
-            scope_type=ScopeType.DEPARTMENT,
-        ).delete()
+        if not options.get("preserve_existing_permissions"):
+            # Remove legacy DEPARTMENT-scoped bindings for R-05 on front-office/admin-read modules (CR-05)
+            RolePermission.objects.filter(
+                role=roles["R-05"],
+                permission__module_code__in=["FR-PAT", "FR-APT", "FR-QUE", "FR-ADM"],
+                scope_type=ScopeType.DEPARTMENT,
+            ).delete()
 
         role_perm_matrix = [
             ("R-01", ("FR-ADM", "master_data", PermissionAction.VIEW), ScopeType.HOSPITAL),
@@ -2977,87 +2990,88 @@ class Command(BaseCommand):
             },
         )
 
-        from apps.website.models import (
-            WebsiteContentStatus,
-            WebsitePage,
-            WebsitePageType,
-            WebsiteSettings,
-        )
+        if not options.get("skip_public_website"):
+            from apps.website.models import (
+                WebsiteContentStatus,
+                WebsitePage,
+                WebsitePageType,
+                WebsiteSettings,
+            )
 
-        WebsiteSettings.objects.get_or_create(
-            hospital=hospital,
-            defaults={
-                "status": WebsiteContentStatus.PUBLISHED,
-                "consultation_hours_en": "Mon-Sat 08:00-20:00 IST (24x7 Emergency)",
-                "consultation_hours_te": "సోమ-శని 08:00-20:00 IST (24x7 అత్యవసర సేవలు)",
-                "copyright_text": hospital.hospital_name,
-                "public_enquiries_enabled": True,
-                "public_appointment_requests_enabled": True,
-                "published_at": now,
-                "published_by": admin_user,
-                "updated_by": admin_user,
-            },
-        )
-        for slug, page_type, title_en, title_te, summary_en, order_idx in [
-            (
-                "home",
-                WebsitePageType.LANDING,
-                "Hospital Home",
-                "ఆసుపత్రి హోమ్",
-                "Patient-first outpatient, inpatient, and emergency hospital care.",
-                1,
-            ),
-            (
-                "about",
-                WebsitePageType.ABOUT,
-                "About Hospital",
-                "ఆసుపత్రి గురించి",
-                "Coordinated multi-speciality healthcare for rural and urban families.",
-                2,
-            ),
-            (
-                "services",
-                WebsitePageType.SERVICES,
-                "Hospital Services",
-                "ఆసుపత్రి సేవలు",
-                "Outpatient consultations, nursing, pharmacy, laboratory, and inpatient care.",
-                3,
-            ),
-            (
-                "privacy",
-                WebsitePageType.PRIVACY,
-                "Privacy Policy",
-                "గోప్యతా విధానం",
-                "Patient health records are access-controlled and strictly isolated from public pages.",
-                4,
-            ),
-            (
-                "terms",
-                WebsitePageType.TERMS,
-                "Terms of Use",
-                "వినియోగ నిబంధనలు",
-                "Public website guidelines, callback consent terms, and hospital service policies.",
-                5,
-            ),
-        ]:
-            WebsitePage.objects.get_or_create(
+            WebsiteSettings.objects.get_or_create(
                 hospital=hospital,
-                slug=slug,
                 defaults={
-                    "page_type": page_type,
-                    "title_en": title_en,
-                    "title_te": title_te,
-                    "summary_en": summary_en,
                     "status": WebsiteContentStatus.PUBLISHED,
-                    "is_system_page": True,
-                    "show_in_nav": True,
-                    "display_order": order_idx,
+                    "consultation_hours_en": "Mon-Sat 08:00-20:00 IST (24x7 Emergency)",
+                    "consultation_hours_te": "సోమ-శని 08:00-20:00 IST (24x7 అత్యవసర సేవలు)",
+                    "copyright_text": hospital.hospital_name,
+                    "public_enquiries_enabled": True,
+                    "public_appointment_requests_enabled": True,
                     "published_at": now,
                     "published_by": admin_user,
-                    "created_by": admin_user,
                     "updated_by": admin_user,
                 },
             )
+            for slug, page_type, title_en, title_te, summary_en, order_idx in [
+                (
+                    "home",
+                    WebsitePageType.LANDING,
+                    "Hospital Home",
+                    "ఆసుపత్రి హోమ్",
+                    "Patient-first outpatient, inpatient, and emergency hospital care.",
+                    1,
+                ),
+                (
+                    "about",
+                    WebsitePageType.ABOUT,
+                    "About Hospital",
+                    "ఆసుపత్రి గురించి",
+                    "Coordinated multi-speciality healthcare for rural and urban families.",
+                    2,
+                ),
+                (
+                    "services",
+                    WebsitePageType.SERVICES,
+                    "Hospital Services",
+                    "ఆసుపత్రి సేవలు",
+                    "Outpatient consultations, nursing, pharmacy, laboratory, and inpatient care.",
+                    3,
+                ),
+                (
+                    "privacy",
+                    WebsitePageType.PRIVACY,
+                    "Privacy Policy",
+                    "గోప్యతా విధానం",
+                    "Patient health records are access-controlled and strictly isolated from public pages.",
+                    4,
+                ),
+                (
+                    "terms",
+                    WebsitePageType.TERMS,
+                    "Terms of Use",
+                    "వినియోగ నిబంధనలు",
+                    "Public website guidelines, callback consent terms, and hospital service policies.",
+                    5,
+                ),
+            ]:
+                WebsitePage.objects.get_or_create(
+                    hospital=hospital,
+                    slug=slug,
+                    defaults={
+                        "page_type": page_type,
+                        "title_en": title_en,
+                        "title_te": title_te,
+                        "summary_en": summary_en,
+                        "status": WebsiteContentStatus.PUBLISHED,
+                        "is_system_page": True,
+                        "show_in_nav": True,
+                        "display_order": order_idx,
+                        "published_at": now,
+                        "published_by": admin_user,
+                        "created_by": admin_user,
+                        "updated_by": admin_user,
+                    },
+                )
 
         from apps.notifications.com_services import seed_default_templates_for_hospital
         from apps.quality.services import seed_default_quality_policies
