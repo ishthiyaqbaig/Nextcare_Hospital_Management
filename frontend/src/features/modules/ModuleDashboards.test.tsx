@@ -20,6 +20,8 @@ const inpatientModule = MODULE_BY_CODE.get("IPD")!;
 const bedsModule = MODULE_BY_CODE.get("BED")!;
 const qualityPortal = findPortalBySlug("quality")!;
 const qualityModule = MODULE_BY_CODE.get("QLT")!;
+const supplyChainPortal = findPortalBySlug("supply-chain")!;
+const inventoryModule = MODULE_BY_CODE.get("INV")!;
 
 describe("module dashboard access", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -366,6 +368,46 @@ describe("module dashboard access", () => {
       method: "POST",
       body: JSON.stringify({ root_cause_analysis: "Medication reconciliation omission.", investigation_findings: "Discharge list did not include the home medicine." }),
     }));
+  });
+
+  it("issues stock against a requisition only with both stock and approval grants", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/inventory/requests/?page_size=50" ? [{ id: "request-uuid", request_number: "INV-001", status: "submitted", store_id: "store-uuid", inventory_item_id: "item-uuid", requested_quantity: "2.500" }] : { id: "movement-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={inventoryModule}
+        portal={supplyChainPortal}
+        roleCode="R-13"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-INV", resource_code: "issue_request", action: "view", scope_type: "hospital" },
+          { module_code: "FR-INV", resource_code: "stock", action: "update", scope_type: "hospital" },
+          { module_code: "FR-INV", resource_code: "issue_request", action: "approve", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Department requests" }));
+    await screen.findByText("INV-001");
+    fireEvent.click(screen.getByRole("button", { name: "Issue requested stock" }));
+    expect(screen.getByLabelText("Store ID *")).toHaveValue("store-uuid");
+    expect(screen.getByLabelText("Quantity to issue *")).toHaveValue(2.5);
+    fireEvent.change(screen.getByLabelText("Issue notes"), { target: { value: "Issued against approved request." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Issue requested stock" }));
+    await screen.findByText("Issue requested stock completed (movement-uuid).");
+    await waitFor(() => {
+      const call = apiRequest.mock.calls.find(([path]) => path === "/inventory/issues/");
+      expect(call?.[1]).toMatchObject({
+        method: "POST",
+        body: JSON.stringify({ issue_request_id: "request-uuid", store_id: "store-uuid", inventory_item_id: "item-uuid", quantity: 2.5, reason: "Issued against approved request." }),
+      });
+      expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+    });
   });
 
   it("uses effective backend view permission for module directory access", () => {

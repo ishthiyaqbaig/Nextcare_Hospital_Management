@@ -308,7 +308,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "supply-chain",
     screens: ["Stock register", "Reorder queue"],
     integration: "partial",
-    sourceNote: "Items, batches, requests and stock movements read from canonical APIs with stock-request creation; issue, transfer, return and adjustment actions remain",
+    sourceNote: "Items, batches, requests and stock movements read from canonical APIs; issue requests can be issued through the permission-gated, idempotent stock movement API or rejected with a recorded reason; transfer, return and adjustment actions remain",
   },
   {
     code: "AST",
