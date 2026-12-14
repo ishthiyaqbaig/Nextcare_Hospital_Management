@@ -548,6 +548,75 @@ describe("module dashboard access", () => {
     });
   });
 
+  it("records anaesthesia details through the protected OT endpoint", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-004", procedure_name: "Demo procedure", status: "in_theatre" }] : { id: "anaesthesia-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "anaesthesia", action: "create", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-004");
+    fireEvent.click(screen.getByRole("button", { name: "Record anaesthesia" }));
+    fireEvent.change(screen.getByLabelText("Anaesthesia type *"), { target: { value: "general" } });
+    fireEvent.change(screen.getByLabelText("Monitoring summary *"), { target: { value: "Vitals monitored continuously" } });
+    fireEvent.change(screen.getByLabelText("Estimated blood loss (mL)"), { target: { value: "180" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Record anaesthesia" }));
+    await screen.findByText("Record anaesthesia completed (anaesthesia-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/ot/surgeries/surgery-uuid/anaesthesia/", {
+      method: "POST",
+      body: JSON.stringify({ anaesthesia_type: "general", monitoring_summary: "Vitals monitored continuously", estimated_blood_loss_ml: 180 }),
+    }));
+  });
+
+  it("finalizes an operative note through the API handoff to EMR and IPD", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ot/surgeries/?page_size=50" ? [{ id: "surgery-uuid", surgery_number: "OT-005", procedure_name: "Demo procedure", status: "recovery" }] : { id: "operative-note-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(
+      <ModuleDashboard
+        module={operationTheatreModule}
+        portal={operationTheatrePortal}
+        roleCode="R-03"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-OT", resource_code: "surgery", action: "view", scope_type: "hospital" },
+          { module_code: "FR-OT", resource_code: "operative_note", action: "create", scope_type: "hospital" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    await screen.findByText("OT-005");
+    fireEvent.click(screen.getByRole("button", { name: "Finalize operative note" }));
+    fireEvent.change(screen.getByLabelText("Post-operative diagnosis *"), { target: { value: "Clinical assessment entered by surgeon" } });
+    fireEvent.change(screen.getByLabelText("Procedure performed *"), { target: { value: "Procedure details recorded" } });
+    fireEvent.change(screen.getByLabelText("Operative findings *"), { target: { value: "Findings documented by surgeon" } });
+    fireEvent.change(screen.getByLabelText("Post-operative orders"), { target: { value: "Recovery monitoring" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Finalize operative note" }));
+    await screen.findByText("Finalize operative note completed (operative-note-uuid).");
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/ot/surgeries/surgery-uuid/operative-note/", {
+      method: "POST",
+      body: JSON.stringify({ postop_diagnosis: "Clinical assessment entered by surgeon", procedure_performed: "Procedure details recorded", operative_findings: "Findings documented by surgeon", postop_orders: "Recovery monitoring" }),
+    }));
+  });
+
   it("uses effective backend view permission for module directory access", () => {
     render(
       <MemoryRouter>

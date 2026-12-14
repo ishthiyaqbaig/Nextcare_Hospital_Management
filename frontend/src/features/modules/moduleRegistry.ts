@@ -171,7 +171,7 @@ export const FUNCTIONAL_MODULES: readonly FunctionalModule[] = [
     portalSlug: "operation-theatre",
     screens: ["Surgery schedule", "Safety checklist"],
     integration: "partial",
-    sourceNote: "Surgery schedules and theatre rooms use scoped APIs; staff can verify existing surgical consent, record pre-op assessments and CSSD batch checks, and submit WHO checklist phases; surgeons can request a guarded start; operative and recovery documentation remain incomplete",
+    sourceNote: "Surgery schedules and theatre rooms use scoped APIs; staff can verify consent, record pre-op/CSSD checks and WHO phases, request guarded start, enter anaesthesia and finalize operative notes with EMR/IPD handoff; recovery and billing workflows remain incomplete",
   },
   {
     code: "MAT",
