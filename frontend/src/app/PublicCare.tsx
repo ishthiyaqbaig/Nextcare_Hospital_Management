@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { usePreferences } from "./usePreferences";
 import "./public-care.css";
 
@@ -400,13 +401,14 @@ export function getPublicText(lang: number, key: string) {
 }
 export function PublicCare() {
   const { lang, controls } = usePreferences();
+  const navigate = useNavigate();
   const t = (key: string) => getPublicText(lang, key);
-  const openLogin = () => location.assign("/gateway");
-  const openPatientPortal = () => location.assign("/login/patient");
+  const openLogin = () => navigate("/login");
+  const openPatientPortal = () => navigate("/login/patient");
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView();
   const [selected, setSelected] = useState(0);
   return (
-    <>
+    <div className="public-care">
       <div className="hospital-strip">
         <span>{t("24×7 Emergency & Patient Support")}</span>
         <span>{t("Lakshmi Kishore Super Speciality Hospital · Kurnool")}</span>
@@ -585,7 +587,7 @@ export function PublicCare() {
         </section>
       </main>
       <footer>
-        <a href="/gateway">{t("Staff login")}</a>
+        <a href="/staff-login">{t("Staff login")}</a>
         <span className="brand">
           <b>✚</b>NextCare
         </span>
@@ -594,6 +596,6 @@ export function PublicCare() {
         </span>
         <span>{t("© 2026 Lakshmi Kishore Super Speciality Hospital")}</span>
       </footer>
-    </>
+    </div>
   );
 }

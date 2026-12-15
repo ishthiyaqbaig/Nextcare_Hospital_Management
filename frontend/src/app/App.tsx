@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { Topbar } from "@/components/shared/Topbar";
 import { AuthProvider } from "@/features/iam/AuthContext";
 import { useAuth } from "@/features/iam/authContextHelpers";
-import { PortalGateway } from "@/features/iam/PortalGateway";
 import { PortalLogin } from "@/features/iam/PortalLogin";
 import { WorkspaceView } from "@/features/iam/WorkspaceView";
 import { PhoneBooking } from "@/app/PhoneBooking";
@@ -48,7 +47,7 @@ function RoutedApplication() {
         <Route path="/login" element={<PortalLogin />} />
         <Route path="/login/:slug" element={<PortalLogin />} />
         <Route path="/staff-login" element={<PortalLogin />} />
-        <Route path="/gateway" element={<PortalGateway language={language} />} />
+        <Route path="/gateway" element={<Navigate to="/login" replace />} />
         <Route path="/phone-booking" element={<PhoneBooking />} />
         <Route path="/portal/:slug/modules/:moduleId" element={<WorkspaceView language={preferredLanguage} />} />
         <Route path="/portal/:slug/modules" element={<WorkspaceView language={preferredLanguage} />} />

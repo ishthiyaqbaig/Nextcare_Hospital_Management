@@ -46,12 +46,20 @@ describe("canonical application routing", () => {
     expect(await screen.findByRole("heading", { name: /exceptional care/i })).toBeInTheDocument();
   });
 
-  it("keeps the internal workspace gateway on its explicit route", async () => {
+  it("redirects the legacy gateway route to canonical login", async () => {
     history.replaceState({}, "", "/gateway");
     unauthenticatedApi();
     render(<App />);
-    expect(await screen.findByRole("heading", { name: /secure nextcare sign in/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^sign in$/i })).toBeInTheDocument();
+    await waitFor(() => expect(location.pathname).toBe("/login"));
+    expect(await screen.findByRole("heading", { name: "Login" })).toBeInTheDocument();
+  });
+
+  it("opens canonical unified login from the public hospital header", async () => {
+    unauthenticatedApi();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
+    await waitFor(() => expect(location.pathname).toBe("/login"));
+    expect(await screen.findByRole("heading", { name: "Login" })).toBeInTheDocument();
   });
 
   it.each([["/login", undefined], ["/staff-login", "staff"]] as const)(
