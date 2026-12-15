@@ -73,6 +73,31 @@ async function installRoleApiFixture(page: import("@playwright/test").Page, acco
     }
     if (path === "/auth/workspaces/") return route.fulfill({ json: envelope(authenticated ? [grant] : []) });
     if (path === "/auth/workspaces/select/" && route.request().method() === "POST") return route.fulfill({ json: envelope({ active_workspace: workspace }) });
+    if (path === "/hr/overview/") return route.fulfill({ json: envelope({ total_employees: 0, active_employees: 0, on_probation: 0, on_leave: 0, expiring_credentials_30d: 0, pending_onboarding: 0, open_recruitments: 0, department_headcount: [] }) });
+    if (path === "/reports/dashboard/") return route.fulfill({ json: envelope({
+      report_key: "dashboard",
+      hospital_code: "DEMO",
+      department_code: null,
+      date_from: "2026-12-15",
+      date_to: "2026-12-15",
+      source_status: "partial",
+      includes_patient_data: false,
+      role_scope: {
+        role_code: account.role,
+        workspace_slug: account.workspace,
+        scope_level: "hospital",
+        aggregate_only: true,
+        patient_drilldown_authorized: false,
+        restricted_sections: ["financial_summary"],
+        privacy_note: "Aggregate-only fixture data.",
+      },
+      sections: {
+        appointments: { source_status: "complete", appointments: { total: 0 } },
+        patient_volumes: { source_status: "complete", registrations: { cumulative_active_patients: 0 } },
+        department_summaries: { source_status: "complete", departments: [] },
+      },
+      unavailable_dependencies: [],
+    }) });
     return route.fulfill({ json: envelope([]) });
   });
 }

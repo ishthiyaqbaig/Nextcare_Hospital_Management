@@ -20,7 +20,20 @@ function metricRows(section: ReportingSection): Array<[string, string | number |
   const rows: Array<[string, string | number | boolean]> = [];
   const visit = (value: unknown, prefix = "", depth = 0) => {
     if (depth > 4 || rows.length >= 24 || value === null || value === undefined) return;
-    if (Array.isArray(value)) return;
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return;
+        const record = item as Record<string, unknown>;
+        const recordLabel = String(record.department_name ?? record.department_code ?? `${prefix} ${index + 1}`);
+        Object.entries(record).forEach(([key, child]) => {
+          if (META_KEYS.has(key) || SENSITIVE_KEYS.test(key) || key === "department_name" || key === "department_code") return;
+          if (["string", "number", "boolean"].includes(typeof child)) {
+            rows.push([`${prefix} · ${recordLabel} · ${key}`, child as string | number | boolean]);
+          }
+        });
+      });
+      return;
+    }
     if (typeof value === "object") {
       Object.entries(value as Record<string, unknown>).forEach(([key, child]) => {
         if (META_KEYS.has(key) || SENSITIVE_KEYS.test(key)) return;
@@ -39,7 +52,7 @@ function metricRows(section: ReportingSection): Array<[string, string | number |
 const titleCase = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 const statusTone = (status: string) => status === "complete" ? "ok" : status === "unavailable" ? "error" : "warn";
 
-export function ReportingDashboard({ language = "en" }: { language?: DashboardLanguage }) {
+export function ReportingDashboard({ language = "en", sectionKeys }: { language?: DashboardLanguage; sectionKeys?: string[] }) {
   const t = COPY[language];
   const [payload, setPayload] = useState<ReportingDashboardPayload | null>(null);
   const [error, setError] = useState(false);
@@ -70,7 +83,7 @@ export function ReportingDashboard({ language = "en" }: { language?: DashboardLa
       {payload.role_scope.restricted_sections.length > 0 && <p className="text-sm text-muted">{t.restricted}: {payload.role_scope.restricted_sections.map(titleCase).join(", ")}</p>}
     </Card>
 
-    <div className="grid gap-4 xl:grid-cols-2">{Object.entries(payload.sections).map(([key, section]) => {
+    <div className="grid gap-4 xl:grid-cols-2">{Object.entries(payload.sections).filter(([key]) => !sectionKeys || sectionKeys.includes(key)).map(([key, section]) => {
       const rows = metricRows(section);
       return <Card className="space-y-3" key={key}>
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{titleCase(key)}</h3><StatusBadge label={titleCase(section.source_status ?? "complete")} tone={statusTone(section.source_status ?? "complete")} /></div>

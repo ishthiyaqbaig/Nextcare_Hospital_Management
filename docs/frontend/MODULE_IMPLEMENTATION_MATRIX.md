@@ -12,9 +12,9 @@ This matrix describes frontend connectivity, not backend implementation. `API` m
 | OPD | Outpatient Department Management | doctor | API | Consultation queue; visit notes |
 | EMR | Electronic Medical Records | doctor | API | Encounter worklist opens the existing encounter-scoped EMR workflow |
 | RX | Prescription Management | doctor | API | Prescription review; medication orders |
-| ER | Emergency & Casualty Management | emergency | Partial | Live visits; permission-gated registration and triage; full assessment, orders and disposition lifecycle remain |
-| IPD | Inpatient Department Management | ipd | Partial | Live admissions; create request and guarded discharge actions; team, bed transfer and approval workflows remain |
-| BED | Ward & Bed Management | ipd | Partial | Live occupancy/beds; version-checked cleaning, isolation and maintenance transitions; allocation and transfer remain |
+| ER | Emergency & Casualty Management | emergency | Partial | Live visits; registration, triage, clinician assessment, observation-bed assignment and guarded disposition; STAT orders and reconciliation remain |
+| IPD | Inpatient Department Management | ipd | Partial | Live admissions; create request, progress notes, linked orders, guarded clean-bed transfer and discharge actions; team approvals remain |
+| BED | Ward & Bed Management | ipd | Partial | Live occupancy/beds; reservation, allocation, cancellation, release and version-checked cleaning/isolation/maintenance transitions |
 | NUR | Nursing Management | nursing | API | Medication schedule; shift handover |
 | ICU | Intensive Care Unit Management | icu | Partial | Live census, stays, flowsheets, notes, escalation and device readings; browser persistence and cross-department verification remain |
 | OT | Operation Theatre Management | operation-theatre | Partial | Live schedule/rooms; consent, pre-op, CSSD/WHO gates, guarded start, anaesthesia and operative note; PACU completion, observations and ward/day-care disposition; broader lifecycle remains |
@@ -45,7 +45,7 @@ This matrix describes frontend connectivity, not backend implementation. `API` m
 | RUR | Rural Healthcare & Accessibility | reception | Partial | Live camps/referrals/concessions; schedule camp action; assisted registration and referral lifecycle remain |
 | MRD | Medical Records Department | medical-records | Partial | Live record index/requests/audit; create/decide/release access requests with identity and authority checks; document upload remains |
 | QLT | Quality & Incident Management | quality | Partial | Live quality feeds; report incident, assign investigator, investigate and request closure; CAPA verification and downstream workflows remain |
-| RPT | Management Dashboards & Reports | management | Partial | Live role-scoped aggregate report route; filters/exports and Management root tabs remain |
+| RPT | Management Dashboards & Reports | management | Partial | Live role-scoped aggregate reports; Management root tabs consume the same endpoint; date filters/exports and downstream acceptance remain |
 | WEB | Hospital Website | public-website | Public | Public hospital services and contact pages |
 | SYS | Administration, Audit & Backup | administration | Partial | Audit view connected; backup/restore APIs exist but frontend operations are not connected |
 

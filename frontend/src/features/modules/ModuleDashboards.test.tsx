@@ -122,6 +122,70 @@ describe("module dashboard access", () => {
     });
   });
 
+  it("records clinician assessment to the canonical ER assessment endpoint", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/emergency/visits/?page_size=50" ? [{ id: "visit-uuid", visit_number: "ER-002", status: "under_observation" }] : { id: "assessment-uuid" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(<ModuleDashboard module={emergencyModule} portal={emergency} roleCode="R-03" departmentId={null} language="en" grants={[]} effectivePermissions={[
+      { module_code: "FR-ER", resource_code: "visit", action: "view", scope_type: "hospital" },
+      { module_code: "FR-ER", resource_code: "assessment", action: "create", scope_type: "hospital" },
+    ]} onNavigatePath={() => {}} />);
+    await screen.findByText("ER-002");
+    fireEvent.click(screen.getByRole("button", { name: "Record clinical assessment" }));
+    fireEvent.change(screen.getByLabelText("Assessment *"), { target: { value: "Airway patent; clinician assessment recorded." } });
+    fireEvent.change(screen.getByLabelText("Treatment given"), { target: { value: "Oxygen by mask" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Record clinical assessment" }));
+    await screen.findByText("Record clinical assessment completed (assessment-uuid).");
+    expect(apiRequest).toHaveBeenCalledWith("/emergency/visits/visit-uuid/assessments/", {
+      method: "POST",
+      body: JSON.stringify({ assessment_summary: "Airway patent; clinician assessment recorded.", treatment_given: "Oxygen by mask" }),
+    });
+  });
+
+  it("reserves a bed through the guarded API with patient identity and idempotency", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/beds/?page_size=50" ? [{ id: "bed-uuid", bed_code: "W1-02", status: "available", version: 1 }] : { id: "bed-uuid", allocation_status: "reserved" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(<ModuleDashboard module={bedsModule} portal={inpatientPortal} roleCode="R-04" departmentId={null} language="en" grants={[]} effectivePermissions={[
+      { module_code: "FR-BED", resource_code: "bed", action: "view", scope_type: "hospital" },
+      { module_code: "FR-BED", resource_code: "bed", action: "allocate", scope_type: "hospital" },
+    ]} onNavigatePath={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Beds" }));
+    await screen.findByText("W1-02");
+    fireEvent.click(screen.getByRole("button", { name: "Reserve for patient" }));
+    fireEvent.change(screen.getByLabelText("Patient UUID *"), { target: { value: "patient-uuid" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Reserve for patient" }));
+    await screen.findByText("Reserve for patient completed (bed-uuid).");
+    const call = apiRequest.mock.calls.find(([path]) => path === "/beds/bed-uuid/reserve/");
+    expect(call?.[1]).toMatchObject({ method: "POST", body: JSON.stringify({ patient_id: "patient-uuid" }) });
+    expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+  });
+
+  it("transfers an inpatient only through the clean-bed transfer endpoint", async () => {
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/ipd/admissions/?page_size=50" ? [{ id: "admission-uuid", admission_number: "IPD-002", admission_status: "admitted", bed_code: "W1-01" }] : { id: "admission-uuid", current_bed_id: "bed-2" },
+      meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
+      links: null,
+    } as never));
+    render(<ModuleDashboard module={inpatientModule} portal={inpatientPortal} roleCode="R-04" departmentId={null} language="en" grants={[]} effectivePermissions={[
+      { module_code: "FR-IPD", resource_code: "admission", action: "view", scope_type: "hospital" },
+      { module_code: "FR-IPD", resource_code: "bed_transfer", action: "create", scope_type: "hospital" },
+    ]} onNavigatePath={() => {}} />);
+    await screen.findByText("IPD-002");
+    fireEvent.click(screen.getByRole("button", { name: "Transfer to clean bed" }));
+    fireEvent.change(screen.getByLabelText("Destination bed UUID *"), { target: { value: "bed-2" } });
+    fireEvent.change(screen.getByLabelText("Transfer reason *"), { target: { value: "Higher observation level" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Transfer to clean bed" }));
+    await screen.findByText("Transfer to clean bed completed (admission-uuid).");
+    const call = apiRequest.mock.calls.find(([path]) => path === "/ipd/admissions/admission-uuid/transfer-bed/");
+    expect(call?.[1]).toMatchObject({ method: "POST", body: JSON.stringify({ to_bed_id: "bed-2", reason: "Higher observation level" }) });
+    expect(new Headers(call?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+  });
+
   it("requires a backend booking approval grant and confirmation before approving telemedicine", async () => {
     const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockResolvedValue({
       data: [{ id: "consultation-uuid", consultation_number: "TEL-001" }],
