@@ -22,6 +22,11 @@ function RoutedApplication() {
   const location = useLocation();
   const preferredLanguage: PreferredLanguage = lang === 1 ? "te" : "en";
   const isPublicRoute = location.pathname === "/" || location.pathname === "/public";
+  const isWorkspaceRoute = (
+    location.pathname === "/portal" ||
+    location.pathname.startsWith("/portal/") ||
+    location.pathname.startsWith("/workspace/")
+  );
   const toggleLanguage = () => {
     const nextLanguage = lang === 0 ? 1 : 0;
     setLang(nextLanguage);
@@ -33,7 +38,7 @@ function RoutedApplication() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
-      {!isPublicRoute && <Topbar
+      {!isPublicRoute && !isWorkspaceRoute && <Topbar
         language={language}
         onToggleLanguage={toggleLanguage}
         dark={preference === "dark"}

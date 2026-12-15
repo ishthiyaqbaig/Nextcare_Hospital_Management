@@ -68,10 +68,15 @@ describe("canonical application routing", () => {
       history.replaceState({}, "", path);
       authenticatedApi();
       render(<App />);
+      expect(await screen.findByRole("link", { name: /Next Care/i })).toBeInTheDocument();
       fireEvent.change(await screen.findByLabelText("Email or username"), { target: { value: "testuser" } });
       fireEvent.change(screen.getByLabelText("Password"), { target: { value: "testpass" } });
       fireEvent.click(screen.getByRole("button", { name: /^Login/i }));
       await waitFor(() => expect(location.pathname).toBe("/portal/doctor"));
+      expect(await screen.findByRole("combobox", { name: "Dashboard language" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Next Care/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Test User" }));
+      expect(screen.getByRole("menuitem", { name: /Sign out/ })).toBeInTheDocument();
       const loginCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/auth/unified-login/"));
       expect(JSON.parse(String(loginCall?.[1]?.body))).toEqual({
         identifier: "testuser", password: "testpass", ...(audience && { audience }),
