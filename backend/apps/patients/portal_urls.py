@@ -3,19 +3,36 @@ from django.urls import path
 from .portal_views import (
     PatientPortalAppointmentCancelView,
     PatientPortalAppointmentListView,
+    PatientPortalAppointmentRescheduleView,
     PatientPortalAvailabilityView,
+    PatientPortalCertificatePdfView,
+    PatientPortalClinicalRecordsView,
+    PatientPortalConsultationsView,
+    PatientPortalDelegationCollectionView,
+    PatientPortalDelegationRevokeView,
+    PatientPortalDelegationVerifyView,
+    PatientPortalDependentsView,
+    PatientPortalDischargeSummaryPdfView,
     PatientPortalDoctorListView,
+    PatientPortalFeedbackView,
+    PatientPortalFollowUpReminderListView,
     PatientPortalInvoiceListView,
     PatientPortalInvoicePdfView,
+    PatientPortalIpdDischargeSummaryListView,
+    PatientPortalIpdDischargeSummaryPdfView,
     PatientPortalLabReportListView,
     PatientPortalLabReportPdfView,
     PatientPortalMeView,
+    PatientPortalOnlinePaymentInitiateView,
     PatientPortalOverviewView,
     PatientPortalPaymentListView,
     PatientPortalPaymentPdfView,
     PatientPortalPrescriptionListView,
     PatientPortalPrescriptionPdfView,
     PatientPortalQueueListView,
+    PatientPortalRefundView,
+    PatientPortalRescheduleRequestListView,
+    PatientPortalResultAccessRenewView,
 )
 from .radiology_portal_views import (
     PatientPortalRadiologyReportListView,
@@ -25,6 +42,21 @@ from .radiology_portal_views import (
 urlpatterns = [
     path("me/", PatientPortalMeView.as_view(), name="patient-portal-me"),
     path("overview/", PatientPortalOverviewView.as_view(), name="patient-portal-overview"),
+    path(
+        "clinical-records/",
+        PatientPortalClinicalRecordsView.as_view(),
+        name="patient-portal-clinical-records",
+    ),
+    path(
+        "encounters/<str:encounter_id>/discharge-summary-pdf/",
+        PatientPortalDischargeSummaryPdfView.as_view(),
+        name="patient-portal-discharge-summary-pdf",
+    ),
+    path(
+        "certificates/<str:certificate_id>/pdf/",
+        PatientPortalCertificatePdfView.as_view(),
+        name="patient-portal-certificate-pdf",
+    ),
     path("doctors/", PatientPortalDoctorListView.as_view(), name="patient-portal-doctors"),
     path(
         "availability/",
@@ -80,4 +112,74 @@ urlpatterns = [
     ),
     path("radiology-reports/", PatientPortalRadiologyReportListView.as_view(), name="patient-portal-radiology-reports"),
     path("radiology-reports/<str:report_id>/pdf/", PatientPortalRadiologyReportPdfView.as_view(), name="patient-portal-radiology-report-pdf"),
+    path(
+        "consultations/",
+        PatientPortalConsultationsView.as_view(),
+        name="patient-portal-consultations",
+    ),
+    path(
+        "discharge-summaries/",
+        PatientPortalIpdDischargeSummaryListView.as_view(),
+        name="patient-portal-discharge-summaries",
+    ),
+    path(
+        "discharge-summaries/<str:summary_id>/pdf/",
+        PatientPortalIpdDischargeSummaryPdfView.as_view(),
+        name="patient-portal-ipd-discharge-summary-pdf",
+    ),
+    path(
+        "follow-up-reminders/",
+        PatientPortalFollowUpReminderListView.as_view(),
+        name="patient-portal-follow-up-reminders",
+    ),
+    path(
+        "feedback/",
+        PatientPortalFeedbackView.as_view(),
+        name="patient-portal-feedback",
+    ),
+    path(
+        "appointments/<str:appointment_id>/reschedule/",
+        PatientPortalAppointmentRescheduleView.as_view(),
+        name="patient-portal-appointment-reschedule",
+    ),
+    path(
+        "reschedule-requests/",
+        PatientPortalRescheduleRequestListView.as_view(),
+        name="patient-portal-reschedule-requests",
+    ),
+    path(
+        "refunds/",
+        PatientPortalRefundView.as_view(),
+        name="patient-portal-refunds",
+    ),
+    path(
+        "payments/online-initiate/",
+        PatientPortalOnlinePaymentInitiateView.as_view(),
+        name="patient-portal-online-payment-initiate",
+    ),
+    path(
+        "result-access/renew/",
+        PatientPortalResultAccessRenewView.as_view(),
+        name="patient-portal-result-access-renew",
+    ),
+    path(
+        "dependents/",
+        PatientPortalDependentsView.as_view(),
+        name="patient-portal-dependents",
+    ),
+    path(
+        "delegations/",
+        PatientPortalDelegationCollectionView.as_view(),
+        name="patient-portal-delegations",
+    ),
+    path(
+        "delegations/<str:delegation_id>/verify/",
+        PatientPortalDelegationVerifyView.as_view(),
+        name="patient-portal-delegation-verify",
+    ),
+    path(
+        "delegations/<str:delegation_id>/revoke/",
+        PatientPortalDelegationRevokeView.as_view(),
+        name="patient-portal-delegation-revoke",
+    ),
 ]

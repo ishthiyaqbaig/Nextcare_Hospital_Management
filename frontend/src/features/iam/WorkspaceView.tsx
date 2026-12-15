@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { useContext, useEffect, useState, type CSSProperties } from "react";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/shared/AppShell";
 import { LoadingState } from "@/components/shared/StateViews";
@@ -7,6 +7,8 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
+import { ManagementWorkspace } from "@/features/management/ManagementWorkspace";
+import { MockWorkspace } from "@/features/mock/MockWorkspace";
 import { AmbulanceWorkspace } from "@/features/ambulance/AmbulanceWorkspace";
 import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
 import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
@@ -18,7 +20,9 @@ import { DietaryWorkspace } from "@/features/dietary/DietaryWorkspace";
 import { HousekeepingWorkspace } from "@/features/housekeeping/HousekeepingWorkspace";
 import { HrWorkspace } from "@/features/hr/HrWorkspace";
 import { DoctorWorkspace } from "@/features/opd/DoctorWorkspace";
+import { DoctorPaperPrescriptionPanel } from "@/features/opd/DoctorPaperPrescriptionPanel";
 import { NursingWorkspace } from "@/features/nursing/NursingWorkspace";
+import { IcuWorkspace } from "@/features/icu/IcuWorkspace";
 import { PatientDirectoryPanel } from "@/features/patients/PatientDirectoryPanel";
 import { PatientPortalWorkspace } from "@/features/patients/PatientPortalWorkspace";
 import { PatientRegistrationForm } from "@/features/patients/PatientRegistrationForm";
@@ -29,8 +33,18 @@ import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverview
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
+import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
+import { InsuranceWorkspace } from "@/features/insurance/InsuranceWorkspace";
+import { BloodBankOverview } from "@/features/blood-bank/BloodBankOverview";
+import { BloodBankUnits } from "@/features/blood-bank/BloodBankUnits";
+import { BloodBankWorkflowDependencies } from "@/features/blood-bank/BloodBankWorkflowDependencies";
+import { PreferencesContext } from "@/app/preferencesContext";
+import type { DashboardLanguage } from "@/lib/i18n/translations";
+import { PublicCare } from "@/app/PublicCare";
+import { ModuleDashboard, ModuleDirectory } from "@/features/modules/ModuleDashboards";
+import { MODULE_BY_CODE, moduleRouteIsAuthorized } from "@/features/modules/moduleRegistry";
 import {
   getCoreText,
   getPortalDisplayName,
@@ -59,12 +73,20 @@ export function WorkspaceView({
 }: {
   language?: PreferredLanguage;
 } = {}) {
-  const { slug } = useParams();
+  const { slug, moduleId, encounterId, patientProfileId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { loading, user, activeWorkspace, grants, switchWorkspace } = useAuth();
+  const uiLanguageIndex = useContext(PreferencesContext)?.lang ?? 0;
+  const dashboardLanguage = (["en", "te", "hi", "ur"][uiLanguageIndex] ?? "en") as DashboardLanguage;
   let portal = findPortalBySlug(slug);
-  if (portal?.slug === "patient" && !portal.tabs.includes("Laboratory Reports")) {
-    portal = { ...portal, tabs: [...portal.tabs.slice(0, 5), "Laboratory Reports", ...portal.tabs.slice(5)] };
+  if (portal?.slug === "patient") {
+    const tabs = portal.tabs.filter((tab) => tab !== "Help & Support" && tab !== "Contact Reception");
+    const patientAdditions = ["Laboratory Reports", "Radiology Reports", "Health Progress", "Insurance Information", "Help & Contact"]
+      .filter((tab) => !tabs.includes(tab));
+    const helpIndex = tabs.indexOf("Help & Contact");
+    tabs.splice(helpIndex < 0 ? tabs.length : helpIndex, 0, ...patientAdditions);
+    portal = { ...portal, tabs };
   }
   if (portal?.slug === "facilities" && !portal.tabs.includes("Ambulance")) {
     portal = { ...portal, tabs: [...portal.tabs, "Ambulance"] };
@@ -73,8 +95,26 @@ export function WorkspaceView({
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
+  const selectedModule = moduleId ? MODULE_BY_CODE.get(moduleId.toUpperCase()) : undefined;
+  const isModuleRoute = Boolean(moduleId);
+  const isModuleDirectory = !moduleId && location.pathname.endsWith("/modules");
+
+  const authorizedGrant = portal?.requiresGrant
+    ? grants.find((g) => g.workspace_slug === portal.slug)
+    : undefined;
+  const authorizedGrantId = authorizedGrant?.grant_id;
+  useEffect(() => {
+    if (!loading && authorizedGrantId && activeWorkspace?.grant_id !== authorizedGrantId) {
+      void switchWorkspace(authorizedGrantId).catch(() => undefined);
+    }
+  }, [activeWorkspace?.grant_id, authorizedGrantId, loading, switchWorkspace]);
+
   if (!portal) {
     return <Navigate to="/" replace />;
+  }
+
+  if (portal.slug === "public-website") {
+    return moduleId === "WEB" || isModuleDirectory ? <PublicCare /> : <Navigate to="/public" replace />;
   }
 
   if (!portal.requiresGrant) {
@@ -93,12 +133,20 @@ export function WorkspaceView({
     return <Navigate to={`/login/${portal.slug}`} replace />;
   }
 
-  const authorizedGrant = grants.find((g) => g.workspace_slug === portal.slug);
   if (!authorizedGrant) {
     return <Navigate to={`/login/${portal.slug}`} replace />;
   }
 
-  const safeActiveTab = portal.tabs.includes(activeTab) ? activeTab : "Overview";
+  if (isModuleRoute && !moduleRouteIsAuthorized(moduleId ?? "", portal.slug, grants.map((grant) => grant.workspace_slug), user.effective_permissions ?? [])) {
+    return <Navigate to={`/portal/${portal.slug}/modules`} replace />;
+  }
+
+  if (activeWorkspace?.grant_id !== authorizedGrant.grant_id) {
+    return <main className="mx-auto w-full max-w-4xl p-6"><LoadingState message={getCoreText(language, "verifyingSession")} /></main>;
+  }
+
+  const routeTab = isModuleRoute || isModuleDirectory ? "Overview" : activeTab;
+  const safeActiveTab = portal.tabs.includes(routeTab) ? routeTab : "Overview";
 
   const handleSwitchGrant = async (grantId: string) => {
     await switchWorkspace(grantId);
@@ -107,6 +155,11 @@ export function WorkspaceView({
       setActiveTab("Overview");
       navigate(`/portal/${target.workspace_slug}`);
     }
+  };
+
+  const handleSelectTab = (tab: string) => {
+    setActiveTab(tab);
+    navigate(`/portal/${portal.slug}`);
   };
 
   return (
@@ -118,18 +171,39 @@ export function WorkspaceView({
       language={language}
       onNavigatePath={(targetPath) => navigate(targetPath)}
       activeTab={safeActiveTab}
-      onSelectTab={setActiveTab}
+      onSelectTab={handleSelectTab}
       grants={grants}
       activeGrantId={authorizedGrant.grant_id}
       onSwitchGrant={handleSwitchGrant}
     >
-      {portal.slug === "administration" ? (
+      {isModuleRoute && selectedModule ? (
+        <ModuleDashboard
+          key={selectedModule.code}
+          module={selectedModule}
+          portal={portal}
+          roleCode={authorizedGrant.role_code}
+          departmentId={authorizedGrant.department_id}
+          language={language}
+          grants={grants}
+          effectivePermissions={user.effective_permissions ?? []}
+          onNavigatePath={navigate}
+        />
+      ) : isModuleDirectory ? (
+        <ModuleDirectory portal={portal} effectivePermissions={user.effective_permissions ?? []} />
+      ) : portal.slug === "administration" ? (
         <AdministrationWorkspace
           portal={portal}
           activeTab={safeActiveTab}
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "management" ? (
+        <ManagementWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
+        />
+      ) : portal.slug === "billing" && new URLSearchParams(location.search).get("prescription") ? (
+        <PharmacyBillingHandoff prescriptionId={new URLSearchParams(location.search).get("prescription") ?? ""} />
       ) : portal.slug === "billing" ? (
         <BillingWorkspace
           portal={portal}
@@ -143,6 +217,13 @@ export function WorkspaceView({
           activeTab={safeActiveTab}
           language={language}
           onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "reception" && patientProfileId ? (
+        <PatientDirectoryPanel
+          language={language}
+          externalPatientId={patientProfileId}
+          profileOnly
+          onCloseProfile={() => navigate("/portal/reception")}
         />
       ) : portal.slug === "reception" && safeActiveTab === "Overview" ? (
         <ReceptionOverviewPanel
@@ -165,11 +246,15 @@ export function WorkspaceView({
           defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
           portal={portal}
           onOpenOrders={() => setActiveTab("Orders")}
+          consultationId={encounterId}
+          onOpenConsultation={(id) => navigate(`/portal/doctor/consultation/${id}`)}
         />
+      ) : portal.slug === "blood-bank" && safeActiveTab === "Overview" ? (
+        <BloodBankOverview language={dashboardLanguage} onNavigateTab={setActiveTab} />
+      ) : portal.slug === "blood-bank" && safeActiveTab === "Units" ? (
+        <div className="space-y-4"><BloodBankUnits language={dashboardLanguage} /><BloodBankWorkflowDependencies language={dashboardLanguage} /></div>
       ) : portal.slug === "blood-bank" ? (
-        safeActiveTab === "Units" ? (
-          <Card>{language === "te" ? "రక్త యూనిట్ల నిర్వహణకు ఆమోదిత విధానాలు అవసరం." : "Unit management requires approved screening, quarantine and release policies."}</Card>
-        ) : <BloodRequests language={language} />
+        <div className="space-y-4"><BloodRequests language={dashboardLanguage} /><BloodBankWorkflowDependencies language={dashboardLanguage} /></div>
       ) : portal.slug === "nursing" ? (
         <NursingWorkspace
           portal={portal}
@@ -190,6 +275,26 @@ export function WorkspaceView({
           language={language}
           onNavigateTab={setActiveTab}
         />
+      ) : portal.slug === "laboratory" ? (
+        <DiagnosticsWorkspace
+          activeTab={safeActiveTab}
+          roleCode={authorizedGrant.role_code}
+          language={language}
+        />
+      ) : portal.slug === "medical-records" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "quality" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "emergency" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "ipd" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "icu" ? (
+        <IcuWorkspace />
+      ) : portal.slug === "operation-theatre" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+      ) : portal.slug === "maternity" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "facilities" && safeActiveTab === "Assets" ? (
         <AssetWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "Cleaning" ? (
@@ -200,20 +305,23 @@ export function WorkspaceView({
         <CssdWorkspace portal={portal} />
       ) : portal.slug === "facilities" && safeActiveTab === "Ambulance" ? (
         <AmbulanceWorkspace portal={portal} />
+      ) : portal.slug === "facilities" ? (
+        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "radiology" ? (
         <RadiologyWorkspace activeTab={safeActiveTab} />
-      ) : portal.slug === "laboratory" ? (
-        <DiagnosticsWorkspace
-          activeTab={safeActiveTab}
-          roleCode={authorizedGrant.role_code}
-          language={language}
-        />
+      ) : portal.slug === "insurance" ? (
+        <InsuranceWorkspace activeTab={safeActiveTab} language={dashboardLanguage} onNavigateTab={setActiveTab} />
       ) : portal.slug === "patient" ? (
         <PatientPortalWorkspace
           portal={portal}
           activeTab={safeActiveTab}
-          language={language}
+          language={dashboardLanguage}
           onNavigateTab={setActiveTab}
+        />
+      ) : portal.slug === "supply-chain" ? (
+        <MockWorkspace
+          portal={portal}
+          activeTab={safeActiveTab}
         />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
@@ -261,13 +369,14 @@ export function WorkspaceView({
           <PatientRegistrationForm
             language={language}
             onRegistered={() => setDirectoryRefreshKey((k) => k + 1)}
-            onOpenPatient={(patientId) => setSelectedPatientId(patientId)}
+            onOpenPatient={(patientId) => navigate(`/portal/reception/patients/${patientId}`)}
           />
           <PatientDirectoryPanel
             language={language}
             refreshTrigger={directoryRefreshKey}
             externalPatientId={selectedPatientId}
             onClearExternalPatient={() => setSelectedPatientId(null)}
+            onOpenProfile={(patientId) => navigate(`/portal/reception/patients/${patientId}`)}
           />
         </div>
       ) : portal.slug === "reception" && safeActiveTab === "Appointments" ? (
@@ -275,12 +384,12 @@ export function WorkspaceView({
       ) : portal.slug === "reception" && safeActiveTab === "Queue" ? (
         <QueueWorkspace language={language} />
       ) : portal.slug === "doctor" && safeActiveTab === "Orders" ? (
-        <PrescriptionPanel
-          language={language}
-          roleCode={authorizedGrant.role_code}
-        />
+        <DoctorPaperPrescriptionPanel language={language} />
       ) : portal.slug === "pharmacy" && safeActiveTab === "Stock" ? (
-        <PharmacyQueue language={language} onOpenPrescriptions={() => setActiveTab("Prescriptions")} />
+        <PharmacyQueue
+          language={language}
+          onOpenPrescriptions={() => setActiveTab("Prescriptions")}
+        />
       ) : portal.slug === "pharmacy" && safeActiveTab === "Prescriptions" ? (
         <PrescriptionPanel
           language={language}

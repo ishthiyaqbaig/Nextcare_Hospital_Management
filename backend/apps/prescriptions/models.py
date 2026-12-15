@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from apps.administration.models import Department
+from apps.administration.models import Department, HospitalProfile, ServiceCatalog
 from apps.appointments.models import DoctorProfile
 from apps.opd.models import Encounter
 from apps.patients.models import Patient
@@ -398,3 +398,22 @@ class PrescriptionItem(models.Model):
     def __str__(self) -> str:
         prefix = "[Non-Formulary] " if self.is_non_formulary else ""
         return f"{self.prescription.prescription_number} #{self.line_number}: {prefix}{self.medicine_name_snapshot}"
+
+
+class PharmacyBillingServiceMapping(models.Model):
+    """Authorized hospital mapping from a canonical medicine to a BIL service master."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hospital = models.ForeignKey(HospitalProfile, on_delete=models.PROTECT, related_name="pharmacy_billing_service_mappings")
+    medicine = models.ForeignKey(Medicine, on_delete=models.PROTECT, related_name="billing_service_mappings")
+    service = models.ForeignKey(ServiceCatalog, on_delete=models.PROTECT, related_name="pharmacy_medicine_mappings")
+    is_active = models.BooleanField(default=True)
+    configured_by_id = models.UUIDField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "pharmacy_billing_service_mappings"
+        constraints = [
+            models.UniqueConstraint(fields=["hospital", "medicine"], name="uq_phm_bill_mapping_medicine"),
+        ]

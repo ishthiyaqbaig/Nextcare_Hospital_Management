@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  Bell,
   Calendar,
   CheckCircle2,
   Clock,
-  History,
   RefreshCw,
-  UserX,
-  XCircle,
 } from "lucide-react";
 
 import { DataTable } from "@/components/shared/DataTable";
@@ -1270,73 +1266,34 @@ export function AppointmentsWorkspace({
                 key: "actions",
                 header: "Actions",
                 render: (r) => (
-                  <div className="flex flex-wrap gap-2">
-                    {!readOnly && r.status === "requested" && (
-                      <>
-                        <Button type="button" onClick={() => void handleApprove(r)}>
-                          {t.approveAction}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => openReject(r)}
-                        >
-                          {t.rejectAction}
-                        </Button>
-                      </>
-                    )}
-                    {!readOnly && r.status === "confirmed" && (
-                      <>
-                        <Button type="button" onClick={() => void handleCheckIn(r)}>
-                          {t.checkInAction}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => void handleNoShow(r)}
-                        >
-                          <UserX className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                          {t.noShowAction}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => void handleRemind(r)}
-                        >
-                          <Bell className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                          {t.remindAction}
-                        </Button>
-                      </>
-                    )}
-                    {!readOnly && (r.status === "confirmed" || r.status === "requested") && (
-                      <>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => openReschedule(r)}
-                        >
-                          {t.rescheduleAction}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => openCancel(r)}
-                        >
-                          <XCircle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                          {t.cancelAction}
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={loadingHistory}
-                      onClick={() => void handleOpenHistory(r)}
-                    >
-                      <History className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                      {t.historyAction}
-                    </Button>
-                  </div>
+                  <select
+                    aria-label={`Actions for ${r.appointment_number}`}
+                    defaultValue=""
+                    disabled={loadingHistory}
+                    className="min-w-[148px] rounded-lg border border-line bg-canvas px-3 py-2 text-sm font-medium text-ink"
+                    onChange={(event) => {
+                      const action = event.target.value;
+                      event.currentTarget.value = "";
+                      if (action === "approve") void handleApprove(r);
+                      if (action === "reject") openReject(r);
+                      if (action === "check-in") void handleCheckIn(r);
+                      if (action === "no-show") void handleNoShow(r);
+                      if (action === "remind") void handleRemind(r);
+                      if (action === "reschedule") openReschedule(r);
+                      if (action === "cancel") openCancel(r);
+                      if (action === "history") void handleOpenHistory(r);
+                    }}
+                  >
+                    <option value="" disabled>Choose action</option>
+                    {!readOnly && r.status === "requested" && <option value="approve">{t.approveAction}</option>}
+                    {!readOnly && r.status === "requested" && <option value="reject">{t.rejectAction}</option>}
+                    {!readOnly && r.status === "confirmed" && <option value="check-in">{t.checkInAction}</option>}
+                    {!readOnly && r.status === "confirmed" && <option value="no-show">{t.noShowAction}</option>}
+                    {!readOnly && r.status === "confirmed" && <option value="remind">{t.remindAction}</option>}
+                    {!readOnly && (r.status === "confirmed" || r.status === "requested") && <option value="reschedule">{t.rescheduleAction}</option>}
+                    {!readOnly && (r.status === "confirmed" || r.status === "requested") && <option value="cancel">{t.cancelAction}</option>}
+                    <option value="history">{t.historyAction}</option>
+                  </select>
                 ),
               },
             ]}

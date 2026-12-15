@@ -7,6 +7,16 @@ export interface AuthenticatedUser {
   username: string;
   full_name: string;
   identity_type: "staff" | "patient";
+  roles?: string[];
+  last_login_at?: string | null;
+  effective_permissions?: EffectivePermission[];
+}
+
+export interface EffectivePermission {
+  module_code: string;
+  resource_code: string;
+  action: string;
+  scope_type: "hospital" | "department" | "self" | "assigned_patient";
 }
 
 export interface ActiveWorkspaceInfo {
@@ -17,7 +27,7 @@ export interface ActiveWorkspaceInfo {
   audience: "staff" | "patient" | "public";
   role_code: string;
   role_name?: string;
-  department_id: string | null;
+  department_id?: string | null;
   department_name?: string | null;
 }
 
@@ -41,6 +51,7 @@ export interface AuthContextValue {
     password: string;
     workspace_slug: string;
   }) => Promise<ActiveWorkspaceInfo>;
+  unifiedLogin: (params: { identifier: string; password: string; audience?: "staff" | "patient" }) => Promise<ActiveWorkspaceInfo>;
   switchWorkspace: (grantId: string) => Promise<void>;
   logout: () => Promise<void>;
 }

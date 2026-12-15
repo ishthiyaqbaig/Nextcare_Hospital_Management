@@ -48,6 +48,7 @@ from .services import (
     build_ambulance_dashboard_summary,
     cancel_emergency_request,
     complete_maintenance_and_return_to_service,
+    confirm_patient_handover,
     create_emergency_request,
     create_maintenance_log,
     dispatch_ambulance,
@@ -374,6 +375,26 @@ class PatientTransportListCreateView(APIView):
         return api_success(
             data=PatientTransportRecordSerializer(obj).data, status=status.HTTP_201_CREATED
         )
+
+
+class PatientTransportHandoverView(APIView):
+    permission_classes = [PortalPermission]
+
+    @extend_schema(request=None, responses={200: PatientTransportRecordSerializer})
+    def post(self, request, transport_id):
+        _require_amb_perm(request, "transport", PermissionAction.UPDATE)
+        department = getattr(request.active_grant.user_role, "department", None)
+        if department is None or department.hospital_id is None:
+            raise PermissionDenied("Hospital-scoped ambulance transport grant is required.")
+        record = PatientTransportRecord.objects.filter(
+            id=transport_id, patient__hospital_id=department.hospital_id
+        ).first()
+        if record is None:
+            raise NotFound("Patient transport record not found.")
+        updated = confirm_patient_handover(
+            transport_id=record.id, user=request.user, request=request
+        )
+        return api_success(data=PatientTransportRecordSerializer(updated).data, request=request)
 
 
 class EquipmentAssignmentListCreateView(APIView):

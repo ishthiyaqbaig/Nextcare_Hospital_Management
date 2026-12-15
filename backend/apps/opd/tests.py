@@ -31,6 +31,7 @@ from apps.appointments.tests import _attach_session, seed_appointment_fixtures
 from apps.audit.models import AuditEvent, AuditOutcome
 from apps.billing.models import BillingChargeRequest
 from apps.billing.services import (
+    configure_outpatient_payer_selection,
     consume_billing_charge_requested_event,
     replay_rejected_inbox_item,
 )
@@ -1919,6 +1920,7 @@ def test_b4_cd03_int02_consumer_tariffs_reconciliation_and_upgrade_migration():
         HTTP_IDEMPOTENCY_KEY="b4-cd03-int02-pos",
     ).json()["data"]
     enc1_id = uuid.UUID(ci1["encounter_id"])
+    configure_outpatient_payer_selection(hospital_id=fx["hospital"].id, encounter_id=enc1_id, actor_user=fx["doc_user_1"], self_pay=True)
     assert doc1.post(f"/api/v1/opd/encounters/{enc1_id}/start/", data={}, format="json").status_code == 200
     assert doc1.post(f"/api/v1/opd/encounters/{enc1_id}/complete/", data={}, format="json").status_code == 200
     outbox1 = IntegrationOutbox.objects.get(event_type="billing.charge_requested.v1", aggregate_id=enc1_id)
@@ -1952,6 +1954,7 @@ def test_b4_cd03_int02_consumer_tariffs_reconciliation_and_upgrade_migration():
         HTTP_IDEMPOTENCY_KEY="b4-cd03-int02-zero",
     ).json()["data"]
     enc2_id = uuid.UUID(ci2["encounter_id"])
+    configure_outpatient_payer_selection(hospital_id=fx["hospital"].id, encounter_id=enc2_id, actor_user=fx["doc_user_1"], self_pay=True)
     assert doc1.post(f"/api/v1/opd/encounters/{enc2_id}/start/", data={}, format="json").status_code == 200
     assert doc1.post(f"/api/v1/opd/encounters/{enc2_id}/complete/", data={}, format="json").status_code == 200
     outbox2 = IntegrationOutbox.objects.get(event_type="billing.charge_requested.v1", aggregate_id=enc2_id)
@@ -1978,6 +1981,7 @@ def test_b4_cd03_int02_consumer_tariffs_reconciliation_and_upgrade_migration():
         HTTP_IDEMPOTENCY_KEY="b4-cd03-int02-notariff",
     ).json()["data"]
     enc3_id = uuid.UUID(ci3["encounter_id"])
+    configure_outpatient_payer_selection(hospital_id=fx["hospital"].id, encounter_id=enc3_id, actor_user=fx["doc_user_1"], self_pay=True)
     assert doc1.post(f"/api/v1/opd/encounters/{enc3_id}/start/", data={}, format="json").status_code == 200
     assert doc1.post(f"/api/v1/opd/encounters/{enc3_id}/complete/", data={}, format="json").status_code == 200
     outbox3 = IntegrationOutbox.objects.get(event_type="billing.charge_requested.v1", aggregate_id=enc3_id)

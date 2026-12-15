@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextcare.local/contracts/events/ipd.admission_changed.v1.schema.json",
+  "title": "ipd.admission_changed.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "source_module",
+    "event_action",
+    "admission_id",
+    "admission_number",
+    "patient_id",
+    "encounter_id",
+    "department_id",
+    "admission_status",
+    "bed_id",
+    "bed_allocation_id",
+    "occurred_at",
+    "actor_user_id",
+    "correlation_id"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "source_module": { "type": "string", "const": "FR-IPD" },
+    "event_action": {
+      "type": "string",
+      "enum": ["admitted", "bed_transferred", "discharge_initiated", "discharged", "cancelled"]
+    },
+    "admission_id": { "type": "string", "format": "uuid" },
+    "admission_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "patient_id": { "type": "string", "format": "uuid" },
+    "encounter_id": { "type": "string", "format": "uuid" },
+    "department_id": { "type": "string", "format": "uuid" },
+    "admission_status": { "type": "string" },
+    "bed_id": { "type": ["string", "null"], "format": "uuid" },
+    "bed_allocation_id": { "type": ["string", "null"], "format": "uuid" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "actor_user_id": { "type": "string", "format": "uuid" },
+    "correlation_id": { "type": "string", "format": "uuid" }
+  }
+}

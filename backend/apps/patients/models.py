@@ -451,3 +451,314 @@ class PatientIdentityMerge(NonDeletableModelMixin):
                 name="uq_pat_merge_active_source",
             ),
         ]
+
+
+class PortalDelegationRelationship(models.TextChoices):
+    PARENT = "parent", "Parent"
+    LEGAL_GUARDIAN = "legal_guardian", "Legal Guardian"
+    SPOUSE = "spouse", "Spouse"
+    CHILD = "child", "Adult Child / Caregiver"
+    CAREGIVER = "caregiver", "Authorized Caregiver"
+
+
+class PortalDelegationStatus(models.TextChoices):
+    PENDING_CONSENT = "pending_consent", "Pending Consent / Verification"
+    ACTIVE = "active", "Active"
+    REVOKED = "revoked", "Revoked"
+    EXPIRED = "expired", "Expired"
+
+
+class PortalDelegationVerificationStatus(models.TextChoices):
+    PENDING = "pending", "Pending Verification"
+    VERIFIED = "verified", "Verified"
+    REJECTED = "rejected", "Rejected"
+
+
+class RescheduleRequestStatus(models.TextChoices):
+    PENDING = "pending", "Pending Receptionist Approval"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class PortalFeedbackCategory(models.TextChoices):
+    CONSULTATION = "consultation", "Doctor Consultation"
+    NURSING = "nursing", "Nursing Care"
+    DIAGNOSTICS = "diagnostics", "Laboratory & Radiology"
+    BILLING = "billing", "Billing & Refunds"
+    FACILITY = "facility", "Hospital Facility"
+    GENERAL = "general", "General Experience"
+
+
+class PatientPortalActivity(NonDeletableModelMixin):
+    """Server-side activity & 15-day released-result inactivity expiry state (FR-POR)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient = models.OneToOneField(
+        Patient, on_delete=models.PROTECT, related_name="portal_activity"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="portal_activities",
+    )
+    last_active_at = models.DateTimeField(default=timezone.now, db_index=True)
+    last_result_viewed_at = models.DateTimeField(null=True, blank=True)
+    inactivity_window_days = models.PositiveSmallIntegerField(default=15)
+    reactivated_at = models.DateTimeField(null=True, blank=True)
+    reactivated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="reactivated_portal_activities",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_portal_activities"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(inactivity_window_days__gte=1),
+                name="ck_pat_por_activity_days_pos",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"PortalActivity({self.patient_id}, last={self.last_active_at.isoformat()})"
+
+
+class PatientPortalDelegation(NonDeletableModelMixin):
+    """Verified guardian/dependent consent delegation with granular scopes & revocation (FR-POR)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hospital = models.ForeignKey(
+        HospitalProfile, on_delete=models.PROTECT, related_name="portal_delegations"
+    )
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="portal_delegations"
+    )
+    guardian_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="dependent_portal_delegations",
+    )
+    guardian_record = models.ForeignKey(
+        PatientGuardian,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="portal_delegations",
+    )
+    consent_record = models.ForeignKey(
+        PatientConsent,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="portal_delegations",
+    )
+    relationship = models.CharField(
+        max_length=32, choices=PortalDelegationRelationship.choices
+    )
+    verification_status = models.CharField(
+        max_length=20,
+        choices=PortalDelegationVerificationStatus.choices,
+        default=PortalDelegationVerificationStatus.PENDING,
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=PortalDelegationStatus.choices,
+        default=PortalDelegationStatus.PENDING_CONSENT,
+    )
+    scope_clinical = models.BooleanField(default=True)
+    scope_appointments = models.BooleanField(default=True)
+    scope_billing = models.BooleanField(default=True)
+    valid_from = models.DateTimeField(default=timezone.now)
+    valid_until = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="verified_portal_delegations",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="revoked_portal_delegations",
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revocation_reason = models.CharField(max_length=300, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_portal_delegations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_portal_delegations"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["guardian_user", "status"], name="idx_pat_por_del_guard_stat"
+            ),
+            models.Index(
+                fields=["patient", "status"], name="idx_pat_por_del_pat_stat"
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["patient", "guardian_user"],
+                condition=Q(
+                    status__in=[
+                        PortalDelegationStatus.PENDING_CONSENT,
+                        PortalDelegationStatus.ACTIVE,
+                    ]
+                ),
+                name="uq_pat_por_active_delegation",
+            ),
+            models.CheckConstraint(
+                condition=~Q(status=PortalDelegationStatus.ACTIVE)
+                | (
+                    Q(verification_status=PortalDelegationVerificationStatus.VERIFIED)
+                    & Q(verified_at__isnull=False)
+                    & Q(consent_record__isnull=False)
+                ),
+                name="ck_pat_por_delegation_active_verified",
+            ),
+        ]
+
+
+class PatientAppointmentRescheduleRequest(NonDeletableModelMixin):
+    """Patient-initiated appointment reschedule awaiting Receptionist approval (FR-POR / FR-APT)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request_number = models.CharField(max_length=40, unique=True)
+    appointment = models.ForeignKey(
+        "appointments.Appointment",
+        on_delete=models.PROTECT,
+        related_name="reschedule_requests",
+    )
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.PROTECT,
+        related_name="appointment_reschedule_requests",
+    )
+    requested_doctor = models.ForeignKey(
+        "appointments.DoctorProfile",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    requested_department = models.ForeignKey(
+        "administration.Department",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    requested_start_at = models.DateTimeField()
+    requested_end_at = models.DateTimeField()
+    reason = models.CharField(max_length=300)
+    status = models.CharField(
+        max_length=20,
+        choices=RescheduleRequestStatus.choices,
+        default=RescheduleRequestStatus.PENDING,
+        db_index=True,
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="requested_appointment_reschedules",
+    )
+    requested_at = models.DateTimeField(default=timezone.now)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="decided_appointment_reschedules",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_remarks = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_appointment_reschedule_requests"
+        ordering = ["-requested_at", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["appointment"],
+                condition=Q(status=RescheduleRequestStatus.PENDING),
+                name="uq_pat_apt_pending_reschedule",
+            ),
+            models.CheckConstraint(
+                condition=Q(requested_end_at__gt=F("requested_start_at")),
+                name="ck_pat_apt_resched_end_after_start",
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason=""),
+                name="ck_pat_apt_resched_reason_nonblank",
+            ),
+        ]
+
+
+class PatientPortalFeedback(NonDeletableModelMixin):
+    """Patient feedback & follow-up experience record scoped to own visits (FR-POR)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    feedback_number = models.CharField(max_length=40, unique=True)
+    hospital = models.ForeignKey(
+        HospitalProfile, on_delete=models.PROTECT, related_name="portal_feedbacks"
+    )
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="portal_feedbacks"
+    )
+    encounter = models.ForeignKey(
+        "opd.Encounter",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="portal_feedbacks",
+    )
+    doctor = models.ForeignKey(
+        "appointments.DoctorProfile",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="portal_feedbacks",
+    )
+    rating = models.PositiveSmallIntegerField()
+    category = models.CharField(
+        max_length=30,
+        choices=PortalFeedbackCategory.choices,
+        default=PortalFeedbackCategory.GENERAL,
+    )
+    comments = models.TextField(blank=True, default="")
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="submitted_portal_feedbacks",
+    )
+    submitted_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "patient_portal_feedbacks"
+        ordering = ["-submitted_at", "-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rating__gte=1) & Q(rating__lte=5),
+                name="ck_pat_por_feedback_rating_1_5",
+            )
+        ]

@@ -1,3 +1,5 @@
+import { isMockMode, mockApiRequest } from "@/services/mock/provider";
+
 export interface ApiSuccessEnvelope<T> {
   data: T;
   meta: {
@@ -30,12 +32,31 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<ApiSuccessEnvelope<T>> {
+  return requestJson<T>(path, options, true);
+}
+
+/** Use the authenticated backend directly even when the app-wide preview mode is enabled. */
+export async function apiRequestLive<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<ApiSuccessEnvelope<T>> {
+  return requestJson<T>(path, options, false);
+}
+
+async function requestJson<T>(
+  path: string,
+  options: RequestInit,
+  allowConfiguredMock: boolean,
+): Promise<ApiSuccessEnvelope<T>> {
+  if (allowConfiguredMock && isMockMode) {
+    return mockApiRequest<T>(path, options);
+  }
   const url = path.startsWith("/api/") ? path : `${API_BASE}${path}`;
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
 
-  if (options.body && !headers.has("Content-Type")) {
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {

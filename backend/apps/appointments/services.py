@@ -6,7 +6,6 @@ from datetime import time as dt_time
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from django.apps import apps as django_apps
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -429,6 +428,99 @@ def _assert_bookable_patient_and_department(
     return patient, department
 
 
+def create_telemedicine_appointment(
+    *, patient, doctor, department, service, start_at, end_at, booking_source, actor_user,
+    remarks, now,
+):
+    """Reserve the slot under the caller's doctor lock, including assisted dispatch."""
+    patient, department = _assert_bookable_patient_and_department(
+        patient_id=patient.pk, doctor=doctor, department_id=department.pk
+    )
+    if patient.hospital_id != department.hospital_id:
+        raise NextCareApiError(
+            code="APPOINTMENT_INVALID_CONTEXT", message="Patient and department hospital mismatch.",
+            status_code=409,
+        )
+    if booking_source == BookingSource.ASSISTED:
+        schedule = None
+        ist_date = start_at.astimezone(IST_ZONE).date()
+    else:
+        schedule, start_at, end_at, ist_date = _resolve_schedule_and_slot_window(
+            doctor=doctor, department=department, start_at=start_at, end_at=end_at,
+            booking_source=booking_source,
+        )
+    if Appointment.objects.filter(
+        doctor=doctor, status__in=ACTIVE_APPOINTMENT_STATUSES,
+        start_at__lt=end_at, end_at__gt=start_at,
+    ).exists():
+        raise NextCareApiError(
+            code=("TELEMEDICINE_DISPATCH_CONFLICT" if booking_source == BookingSource.ASSISTED
+                  else "APPOINTMENT_SLOT_UNAVAILABLE"),
+            message="Doctor slot overlaps an active booking.", status_code=409,
+        )
+    requested = booking_source == BookingSource.PORTAL
+    number, _, _ = allocate_sequence_number("APPOINTMENT", default_prefix="APT", default_padding=6)
+    appt = Appointment(
+        appointment_number=number, patient=patient, doctor=doctor, department=department,
+        schedule=schedule, service=service, service_code=service.service_code,
+        appointment_date=ist_date, start_at=start_at, end_at=end_at, visit_type=VisitType.NEW,
+        booking_source=booking_source,
+        status=AppointmentStatus.REQUESTED if requested else AppointmentStatus.CONFIRMED,
+        remarks=remarks, booked_by=actor_user, approved_by=None if requested else actor_user,
+        approved_at=None if requested else now,
+    )
+    appt.full_clean()
+    _save_telemedicine_appointment(appt)
+    return appt
+
+
+def _save_telemedicine_appointment(appt):
+    try:
+        with transaction.atomic():
+            appt.save()
+    except IntegrityError as exc:
+        if _is_exclusion_overlap_error(exc):
+            raise NextCareApiError(
+                code="APPOINTMENT_SLOT_UNAVAILABLE", message="Doctor slot overlaps an active booking.",
+                status_code=409,
+            ) from exc
+        raise
+
+
+def transition_telemedicine_appointment(*, consultation, status, actor_user, now, reason=""):
+    """Update only the appointment belonging to this locked consultation."""
+    appt = Appointment.objects.select_for_update().filter(
+        pk=consultation.appointment_id, patient_id=consultation.patient_id,
+        doctor_id=consultation.doctor_id, department_id=consultation.department_id,
+        service_id=consultation.service_id,
+    ).first()
+    allowed = {
+        AppointmentStatus.CONFIRMED: (AppointmentStatus.REQUESTED,),
+        AppointmentStatus.IN_CONSULTATION: (AppointmentStatus.CONFIRMED,),
+        AppointmentStatus.COMPLETED: (AppointmentStatus.IN_CONSULTATION,),
+        AppointmentStatus.CANCELLED: (
+            AppointmentStatus.REQUESTED, AppointmentStatus.CONFIRMED,
+            AppointmentStatus.IN_CONSULTATION,
+        ),
+    }
+    if appt is None or appt.status not in allowed.get(status, ()):
+        raise NextCareApiError(
+            code="APPOINTMENT_INVALID_TRANSITION",
+            message="Appointment and teleconsultation are inconsistent.", status_code=409,
+        )
+    if status == AppointmentStatus.CONFIRMED:
+        appt.approved_by = actor_user
+        appt.approved_at = now
+    elif status == AppointmentStatus.CANCELLED:
+        appt.cancelled_by = actor_user
+        appt.cancelled_at = now
+        appt.cancel_reason = reason
+    appt.status = status
+    appt.version += 1
+    _save_telemedicine_appointment(appt)
+    return appt
+
+
 def _emit_appointment_notification_outbox(
     *,
     appointment: Appointment,
@@ -451,6 +543,9 @@ def _emit_appointment_notification_outbox(
         "event_type": "communications.notification_requested.v1",
         "schema_version": 1,
         "template_code": template_code,
+        "source_module": "FR-APT",
+        "reminder_key": reminder_key,
+        "appointment_version": appointment.version,
         "recipient_user_id": str(appointment.doctor.user_id),
         "patient_id": str(appointment.patient_id),
         "preferred_channel": "in_app",
@@ -469,7 +564,7 @@ def _emit_appointment_notification_outbox(
         ),
         "correlation_id": str(corr_uuid),
     }
-    IntegrationOutbox.objects.create(
+    event = IntegrationOutbox.objects.create(
         event_id=event_uuid,
         event_type="communications.notification_requested.v1",
         schema_version=1,
@@ -480,128 +575,133 @@ def _emit_appointment_notification_outbox(
         available_at=occurred_at,
         correlation_id=corr_uuid,
     )
-    if django_apps.is_installed("apps.notifications") and template_code in (
-        "apt_requested",
-        "apt_confirmed",
-        "apt_rejected",
-        "apt_rescheduled",
-        "apt_cancelled",
-        "apt_reminder",
+    from apps.notifications.com_services import consume_in_app_outbox
+
+    if template_code != "apt_no_show":
+        consume_in_app_outbox(event.id)
+
+
+def deliver_appointment_notification(event, event_type):
+    from apps.notifications.services import (
+        create_notifications_for_users,
+        notify_scoped_recipients,
+    )
+
+    appointment = Appointment.objects.get(pk=event.aggregate_id)
+    payload = event.payload
+    if (
+        str(appointment.patient_id) != payload.get("patient_id")
+        or str(appointment.doctor.user_id) != payload.get("recipient_user_id")
+        or appointment.version != payload.get("appointment_version")
     ):
-        from apps.notifications.services import (
-            try_notify_scoped_recipients,
-            try_notify_users,
+        raise NextCareApiError(
+            code="APPOINTMENT_EVENT_MISMATCH", message="Appointment event mismatch.", status_code=409
+        )
+    template_code = payload["template_code"]
+    reminder_key = payload.get("reminder_key")
+    start_ist = appointment.start_at.astimezone(IST_ZONE)
+    corr_uuid = event.correlation_id
+    title_map = {
+        "apt_requested": f"Appointment request {appointment.appointment_number} pending",
+        "apt_confirmed": f"Appointment {appointment.appointment_number} confirmed",
+        "apt_rejected": f"Appointment request {appointment.appointment_number} rejected",
+        "apt_rescheduled": f"Appointment {appointment.appointment_number} rescheduled",
+        "apt_cancelled": f"Appointment {appointment.appointment_number} cancelled",
+        "apt_reminder": f"Reminder: Appointment {appointment.appointment_number}",
+    }
+    slot_summary = (
+        f"{start_ist.date().isoformat()} {start_ist.strftime('%H:%M')} IST "
+        f"({appointment.department.name})"
+    )
+    msg_map = {
+        "apt_requested": f"Patient portal booking request for {slot_summary} awaits reception review.",
+        "apt_confirmed": f"Confirmed for {slot_summary}.",
+        "apt_rejected": f"Patient appointment request for {slot_summary} was declined.",
+        "apt_rescheduled": f"Rescheduled to {slot_summary}.",
+        "apt_cancelled": "Scheduled appointment was cancelled.",
+        "apt_reminder": f"Upcoming consultation reminder for {slot_summary}.",
+    }
+    title = title_map[template_code]
+    message = msg_map[template_code]
+    priority = "high" if template_code in ("apt_cancelled", "apt_rejected") else "normal"
+    actor = (
+        appointment.cancelled_by
+        if template_code == "apt_cancelled"
+        else (
+            appointment.rejected_by
+            if template_code == "apt_rejected"
+            else (appointment.approved_by or appointment.booked_by)
+        )
+    )
+
+    if (
+        template_code in ("apt_confirmed", "apt_rescheduled", "apt_cancelled")
+        and appointment.doctor_id
+        and getattr(appointment.doctor, "user", None) is not None
+    ):
+        create_notifications_for_users(
+            recipient_users=[appointment.doctor.user],
+            event_type=event_type,
+            event_key=f"apt-{template_code}-doc-{appointment.id}-v{appointment.version}",
+            title=title,
+            message=message,
+            resource_type="appointment",
+            resource_id=appointment.id,
+            module_code="FR-APT",
+            workspace_slug="doctor",
+            department_id=appointment.department_id,
+            priority=priority,
+            action_path="/portal/doctor",
+            correlation_id=corr_uuid,
+            created_by=actor,
         )
 
-        event_map = {
-            "apt_requested": "apt.requested",
-            "apt_confirmed": "apt.confirmed",
-            "apt_rejected": "apt.rejected",
-            "apt_rescheduled": "apt.rescheduled",
-            "apt_cancelled": "apt.cancelled",
-            "apt_reminder": "apt.confirmed",
-        }
-        title_map = {
-            "apt_requested": f"Appointment request {appointment.appointment_number} pending",
-            "apt_confirmed": f"Appointment {appointment.appointment_number} confirmed",
-            "apt_rejected": f"Appointment request {appointment.appointment_number} rejected",
-            "apt_rescheduled": f"Appointment {appointment.appointment_number} rescheduled",
-            "apt_cancelled": f"Appointment {appointment.appointment_number} cancelled",
-            "apt_reminder": f"Reminder: Appointment {appointment.appointment_number}",
-        }
-        slot_summary = (
-            f"{start_ist.date().isoformat()} {start_ist.strftime('%H:%M')} IST "
-            f"({appointment.department.name})"
+    portal_user = getattr(appointment.patient, "portal_user", None)
+    if (
+        template_code in ("apt_confirmed", "apt_rejected", "apt_rescheduled", "apt_cancelled", "apt_reminder")
+        and portal_user is not None
+        and portal_user.is_active
+        and portal_user.account_state == AccountState.ACTIVE
+    ):
+        pat_event_key = (
+            f"apt-reminder-pat-{appointment.id}-{reminder_key[:80]}"
+            if template_code == "apt_reminder" and reminder_key
+            else f"apt-{template_code}-pat-{appointment.id}-v{appointment.version}"
         )
-        msg_map = {
-            "apt_requested": f"Patient portal booking request for {slot_summary} awaits reception review.",
-            "apt_confirmed": f"Confirmed for {slot_summary}.",
-            "apt_rejected": f"Patient appointment request for {slot_summary} was declined.",
-            "apt_rescheduled": f"Rescheduled to {slot_summary}.",
-            "apt_cancelled": "Scheduled appointment was cancelled.",
-            "apt_reminder": f"Upcoming consultation reminder for {slot_summary}.",
-        }
-        event_type = event_map[template_code]
-        title = title_map[template_code]
-        message = msg_map[template_code]
-        priority = "high" if template_code in ("apt_cancelled", "apt_rejected") else "normal"
-        actor = (
-            appointment.cancelled_by
-            if template_code == "apt_cancelled"
-            else (
-                appointment.rejected_by
-                if template_code == "apt_rejected"
-                else (appointment.approved_by or appointment.booked_by)
-            )
+        create_notifications_for_users(
+            recipient_users=[portal_user],
+            event_type=event_type,
+            event_key=pat_event_key,
+            title=title,
+            message=message,
+            resource_type="appointment",
+            resource_id=appointment.id,
+            module_code="FR-APT",
+            workspace_slug="patient",
+            department_id=appointment.department_id,
+            priority=priority,
+            action_path="/portal/patient",
+            correlation_id=corr_uuid,
+            created_by=actor,
         )
 
-        if (
-            template_code in ("apt_confirmed", "apt_rescheduled", "apt_cancelled")
-            and appointment.doctor_id
-            and getattr(appointment.doctor, "user", None) is not None
-        ):
-            try_notify_users(
-                recipient_users=[appointment.doctor.user],
-                event_type=event_type,
-                event_key=f"apt-{template_code}-doc-{appointment.id}-v{appointment.version}",
-                title=title,
-                message=message,
-                resource_type="appointment",
-                resource_id=appointment.id,
-                module_code="FR-APT",
-                workspace_slug="doctor",
-                department_id=appointment.department_id,
-                priority=priority,
-                action_path="/portal/doctor",
-                correlation_id=corr_uuid,
-                created_by=actor,
-            )
-
-        portal_user = getattr(appointment.patient, "portal_user", None)
-        if (
-            template_code in ("apt_confirmed", "apt_rejected", "apt_rescheduled", "apt_cancelled", "apt_reminder")
-            and portal_user is not None
-            and portal_user.is_active
-            and portal_user.account_state == AccountState.ACTIVE
-        ):
-            pat_event_key = (
-                f"apt-reminder-pat-{appointment.id}-{reminder_key[:80]}"
-                if template_code == "apt_reminder" and reminder_key
-                else f"apt-{template_code}-pat-{appointment.id}-v{appointment.version}"
-            )
-            try_notify_users(
-                recipient_users=[portal_user],
-                event_type=event_type,
-                event_key=pat_event_key,
-                title=title,
-                message=message,
-                resource_type="appointment",
-                resource_id=appointment.id,
-                module_code="FR-APT",
-                workspace_slug="patient",
-                department_id=appointment.department_id,
-                priority=priority,
-                action_path="/portal/patient",
-                correlation_id=corr_uuid,
-                created_by=actor,
-            )
-
-        if template_code != "apt_reminder":
-            try_notify_scoped_recipients(
-                workspace_slug="reception",
-                required_permission=("FR-APT", "appointment", PermissionAction.VIEW),
-                event_type=event_type,
-                event_key=f"apt-{template_code}-rec-{appointment.id}-v{appointment.version}",
-                title=title,
-                message=message,
-                resource_type="appointment",
-                resource_id=appointment.id,
-                module_code="FR-APT",
-                priority=priority,
-                action_path="/portal/reception",
-                correlation_id=corr_uuid,
-                created_by=actor,
-            )
+    if template_code != "apt_reminder":
+        notify_scoped_recipients(
+            workspace_slug="reception",
+            department_id=appointment.department_id,
+            required_permission=("FR-APT", "appointment", PermissionAction.VIEW),
+            event_type=event_type,
+            event_key=f"apt-{template_code}-rec-{appointment.id}-v{appointment.version}",
+            title=title,
+            message=message,
+            resource_type="appointment",
+            resource_id=appointment.id,
+            module_code="FR-APT",
+            priority=priority,
+            action_path="/portal/reception",
+            correlation_id=corr_uuid,
+            created_by=actor,
+        )
 
 
 def _appointment_detail_queryset():

@@ -3,9 +3,10 @@ import uuid
 from django.db import transaction
 from django.utils import timezone
 
-from apps.administration.models import DocumentNumberSequence
+from apps.administration.services import allocate_sequence_number
 from apps.common.exceptions import NextCareApiError
 from apps.integration.models import IntegrationOutbox
+from apps.integration.services import schedule_outbox_dispatch
 
 from .models import (
     ImagingOrder,
@@ -28,12 +29,10 @@ def hospital_id_for_grant(grant):
 
 
 def _number(document_type, prefix):
-    seq = DocumentNumberSequence.objects.select_for_update().get(
-        document_type=document_type, financial_year="2026-27"
+    number, _, _ = allocate_sequence_number(
+        document_type, default_prefix=prefix, default_padding=6
     )
-    seq.current_value += 1
-    seq.save(update_fields=["current_value", "updated_at"])
-    return f"{prefix}-{seq.current_value:0{seq.padding_length}d}"
+    return number
 
 
 @transaction.atomic
@@ -94,6 +93,7 @@ def transition(
         "completed": {"reported"},
         "reported": {"approved"},
         "approved": {"released"},
+        "released": {"reported"},
     }
     if to_status not in allowed.get(order.status, set()):
         raise NextCareApiError(
@@ -198,24 +198,43 @@ def release_report(report, actor):
     transition(
         report.order, to_status="released", actor=actor, reason="report_released"
     )
-    IntegrationOutbox.objects.get_or_create(
+    event_id = uuid.uuid4()
+    correlation_id = uuid.uuid4()
+    procedure = report.order.procedure
+    service = procedure.service
+    outbox, created = IntegrationOutbox.objects.get_or_create(
         aggregate_type="ImagingReport",
         aggregate_id=report.id,
         event_type="billing.charge_requested.v1",
         defaults={
+            "event_id": event_id,
             "payload": {
+                "event_id": str(event_id),
                 "source_module": "FR-RAD",
-                "source_reference": report.order.order_number,
+                "source_record_id": str(report.id),
+                "charge_key": "radiology-study",
                 "patient_id": str(report.order.patient_id),
                 "encounter_id": str(report.order.encounter_id),
-                "service_id": str(report.order.procedure.service_id),
-                "idempotency_key": f"rad:{report.order_id}",
+                "service_code": service.service_code,
+                "description": f"Radiology study: {procedure.name}"[:240],
+                "quantity": "1.000",
+                "discount_amount": "0.00",
+                "tax_code": service.tax_code,
+                "performed_at": now.isoformat(),
+                "ordered_by_user_id": str(report.order.ordered_by_id),
+                "approved_by_user_id": (
+                    str(report.approved_by_id) if report.approved_by_id else None
+                ),
+                "idempotency_key": f"rad-report-{report.id}",
+                "correlation_id": str(correlation_id),
             },
             "occurred_at": now,
             "available_at": now,
-            "correlation_id": uuid.uuid4(),
+            "correlation_id": correlation_id,
         },
     )
+    if created:
+        transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
     return report
 
 
@@ -240,4 +259,5 @@ def amend_report(report, actor, draft):
     ImagingReportVersion.objects.create(
         report=report, version=report.current_version, authored_by=actor, **draft
     )
+    transition(report.order, to_status="reported", actor=actor, reason="report_amended")
     return report

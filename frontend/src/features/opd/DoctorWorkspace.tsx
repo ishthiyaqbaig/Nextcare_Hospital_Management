@@ -256,13 +256,18 @@ export function DoctorWorkspace({
   defaultMode = "worklist",
   portal,
   onOpenOrders,
+  consultationId,
+  onOpenConsultation,
 }: {
   language?: PreferredLanguage;
   defaultMode?: "worklist" | "all";
   portal?: V4PortalMeta;
   onOpenOrders?: () => void;
+  consultationId?: string;
+  onOpenConsultation?: (encounterId: string) => void;
 }) {
   const t = LABELS[language];
+  const isConsultationOnly = Boolean(consultationId);
 
   const [listMode, setListMode] = useState<"worklist" | "all">(defaultMode);
   const [statusFilter, setStatusFilter] = useState<OpdEncounterStatus | "">("");
@@ -271,7 +276,7 @@ export function DoctorWorkspace({
 
   const [encounters, setEncounters] = useState<OpdEncounterItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(consultationId ?? null);
   const [selectedEncounter, setSelectedEncounter] =
     useState<OpdEncounterItem | null>(null);
 
@@ -368,6 +373,10 @@ export function DoctorWorkspace({
   useEffect(() => {
     void loadWorklist();
   }, [loadWorklist]);
+
+  useEffect(() => {
+    if (consultationId) setSelectedId(consultationId);
+  }, [consultationId]);
 
   useEffect(() => {
     setNursingAssessments([]);
@@ -490,7 +499,7 @@ export function DoctorWorkspace({
 
   return (
     <div className="space-y-6">
-      {defaultMode === "worklist" && portal && (
+      {!isConsultationOnly && defaultMode === "worklist" && portal && (
         <>
           <section
             className="v4-hero flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-3xl p-6 text-white"
@@ -541,7 +550,7 @@ export function DoctorWorkspace({
             <h2 className="text-lg font-bold text-ink">{t.heading}</h2>
           </div>
           <StatusBadge
-            label={wsConnected ? "Live WS Sync" : "REST Sync Ready"}
+            label="Sync"
             tone={wsConnected ? "ok" : "neutral"}
           />
         </div>
@@ -560,7 +569,7 @@ export function DoctorWorkspace({
         </Card>
       )}
 
-      <Card className="space-y-4">
+      {!isConsultationOnly && <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-base font-semibold text-ink">
             {t.worklistTitle} ({totalCount})
@@ -711,7 +720,7 @@ export function DoctorWorkspace({
                   <Button
                     type="button"
                     variant={selectedId === r.id ? "default" : "secondary"}
-                    onClick={() => setSelectedId(r.id)}
+                    onClick={() => onOpenConsultation ? onOpenConsultation(r.id) : setSelectedId(r.id)}
                   >
                     {t.selectAction}
                   </Button>
@@ -720,7 +729,7 @@ export function DoctorWorkspace({
             ]}
           />
         )}
-      </Card>
+      </Card>}
 
       {!selectedId ? (
         <Card>

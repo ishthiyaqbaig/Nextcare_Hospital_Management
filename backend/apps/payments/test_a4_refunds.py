@@ -56,6 +56,52 @@ def _record_full_cash_payment(bil_client, invoice_id: str, amount: str = "500.00
     return res.json()["data"]
 
 
+@pytest.mark.django_db(transaction=True)
+def test_documented_bank_transfer_and_cheque_payments_require_references_and_reconcile():
+    password = _seed_pay_fixtures()
+    bil_client = _login_client("demo.billing", password, "billing")
+    fin_client = _login_client("demo.finance", password, "finance")
+    _, invoice, _ = _create_finalized_invoice(bil_client)
+
+    for method, reference in (
+        (PaymentMethod.BANK_TRANSFER, "NEFT-REF-101"),
+        (PaymentMethod.CHEQUE, "CHQ-REF-202"),
+    ):
+        missing_reference = bil_client.post(
+            "/api/v1/payments/",
+            data={
+                "invoice_id": invoice["id"],
+                "amount": "50.00",
+                "payment_method": method,
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-{method}-missing-{uuid.uuid4()}",
+        )
+        assert missing_reference.status_code == 400
+        assert "transaction_reference" in missing_reference.json()["error"]["field_errors"]
+
+        recorded = bil_client.post(
+            "/api/v1/payments/",
+            data={
+                "invoice_id": invoice["id"],
+                "amount": "50.00",
+                "payment_method": method,
+                "transaction_reference": reference,
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"pay-{method}-{uuid.uuid4()}",
+        )
+        assert recorded.status_code == 201, recorded.content
+        assert recorded.json()["data"]["payment_method"] == method
+        assert recorded.json()["data"]["transaction_reference"] == reference
+
+    summary = fin_client.get("/api/v1/payments/collections/summary/")
+    assert summary.status_code == 200
+    methods = summary.json()["data"]["methods"]
+    assert methods["bank_transfer"] == {"amount": "50.00", "count": 1}
+    assert methods["cheque"] == {"amount": "50.00", "count": 1}
+
+
 @override_settings(DEBUG=True)
 @pytest.mark.django_db(transaction=True)
 def test_ref_t01_to_t05_t07_t08_t12_to_t16_t18_to_t24_refund_lifecycle_and_reconciliation():

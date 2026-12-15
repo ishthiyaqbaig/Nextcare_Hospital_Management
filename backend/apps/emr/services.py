@@ -1722,6 +1722,228 @@ def finalize_encounter_draft_notes(
     return finalized
 
 
+def finalize_clinical_note(
+    request,
+    note_id_raw: str,
+    validated_data: dict[str, Any],
+    *,
+    raw_idempotency_key: str | None,
+) -> tuple[int, dict[str, Any]]:
+    """Finalize a draft ClinicalNote cleanly with audit and idempotency without closing Encounter."""
+    from .models import (
+        ClinicalNote,
+        ClinicalNoteVersion,
+        NoteStatus,
+        NoteVersionApprovalStatus,
+    )
+    from .serializers import ClinicalNoteSerializer
+
+    idempotency_key = validate_idempotency_key(raw_idempotency_key)
+    note_uuid = _parse_uuid_or_404(note_id_raw, "ClinicalNote")
+
+    def _pre_check():
+        doctor_ctx = resolve_active_r03_doctor_context(
+            request=request,
+            required_permissions=EMR_NOTE_AMEND_PERMS,
+            target_resource_id=note_uuid,
+            audit_module_code="FR-EMR",
+            audit_resource_type="ClinicalNote",
+        )
+        preview = (
+            ClinicalNote.objects.select_related(
+                "encounter",
+                "encounter__doctor",
+                "encounter__doctor__user",
+                "encounter__department",
+            )
+            .filter(id=note_uuid)
+            .first()
+        )
+        if preview is not None:
+            authorize_doctor_encounter_access(
+                preview.encounter,
+                request=request,
+                doctor_ctx=doctor_ctx,
+                required_permissions=EMR_NOTE_AMEND_PERMS,
+                audit_module_code="FR-EMR",
+            )
+
+    _pre_check()
+
+    lease = acquire_idempotency_lease(
+        scope=f"FR-EMR:finalize_note:{note_uuid}",
+        actor_user=request.user,
+        idempotency_key=idempotency_key,
+        request_sha256=compute_request_sha256(
+            {
+                "note_id": str(note_uuid),
+                "expected_version": validated_data.get("expected_version"),
+            }
+        ),
+        pre_replay_check=_pre_check,
+    )
+    if lease.outcome == "replay":
+        return 200, lease.cached_body or {}
+
+    corr_id = getattr(request, "request_id", None) or uuid.uuid4()
+    denial_sink: dict[str, Any] = {}
+
+    def _attempt() -> dict[str, Any]:
+        for attempt in range(MAX_SERIALIZATION_RETRIES):
+            try:
+                with transaction.atomic():
+                    note_head = (
+                        ClinicalNote.objects.filter(id=note_uuid)
+                        .values("id", "encounter_id")
+                        .first()
+                    )
+                    if note_head is None:
+                        raise NextCareApiError(
+                            code="RESOURCE_NOT_FOUND",
+                            message="Clinical note was not found.",
+                            status_code=404,
+                        )
+                    encounter = (
+                        Encounter.objects.select_for_update(of=("self",))
+                        .select_related("patient", "department", "doctor", "doctor__user")
+                        .get(id=note_head["encounter_id"])
+                    )
+                    note = (
+                        ClinicalNote.objects.select_for_update(of=("self",))
+                        .filter(id=note_uuid)
+                        .first()
+                    )
+                    if note is None:
+                        raise NextCareApiError(
+                            code="RESOURCE_NOT_FOUND",
+                            message="Clinical note was not found.",
+                            status_code=404,
+                        )
+                    doctor_ctx = authorize_doctor_encounter_access(
+                        encounter,
+                        request=request,
+                        required_permissions=EMR_NOTE_AMEND_PERMS,
+                        audit_module_code="FR-EMR",
+                        record_denial_audit=False,
+                        denial_sink=denial_sink,
+                    )
+                    _validate_emr_write_context(
+                        patient=encounter.patient,
+                        encounter=encounter,
+                        allow_completed_encounter=False,
+                    )
+                    if note.note_status != NoteStatus.DRAFT:
+                        raise NextCareApiError(
+                            code="INVALID_NOTE_TRANSITION",
+                            message=f"Only draft clinical notes may be finalized (current status '{note.note_status}').",
+                            status_code=409,
+                            details={"note_status": note.note_status},
+                        )
+                    expected_version = validated_data.get("expected_version")
+                    if expected_version is not None and note.version != expected_version:
+                        raise NextCareApiError(
+                            code="VERSION_CONFLICT",
+                            message="Clinical note was modified concurrently.",
+                            status_code=409,
+                        )
+
+                    now = timezone.now()
+                    draft_versions = list(
+                        ClinicalNoteVersion.objects.select_for_update(of=("self",))
+                        .filter(
+                            clinical_note_id=note.id,
+                            approval_status=NoteVersionApprovalStatus.DRAFT,
+                        )
+                        .order_by("version_number", "id")
+                    )
+                    for ver in draft_versions:
+                        ver.approval_status = NoteVersionApprovalStatus.FINAL
+                        ver.save(update_fields=["approval_status"])
+
+                    before_status = note.note_status
+                    before_version = note.version
+                    note.note_status = NoteStatus.FINAL
+                    note.finalized_by = doctor_ctx.user
+                    note.finalized_at = note.finalized_at or now
+                    note.version += 1
+                    note.save(
+                        update_fields=[
+                            "note_status",
+                            "finalized_by",
+                            "finalized_at",
+                            "version",
+                            "updated_at",
+                        ]
+                    )
+                    note = _note_queryset().get(id=note.id)
+                    body = ClinicalNoteSerializer(note).data
+
+                    record_audit_event(
+                        request=request,
+                        actor_user=doctor_ctx.user,
+                        actor_role_code=doctor_ctx.role_code,
+                        action="emr.clinical_note.finalized",
+                        module_code="FR-EMR",
+                        resource_type="ClinicalNote",
+                        resource_id=note.id,
+                        outcome=AuditOutcome.SUCCESS,
+                        before_snapshot={"note_status": before_status, "version": before_version},
+                        after_snapshot={
+                            "note_status": note.note_status,
+                            "version": note.version,
+                            "current_version": note.current_version,
+                        },
+                    )
+                    envelope = _build_emr_realtime_envelope(
+                        event_type="emr.clinical_note.recorded",
+                        resource_type="clinical_note",
+                        resource_id=note.id,
+                        version=note.version,
+                        department_id=encounter.department_id,
+                        status_value=note.note_status,
+                        occurred_at=now,
+                        correlation_id=corr_id,
+                    )
+                    transaction.on_commit(
+                        lambda ev=envelope: _safe_emit_emr_realtime(ev)
+                    )
+                    complete_idempotency_lease(
+                        lease_id=lease.lease_id,
+                        lease_token=lease.lease_token,
+                        response_status=200,
+                        response_body=body,
+                    )
+                    return body
+            except OperationalError as exc:
+                if _is_transient_pg_error(exc) and attempt < MAX_SERIALIZATION_RETRIES - 1:
+                    time.sleep(0.02 * (attempt + 1))
+                    continue
+                raise
+        raise RuntimeError("Exceeded retry limit finalizing clinical note.")
+
+    try:
+        payload = _attempt()
+    except PermissionDenied:
+        if denial_sink:
+            record_audit_event(**denial_sink)
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code="PERMISSION_DENIED",
+        )
+        raise
+    except Exception as exc:
+        err_code = getattr(exc, "code", None) or exc.__class__.__name__
+        release_failed_idempotency_lease(
+            lease_id=lease.lease_id,
+            lease_token=lease.lease_token,
+            error_code=str(err_code),
+        )
+        raise
+
+    return 200, payload
+
+
 def _read_canonical_nursing_integration(
     request, *, patient: Patient, encounter_ids: list[uuid.UUID]
 ) -> dict[str, Any]:
@@ -1847,7 +2069,7 @@ def _read_released_radiology_integration(
     return {"integration_status": "integrated", "dependency": None, "items": items}
 
 
-def _read_released_laboratory_integration(*, patient: Patient) -> dict[str, Any]:
+def _read_released_laboratory_integration(*, patient: Patient, encounter_ids) -> dict[str, Any]:
     """Read released laboratory data directly from FR-LAB without copying it into EMR."""
     try:
         from apps.laboratory.models import LabReport, LabReportStatus
@@ -1863,6 +2085,9 @@ def _read_released_laboratory_integration(*, patient: Patient) -> dict[str, Any]
         .prefetch_related("versions")
         .filter(
             order__patient_id=patient.id,
+            hospital_id=patient.hospital_id,
+            order__hospital_id=patient.hospital_id,
+            order__encounter_id__in=encounter_ids,
             released_at__isnull=False,
             status__in=(LabReportStatus.RELEASED, LabReportStatus.CORRECTED),
             versions__status=LabReportStatus.RELEASED,
@@ -1994,8 +2219,217 @@ def build_patient_timeline_response_data(
         "radiology_integration": _read_released_radiology_integration(
             patient=patient, encounter_ids=enc_ids
         ),
-        "laboratory_integration": _read_released_laboratory_integration(patient=patient),
+        "laboratory_integration": _read_released_laboratory_integration(
+            patient=patient, encounter_ids=enc_ids
+        ),
+        **_read_opd_clinical_documents_integration(
+            patient=patient, encounter_ids=enc_ids
+        ),
     }
+
+
+def _read_opd_clinical_documents_integration(
+    *, patient: Patient, encounter_ids: list[uuid.UUID]
+) -> dict[str, Any]:
+    """Read follow-up plans, referrals, admission advice, and certificates from canonical apps.opd."""
+    try:
+        from apps.opd.models import (
+            OpdAdmissionRecommendation,
+            OpdFollowUpPlan,
+            OpdMedicalCertificate,
+            OpdReferral,
+        )
+    except ImportError:
+        return {
+            "opd_documents_integration": {
+                "integration_status": "pending_integration",
+                "dependency": "Canonical apps.opd clinical document contract unavailable.",
+                "items": [],
+            },
+            "follow_up_history": [],
+            "referrals": [],
+            "admission_recommendations": [],
+            "medical_certificates": [],
+        }
+
+    if not encounter_ids:
+        return {
+            "opd_documents_integration": {
+                "integration_status": "integrated",
+                "dependency": None,
+                "items": [],
+            },
+            "follow_up_history": [],
+            "referrals": [],
+            "admission_recommendations": [],
+            "medical_certificates": [],
+        }
+
+    follow_ups = [
+        {
+            "id": str(f.id),
+            "encounter_id": str(f.encounter_id),
+            "encounter_number": f.encounter.encounter_number,
+            "follow_up_date": f.follow_up_date.isoformat(),
+            "follow_up_department_name": (
+                f.follow_up_department.name if f.follow_up_department_id else None
+            ),
+            "instructions": f.instructions,
+            "warning_signs": f.warning_signs,
+            "status": f.status,
+            "updated_at": f.updated_at.isoformat(),
+        }
+        for f in OpdFollowUpPlan.objects.select_related(
+            "encounter", "follow_up_department"
+        )
+        .filter(patient_id=patient.id, encounter_id__in=encounter_ids)
+        .order_by("-follow_up_date", "-updated_at")[:50]
+    ]
+
+    referrals = [
+        {
+            "id": str(r.id),
+            "referral_number": r.referral_number,
+            "encounter_id": str(r.encounter_id),
+            "encounter_number": r.encounter.encounter_number,
+            "referral_type": r.referral_type,
+            "target_department_name": (
+                r.target_department.name if r.target_department_id else None
+            ),
+            "target_doctor_name": (
+                r.target_doctor.display_name if r.target_doctor_id else None
+            ),
+            "external_specialist_name": r.external_specialist_name,
+            "external_facility_name": r.external_facility_name,
+            "urgency": r.urgency,
+            "reason": r.reason,
+            "status": r.status,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in OpdReferral.objects.select_related(
+            "encounter", "target_department", "target_doctor", "target_doctor__user"
+        )
+        .filter(patient_id=patient.id, encounter_id__in=encounter_ids)
+        .order_by("-created_at")[:50]
+    ]
+
+    admissions = [
+        {
+            "id": str(a.id),
+            "recommendation_number": a.recommendation_number,
+            "encounter_id": str(a.encounter_id),
+            "encounter_number": a.encounter.encounter_number,
+            "recommended_department_name": a.recommended_department.name,
+            "admission_type": a.admission_type,
+            "preferred_ward_type": a.preferred_ward_type,
+            "provisional_diagnosis": a.provisional_diagnosis,
+            "status": a.status,
+            "created_at": a.created_at.isoformat(),
+        }
+        for a in OpdAdmissionRecommendation.objects.select_related(
+            "encounter", "recommended_department"
+        )
+        .filter(patient_id=patient.id, encounter_id__in=encounter_ids)
+        .order_by("-created_at")[:25]
+    ]
+
+    certificates = [
+        {
+            "id": str(c.id),
+            "certificate_number": c.certificate_number,
+            "encounter_id": str(c.encounter_id),
+            "encounter_number": c.encounter.encounter_number,
+            "certificate_type": c.certificate_type,
+            "valid_from": c.valid_from.isoformat(),
+            "valid_to": c.valid_to.isoformat() if c.valid_to else None,
+            "status": c.status,
+            "issued_at": c.issued_at.isoformat(),
+        }
+        for c in OpdMedicalCertificate.objects.select_related("encounter")
+        .filter(patient_id=patient.id, encounter_id__in=encounter_ids)
+        .order_by("-issued_at")[:50]
+    ]
+
+    return {
+        "opd_documents_integration": {
+            "integration_status": "integrated",
+            "dependency": "Inpatient IPD/BED admission consumption deferred until FR-IPD/FR-BED implementation.",
+            "items": [
+                {"category": "follow_up", **item} for item in follow_ups
+            ],
+        },
+        "follow_up_history": follow_ups,
+        "referrals": referrals,
+        "admission_recommendations": admissions,
+        "medical_certificates": certificates,
+    }
+
+
+def get_authorized_encounter_for_discharge_pdf(
+    request, encounter_id_raw: str
+) -> Encounter:
+    """Authorize R-03 or department-scoped R-04 read access for Discharge / Clinical Summary PDF."""
+    encounter, actor_ctx = _get_authorized_emr_encounter_for_read(
+        request,
+        encounter_id_raw,
+        required_permissions=EMR_NOTE_VIEW_PERMS,
+    )
+    loaded = (
+        Encounter.objects.select_related(
+            "patient",
+            "patient__hospital",
+            "department",
+            "doctor",
+            "doctor__user",
+            "follow_up_plan",
+            "follow_up_plan__follow_up_department",
+        )
+        .get(id=encounter.id)
+    )
+    record_audit_event(
+        request=request,
+        actor_user=actor_ctx.user,
+        actor_role_code=actor_ctx.role_code,
+        action="emr.discharge_summary_pdf.downloaded",
+        module_code="FR-EMR",
+        resource_type="Encounter",
+        resource_id=loaded.id,
+        outcome=AuditOutcome.SUCCESS,
+        after_snapshot={
+            "encounter_number": loaded.encounter_number,
+            "patient_id": str(loaded.patient_id),
+        },
+    )
+    return loaded
+
+
+def get_authorized_patient_clinical_record_pdf_data(
+    request, patient_id_raw: str
+) -> tuple[Patient, dict[str, Any]]:
+    """Authorize R-03 or scoped R-04 read access and build longitudinal Clinical Record PDF payload."""
+    patient, actor_ctx, enc_qs = prepare_patient_timeline_queryset(
+        request, patient_id_raw
+    )
+    loaded_patient = Patient.objects.select_related("hospital").get(id=patient.id)
+    encounters = list(enc_qs[:50])
+    timeline = build_patient_timeline_response_data(
+        request,
+        patient=loaded_patient,
+        doctor_ctx=actor_ctx,
+        page_encounters=encounters,
+    )
+    record_audit_event(
+        request=request,
+        actor_user=actor_ctx.user,
+        actor_role_code=actor_ctx.role_code,
+        action="emr.clinical_record_pdf.downloaded",
+        module_code="FR-EMR",
+        resource_type="Patient",
+        resource_id=loaded_patient.id,
+        outcome=AuditOutcome.SUCCESS,
+        after_snapshot={"uhid": loaded_patient.uhid, "encounter_count": len(encounters)},
+    )
+    return loaded_patient, timeline
 
 
 def prepare_patient_timeline_queryset(request, patient_id_raw: str):
@@ -2011,7 +2445,7 @@ def prepare_patient_timeline_queryset(request, patient_id_raw: str):
                 "patient", "department", "doctor", "doctor__user"
             )
             .filter(patient_id=patient.id, department_id=actor_ctx.department_id)
-            .order_by("-created_at", "id")
+            .order_by("-created_at", "-encounter_number", "id")
         )
     else:
         qs = (
@@ -2020,6 +2454,6 @@ def prepare_patient_timeline_queryset(request, patient_id_raw: str):
                 required_permissions=EMR_TIMELINE_VIEW_PERMS,
             )
             .filter(patient_id=patient.id)
-            .order_by("-created_at", "id")
+            .order_by("-created_at", "-encounter_number", "id")
         )
     return patient, actor_ctx, qs

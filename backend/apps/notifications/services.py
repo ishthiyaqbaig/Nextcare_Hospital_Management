@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.audit.models import AuditOutcome
 from apps.common.audit import record_audit_event
+from apps.common.exceptions import NextCareApiError
 from apps.common.realtime import RealtimePayloadError, emit_workspace_event
 from apps.iam.models import (
     AccountState,
@@ -34,18 +35,26 @@ logger = logging.getLogger("nextcare.notifications")
 APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
     {
         "adm.master_changed",
+        "web.enquiry_received",
+        "por.patient_context_alert",
         "iam.grant_changed",
         "sys.processing_failure",
         "pat.registered",
         "apt.requested",
         "apt.confirmed",
+        "apt.reminder",
         "apt.rejected",
         "apt.rescheduled",
         "apt.cancelled",
         "que.checked_in",
         "que.called",
+        "que.recalled",
+        "rur.token_announced",
         "nur.completed",
         "opd.completed",
+        "opd.followup_reminder",
+        "opd.referral",
+        "opd.admission_recommended",
         "emr.allergy_changed",
         "rx.finalized",
         "bil.charge_ready",
@@ -59,6 +68,47 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "lab.order_created",
         "lab.report_released",
         "lab.result_critical",
+        "rad.report_released",
+        "com.hospital_announcement",
+        "inv.low_stock_alert",
+        "ast.maintenance_alert",
+        "bed.cleaning_requested",
+        "bed.allocated",
+        "bed.released",
+        "ipd.admitted",
+        "ipd.discharge_initiated",
+        "ipd.discharged",
+        "nur.mar_exception",
+        "nur.senior_approval_requested",
+        "nur.senior_approval_decided",
+        "nur.shift_handover",
+        "er.registered",
+        "er.triage_critical",
+        "er.stat_order_created",
+        "er.reconciliation_requested",
+        "er.reconciled",
+        "er.disposition_completed",
+        "mrd.request_submitted",
+        "mrd.request_decided",
+        "mrd.record_released",
+        "mrd.completeness_deficiency",
+        "mrd.mortuary_clearance_updated",
+        "rur.camp_registered",
+        "rur.downtime_conflict",
+        "rur.referral_created",
+        "tel.booking_requested",
+        "tel.session_ready",
+        "tel.session_completed",
+        "ins.claim_submitted",
+        "ins.claim_settled",
+        "gov.claim_submitted",
+        "gov.claim_settled",
+        "qlt.grievance_assigned",
+        "qlt.incident_reported",
+        "qlt.incident_assigned",
+        "qlt.capa_assigned",
+        "qlt.infection_alert",
+        "qlt.incident_closed",
         "amb.request_created",
         "amb.dispatched",
         "amb.trip_completed",
@@ -66,6 +116,10 @@ APPROVED_NOTIFICATION_EVENT_TYPES: frozenset[str] = frozenset(
         "amb.maintenance_due",
         "amb.document_expiry",
     }
+)
+
+APPROVED_NOTIFICATION_EVENT_TYPE_CHOICES: tuple[tuple[str, str], ...] = tuple(
+    (evt, evt) for evt in sorted(APPROVED_NOTIFICATION_EVENT_TYPES)
 )
 
 EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -262,6 +316,7 @@ def create_notifications_for_users(
     action_path: str = "",
     correlation_id: uuid.UUID | str | None = None,
     created_by: User | None = None,
+    record_delivery: bool = True,
 ) -> list[Notification]:
     """Persist durable recipient-scoped notifications idempotently and dispatch WS on commit."""
     clean_event_type = (event_type or "").strip()
@@ -304,8 +359,20 @@ def create_notifications_for_users(
     created_rows: list[Notification] = []
     result_rows: list[Notification] = []
 
+    from .com_services import _is_suppressed_by_preference, record_domain_delivery
+    from .contracts import FR_COM_SUBSCRIBED_DOMAIN_EVENTS
+    from .models import CommunicationChannel, NotificationPreference
+
+    subscribed = record_delivery and clean_event_type in FR_COM_SUBSCRIBED_DOMAIN_EVENTS.get(
+        (module_code or "").removeprefix("FR-"), ()
+    )
     with transaction.atomic():
         for recipient in active_recipients:
+            if subscribed and _is_suppressed_by_preference(
+                pref=NotificationPreference.objects.filter(user=recipient).first(),
+                channel=CommunicationChannel.IN_APP, event_type=clean_event_type,
+            ):
+                continue
             try:
                 with transaction.atomic():
                     notif, created = Notification.objects.get_or_create(
@@ -333,6 +400,18 @@ def create_notifications_for_users(
                 )
                 created = False
 
+            if subscribed and not created and (
+                notif.event_type != clean_event_type or notif.module_code != module_code
+                or notif.resource_id != norm_res_id or notif.resource_type != clean_resource_type
+                or notif.title != clean_title or notif.message != clean_message
+                or notif.workspace_slug != workspace_slug or notif.department_id != norm_dept_id
+                or notif.action_path != clean_action_path or notif.priority != priority
+            ):
+                raise NextCareApiError(
+                    code="EVENT_PAYLOAD_MISMATCH", message="Notification key reused.", status_code=409
+                )
+            if subscribed and created:
+                record_domain_delivery(notif)
             result_rows.append(notif)
             if created:
                 created_rows.append(notif)
@@ -362,6 +441,7 @@ def notify_scoped_recipients(
     action_path: str = "",
     correlation_id: uuid.UUID | str | None = None,
     created_by: User | None = None,
+    record_delivery: bool = True,
 ) -> list[Notification]:
     """Resolve active workspace/department recipients server-side and persist notifications."""
     recipients = resolve_scoped_recipients(
@@ -386,6 +466,7 @@ def notify_scoped_recipients(
         action_path=action_path,
         correlation_id=correlation_id,
         created_by=created_by,
+        record_delivery=record_delivery,
     )
 
 

@@ -5,6 +5,7 @@ import re
 import threading
 import uuid
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from asgiref.sync import async_to_sync
@@ -19,6 +20,7 @@ from rest_framework.test import APIClient
 from apps.administration.models import (
     Department,
     DocumentNumberSequence,
+    HospitalProfile,
     SystemConfiguration,
 )
 from apps.administration.services import allocate_uhid
@@ -32,6 +34,8 @@ from apps.iam.management.commands.seed_demo import _resolve_dev_password
 from apps.iam.models import (
     AccountState,
     IdentityType,
+    Permission,
+    PermissionAction,
     Role,
     RolePermission,
     ScopeType,
@@ -43,6 +47,198 @@ from apps.iam.models import (
 )
 from apps.iam.services import active_grants_for_user, has_scoped_permission
 from config.asgi import application
+
+
+@pytest.mark.db
+def test_hospital_profile_read_update_authorization_and_atomic_audit(db):
+    now = timezone.now()
+    suffix = uuid.uuid4().hex[:10].upper()
+    profile = HospitalProfile.objects.create(
+        hospital_code=f"PROFILE-{suffix}",
+        hospital_name="Profile Test Hospital",
+        currency_code="INR",
+        timezone_name="Asia/Kolkata",
+    )
+    profile_department = Department.objects.create(
+        hospital=profile,
+        code=f"PROFILE-{suffix}-ADM",
+        name="Profile Administration",
+    )
+    role, _ = Role.objects.get_or_create(
+        code="R-01", defaults={"name": "Hospital Administrator"}
+    )
+    permission, _ = Permission.objects.get_or_create(
+        module_code="FR-ADM",
+        resource_code="master_data",
+        action=PermissionAction.VIEW,
+    )
+    configure, _ = Permission.objects.get_or_create(
+        module_code="FR-ADM",
+        resource_code="master_data",
+        action=PermissionAction.CONFIGURE,
+    )
+    RolePermission.objects.get_or_create(
+        role=role, permission=permission, scope_type=ScopeType.HOSPITAL
+    )
+    RolePermission.objects.get_or_create(
+        role=role, permission=configure, scope_type=ScopeType.HOSPITAL
+    )
+    admin_user = User.objects.create_superuser(
+        username=f"profile-admin-{suffix}",
+        password="ProfileAdmin!2026",
+        first_name="Profile",
+    )
+    assignment = UserRole.objects.create(
+        user=admin_user,
+        role=role,
+        department=profile_department,
+        valid_from=now - timedelta(minutes=5),
+        assigned_by=admin_user,
+    )
+    workspace, _ = Workspace.objects.get_or_create(
+        slug="administration",
+        defaults={
+            "portal_index": 0,
+            "name": "Administration",
+            "audience": "staff",
+            "requires_grant": True,
+        },
+    )
+    WorkspaceGrant.objects.get_or_create(
+        user_role=assignment,
+        workspace=workspace,
+        defaults={
+            "valid_from": now - timedelta(minutes=5),
+            "approved_by": admin_user,
+        },
+    )
+    client = _login_client(
+        admin_user.username, "administration", password="ProfileAdmin!2026"
+    )
+
+    assert APIClient().get("/api/v1/admin/hospital-profile/").status_code == 401
+    read = client.get("/api/v1/admin/hospital-profile/")
+    assert read.status_code == 200
+    assert read.data["data"]["hospital_code"] == f"PROFILE-{suffix}"
+    assert client.patch(
+        "/api/v1/admin/hospital-profile/",
+        {"hospital_code": "CHANGED"},
+        format="json",
+    ).status_code == 400
+    assert client.patch(
+        "/api/v1/admin/hospital-profile/",
+        {"currency_code": "USD"},
+        format="json",
+    ).status_code == 400
+    assert client.patch(
+        "/api/v1/admin/hospital-profile/",
+        {"email": "not-an-email"},
+        format="json",
+    ).status_code == 400
+
+    updated = client.patch(
+        "/api/v1/admin/hospital-profile/",
+        {
+            "address_line": "10 Hospital Road",
+            "district": "Kurnool",
+            "contact_number": " 9000000000 ",
+            "emergency_number": " 108 ",
+            "email": "care@example.test",
+        },
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert updated.data["data"]["contact_number"] == "9000000000"
+    audit = AuditEvent.objects.get(
+        module_code="FR-ADM",
+        action="adm.hospital_profile.updated",
+        resource_id=profile.id,
+    )
+    assert audit.before_snapshot["address_line"] == ""
+    assert audit.after_snapshot["address_line"] == "10 Hospital Road"
+
+    profile.refresh_from_db()
+    with patch(
+        "apps.administration.services.record_audit_event",
+        side_effect=RuntimeError("audit unavailable"),
+    ):
+        failed = client.patch(
+            "/api/v1/admin/hospital-profile/",
+            {"address_line": "Must Roll Back"},
+            format="json",
+        )
+    assert failed.status_code == 500
+    profile.refresh_from_db()
+    assert profile.address_line == "10 Hospital Road"
+
+    other_hospital = HospitalProfile.objects.create(
+        hospital_code=f"PROFILE-OTHER-{suffix}",
+        hospital_name="Other Profile Hospital",
+        currency_code="INR",
+        timezone_name="Asia/Kolkata",
+    )
+    other_department = Department.objects.create(
+        hospital=other_hospital,
+        code=f"PROFILE-OTHER-{suffix}-ADM",
+        name="Other Administration",
+    )
+    other_admin = User.objects.create_superuser(
+        username=f"profile-other-admin-{suffix}",
+        password="OtherProfileAdmin!2026",
+        first_name="Other",
+        identity_type=IdentityType.STAFF,
+    )
+    other_assignment = UserRole.objects.create(
+        user=other_admin,
+        role=role,
+        department=other_department,
+        valid_from=now - timedelta(minutes=5),
+        assigned_by=admin_user,
+    )
+    WorkspaceGrant.objects.get_or_create(
+        user_role=other_assignment,
+        workspace=workspace,
+        defaults={
+            "valid_from": now - timedelta(minutes=5),
+            "approved_by": admin_user,
+        },
+    )
+    other_client = _login_client(
+        other_admin.username,
+        "administration",
+        password="OtherProfileAdmin!2026",
+    )
+    other_read = other_client.get("/api/v1/admin/hospital-profile/")
+    assert other_read.status_code == 200
+    assert other_read.data["data"]["hospital_code"] == f"PROFILE-OTHER-{suffix}"
+
+    # A department-free grant cannot silently resolve to one hospital when the
+    # database contains multiple active hospital profiles.
+    unscoped_admin = User.objects.create_superuser(
+        username=f"profile-unscoped-admin-{suffix}",
+        password="UnscopedProfileAdmin!2026",
+        first_name="Unscoped",
+    )
+    unscoped_assignment = UserRole.objects.create(
+        user=unscoped_admin,
+        role=role,
+        valid_from=now - timedelta(minutes=5),
+        assigned_by=admin_user,
+    )
+    WorkspaceGrant.objects.get_or_create(
+        user_role=unscoped_assignment,
+        workspace=workspace,
+        defaults={
+            "valid_from": now - timedelta(minutes=5),
+            "approved_by": admin_user,
+        },
+    )
+    unscoped_client = _login_client(
+        unscoped_admin.username,
+        "administration",
+        password="UnscopedProfileAdmin!2026",
+    )
+    assert unscoped_client.get("/api/v1/admin/hospital-profile/").status_code == 403
 
 
 def _login_client(username: str, workspace_slug: str, password: str = "NextCareDev!2026") -> APIClient:

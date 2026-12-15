@@ -14,7 +14,9 @@ import {
   getPortalDisplayTagline,
   useI18n,
   type UiLanguage,
+  type DashboardLanguage,
 } from "@/lib/i18n/translations";
+import { usePreferences } from "@/app/usePreferences";
 
 import {
   createDepartment,
@@ -28,6 +30,7 @@ import {
   listDocumentSequences,
   listIamPermissions,
   listIamRoles,
+  listIamUsers,
   listServiceCatalog,
   listSpecializations,
   listTariffs,
@@ -44,6 +47,7 @@ import {
   type AuditEventItem,
   type IamPermissionCatalogItem,
   type IamRoleCatalogItem,
+  type IamUserSummary,
   type ResolvedTariff,
 } from "./api";
 
@@ -54,12 +58,27 @@ type ConfigSection =
   | "tariffs"
   | "sequences";
 
-const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string }[] = [
-  { key: "departments", label: "Departments", teLabel: "విభాగాలు" },
-  { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు" },
-  { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా" },
-  { key: "tariffs", label: "Tariffs & Resolve", teLabel: "టారిఫ్ & ధరలు" },
-  { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు" },
+const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string; hiLabel: string; urLabel: string }[] = [
+  { key: "departments", label: "Departments", teLabel: "విభాగాలు", hiLabel: "विभाग", urLabel: "شعبے" },
+  { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు", hiLabel: "विशेषज्ञताएँ", urLabel: "خصوصیات" },
+  { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా", hiLabel: "सेवा सूची", urLabel: "خدمات کا کیٹلاگ" },
+  { key: "tariffs", label: "Tariffs & Resolve", teLabel: "టారిఫ్ & ధరలు", hiLabel: "शुल्क और समाधान", urLabel: "نرخ اور حل" },
+  { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు", hiLabel: "दस्तावेज़ क्रम", urLabel: "دستاویزی سلسلے" },
+];
+
+const AUDIT_AREAS = [
+  { value: "FR-IAM", label: "User access" },
+  { value: "FR-ADM", label: "Hospital administration" },
+  { value: "FR-PAT", label: "Patient registration" },
+  { value: "FR-APT", label: "Appointments" },
+  { value: "FR-QUE", label: "Patient queue" },
+  { value: "FR-OPD", label: "Outpatient care" },
+  { value: "FR-EMR", label: "Clinical records" },
+  { value: "FR-RX", label: "Prescriptions" },
+  { value: "FR-NUR", label: "Nursing" },
+  { value: "FR-BIL", label: "Billing" },
+  { value: "FR-PAY", label: "Payments" },
+  { value: "FR-SYS", label: "System settings" },
 ];
 
 const ADMIN_TEXT = {
@@ -67,9 +86,10 @@ const ADMIN_TEXT = {
     depts: "Departments",
     services: "Service Catalog",
     tariffs: "Active Tariffs",
-    roles: "IAM Baseline Roles",
-    perms: "IAM Permissions",
+    roles: "Roles",
+    perms: "Permissions",
     auditTotal: "Recorded Audit Events",
+    viewDetails: "View details",
     quickActions: "Quick Governance Links",
     openAccounts: "Accounts & Roles",
     openAudit: "Open Audit Trail",
@@ -78,7 +98,7 @@ const ADMIN_TEXT = {
     auditSubtitle:
       "Read-only, PHI-redacted immutable ledger enforced by FR-SYS:audit:view (Asia/Kolkata IST).",
     auditSearchPlaceholder: "Search actor, action, module, or resource...",
-    allModules: "All modules",
+    allModules: "All hospital areas",
     allOutcomes: "All outcomes",
     refresh: "Refresh",
     loadingAudit: "Loading audit events...",
@@ -86,7 +106,7 @@ const ADMIN_TEXT = {
     emptyAuditDesc: "Clear or adjust filters to inspect recorded security and operational events.",
     colTime: "Date & Time (IST)",
     colActor: "Actor & Role",
-    colModule: "Module",
+    colModule: "Hospital area",
     colAction: "Action",
     colResource: "Resource",
     colOutcome: "Outcome",
@@ -97,9 +117,10 @@ const ADMIN_TEXT = {
     depts: "విభాగాలు",
     services: "సేవల జాబితా",
     tariffs: "సక్రియ టారిఫ్‌లు",
-    roles: "IAM పాత్రలు",
-    perms: "IAM అనుమతులు",
+    roles: "పాత్రలు",
+    perms: "అనుమతులు",
     auditTotal: "నమోదైన ఆడిట్ సంఘటనలు",
+    viewDetails: "వివరాలు చూడండి",
     quickActions: "త్వరిత నిర్వహణ లింకులు",
     openAccounts: "ఖాతాలు & పాత్రలు",
     openAudit: "ఆడిట్ లాగ్ చూడండి",
@@ -123,6 +144,20 @@ const ADMIN_TEXT = {
     prev: "మునుపటి",
     next: "తర్వాత",
   },
+  hi: {
+    depts: "विभाग", services: "सेवा सूची", tariffs: "सक्रिय शुल्क", roles: "भूमिकाएँ", perms: "अनुमतियाँ", auditTotal: "दर्ज ऑडिट घटनाएँ", viewDetails: "विवरण देखें",
+    quickActions: "त्वरित प्रशासन लिंक", openAccounts: "खाते और भूमिकाएँ", openAudit: "ऑडिट लॉग खोलें", openConfig: "मुख्य सेटिंग्स",
+    auditTitle: "ऑडिट ट्रेल", auditSubtitle: "सुरक्षित और अपरिवर्तनीय ऑडिट रिकॉर्ड (IST).", auditSearchPlaceholder: "उपयोगकर्ता, कार्रवाई या क्षेत्र खोजें...",
+    allModules: "सभी अस्पताल क्षेत्र", allOutcomes: "सभी परिणाम", refresh: "रीफ़्रेश", loadingAudit: "ऑडिट घटनाएँ लोड हो रही हैं...",
+    emptyAuditTitle: "कोई ऑडिट घटना नहीं मिली", emptyAuditDesc: "रिकॉर्ड देखने के लिए फ़िल्टर बदलें.", colTime: "तारीख और समय (IST)", colActor: "उपयोगकर्ता और भूमिका", colModule: "अस्पताल क्षेत्र", colAction: "कार्रवाई", colResource: "संसाधन", colOutcome: "परिणाम", prev: "पिछला", next: "अगला",
+  },
+  ur: {
+    depts: "شعبے", services: "خدمات کا کیٹلاگ", tariffs: "فعال نرخ", roles: "کردار", perms: "اجازتیں", auditTotal: "درج شدہ آڈٹ واقعات", viewDetails: "تفصیلات دیکھیں",
+    quickActions: "فوری انتظامی لنکس", openAccounts: "اکاؤنٹس اور کردار", openAudit: "آڈٹ لاگ کھولیں", openConfig: "مرکزی ترتیبات",
+    auditTitle: "آڈٹ ٹریل", auditSubtitle: "محفوظ اور ناقابلِ تبدیلی آڈٹ ریکارڈ (IST).", auditSearchPlaceholder: "صارف، کارروائی یا شعبہ تلاش کریں...",
+    allModules: "ہسپتال کے تمام شعبے", allOutcomes: "تمام نتائج", refresh: "ریفریش", loadingAudit: "آڈٹ واقعات لوڈ ہو رہے ہیں...",
+    emptyAuditTitle: "کوئی آڈٹ واقعہ نہیں ملا", emptyAuditDesc: "ریکارڈ دیکھنے کے لیے فلٹر تبدیل کریں۔", colTime: "تاریخ اور وقت (IST)", colActor: "صارف اور کردار", colModule: "ہسپتال شعبہ", colAction: "کارروائی", colResource: "وسیلہ", colOutcome: "نتیجہ", prev: "پچھلا", next: "اگلا",
+  },
 };
 
 export function AdministrationWorkspace({
@@ -137,7 +172,8 @@ export function AdministrationWorkspace({
   onNavigateTab?: (tab: string) => void;
 }) {
   const { language: ctxLang } = useI18n();
-  const lang = language ?? ctxLang;
+  const { lang: preferenceLang } = usePreferences();
+  const lang = (["en", "te", "hi", "ur"][preferenceLang] ?? language ?? ctxLang) as DashboardLanguage;
   const t = ADMIN_TEXT[lang];
   const [configSection, setConfigSection] = useState<ConfigSection>("departments");
   const [loading, setLoading] = useState(true);
@@ -150,6 +186,7 @@ export function AdministrationWorkspace({
   const [tariffs, setTariffs] = useState<AdminTariff[]>([]);
   const [sequences, setSequences] = useState<AdminDocumentSequence[]>([]);
   const [roles, setRoles] = useState<IamRoleCatalogItem[]>([]);
+  const [iamUsers, setIamUsers] = useState<IamUserSummary[]>([]);
   const [permissions, setPermissions] = useState<IamPermissionCatalogItem[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEventItem[]>([]);
   const [auditCount, setAuditCount] = useState<number | null>(null);
@@ -227,6 +264,7 @@ export function AdministrationWorkspace({
       setSequences(seqs);
       setRoles(roleList);
       setPermissions(permList);
+      void listIamUsers().then(setIamUsers).catch(() => setIamUsers([]));
       if (!newTariffSvcId && svcs.length > 0) {
         setNewTariffSvcId(svcs[0].id);
       }
@@ -512,32 +550,20 @@ export function AdministrationWorkspace({
             <LoadingState message="Loading administration master registers..." />
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.depts}</p>
-                <p className="text-2xl font-bold">{departments.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.services}</p>
-                <p className="text-2xl font-bold">{services.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.tariffs}</p>
-                <p className="text-2xl font-bold">
-                  {tariffs.filter((item) => item.is_active).length}
-                </p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.roles}</p>
-                <p className="text-2xl font-bold">{roles.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.perms}</p>
-                <p className="text-2xl font-bold">{permissions.length}</p>
-              </Card>
-              <Card className="space-y-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{t.auditTotal}</p>
-                <p className="text-2xl font-bold">{auditCount !== null ? auditCount : "—"}</p>
-              </Card>
+              {[
+                { label: t.depts, value: departments.length, tab: "Configuration", section: "departments" as ConfigSection },
+                { label: t.services, value: services.length, tab: "Configuration", section: "service-catalog" as ConfigSection },
+                { label: t.tariffs, value: tariffs.filter((item) => item.is_active).length, tab: "Configuration", section: "tariffs" as ConfigSection },
+                { label: t.roles, value: roles.length, tab: "Accounts" },
+                { label: t.perms, value: permissions.length, tab: "Accounts" },
+                { label: t.auditTotal, value: auditCount !== null ? auditCount : "—", tab: "Audit" },
+              ].map((metric) => (
+                <button key={metric.label} type="button" onClick={() => { if (metric.section) setConfigSection(metric.section); onNavigateTab?.(metric.tab); }} className="rounded-xl border border-line bg-surface p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <p className="text-xs uppercase tracking-wide text-muted">{metric.label}</p>
+                  <p className="mt-1 text-2xl font-bold text-ink">{metric.value}</p>
+                  <span className="mt-2 block text-xs text-primary">{t.viewDetails} →</span>
+                </button>
+              ))}
             </div>
           )}
 
@@ -583,14 +609,14 @@ export function AdministrationWorkspace({
           ) : (
             <>
               <Card className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_260px_auto] lg:items-end">
                   <div>
-                    <h2 className="text-lg font-semibold">Authoritative IAM Roles</h2>
+                    <h2 className="text-lg font-semibold">Roles &amp; access</h2>
                     <p className="text-xs text-muted">
-                      16 baseline NextCare roles enforced by centralized PortalPermission.
+                      Set up the people who can use each part of the hospital workspace.
                     </p>
                   </div>
-                  <div className="w-64">
+                  <div>
                     <SearchInput
                       value={roleSearch}
                       onChange={setRoleSearch}
@@ -625,14 +651,35 @@ export function AdministrationWorkspace({
               </Card>
 
               <Card className="space-y-4">
+                <div>
+                  <h3 className="text-base font-semibold">Account activity</h3>
+                  <p className="text-xs text-muted">Successful application logins recorded by the authentication service.</p>
+                </div>
+                {iamUsers.length === 0 ? (
+                  <EmptyState title="No accounts available" description="Authorized IAM accounts will appear here." />
+                ) : (
+                  <DataTable
+                    columns={[
+                      { key: "account", header: "Account", render: (account) => <span>{account.first_name} {account.last_name}<span className="block text-xs text-muted">{account.username}</span></span> },
+                      { key: "identity", header: "Identity", render: (account) => account.identity_type },
+                      { key: "state", header: "State", render: (account) => <StatusBadge label={account.account_state} tone={account.is_active ? "ok" : "warn"} /> },
+                      { key: "lastLogin", header: "Last successful login (IST)", render: (account) => account.last_login_at ? new Date(account.last_login_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Never" },
+                    ]}
+                    rows={iamUsers}
+                    rowKey={(account) => account.id}
+                  />
+                )}
+              </Card>
+
+              <Card className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-base font-semibold">Module Permission Catalog</h3>
+                  <h3 className="text-base font-semibold">Access permissions</h3>
                   <div className="w-64">
                     <SearchInput
                       value={permModuleFilter}
                       onChange={setPermModuleFilter}
-                      placeholder="Filter module code (e.g. FR-ADM)"
-                      ariaLabel="Filter permissions by module"
+                      placeholder="Filter hospital area"
+                      ariaLabel="Filter permissions by hospital area"
                     />
                   </div>
                 </div>
@@ -685,7 +732,7 @@ export function AdministrationWorkspace({
               ariaLabel={t.auditSearchPlaceholder}
             />
             <select
-              aria-label="Filter module code"
+              aria-label="Filter hospital area"
               value={auditModuleFilter}
               onChange={(e) => {
                 setAuditModuleFilter(e.target.value);
@@ -694,8 +741,8 @@ export function AdministrationWorkspace({
               className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]"
             >
               <option value="" className="bg-canvas text-ink">{t.allModules}</option>
-              {["FR-IAM", "FR-ADM", "FR-PAT", "FR-APT", "FR-QUE", "FR-OPD", "FR-EMR", "FR-RX", "FR-NUR", "FR-BIL", "FR-PAY", "FR-SYS"].map((m) => (
-                <option key={m} value={m} className="bg-canvas text-ink">{m}</option>
+              {AUDIT_AREAS.map((area) => (
+                <option key={area.value} value={area.value} className="bg-canvas text-ink">{area.label}</option>
               ))}
             </select>
             <select
@@ -781,7 +828,10 @@ export function AdministrationWorkspace({
 
       {activeTab === "Configuration" && (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Configuration master tables">
+          <section className="rounded-xl border border-line bg-surface p-3 shadow-sm">
+            <p className="mb-3 text-sm font-semibold text-ink">Hospital setup</p>
+            <p className="mb-3 text-xs text-muted">Choose the information you want to manage.</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5" role="tablist" aria-label="Hospital setup sections">
             {CONFIG_SUBTABS.map((sub) => (
               <Button
                 key={sub.key}
@@ -791,10 +841,11 @@ export function AdministrationWorkspace({
                 variant={configSection === sub.key ? "default" : "secondary"}
                 onClick={() => setConfigSection(sub.key)}
               >
-                {sub.key && (lang === "te" ? sub.teLabel : sub.label)}
+                {sub.key && (lang === "te" ? sub.teLabel : lang === "hi" ? sub.hiLabel : lang === "ur" ? sub.urLabel : sub.label)}
               </Button>
             ))}
           </div>
+          </section>
 
           {loading ? (
             <LoadingState message="Loading master configuration..." />
@@ -804,7 +855,7 @@ export function AdministrationWorkspace({
                 <h2 className="text-base font-semibold mb-3">Create Department</h2>
                 <form
                   onSubmit={(e) => void handleCreateDepartment(e)}
-                  className="grid grid-cols-1 gap-3 md:grid-cols-4 items-end"
+                  className="grid grid-cols-1 gap-4 md:grid-cols-2"
                 >
                   <FormField id="dept-code" label="Code" required>
                     <input
@@ -828,8 +879,8 @@ export function AdministrationWorkspace({
                       className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
                     />
                   </FormField>
-                  <div className="flex flex-col gap-1 text-sm">
-                    <label className="flex items-center gap-2">
+                  <div className="flex flex-wrap gap-4 text-sm md:col-span-2">
+                    <label className="flex items-center gap-2 whitespace-nowrap">
                       <input
                         type="checkbox"
                         checked={newDeptClinical}
@@ -837,7 +888,7 @@ export function AdministrationWorkspace({
                       />
                       Clinical
                     </label>
-                    <label className="flex items-center gap-2">
+                    <label className="flex items-center gap-2 whitespace-nowrap">
                       <input
                         type="checkbox"
                         checked={newDeptAppts}
@@ -846,7 +897,7 @@ export function AdministrationWorkspace({
                       Allows Appointments
                     </label>
                   </div>
-                  <Button type="submit">Add Department</Button>
+                  <div className="md:col-span-2 md:flex md:justify-end"><Button type="submit">Add Department</Button></div>
                 </form>
               </Card>
 

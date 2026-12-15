@@ -1,5 +1,15 @@
 from rest_framework import serializers
 
+from .models import (
+    AccountState,
+    Role,
+    User,
+    UserRole,
+    UserSession,
+    Workspace,
+    WorkspaceGrant,
+)
+
 
 class LoginRequestSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150)
@@ -53,3 +63,217 @@ class PermissionCatalogSerializer(serializers.Serializer):
     resource_code = serializers.CharField(read_only=True)
     action = serializers.CharField(read_only=True)
     description = serializers.CharField(read_only=True)
+
+
+class UserSummarySerializer(serializers.ModelSerializer):
+    """Explicit, credential-free representation for IAM user administration."""
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "username",
+            "email",
+            "phone",
+            "first_name",
+            "last_name",
+            "identity_type",
+            "account_state",
+            "is_active",
+            "last_login_at",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+
+class UserProfilePatchSerializer(serializers.Serializer):
+    """Allow only safe profile fields and existing account-state values."""
+
+    first_name = serializers.CharField(max_length=100, required=False, allow_blank=False)
+    last_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    email = serializers.EmailField(max_length=254, required=False, allow_blank=True, allow_null=True)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True, allow_null=True)
+    account_state = serializers.ChoiceField(
+        choices=tuple(
+            (value, label)
+            for value, label in AccountState.choices
+            if value != AccountState.INVITED
+        ),
+        required=False,
+    )
+
+    def to_internal_value(self, data):
+        allowed = set(self.fields)
+        supplied = set(data) if hasattr(data, "keys") else set()
+        forbidden = supplied - allowed
+        if forbidden:
+            raise serializers.ValidationError(
+                {field: "This field cannot be changed through this API." for field in sorted(forbidden)}
+            )
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("At least one permitted field is required.")
+
+        if "email" in attrs:
+            email = (attrs["email"] or "").strip().lower()
+            attrs["email"] = email or None
+            duplicate = User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)
+            if email and duplicate.exists():
+                raise serializers.ValidationError({"email": "A user with this email already exists."})
+
+        if "phone" in attrs and attrs["phone"] is not None:
+            attrs["phone"] = attrs["phone"].strip()
+
+        return attrs
+
+
+class UserCreateSerializer(serializers.Serializer):
+    """Create an invited, credential-free staff identity; onboarding is separate."""
+
+    username = serializers.CharField(max_length=150, trim_whitespace=True)
+    first_name = serializers.CharField(max_length=100, allow_blank=False)
+    last_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    email = serializers.EmailField(max_length=254, required=False, allow_blank=True, allow_null=True)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True, allow_null=True)
+
+    def to_internal_value(self, data):
+        allowed = set(self.fields)
+        supplied = set(data) if hasattr(data, "keys") else set()
+        forbidden = supplied - allowed
+        if forbidden:
+            raise serializers.ValidationError(
+                {field: "This field cannot be supplied during IAM user creation." for field in sorted(forbidden)}
+            )
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        username = attrs["username"].strip()
+        if not username:
+            raise serializers.ValidationError({"username": "This field may not be blank."})
+        if User.objects.filter(username=username).exists():
+            raise serializers.ValidationError({"username": "A user with this username already exists."})
+        attrs["username"] = username
+
+        if "email" in attrs:
+            email = (attrs["email"] or "").strip().lower()
+            attrs["email"] = email or None
+            if email and User.objects.filter(email__iexact=email).exists():
+                raise serializers.ValidationError({"email": "A user with this email already exists."})
+        if attrs.get("phone") is not None:
+            attrs["phone"] = attrs["phone"].strip()
+        return attrs
+
+
+class UserRoleAssignmentSummarySerializer(serializers.ModelSerializer):
+    role_code = serializers.CharField(source="role.code", read_only=True)
+    role_name = serializers.CharField(source="role.name", read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True, allow_null=True)
+
+    class Meta:
+        model = UserRole
+        fields = (
+            "id",
+            "role",
+            "role_code",
+            "role_name",
+            "department",
+            "department_name",
+            "valid_from",
+            "valid_until",
+            "is_active",
+            "assigned_by",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class UserRoleAssignmentCreateSerializer(serializers.Serializer):
+    role_id = serializers.UUIDField()
+    department_id = serializers.UUIDField(required=False, allow_null=True)
+    valid_from = serializers.DateTimeField()
+    valid_until = serializers.DateTimeField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        role = Role.objects.filter(id=attrs["role_id"], is_active=True).first()
+        if role is None:
+            raise serializers.ValidationError({"role_id": "Active role not found."})
+        attrs["role"] = role
+        if attrs.get("valid_until") and attrs["valid_until"] <= attrs["valid_from"]:
+            raise serializers.ValidationError({"valid_until": "Must be later than valid_from."})
+        if attrs.get("department_id"):
+            from apps.administration.models import Department
+
+            department = Department.objects.filter(id=attrs["department_id"], is_active=True).first()
+            if department is None:
+                raise serializers.ValidationError({"department_id": "Active department not found."})
+            attrs["department"] = department
+        else:
+            attrs["department"] = None
+        return attrs
+
+
+class AdminWorkspaceGrantSummarySerializer(serializers.ModelSerializer):
+    workspace_slug = serializers.CharField(source="workspace.slug", read_only=True)
+    workspace_name = serializers.CharField(source="workspace.name", read_only=True)
+
+    class Meta:
+        model = WorkspaceGrant
+        fields = (
+            "id",
+            "workspace",
+            "workspace_slug",
+            "workspace_name",
+            "valid_from",
+            "valid_until",
+            "approved_by",
+            "revoked_at",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class WorkspaceGrantCreateSerializer(serializers.Serializer):
+    workspace_id = serializers.UUIDField()
+    valid_from = serializers.DateTimeField()
+    valid_until = serializers.DateTimeField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        from .models import Workspace
+
+        workspace = Workspace.objects.filter(id=attrs["workspace_id"], is_enabled=True).first()
+        if workspace is None or not workspace.requires_grant:
+            raise serializers.ValidationError({"workspace_id": "Enabled authenticated workspace not found."})
+        attrs["workspace"] = workspace
+        if attrs.get("valid_until") and attrs["valid_until"] <= attrs["valid_from"]:
+            raise serializers.ValidationError({"valid_until": "Must be later than valid_from."})
+        return attrs
+
+
+class AdminWorkspaceCatalogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Workspace
+        fields = ("id", "portal_index", "slug", "name", "audience", "requires_grant")
+        read_only_fields = fields
+
+
+class UserSessionSummarySerializer(serializers.ModelSerializer):
+    workspace_slug = serializers.CharField(
+        source="active_grant.workspace.slug", read_only=True, allow_null=True
+    )
+
+    class Meta:
+        model = UserSession
+        fields = (
+            "id",
+            "workspace_slug",
+            "auth_strength",
+            "created_at",
+            "last_seen_at",
+            "expires_at",
+            "revoked_at",
+            "revoked_reason",
+        )
+        read_only_fields = fields

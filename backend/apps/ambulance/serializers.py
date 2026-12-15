@@ -122,6 +122,10 @@ class AmbulanceDriverProfileSerializer(serializers.ModelSerializer):
 
 
 class EmergencyTransportRequestSerializer(serializers.ModelSerializer):
+    source_emergency_visit_id = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+    source_emergency_visit = serializers.UUIDField(source="source_emergency_visit_id", read_only=True)
+    source_emergency_visit_id = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+    source_emergency_visit = serializers.UUIDField(read_only=True)
     category_name = serializers.CharField(
         source="required_category.name", read_only=True, default=""
     )
@@ -133,6 +137,10 @@ class EmergencyTransportRequestSerializer(serializers.ModelSerializer):
             "request_number",
             "source",
             "patient",
+            "source_emergency_visit",
+            "source_emergency_visit_id",
+            "source_emergency_visit",
+            "source_emergency_visit_id",
             "patient_name",
             "contact_person",
             "contact_number",
@@ -149,6 +157,7 @@ class EmergencyTransportRequestSerializer(serializers.ModelSerializer):
             "cancelled_at",
             "created_at",
             "updated_at",
+            "source_emergency_visit",
         ]
         read_only_fields = [
             "id",
@@ -159,6 +168,7 @@ class EmergencyTransportRequestSerializer(serializers.ModelSerializer):
             "cancelled_at",
             "created_at",
             "updated_at",
+            "source_emergency_visit",
         ]
 
 
@@ -301,6 +311,7 @@ class PatientTransportRecordSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "transport_number",
+            "handover_confirmed",
             "handover_confirmed_at",
             "created_at",
             "updated_at",

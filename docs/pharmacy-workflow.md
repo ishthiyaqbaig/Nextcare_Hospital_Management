@@ -9,7 +9,8 @@ GET `/api/v1/pharmacy/queue/` requires the pharmacy workspace, R-06 and FR-RX pr
 | FR-RX queue, prescription details and navigation | Implemented |
 | FR-IAM pharmacist access and hospital scope | Implemented |
 | INT-04A availability, mapping and FEFO issue | Requires shared inventory store, medicine mapping, eligible batch lookup, locked issue and movement references |
-| Partial fulfillment, reversals and returns | Require committed inventory issues and authorized reversal and quality-control services |
+| Pharmacy returns | Implemented against committed FR-PHM issue movement IDs through the inventory reversal contract; cumulative quantity, idempotency and batch disposition remain inventory-owned |
+| Dispensing and partial fulfillment | Require finalized-prescription reservation and issue calls, committed dispensation quantities, and approved billing and FR-RX fulfillment feedback contracts |
 | INT-04B billing and FR-RX fulfillment feedback | Require committed dispensation quantities, stable source references and approved pricing and reversal contracts |
 
-There are no pharmacy stock balances, dispensing mutations, charge events or new migrations in this increment. Deployments use existing session authentication and PostgreSQL configuration. FR-PHM remains work in progress.
+There are no Pharmacy-owned stock balances, dispensing mutations, charge events or new migrations in this increment. Returns require a prior committed FR-PHM inventory issue. Deployments use existing session authentication and PostgreSQL configuration. FR-PHM remains work in progress.

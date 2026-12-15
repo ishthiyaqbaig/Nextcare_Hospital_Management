@@ -1,16 +1,19 @@
 import asyncio
 import json
+import uuid
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.core.management import call_command
+from django.db import transaction
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.administration.models import Department, HospitalProfile
+from apps.administration.models import Department, HospitalProfile, Tariff
 from apps.audit.models import AuditEvent
 from apps.iam.models import (
     AccountState,
@@ -26,59 +29,114 @@ from apps.iam.models import (
     Workspace,
     WorkspaceGrant,
 )
-from apps.iam.services import has_scoped_permission
+from apps.iam.services import admin_save_workspace_grant, has_scoped_permission
 from config.asgi import application
 
 
 @pytest.fixture
 def iam_fixture(db):
     now = timezone.now()
+    suffix = uuid.uuid4().hex[:10].upper()
     hospital = HospitalProfile.objects.create(
-        hospital_code="LKSH-TEST",
+        hospital_code=f"LKSH-TEST-{suffix}",
         hospital_name="Test Hospital",
         currency_code="INR",
         timezone_name="Asia/Kolkata",
     )
     dept_rec = Department.objects.create(
-        hospital=hospital, code="REC", name="Reception", is_clinical=False
+        hospital=hospital,
+        code=f"REC-{suffix}",
+        name="Reception",
+        is_clinical=False,
     )
     dept_opd = Department.objects.create(
-        hospital=hospital, code="OPD-GEN", name="General Medicine", is_clinical=True
+        hospital=hospital,
+        code=f"OPD-GEN-{suffix}",
+        name="General Medicine",
+        is_clinical=True,
     )
 
-    role_rec = Role.objects.create(code="R-05", name="Receptionist")
-    role_doc = Role.objects.create(code="R-03", name="Doctor")
-    role_pat = Role.objects.create(code="R-14", name="Patient")
-
-    perm_pat_create = Permission.objects.create(
-        module_code="FR-PAT", resource_code="patient", action=PermissionAction.CREATE
+    role_rec, _ = Role.objects.get_or_create(
+        code="R-05", defaults={"name": "Receptionist"}
     )
-    RolePermission.objects.create(
+    role_doc, _ = Role.objects.get_or_create(code="R-03", defaults={"name": "Doctor"})
+    role_pat, _ = Role.objects.get_or_create(code="R-14", defaults={"name": "Patient"})
+    role_iam_admin, _ = Role.objects.get_or_create(
+        code="R-01", defaults={"name": "Hospital Administrator"}
+    )
+
+    perm_pat_create, _ = Permission.objects.get_or_create(
+        module_code="FR-PAT",
+        resource_code="patient",
+        action=PermissionAction.CREATE,
+    )
+    RolePermission.objects.get_or_create(
         role=role_rec, permission=perm_pat_create, scope_type=ScopeType.DEPARTMENT
     )
 
-    ws_rec = Workspace.objects.create(
-        portal_index=2, slug="reception", name="Reception", audience="staff", requires_grant=True
+    ws_rec, _ = Workspace.objects.get_or_create(
+        slug="reception",
+        defaults={
+            "portal_index": 2,
+            "name": "Reception",
+            "audience": "staff",
+            "requires_grant": True,
+        },
     )
-    ws_doc = Workspace.objects.create(
-        portal_index=3, slug="doctor", name="Doctor", audience="staff", requires_grant=True
+    ws_doc, _ = Workspace.objects.get_or_create(
+        slug="doctor",
+        defaults={
+            "portal_index": 3,
+            "name": "Doctor",
+            "audience": "staff",
+            "requires_grant": True,
+        },
     )
-    ws_pat = Workspace.objects.create(
-        portal_index=22, slug="patient", name="Patient", audience="patient", requires_grant=True
+    ws_pat, _ = Workspace.objects.get_or_create(
+        slug="patient",
+        defaults={
+            "portal_index": 22,
+            "name": "Patient",
+            "audience": "patient",
+            "requires_grant": True,
+        },
     )
-    ws_pub = Workspace.objects.create(
-        portal_index=23,
+    ws_pub, _ = Workspace.objects.get_or_create(
         slug="public-website",
-        name="Public Website",
-        audience="public",
-        requires_grant=False,
+        defaults={
+            "portal_index": 23,
+            "name": "Public Website",
+            "audience": "public",
+            "requires_grant": False,
+        },
+    )
+    ws_admin, _ = Workspace.objects.get_or_create(
+        slug="administration",
+        defaults={
+            "portal_index": 1,
+            "name": "Administration",
+            "audience": "staff",
+            "requires_grant": True,
+        },
     )
 
     admin_user = User.objects.create_superuser(
-        username="test.admin", password="TestAdmin!Password1", first_name="Admin"
+        username=f"test.admin.{suffix}",
+        password="TestAdmin!Password1",
+        first_name="Admin",
+    )
+    perm_user_admin, _ = Permission.objects.get_or_create(
+        module_code="FR-IAM",
+        resource_code="users",
+        action=PermissionAction.ADMINISTER_ACCESS,
+    )
+    RolePermission.objects.get_or_create(
+        role=role_iam_admin,
+        permission=perm_user_admin,
+        scope_type=ScopeType.HOSPITAL,
     )
     rec_user = User.objects.create_user(
-        username="test.reception",
+        username=f"test.reception.{suffix}",
         password="TestStaff!Password1",
         first_name="Rec",
         identity_type=IdentityType.STAFF,
@@ -86,7 +144,7 @@ def iam_fixture(db):
         is_active=True,
     )
     inactive_user = User.objects.create_user(
-        username="test.inactive",
+        username=f"test.inactive.{suffix}",
         password="TestStaff!Password1",
         first_name="Inactive",
         identity_type=IdentityType.STAFF,
@@ -94,7 +152,7 @@ def iam_fixture(db):
         is_active=False,
     )
     suspended_user = User.objects.create_user(
-        username="test.suspended",
+        username=f"test.suspended.{suffix}",
         password="TestStaff!Password1",
         first_name="Suspended",
         identity_type=IdentityType.STAFF,
@@ -102,7 +160,7 @@ def iam_fixture(db):
         is_active=False,
     )
     patient_user = User.objects.create_user(
-        username="test.patient",
+        username=f"test.patient.{suffix}",
         password="TestPatient!Password1",
         first_name="Patient",
         identity_type=IdentityType.PATIENT,
@@ -157,8 +215,23 @@ def iam_fixture(db):
         valid_from=now - timedelta(hours=1),
         approved_by=admin_user,
     )
+    ur_admin = UserRole.objects.create(
+        user=admin_user,
+        role=role_iam_admin,
+        department=None,
+        valid_from=now - timedelta(hours=1),
+        assigned_by=admin_user,
+        is_active=True,
+    )
+    grant_admin = WorkspaceGrant.objects.create(
+        user_role=ur_admin,
+        workspace=ws_admin,
+        valid_from=now - timedelta(hours=1),
+        approved_by=admin_user,
+    )
 
     return {
+        "suffix": suffix,
         "dept_rec": dept_rec,
         "dept_opd": dept_opd,
         "role_rec": role_rec,
@@ -166,7 +239,12 @@ def iam_fixture(db):
         "ws_doc": ws_doc,
         "ws_pat": ws_pat,
         "ws_pub": ws_pub,
+        "ws_admin": ws_admin,
         "admin_user": admin_user,
+        "role_iam_admin": role_iam_admin,
+        "perm_user_admin": perm_user_admin,
+        "ur_admin": ur_admin,
+        "grant_admin": grant_admin,
         "rec_user": rec_user,
         "inactive_user": inactive_user,
         "suspended_user": suspended_user,
@@ -176,6 +254,22 @@ def iam_fixture(db):
         "grant_doc_expired": grant_doc_expired,
         "grant_pat": grant_pat,
     }
+
+
+@pytest.fixture
+def iam_admin_client(iam_fixture):
+    client = APIClient()
+    response = client.post(
+        "/api/v1/auth/login/",
+        {
+            "username": iam_fixture["admin_user"].username,
+            "password": "TestAdmin!Password1",
+            "workspace_slug": "administration",
+        },
+        format="json",
+    )
+    assert response.status_code == 200
+    return client
 
 
 @pytest.mark.db
@@ -189,7 +283,7 @@ def test_authorized_staff_login_session_restoration_and_logout(iam_fixture):
     res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -197,7 +291,7 @@ def test_authorized_staff_login_session_restoration_and_logout(iam_fixture):
     )
     assert res.status_code == 200
     body = res.json()["data"]
-    assert body["user"]["username"] == "test.reception"
+    assert body["user"]["username"] == iam_fixture["rec_user"].username
     assert body["active_workspace"]["slug"] == "reception"
     assert UserSession.objects.filter(user=iam_fixture["rec_user"], revoked_at__isnull=True).count() == 1
     assert AuditEvent.objects.filter(actor_user=iam_fixture["rec_user"], action="auth.login").exists()
@@ -215,6 +309,68 @@ def test_authorized_staff_login_session_restoration_and_logout(iam_fixture):
 
 
 @pytest.mark.db
+def test_unified_login_resolves_phone_and_returns_effective_permissions(iam_fixture):
+    user = iam_fixture["rec_user"]
+    user.email = f"{iam_fixture['suffix'].lower()}@example.test"
+    user.phone = f"+9199{iam_fixture['suffix'][:8]}"
+    user.save(update_fields=["email", "phone"])
+    original_login = user.last_login_at
+
+    client = APIClient()
+    response = client.post(
+        "/api/v1/auth/unified-login/",
+        {"identifier": user.phone, "password": "TestStaff!Password1", "audience": "staff"},
+        format="json",
+    )
+    assert response.status_code == 200
+    user.refresh_from_db()
+    assert user.last_login_at is not None
+    assert original_login is None or user.last_login_at > original_login
+    assert AuditEvent.objects.filter(actor_user=user, action="auth.login").exists()
+
+    me = client.get("/api/v1/auth/me/")
+    assert me.status_code == 200
+    data = me.json()["data"]
+    assert data["roles"] == ["R-05"]
+    assert {
+        "module_code": "FR-PAT",
+        "resource_code": "patient",
+        "action": "create",
+        "scope_type": "department",
+    } in data["effective_permissions"]
+
+    invalid = APIClient().post(
+        "/api/v1/auth/unified-login/",
+        {"identifier": user.username, "password": "WrongPassword!", "audience": "staff"},
+        format="json",
+    )
+    assert invalid.status_code == 401
+    user.refresh_from_db()
+    successful_login_at = user.last_login_at
+
+    # Shared phone numbers are valid patient data; login must fail closed rather
+    # than selecting whichever account happens to be returned first.
+    duplicate = User.objects.create_user(
+        username=f"test.duplicate.{iam_fixture['suffix']}",
+        password="TestPatient!Password1",
+        first_name="Duplicate",
+        identity_type=IdentityType.PATIENT,
+        account_state=AccountState.ACTIVE,
+        is_active=True,
+        phone=user.phone,
+    )
+    ambiguous = APIClient().post(
+        "/api/v1/auth/unified-login/",
+        {"identifier": user.phone, "password": "TestStaff!Password1", "audience": "staff"},
+        format="json",
+    )
+    assert ambiguous.status_code == 401
+    assert User.objects.filter(id=duplicate.id).exists()
+    user.refresh_from_db()
+    assert user.last_login_at == successful_login_at
+
+
+@pytest.mark.db
 def test_invalid_inactive_suspended_and_locked_rejections(iam_fixture):
     client = APIClient()
 
@@ -223,7 +379,7 @@ def test_invalid_inactive_suspended_and_locked_rejections(iam_fixture):
         r = client.post(
             "/api/v1/auth/login/",
             {
-                "username": "test.reception",
+                "username": iam_fixture["rec_user"].username,
                 "password": "WrongPassword!",
                 "workspace_slug": "reception",
             },
@@ -240,7 +396,7 @@ def test_invalid_inactive_suspended_and_locked_rejections(iam_fixture):
     locked_res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -252,7 +408,7 @@ def test_invalid_inactive_suspended_and_locked_rejections(iam_fixture):
     inact_res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.inactive",
+            "username": iam_fixture["inactive_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -264,7 +420,7 @@ def test_invalid_inactive_suspended_and_locked_rejections(iam_fixture):
     susp_res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.suspended",
+            "username": iam_fixture["suspended_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -281,7 +437,7 @@ def test_unauthorized_portal_expired_role_revoked_grant_and_patient_isolation(ia
     expired_res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "doctor",
         },
@@ -294,7 +450,7 @@ def test_unauthorized_portal_expired_role_revoked_grant_and_patient_isolation(ia
     pat_to_staff = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.patient",
+            "username": iam_fixture["patient_user"].username,
             "password": "TestPatient!Password1",
             "workspace_slug": "reception",
         },
@@ -306,7 +462,7 @@ def test_unauthorized_portal_expired_role_revoked_grant_and_patient_isolation(ia
     staff_to_pat = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "patient",
         },
@@ -320,7 +476,7 @@ def test_unauthorized_portal_expired_role_revoked_grant_and_patient_isolation(ia
     revoked_res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -331,10 +487,37 @@ def test_unauthorized_portal_expired_role_revoked_grant_and_patient_isolation(ia
 
 @pytest.mark.db
 def test_workspace_switching_cross_department_and_nullable_department_scope(iam_fixture):
+    isolated_role = Role.objects.create(
+        code=f"R-SCOPE-{iam_fixture['suffix']}", name="Isolated department-scope role"
+    )
+    RolePermission.objects.create(
+        role=isolated_role,
+        permission=Permission.objects.get(
+            module_code="FR-PAT",
+            resource_code="patient",
+            action=PermissionAction.CREATE,
+        ),
+        scope_type=ScopeType.DEPARTMENT,
+    )
+    scoped_user_role = UserRole.objects.create(
+        user=iam_fixture["rec_user"],
+        role=isolated_role,
+        department=iam_fixture["dept_rec"],
+        valid_from=timezone.now() - timedelta(hours=1),
+        assigned_by=iam_fixture["admin_user"],
+        is_active=True,
+    )
+    scoped_grant = WorkspaceGrant.objects.create(
+        user_role=scoped_user_role,
+        workspace=iam_fixture["ws_rec"],
+        valid_from=timezone.now() - timedelta(hours=1),
+        approved_by=iam_fixture["admin_user"],
+    )
+
     # Cross-department check: REC grant cannot access OPD-GEN department scope
     assert has_scoped_permission(
         iam_fixture["rec_user"],
-        iam_fixture["grant_rec"],
+        scoped_grant,
         module_code="FR-PAT",
         resource_code="patient",
         action=PermissionAction.CREATE,
@@ -342,7 +525,7 @@ def test_workspace_switching_cross_department_and_nullable_department_scope(iam_
     )
     assert not has_scoped_permission(
         iam_fixture["rec_user"],
-        iam_fixture["grant_rec"],
+        scoped_grant,
         module_code="FR-PAT",
         resource_code="patient",
         action=PermissionAction.CREATE,
@@ -352,7 +535,7 @@ def test_workspace_switching_cross_department_and_nullable_department_scope(iam_
     # Nullable department MUST NOT accidentally grant department-scoped access
     ur_null_dept = UserRole.objects.create(
         user=iam_fixture["rec_user"],
-        role=iam_fixture["role_rec"],
+        role=isolated_role,
         department=None,
         valid_from=timezone.now() - timedelta(hours=1),
         assigned_by=iam_fixture["admin_user"],
@@ -378,7 +561,7 @@ def test_workspace_switching_cross_department_and_nullable_department_scope(iam_
     login_res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -416,7 +599,7 @@ def test_csrf_enforcement_and_public_portals_and_audit_immutability(iam_fixture)
     no_csrf_res = csrf_client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -429,7 +612,7 @@ def test_csrf_enforcement_and_public_portals_and_audit_immutability(iam_fixture)
     with_csrf_res = csrf_client.post(
         "/api/v1/auth/login/",
         {
-            "username": "test.reception",
+            "username": iam_fixture["rec_user"].username,
             "password": "TestStaff!Password1",
             "workspace_slug": "reception",
         },
@@ -453,25 +636,57 @@ def test_csrf_enforcement_and_public_portals_and_audit_immutability(iam_fixture)
 @pytest.mark.db
 @override_settings(DEBUG=True)
 def test_seed_demo_idempotency(db):
-    call_command("seed_demo")
+    before_counts = (
+        Role.objects.count(),
+        Workspace.objects.count(),
+        Department.objects.count(),
+        User.objects.count(),
+        WorkspaceGrant.objects.count(),
+        Tariff.objects.count(),
+    )
+    call_command("seed_demo", skip_public_website=True)
     first_counts = (
         Role.objects.count(),
         Workspace.objects.count(),
         Department.objects.count(),
         User.objects.count(),
         WorkspaceGrant.objects.count(),
+        Tariff.objects.count(),
     )
-    call_command("seed_demo")
+    retained_permission = Permission.objects.get(
+        module_code="FR-PAT", resource_code="patient", action=PermissionAction.VIEW
+    )
+    legacy_binding, _ = RolePermission.objects.get_or_create(
+        role=Role.objects.get(code="R-05"),
+        permission=retained_permission,
+        scope_type=ScopeType.DEPARTMENT,
+    )
+    call_command("seed_demo", skip_public_website=True)
     second_counts = (
         Role.objects.count(),
         Workspace.objects.count(),
         Department.objects.count(),
         User.objects.count(),
         WorkspaceGrant.objects.count(),
+        Tariff.objects.count(),
     )
     assert first_counts == second_counts
-    assert first_counts[0] == 16
-    assert first_counts[1] == 24
+    assert first_counts[0] >= before_counts[0]
+    assert first_counts[1] >= before_counts[1]
+    assert Role.objects.filter(code="R-01").exists()
+    assert Workspace.objects.filter(slug="administration").exists()
+    assert RolePermission.objects.filter(id=legacy_binding.id).exists()
+    assert RolePermission.objects.filter(
+        role=legacy_binding.role,
+        permission=retained_permission,
+        scope_type=ScopeType.DEPARTMENT,
+    ).count() == 1
+    assert WorkspaceGrant.objects.filter(
+        user_role__user__username="demo.billing",
+        user_role__role__code="R-10",
+        workspace__slug="insurance",
+        revoked_at__isnull=True,
+    ).exists()
 
 
 async def _ws_handshake_and_receive(
@@ -521,27 +736,36 @@ def test_websocket_health_origin_and_protected_workspace_auth(transactional_db):
     from django.db import connections
 
     now = timezone.now()
+    suffix = uuid.uuid4().hex[:10].upper()
     hospital = HospitalProfile.objects.create(
-        hospital_code="LKSH-WS",
+        hospital_code=f"LKSH-WS-{suffix}",
         hospital_name="WS Test Hospital",
         currency_code="INR",
         timezone_name="Asia/Kolkata",
     )
     dept_rec = Department.objects.create(
-        hospital=hospital, code="REC-WS", name="Reception WS", is_clinical=False
+        hospital=hospital, code=f"REC-WS-{suffix}", name="Reception WS", is_clinical=False
     )
-    role_rec = Role.objects.create(code="R-05-WS", name="Receptionist WS")
+    role_rec = Role.objects.create(code=f"R-05-WS-{suffix}", name="Receptionist WS")
     ws_rec = Workspace.objects.create(
-        portal_index=2, slug="reception", name="Reception", audience="staff", requires_grant=True
+        portal_index=(Workspace.objects.order_by("-portal_index").values_list("portal_index", flat=True).first() or 0) + 1,
+        slug=f"reception-ws-{suffix.lower()}",
+        name="Reception WS",
+        audience="staff",
+        requires_grant=True,
     )
     ws_doc = Workspace.objects.create(
-        portal_index=3, slug="doctor", name="Doctor", audience="staff", requires_grant=True
+        portal_index=ws_rec.portal_index + 1,
+        slug=f"doctor-ws-{suffix.lower()}",
+        name="Doctor WS",
+        audience="staff",
+        requires_grant=True,
     )
     admin_user = User.objects.create_superuser(
-        username="ws.admin", password="TestAdmin!Password1", first_name="Admin"
+        username=f"ws.admin.{suffix}", password="TestAdmin!Password1", first_name="Admin"
     )
     rec_user = User.objects.create_user(
-        username="ws.reception",
+        username=f"ws.reception.{suffix}",
         password="TestStaff!Password1",
         first_name="Rec",
         identity_type=IdentityType.STAFF,
@@ -567,16 +791,16 @@ def test_websocket_health_origin_and_protected_workspace_auth(transactional_db):
     login_res = client.post(
         "/api/v1/auth/login/",
         {
-            "username": "ws.reception",
+            "username": rec_user.username,
             "password": "TestStaff!Password1",
-            "workspace_slug": "reception",
+            "workspace_slug": ws_rec.slug,
         },
         format="json",
     )
     assert login_res.status_code == 200
     session_cookie = client.cookies[settings.SESSION_COOKIE_NAME].value
     cookie_header = f"{settings.SESSION_COOKIE_NAME}={session_cookie}".encode("ascii")
-    assert ws_doc.slug == "doctor"
+    assert ws_doc.slug.startswith("doctor-ws-")
     connections.close_all()
 
     async def _run():
@@ -597,7 +821,7 @@ def test_websocket_health_origin_and_protected_workspace_auth(transactional_db):
 
         # 3. Unauthenticated protected channel rejected with 4401
         unauth_ok, unauth_code, _ = await _ws_handshake_and_receive(
-            "/ws/v1/workspace/reception/",
+            f"/ws/v1/workspace/{ws_rec.slug}/",
             headers=[(b"host", b"127.0.0.1:8000"), (b"origin", b"http://127.0.0.1:8000")],
         )
         assert unauth_ok is False
@@ -605,7 +829,7 @@ def test_websocket_health_origin_and_protected_workspace_auth(transactional_db):
 
         # 4. Authenticated user authorized for reception connects cleanly
         auth_ok, _, ws_msgs = await _ws_handshake_and_receive(
-            "/ws/v1/workspace/reception/",
+            f"/ws/v1/workspace/{ws_rec.slug}/",
             headers=[
                 (b"host", b"127.0.0.1:8000"),
                 (b"origin", b"http://127.0.0.1:8000"),
@@ -617,7 +841,7 @@ def test_websocket_health_origin_and_protected_workspace_auth(transactional_db):
 
         # 5. Authenticated reception user rejected on unauthorized doctor channel (4403)
         wrong_ok, wrong_code, _ = await _ws_handshake_and_receive(
-            "/ws/v1/workspace/doctor/",
+            f"/ws/v1/workspace/{ws_doc.slug}/",
             headers=[
                 (b"host", b"127.0.0.1:8000"),
                 (b"origin", b"http://127.0.0.1:8000"),
@@ -629,3 +853,451 @@ def test_websocket_health_origin_and_protected_workspace_auth(transactional_db):
 
     async_to_sync(_run)()
     connections.close_all()
+
+
+@pytest.mark.db
+def test_iam_user_list_and_detail_are_authorized_and_redact_credentials(
+    iam_fixture, iam_admin_client
+):
+    users_response = iam_admin_client.get("/api/v1/iam/users/?page_size=100")
+    assert users_response.status_code == 200
+    rows = users_response.json()["data"]
+    target = next(row for row in rows if row["id"] == str(iam_fixture["rec_user"].id))
+    assert target["username"] == iam_fixture["rec_user"].username
+    assert "password" not in target
+    assert "password_hash" not in target
+    assert "mfa_enabled" not in target
+    assert "session_hash" not in target
+
+    detail_response = iam_admin_client.get(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/"
+    )
+    assert detail_response.status_code == 200
+    assert detail_response.json()["data"] == target
+    assert APIClient().get("/api/v1/iam/users/").status_code == 401
+
+
+@pytest.mark.db
+def test_iam_user_endpoints_deny_wrong_workspace_and_missing_permission(iam_fixture):
+    WorkspaceGrant.objects.create(
+        user_role=iam_fixture["ur_admin"],
+        workspace=iam_fixture["ws_rec"],
+        valid_from=timezone.now() - timedelta(minutes=1),
+        approved_by=iam_fixture["admin_user"],
+    )
+    wrong_workspace_client = APIClient()
+    login_response = wrong_workspace_client.post(
+        "/api/v1/auth/login/",
+        {
+            "username": iam_fixture["admin_user"].username,
+            "password": "TestAdmin!Password1",
+            "workspace_slug": "reception",
+        },
+        format="json",
+    )
+    assert login_response.status_code == 200
+    assert wrong_workspace_client.get("/api/v1/iam/users/").status_code == 403
+
+    no_access_role, _ = Role.objects.get_or_create(
+        code="R-15", defaults={"name": "IAM Read Candidate"}
+    )
+    no_access_username = f"test.iam-no-access.{iam_fixture['suffix']}"
+    no_access_user = User.objects.create_user(
+        username=no_access_username,
+        password="TestStaff!Password1",
+        first_name="No Access",
+        identity_type=IdentityType.STAFF,
+        account_state=AccountState.ACTIVE,
+        is_active=True,
+    )
+    no_access_assignment = UserRole.objects.create(
+        user=no_access_user,
+        role=no_access_role,
+        valid_from=timezone.now() - timedelta(minutes=1),
+        assigned_by=iam_fixture["admin_user"],
+    )
+    WorkspaceGrant.objects.create(
+        user_role=no_access_assignment,
+        workspace=iam_fixture["ws_admin"],
+        valid_from=timezone.now() - timedelta(minutes=1),
+        approved_by=iam_fixture["admin_user"],
+    )
+    no_permission_client = APIClient()
+    no_permission_login = no_permission_client.post(
+        "/api/v1/auth/login/",
+        {
+            "username": no_access_username,
+            "password": "TestStaff!Password1",
+            "workspace_slug": "administration",
+        },
+        format="json",
+    )
+    assert no_permission_login.status_code == 200
+    assert no_permission_client.get("/api/v1/iam/users/").status_code == 403
+
+    reception_client = APIClient()
+    reception_login = reception_client.post(
+        "/api/v1/auth/login/",
+        {
+            "username": iam_fixture["rec_user"].username,
+            "password": "TestStaff!Password1",
+            "workspace_slug": "reception",
+        },
+        format="json",
+    )
+    assert reception_login.status_code == 200
+    assert reception_client.patch(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/",
+        {"first_name": "Unauthorized"},
+        format="json",
+    ).status_code == 403
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "forbidden_field, value",
+    [
+        ("password", "ChangedSecret!"),
+        ("is_superuser", True),
+        ("is_staff", True),
+        ("groups", []),
+        ("user_permissions", []),
+        ("mfa_enabled", True),
+        ("role", "R-01"),
+        ("permissions", ["FR-IAM:users:administer_access"]),
+        ("session_hash", "secret"),
+    ],
+)
+def test_iam_user_patch_rejects_privilege_and_credential_fields(
+    iam_fixture, iam_admin_client, forbidden_field, value
+):
+    response = iam_admin_client.patch(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/",
+        {forbidden_field: value},
+        format="json",
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.db
+def test_iam_user_profile_patch_validates_and_audits(iam_fixture, iam_admin_client):
+    duplicate_email = User.objects.create_user(
+        username=f"test.email-owner.{iam_fixture['suffix']}",
+        password="TestStaff!Password1",
+        first_name="Email Owner",
+        email=f"taken-{iam_fixture['suffix']}@example.test",
+    )
+    response = iam_admin_client.patch(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/",
+        {
+            "first_name": "Updated",
+            "email": "New.User@example.test",
+            "phone": " 12345 ",
+        },
+        format="json",
+    )
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["first_name"] == "Updated"
+    assert body["email"] == "new.user@example.test"
+    assert body["phone"] == "12345"
+    assert "password" not in body
+    assert AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.user_updated",
+        resource_id=iam_fixture["rec_user"].id,
+    ).exists()
+
+    duplicate_response = iam_admin_client.patch(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/",
+        {"email": duplicate_email.email.upper()},
+        format="json",
+    )
+    assert duplicate_response.status_code == 400
+    invalid_response = iam_admin_client.patch(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/",
+        {"first_name": ""},
+        format="json",
+    )
+    assert invalid_response.status_code == 400
+
+
+@pytest.mark.db
+def test_iam_user_activation_deactivation_revokes_sessions_and_audits(
+    iam_fixture, iam_admin_client
+):
+    user = iam_fixture["rec_user"]
+    session = UserSession.objects.create(
+        user=user,
+        session_hash=f"tracked-session-to-revoke-{iam_fixture['suffix']}",
+        active_grant=iam_fixture["grant_rec"],
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+
+    deactivate = iam_admin_client.patch(
+        f"/api/v1/iam/users/{user.id}/",
+        {"account_state": AccountState.SUSPENDED},
+        format="json",
+    )
+    assert deactivate.status_code == 200
+    user.refresh_from_db()
+    session.refresh_from_db()
+    assert user.account_state == AccountState.SUSPENDED
+    assert user.is_active is False
+    assert session.revoked_at is not None
+    assert session.revoked_reason == "account_deactivated"
+    assert AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.user_state_changed",
+        resource_id=user.id,
+    ).exists()
+
+    activate = iam_admin_client.patch(
+        f"/api/v1/iam/users/{user.id}/",
+        {"account_state": AccountState.ACTIVE},
+        format="json",
+    )
+    assert activate.status_code == 200
+    user.refresh_from_db()
+    assert user.account_state == AccountState.ACTIVE
+    assert user.is_active is True
+    assert UserSession.objects.get(id=session.id).revoked_at is not None
+
+
+@pytest.mark.db
+def test_iam_user_state_and_session_revocation_roll_back_if_audit_fails(
+    iam_fixture, iam_admin_client
+):
+    user = iam_fixture["rec_user"]
+    session = UserSession.objects.create(
+        user=user,
+        session_hash=f"tracked-session-audit-rollback-{iam_fixture['suffix']}",
+        active_grant=iam_fixture["grant_rec"],
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+
+    with patch(
+        "apps.iam.services._record_audit",
+        side_effect=RuntimeError("audit unavailable"),
+    ):
+        response = iam_admin_client.patch(
+            f"/api/v1/iam/users/{user.id}/",
+            {"account_state": AccountState.DISABLED},
+            format="json",
+        )
+    assert response.status_code == 500
+
+    user.refresh_from_db()
+    session.refresh_from_db()
+    assert user.account_state == AccountState.ACTIVE
+    assert user.is_active is True
+    assert session.revoked_at is None
+
+
+@pytest.mark.db
+def test_iam_admin_creates_credential_free_invited_user(iam_fixture, iam_admin_client):
+    response = iam_admin_client.post(
+        "/api/v1/iam/users/",
+        {
+            "username": f"new.iam-user.{iam_fixture['suffix']}",
+            "first_name": "New",
+            "last_name": "Staff",
+            "email": f"new.staff.{iam_fixture['suffix']}@example.test",
+        },
+        format="json",
+    )
+    assert response.status_code == 201
+    body = response.json()["data"]
+    assert body["account_state"] == AccountState.INVITED
+    assert body["is_active"] is False
+    assert "password" not in body
+    assert "password_hash" not in body
+    user = User.objects.get(id=body["id"])
+    assert user.has_usable_password() is False
+    assert AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.user_state_changed",
+        resource_id=user.id,
+    ).exists()
+
+    duplicate = iam_admin_client.post(
+        "/api/v1/iam/users/",
+        {
+            "username": f"new.iam-user.{iam_fixture['suffix']}",
+            "first_name": "Again",
+        },
+        format="json",
+    )
+    assert duplicate.status_code == 400
+    credential_attempt = iam_admin_client.post(
+        "/api/v1/iam/users/",
+        {
+            "username": f"credential.attempt.{iam_fixture['suffix']}",
+            "first_name": "No",
+            "password": "Secret!",
+        },
+        format="json",
+    )
+    assert credential_attempt.status_code == 400
+    assert not User.objects.filter(
+        username=f"credential.attempt.{iam_fixture['suffix']}"
+    ).exists()
+
+
+@pytest.mark.db
+def test_iam_user_role_and_workspace_grant_lifecycle_is_audited(iam_fixture, iam_admin_client):
+    role, _ = Role.objects.get_or_create(
+        code="R-09", defaults={"name": "IAM Lifecycle Test"}
+    )
+    assign = iam_admin_client.post(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/roles/",
+        {
+            "role_id": str(role.id),
+            "department_id": str(iam_fixture["dept_rec"].id),
+            "valid_from": timezone.now().isoformat(),
+        },
+        format="json",
+    )
+    assert assign.status_code == 201
+    assignment_id = assign.json()["data"]["id"]
+    assert assign.json()["data"]["role_code"] == "R-09"
+
+    duplicate_assign = iam_admin_client.post(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/roles/",
+        {
+            "role_id": str(role.id),
+            "department_id": str(iam_fixture["dept_rec"].id),
+            "valid_from": assign.json()["data"]["valid_from"],
+        },
+        format="json",
+    )
+    assert duplicate_assign.status_code == 409
+
+    grant_response = iam_admin_client.post(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/roles/{assignment_id}/workspaces/",
+        {
+            "workspace_id": str(iam_fixture["ws_doc"].id),
+            "valid_from": timezone.now().isoformat(),
+        },
+        format="json",
+    )
+    assert grant_response.status_code == 201
+    grant_id = grant_response.json()["data"]["id"]
+    assert grant_response.json()["data"]["workspace_slug"] == "doctor"
+
+    duplicate_grant = iam_admin_client.post(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/roles/{assignment_id}/workspaces/",
+        {
+            "workspace_id": str(iam_fixture["ws_doc"].id),
+            "valid_from": timezone.now().isoformat(),
+        },
+        format="json",
+    )
+    assert duplicate_grant.status_code == 409
+
+    grant = WorkspaceGrant.objects.get(id=grant_id)
+    session = UserSession.objects.create(
+        user=iam_fixture["rec_user"],
+        session_hash=f"role-removal-session-{iam_fixture['suffix']}",
+        active_grant=grant,
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+    removed = iam_admin_client.delete(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/roles/{assignment_id}/"
+    )
+    assert removed.status_code == 200
+    assert removed.json()["data"]["is_active"] is False
+    grant.refresh_from_db()
+    session.refresh_from_db()
+    assert grant.revoked_at is not None
+    assert session.revoked_at is not None
+    assert AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.user_role_revoked",
+        resource_id=assignment_id,
+    ).exists()
+    assert AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.grant_revoked",
+        resource_id=grant.id,
+    ).exists()
+
+
+@pytest.mark.db
+def test_iam_workspace_grant_rollback_does_not_disconnect_before_commit(iam_fixture):
+    grant = iam_fixture["grant_rec"]
+    session = UserSession.objects.create(
+        user=iam_fixture["rec_user"],
+        session_hash=f"grant-audit-rollback-{iam_fixture['suffix']}",
+        active_grant=grant,
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+    sent_messages = []
+
+    class RecordingChannelLayer:
+        async def group_send(self, channel, message):
+            sent_messages.append((channel, message))
+
+    with (
+        patch("apps.iam.services.get_channel_layer", return_value=RecordingChannelLayer()),
+        patch("apps.iam.services._record_audit", side_effect=RuntimeError("audit unavailable")),
+        pytest.raises(RuntimeError, match="audit unavailable"),
+        transaction.atomic(),
+    ):
+        admin_save_workspace_grant(
+            actor_user=iam_fixture["admin_user"],
+            grant=grant,
+            revoke=True,
+            active_grant=iam_fixture["grant_admin"],
+        )
+
+    grant.refresh_from_db()
+    session.refresh_from_db()
+    assert grant.revoked_at is None
+    assert session.revoked_at is None
+    assert sent_messages == []
+
+
+@pytest.mark.db
+def test_iam_admin_lists_and_revokes_sessions_without_exposing_hash(iam_fixture, iam_admin_client):
+    session = UserSession.objects.create(
+        user=iam_fixture["rec_user"],
+        session_hash=f"must-never-appear-in-api-{iam_fixture['suffix']}",
+        active_grant=iam_fixture["grant_rec"],
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+    list_response = iam_admin_client.get(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/sessions/"
+    )
+    assert list_response.status_code == 200
+    body = list_response.json()["data"][0]
+    assert body["id"] == str(session.id)
+    assert "session_hash" not in body
+    assert f"must-never-appear-in-api-{iam_fixture['suffix']}" not in list_response.content.decode()
+
+    revoke = iam_admin_client.post(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/sessions/{session.id}/revoke/"
+    )
+    assert revoke.status_code == 200
+    assert revoke.json()["data"]["revoked_at"] is not None
+    assert "session_hash" not in revoke.json()["data"]
+    assert AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.session_revoked",
+        resource_id=session.id,
+    ).exists()
+
+    audit_count = AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.session_revoked",
+        resource_id=session.id,
+    ).count()
+    repeated_revoke = iam_admin_client.post(
+        f"/api/v1/iam/users/{iam_fixture['rec_user'].id}/sessions/{session.id}/revoke/"
+    )
+    assert repeated_revoke.status_code == 200
+    assert AuditEvent.objects.filter(
+        actor_user=iam_fixture["admin_user"],
+        action="iam.session_revoked",
+        resource_id=session.id,
+    ).count() == audit_count

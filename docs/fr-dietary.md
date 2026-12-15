@@ -1,7 +1,7 @@
 # FR-DIE — Dietary and Kitchen Management
 
-**Project:** NextCare Hospital Management & ERP (LKSH)  
-**Module:** FR-DIE (`apps.dietary` + `frontend/src/features/dietary`)  
+**Project:** NextCare Hospital Management & ERP (LKSH)
+**Module:** FR-DIE (`apps.dietary` + `frontend/src/features/dietary`)
 **Branch:** `feature/dietary-management`
 
 ---

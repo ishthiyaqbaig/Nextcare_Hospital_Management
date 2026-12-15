@@ -5,13 +5,17 @@ from .views import (
     BillingInvoiceCancelView,
     BillingInvoiceDetailView,
     BillingInvoiceFinalizeView,
+    BillingInvoiceHistoryView,
+    BillingInvoiceItemListCreateView,
     BillingInvoiceListCreateView,
     BillingInvoicePdfView,
     BillingReconciliationRejectedListView,
     BillingReconciliationReplayView,
+    OutpatientPayerSelectionView,
 )
 
 urlpatterns = [
+    path("encounters/<uuid:encounter_id>/payer-selection/", OutpatientPayerSelectionView.as_view(), name="billing-outpatient-payer-selection"),
     path("charges/", BillingChargeListCreateView.as_view(), name="billing-charges"),
     path(
         "reconciliation/rejected/",
@@ -28,6 +32,16 @@ urlpatterns = [
         "invoices/<uuid:invoice_id>/",
         BillingInvoiceDetailView.as_view(),
         name="billing-invoice-detail",
+    ),
+    path(
+        "invoices/<uuid:invoice_id>/items/",
+        BillingInvoiceItemListCreateView.as_view(),
+        name="billing-invoice-items",
+    ),
+    path(
+        "invoices/<uuid:invoice_id>/history/",
+        BillingInvoiceHistoryView.as_view(),
+        name="billing-invoice-history",
     ),
     path(
         "invoices/<uuid:invoice_id>/finalize/",

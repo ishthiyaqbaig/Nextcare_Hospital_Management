@@ -249,5 +249,3 @@ class AttendanceReportSerializer(serializers.Serializer):
     end_date = serializers.DateField()
     rows = AttendanceReportRowSerializer(many=True)
     approved_leave_records = ApprovedLeaveReportSerializer(many=True)
-
-

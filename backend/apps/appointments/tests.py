@@ -583,6 +583,25 @@ def test_booking_walk_in_schedule_validation_overlap_and_idempotency():
         event_type="communications.notification_requested.v1",
     ).exists()
 
+    from apps.integration.models import InboxStatus, IntegrationInbox, OutboxStatus
+    from apps.notifications.com_services import consume_in_app_outbox
+    from apps.notifications.models import CommunicationDispatch
+
+    event = IntegrationOutbox.objects.get(
+        aggregate_id=appt_data["id"], event_type="communications.notification_requested.v1"
+    )
+    assert event.status == OutboxStatus.PUBLISHED
+    assert IntegrationInbox.objects.get(
+        consumer_name="FR-COM", event_id=event.event_id
+    ).status == InboxStatus.PROCESSED
+    dispatched = CommunicationDispatch.objects.filter(
+        resource_id=appt_data["id"], event_type="apt.confirmed"
+    )
+    assert dispatched.filter(notification__isnull=False).exists()
+    count = dispatched.count()
+    assert consume_in_app_outbox(event.id) is False
+    assert dispatched.count() == count
+
     # 7. Same-key replay returns 200 without duplicating appointment or audit
     replay_res = client.post(
         "/api/v1/appointments/",
