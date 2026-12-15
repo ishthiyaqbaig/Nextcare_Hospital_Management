@@ -1,6 +1,6 @@
 # System integration audit
 
-**Audit baseline:** `integration/full-stack-44-modules` at `fb3a5f7b3983eb4d82571e7f3f8a52375747d76b` (14 Dec 2026), with this integration increment on local `codex/full-stack-integration`. The public website is approved and frozen; no public-facing source or content is in scope for changes.
+**Audit baseline:** continued from `a3192eac9b3efbb0b92cbc0112f945c34fe9fba1` on local `codex/full-stack-integration`, targeting `integration/full-stack-44-modules` (15 Dec 2026). The public website is approved and frozen; no public-facing source or content is in scope for changes.
 
 ## Requirements and evidence
 
@@ -38,10 +38,12 @@ Detailed screen/action inventory and validation evidence are in `FRONTEND_BACKEN
 
 ## Latest continuation run (15 Dec 2026)
 
-- Frontend regression: **35 files, 146/150 tests passed**. Four existing tests failed in routing text, asynchronous admin loading, and nursing/prescription timeout checks; none targets the newly changed INS/FIN/SYS panels. jsdom also logged its existing unsupported external-navigation messages.
-- Frontend production build: `tsc -b` and Vite passed after the final UI changes. Existing large JavaScript chunk warning remains (1,431.53 kB uncompressed).
-- Backend regression: **429 passed, 0 failed** in 1,630.54s using the previously approved temporary pytest database.
-- Temporary DB cleanup: `test_nextcare_dev` was dropped after pytest; a read-only database-name query confirmed only `nextcare_dev` remains. No application data was written to `nextcare_dev` during this run.
-- E2E credential check: all 16 existing synthetic account identifiers are present, but the stored seed password matches none. The role browser run returned HTTP 401 for the authenticated tests. No account password was reset, no account was created in `nextcare_dev`, and all-role browser acceptance remains **NOT VERIFIED**. The existing API is configured to `nextcare_dev`; the isolated test DB is not exposed through a separate browser API endpoint.
-- Cross-dashboard persistence has backend integration-test coverage, but full 16-role browser persistence remains **NOT VERIFIED**.
-- The frozen public website has no source changes in this continuation.
+- Frontend regression: **35 files, 150/150 tests passed** in 78.05s. Existing jsdom external-navigation notices are non-failing.
+- Role browser acceptance: **16/16 dashboard smoke checks passed**, plus patient-to-OT deep-link denial, using the explicit Playwright API fixture. This confirms role-specific login routing and dashboard rendering; it is not live API/database browser persistence.
+- Authentication/RBAC: synthetic demo accounts R-01 through R-16 were password-rotated only in the approved isolated `test_nextcare_dev` database. Django API client login and `/auth/me/` role/workspace verification passed **16/16**. Generated test password was transient, not printed, stored in reports, or committed.
+- Frontend production build: `tsc -b` and Vite passed. Existing large JavaScript chunk warning remains (1,431.53 kB uncompressed).
+- Backend regression: the unchanged backend suite result was reused: **429 passed, 0 failed** in 1,630.54s. No backend source changed since that run.
+- Temporary DB cleanup: `test_nextcare_dev` was dropped from the existing isolated PostgreSQL container after account verification. A read-only inventory confirmed only `nextcare_dev` and standard `postgres` remain. No writes were made to regular `nextcare_dev`.
+- Browser/database limitation: the existing API publishes only its normal port, configured for `nextcare_dev`; there is no browser-accessible API endpoint for `test_nextcare_dev`. No new service, container, or port binding was created. Live 16-role browser-to-database persistence remains **NOT VERIFIED**.
+- Cross-dashboard persistence: the reused backend regression provides backend integration-test evidence; real role-switched browser read-after-write across departments remains **NOT VERIFIED**. The SRS TC-001–TC-040 set was not run in full.
+- The frozen public website has no source changes in this continuation. MOR remains backend-only; SYS backup history remains read-only; external GOV transmission remains disabled.

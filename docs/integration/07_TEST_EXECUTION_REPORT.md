@@ -14,10 +14,13 @@
 
 | Command / flow | Result |
 |---|---|
-| `npm test -- --run` | **35 files, 146 passed / 4 failed (150 total).** Failures were the existing protected-route login-text expectation, admin empty-state asynchronous wait, and Nursing/Prescription tests exceeding the 5-second timeout. No changed INS/FIN/SYS panel had a dedicated component test. |
+| `npm test -- --run` | **35 files, 150 passed / 0 failed.** Serial Vitest execution avoids the former parallel-only timeout/race failures. jsdom emitted non-failing unsupported-navigation notices. |
+| `npm run test:e2e -- e2e/all-role-acceptance.spec.ts --workers=1` with `NEXTCARE_E2E_ROLE_MOCK=1` | **17 passed**: 16 role-specific login/dashboard smoke checks and patient denial for OT. These use per-page API fixtures and do not claim live browser-to-database acceptance. |
+| Isolated role login verification | Rotated passwords for the 16 synthetic R-01–R-16 accounts only in `test_nextcare_dev`; Django API client login plus `/auth/me/` role/workspace verification **16/16 passed**. Password was generated transiently and not recorded. |
 | `npm run build` | **Passed** (`tsc -b`, Vite build). Existing >500 kB chunk warning remains; largest JS output 1,431.53 kB. |
 | `docker compose -f docker-compose.yml -p nextcare-codex-integration exec -T api-web pytest --ds=config.settings.test --reuse-db --durations=10` | **429 passed, 0 failed** in 1,630.54s. Used the existing PostgreSQL container and temporary `test_nextcare_dev` only. After the run, the temporary DB was dropped; a read-only query verified that only `nextcare_dev` remains. |
-| 16-role Playwright login attempt | **Not accepted:** the 16 existing synthetic identifiers exist, but the stored seed password matched zero of them and authenticated requests returned HTTP 401. No password resets or writes to `nextcare_dev` were made. The stack exposes only its normal API connection to `nextcare_dev`; no temporary test-DB browser API endpoint is available. |
+| 16-role browser acceptance | **16/16 fixture-backed dashboard smoke checks passed**; see limitation above. Live browser login against isolated PostgreSQL was not possible because only the regular API port is exposed, and that API is configured for `nextcare_dev`. |
+| Temporary database cleanup | Dropped `test_nextcare_dev` from the existing isolated PostgreSQL container after synthetic account checks. Read-only inventory: `nextcare_dev`, `postgres`. No regular database writes. |
 | Push and CI | Commit `f7fc828` was pushed as a fast-forward from `6e4ae36` to `integration/full-stack-44-modules`; `git ls-remote` matched `f7fc828`. Hosted CI could not be verified: GitHub CLI is unavailable and the check-runs API endpoint was inaccessible. |
 | Public website | No public website source or content changed. |
 
@@ -45,8 +48,7 @@ The final backend run used the approved temporary test database, which was dropp
 ## Not executed / not claimed
 
 - All TC-001–TC-040 acceptance scenarios from `LAKSHMI KISHORE SUPER SPECIALITY HOSPITAL.docx`; the source is available, but those full scenarios were not run in this increment.
-- Browser sign-in for all 16 roles, or full end-to-end persistence/synchronization for all 43 frontend-scope modules.
-- Authenticated browser acceptance for the 12 newly connected workspaces; the existing isolated API/database services are running, but `NEXTCARE_E2E_*` credentials are not set in this shell and no accounts were reset to manufacture them.
+- Live browser sign-in for all 16 roles against the isolated PostgreSQL test database, or end-to-end persistence/synchronization for all 43 frontend-scope modules. API login and role mapping passed 16/16 separately; browser dashboard checks used fixture responses.
 - Cross-department ICU observation-to-nursing persistence in a real browser/database workflow.
 - External payer, scheme, OTP, email or production-provider flows.
 - Complete 44-module functional integration or release readiness.

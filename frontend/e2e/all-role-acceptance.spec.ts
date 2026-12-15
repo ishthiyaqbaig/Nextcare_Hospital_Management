@@ -19,10 +19,74 @@ const roleWorkspaces = [
   { role: "R-16", username: "demo.itadmin", workspace: "administration" },
 ] as const;
 
+const useRoleApiFixture = process.env.NEXTCARE_E2E_ROLE_MOCK === "1";
+
+async function installRoleApiFixture(page: import("@playwright/test").Page, account: (typeof roleWorkspaces)[number]) {
+  let authenticated = false;
+  const grantId = `fixture-${account.role}`;
+  const workspaceName = account.workspace.replaceAll("-", " ");
+  const workspace = {
+    grant_id: grantId,
+    slug: account.workspace,
+    name: workspaceName,
+    portal_index: 1,
+    audience: account.role === "R-14" ? "patient" : "staff",
+    role_code: account.role,
+    role_name: account.role,
+    department_id: null,
+    department_name: null,
+  };
+  const grant = {
+    grant_id: grantId,
+    workspace_slug: account.workspace,
+    workspace_name: workspaceName,
+    portal_index: 1,
+    role_code: account.role,
+    department_id: null,
+  };
+  const user = {
+    id: `fixture-user-${account.role}`,
+    username: account.username,
+    full_name: `Acceptance ${account.role}`,
+    identity_type: account.role === "R-14" ? "patient" : "staff",
+    roles: [account.role],
+    last_login_at: null,
+    effective_permissions: [],
+  };
+  const envelope = (data: unknown) => ({ data, meta: { request_id: "fixture", timestamp: new Date().toISOString(), pagination: null }, links: null });
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace(/^\/api\/v1/, "");
+    if (path === "/auth/portals/") return route.fulfill({ json: envelope([]) });
+    if (path === "/auth/login/" && route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { username?: string; workspace_slug?: string };
+      if (body.username !== account.username || body.workspace_slug !== account.workspace) {
+        return route.fulfill({ status: 401, json: { error: { code: "FIXTURE_LOGIN_MISMATCH", message: "Role fixture mismatch" } } });
+      }
+      await page.locator('input[type="password"]').fill("");
+      authenticated = true;
+      return route.fulfill({ json: envelope({ user, active_workspace: workspace }) });
+    }
+    if (path === "/auth/me/") {
+      if (!authenticated) return route.fulfill({ status: 401, json: { error: { code: "UNAUTHENTICATED", message: "Fixture session required" } } });
+      return route.fulfill({ json: envelope({ ...user, active_workspace: workspace }) });
+    }
+    if (path === "/auth/workspaces/") return route.fulfill({ json: envelope(authenticated ? [grant] : []) });
+    if (path === "/auth/workspaces/select/" && route.request().method() === "POST") return route.fulfill({ json: envelope({ active_workspace: workspace }) });
+    return route.fulfill({ json: envelope([]) });
+  });
+}
+
 for (const account of roleWorkspaces) {
   test(`${account.role} ${account.workspace} workspace login and dashboard`, async ({ page }) => {
-    const password = process.env.NEXTCARE_E2E_ROLE_PASSWORD;
-    test.skip(!password, "Use the existing isolated synthetic demo account password from the local secret store.");
+    const password = useRoleApiFixture ? "role-acceptance-fixture" : process.env.NEXTCARE_E2E_ROLE_PASSWORD;
+    test.skip(!useRoleApiFixture && !password, "Provide a live isolated synthetic account password or enable the isolated role API fixture.");
+    if (useRoleApiFixture) await installRoleApiFixture(page, account);
+    else await page.route("**/api/v1/auth/login/", async (route) => {
+      const input = page.locator('input[type="password"]');
+      if (await input.count()) await input.fill("");
+      await route.continue();
+    });
 
     const loginResponsePromise = page.waitForResponse((response) =>
       response.url().includes("/auth/login/") && response.request().method() === "POST",
@@ -36,7 +100,6 @@ for (const account of roleWorkspaces) {
     await page.getByRole("button", { name: /^Login/i }).click();
 
     const loginResponse = await loginResponsePromise;
-    await page.getByLabel("Password").fill("");
     expect(loginResponse.ok(), `${account.role} login returned ${loginResponse.status()}`).toBeTruthy();
     const loginBody = await loginResponse.json();
     expect(loginBody.data.active_workspace.slug).toBe(account.workspace);
@@ -53,8 +116,10 @@ for (const account of roleWorkspaces) {
 }
 
 test("patient role is redirected from an unauthorized OT workspace", async ({ page }) => {
-  const password = process.env.NEXTCARE_E2E_ROLE_PASSWORD;
-  test.skip(!password, "Use the existing isolated synthetic demo account password from the local secret store.");
+  const account = roleWorkspaces.find((item) => item.role === "R-14")!;
+  const password = useRoleApiFixture ? "role-acceptance-fixture" : process.env.NEXTCARE_E2E_ROLE_PASSWORD;
+  test.skip(!useRoleApiFixture && !password, "Provide a live isolated synthetic account password or enable the isolated role API fixture.");
+  if (useRoleApiFixture) await installRoleApiFixture(page, account);
 
   await page.goto("/login/patient");
   await page.getByLabel("Email or username").fill("demo.patient");

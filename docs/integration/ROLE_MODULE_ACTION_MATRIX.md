@@ -11,3 +11,7 @@ The route column records the existing module route under its current workspace. 
 The endpoint column inventories declared canonical API paths. An endpoint's presence does not establish that every FRD action is implemented, connected in the frontend, allowed for every role, or safe to enable. Frontend status and workflow gaps are recorded separately from backend route availability.
 
 The source requirements now include the user-supplied consolidated BRD/FRD/SRS and UX requirements. The original module requirements and acceptance tests are in the supplied hospital requirements document; clinical, payer, finance and external-provider policies still require the approvals stated in the source and pending-policy register.
+
+## Acceptance evidence (15 Dec 2026)
+
+The generated matrix remains the source for default role-to-module permissions; no role grant was broadened in this continuation. Frontend regression passed 150/150, 16 role-specific browser dashboard smoke checks passed using explicit API fixtures, and isolated API login plus `/auth/me/` role/workspace checks passed for synthetic accounts R-01 through R-16. This verifies role routing and identity resolution, not live browser persistence or every action in a role cell. Backend regression 429/429 was reused because backend code did not change. See the [frontend/backend acceptance matrix](FRONTEND_BACKEND_INTEGRATION_MATRIX.md) and [remaining blockers](08_REMAINING_BLOCKERS.md).

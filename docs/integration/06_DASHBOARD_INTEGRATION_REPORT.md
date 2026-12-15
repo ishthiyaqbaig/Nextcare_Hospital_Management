@@ -21,4 +21,10 @@ ICU, Insurance, RPT and the 12 workspaces listed above remain partially integrat
 
 The Management portal's top-level Overview, Performance and Reports tabs still render hard-coded preview metrics from `ManagementWorkspace.tsx`; the API-backed RPT module is a separate route and does not replace those tabs yet.
 
-The current tests do not prove all 43 in-scope frontend modules are integrated, all 16 roles have browser coverage, or cross-department downstream synchronization is complete. No dashboard is reported as fully integrated on the basis of rendering or demo data alone.
+## Final acceptance evidence (15 Dec 2026)
+
+- Frontend regression: 35 files, 150/150 tests passed. Production build passed with the existing large-chunk warning.
+- Role acceptance: 16/16 browser dashboard checks and the patient-to-OT denial check passed with explicit per-page API fixtures. Django API login and role/workspace resolution passed 16/16 in the approved temporary PostgreSQL database; the synthetic test passwords were not retained.
+- The temporary test database was removed after verification. No `nextcare_dev` writes occurred. The browser host cannot reach an API instance connected to the isolated test DB; therefore fixture-backed browser rendering and APIClient authentication must not be interpreted as live browser persistence.
+- Backend regression 429/429 is reused because backend code did not change in this continuation. It was run earlier against the same backend revision in the temporary test DB.
+- No dashboard is reported as fully integrated based on rendering or demo data alone. Live role-switched cross-dashboard persistence and the complete TC-001–TC-040 SRS acceptance set remain open.
