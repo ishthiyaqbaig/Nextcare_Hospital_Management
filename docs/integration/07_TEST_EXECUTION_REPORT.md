@@ -3,7 +3,7 @@
 ## Environment
 
 - Worktree: `C:\Users\ishth\.codex\worktrees\full-stack-integration\Nextcare`
-- Branch under development: `codex/full-stack-integration`, targeting `integration/full-stack-44-modules`. OT recovery commit `c64191b017beb206dc62ec386c1d738c356fe149` was pushed and the remote branch was verified at that ref. The GitHub CLI authentication currently reports an invalid token and the GitHub API DNS lookup failed; hosted CI for the final local commit is pending. This increment adds OT PACU completion, monitoring and ward/day-care disposition, Management RPT API sections, and ER/IPD/BED lifecycle actions; focused verification is listed below.
+- Branch under development: `codex/full-stack-integration`, targeting `integration/full-stack-44-modules`. Current local and remote checkpoint before this report update: `c9da34c0a05ea4596ffc709330a2d4f17a518fee`. GitHub CLI authentication for `ishthiyaqbaig` and target branch connectivity were verified on 15 Dec 2026. This continuation restores loopback-only browser access to the isolated API and records live role acceptance; no application source changed.
 - Existing isolated Compose project: `nextcare-codex-integration`; existing `api-web`, PostgreSQL and Redis services reused. The `api-web` image and same service were rebuilt in place; no additional service/container was added.
 - PostgreSQL inventory after verification: `nextcare_dev` and standard `postgres`. A temporary `test_nextcare_dev` was created and removed for pytest. The application `nextcare_dev` had no application tables before repository migrations and was not used for destructive test execution; it is not the user's local `D:\Nextcare` database.
 - Synthetic seeding used `seed_demo --skip-public-website`. Website page and settings tables remain empty. Existing seeded-account passwords are preserved by default; transient E2E credentials were set only for synthetic users inside the isolated database and were not printed or committed.
@@ -19,9 +19,11 @@
 | Isolated role login verification | Rotated passwords for the 16 synthetic R-01–R-16 accounts only in `test_nextcare_dev`; Django API client login plus `/auth/me/` role/workspace verification **16/16 passed**. Password was generated transiently and not recorded. |
 | `npm run build` | **Passed** (`tsc -b`, Vite build). Existing >500 kB chunk warning remains; largest JS output 1,422.96 kB (356.14 kB gzip). |
 | `docker compose -f docker-compose.yml -p nextcare-codex-integration exec -T api-web pytest --ds=config.settings.test --reuse-db --durations=10` | **429 passed, 0 failed** in 1,630.54s. Used the existing PostgreSQL container and temporary `test_nextcare_dev` only. After the run, the temporary DB was dropped; a read-only query verified that only `nextcare_dev` remains. |
-| 16-role browser acceptance | **16/16 fixture-backed dashboard smoke checks passed**; see limitation above. Live browser login against isolated PostgreSQL was not possible because only the regular API port is exposed, and that API is configured for `nextcare_dev`. |
-| Temporary database cleanup | Dropped `test_nextcare_dev` from the existing isolated PostgreSQL container after synthetic account checks. Read-only inventory: `nextcare_dev`, `postgres`. No regular database writes. |
-| Push and CI | Commit `f7fc828` was pushed as a fast-forward from `6e4ae36` to `integration/full-stack-44-modules`; `git ls-remote` matched `f7fc828`. Hosted CI could not be verified: GitHub CLI is unavailable and the check-runs API endpoint was inaccessible. |
+| Live 16-role browser acceptance | **17/17 passed** against the real Vite frontend, temporary Django API process, and isolated `test_nextcare_dev`: all R-01–R-16 login/workspace/role/permission resolutions, plus patient denial for OT. Django reported both configured and connected database as `test_nextcare_dev`. Vite logged non-failing WebSocket proxy resets when pages closed. |
+| Live cross-department persistence | **1/1 passed**: Reception registered a synthetic patient without contact details, discovered an available schedule, booked an appointment, then Doctor authenticated in a separate browser context and read the same patient-linked appointment after page reload. The workflow wrote only to `test_nextcare_dev`; the 16-role permissions were not changed. |
+| Live auth/audit/reporting browser acceptance | **5/5 passed**: unauthenticated route denial; login, workspace restoration and logout; cross-context login timestamp and audit persistence; live Insurance claim/preauthorization reads; Management RPT aggregate access without patient drilldown. |
+| Temporary database cleanup | Dropped `test_nextcare_dev` from the existing PostgreSQL container after live acceptance. Read-only inventory verified only `nextcare_dev` and `postgres` remain. The temporary API process, loopback bridge and exact TEMP artifacts were stopped/removed. The regular `nextcare_dev` received no test writes. |
+| Push and CI | Target branch connectivity and authenticated `gh` access verified before report changes. CI will be checked after the report and live browser test are committed and pushed. |
 | Public website | No public website source or content changed. |
 
 ### Earlier verified results
@@ -48,7 +50,7 @@ The final backend run used the approved temporary test database, which was dropp
 ## Not executed / not claimed
 
 - The complete TC-001–TC-040 scenario set was not executed end to end in browser. See the TC traceability matrix below for backend regression references, the one clinical/governance constraint and items that remain unverified.
-- Live browser sign-in for all 16 roles against an isolated PostgreSQL test database, or end-to-end persistence/synchronization for all frontend modules. API login and role mapping passed 16/16 separately; browser dashboard checks used fixture responses.
+- Remaining live cross-dashboard persistence and synchronization beyond the one Reception→Doctor registration/appointment workflow. All-role browser login is verified live; this does not prove the other module write lifecycles.
 - Cross-department ICU observation-to-nursing persistence in a real browser/database workflow.
 - External payer, scheme, OTP, email or production-provider flows.
 - Complete 44-module functional integration or release readiness.
@@ -59,10 +61,10 @@ The scenario names below are from the hospital requirements document. “Backend
 
 | TC | Scenario | Evidence / status |
 |---|---|---|
-| TC-001 | Register patient without mobile/email and issue unique UHID | Backend coverage: `patients/tests.py::test_registration_optional_phone_email_and_cr02_separation` |
+| TC-001 | Register patient without mobile/email and issue unique UHID | Live cross-department test registered a synthetic patient without phone/email and confirmed the API returned a UHID; backend coverage: `patients/tests.py::test_registration_optional_phone_email_and_cr02_separation`. Unique-UHID behavior is covered by backend regression. |
 | TC-002 | Search existing patient | Patient read/search endpoints and permission tests are in the regression; exact search scenario not browser-run |
 | TC-003 | Detect possible duplicate patient | Backend coverage: `patients/tests.py::test_guardian_explicit_creation_defaults_and_advisory_duplicates` |
-| TC-004 | Appointment availability and booking | Backend coverage: `appointments/tests.py::test_doctor_list_schedule_validation_and_availability` |
+| TC-004 | Appointment availability and booking | Live browser flow selected an available API slot, booked it, then read the patient-linked appointment as the assigned doctor after reload; backend coverage: `appointments/tests.py::test_doctor_list_schedule_validation_and_availability`. |
 | TC-005 | Queue token issuance | OPD queue token/check-in API tests are in the regression; exact receptionist UI scenario not browser-run |
 | TC-006 | Record OPD clinical notes | Backend coverage: `opd/tests.py::test_b4_cd02_canonical_start_complete_sync_and_int02_service_variants` |
 | TC-007 | Send prescription to pharmacy | Backend coverage: prescription/pharmacy queue integration tests; role-switched browser handoff not run |
@@ -100,4 +102,4 @@ The scenario names below are from the hospital requirements document. “Backend
 | TC-039 | Guard finalized invoice cancellation | Backend coverage: `billing/test_a2_invoice_lifecycle.py::test_invoice_cancellation_lifecycle_charge_release_and_rejections` |
 | TC-040 | Deny unauthorized API access | Backend coverage: IAM unauthenticated, wrong-workspace, revoked-grant and permission-denial tests |
 
-Rows marked “Backend coverage” cite tests included in the previously passed isolated 429-test regression; they do not claim that the exact TC flow ran in a browser. TC-021 is explicitly not verified and TC-029 was prohibited. Live browser connectivity to a test-database API and cross-dashboard persistence are blocked because the only published API instance is configured to the existing `nextcare_dev` database. No browser request was sent to that API for this verification, and no test was run against that database.
+Rows marked “Backend coverage” cite tests included in the previously passed isolated 429-test regression; they do not claim that the exact TC flow ran in a browser. TC-021 is explicitly not verified and TC-029 was prohibited. Live browser connectivity was established through a temporary host loopback bridge to a separate API process inside the existing integration container. Django reported `test_nextcare_dev` as both configured and connected database. The standard API service remained configured for `nextcare_dev`; no browser traffic was directed to it. Operational cross-dashboard persistence remains unverified. The temporary bridge and API process were stopped and the authorized temporary database was dropped after acceptance.
