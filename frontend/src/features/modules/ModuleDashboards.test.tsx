@@ -55,11 +55,13 @@ describe("module dashboard access", () => {
   });
 
   it("submits an ER visit through the live API only when its effective create permission exists", async () => {
-    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockResolvedValue({
-      data: { visit_number: "ER-DEMO-001" },
+    const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
+      data: path === "/patients/?page_size=100"
+        ? [{ id: "patient-uuid", uhid: "UHID-DEMO-1001", full_name: "Demo Patient" }]
+        : { visit_number: "ER-DEMO-001" },
       meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
       links: null,
-    });
+    } as never));
     render(
       <ModuleDashboard
         module={emergencyModule}
@@ -75,6 +77,7 @@ describe("module dashboard access", () => {
         onNavigatePath={() => {}}
       />,
     );
+    await screen.findByRole("option", { name: /UHID-DEMO-1001/ });
     fireEvent.change(screen.getByLabelText(/Patient ID/), { target: { value: "patient-uuid" } });
     fireEvent.change(screen.getByLabelText(/Presenting complaint/), { target: { value: "Chest discomfort" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit to live API" }));
@@ -146,7 +149,9 @@ describe("module dashboard access", () => {
 
   it("reserves a bed through the guarded API with patient identity and idempotency", async () => {
     const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
-      data: path === "/beds/?page_size=50" ? [{ id: "bed-uuid", bed_code: "W1-02", status: "available", version: 1 }] : { id: "bed-uuid", allocation_status: "reserved" },
+      data: path === "/beds/?page_size=50" ? [{ id: "bed-uuid", bed_code: "W1-02", status: "available", version: 1 }]
+        : path === "/patients/?page_size=100" ? [{ id: "patient-uuid", uhid: "UHID-DEMO-1001", full_name: "Demo Patient" }]
+          : { id: "bed-uuid", allocation_status: "reserved" },
       meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
       links: null,
     } as never));
@@ -157,6 +162,7 @@ describe("module dashboard access", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Beds" }));
     await screen.findByText("W1-02");
     fireEvent.click(screen.getByRole("button", { name: "Reserve for patient" }));
+    await screen.findByRole("option", { name: /UHID-DEMO-1001/ });
     fireEvent.change(screen.getByLabelText("Patient UUID *"), { target: { value: "patient-uuid" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm Reserve for patient" }));
     await screen.findByText("Reserve for patient completed (bed-uuid).");
@@ -167,7 +173,9 @@ describe("module dashboard access", () => {
 
   it("transfers an inpatient only through the clean-bed transfer endpoint", async () => {
     const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
-      data: path === "/ipd/admissions/?page_size=50" ? [{ id: "admission-uuid", admission_number: "IPD-002", admission_status: "admitted", bed_code: "W1-01" }] : { id: "admission-uuid", current_bed_id: "bed-2" },
+      data: path === "/ipd/admissions/?page_size=50" ? [{ id: "admission-uuid", admission_number: "IPD-002", admission_status: "admitted", bed_code: "W1-01" }]
+        : path === "/beds/?page_size=100" ? [{ id: "bed-2", bed_code: "W1-02", status: "available" }]
+          : { id: "admission-uuid", current_bed_id: "bed-2" },
       meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
       links: null,
     } as never));
@@ -177,6 +185,7 @@ describe("module dashboard access", () => {
     ]} onNavigatePath={() => {}} />);
     await screen.findByText("IPD-002");
     fireEvent.click(screen.getByRole("button", { name: "Transfer to clean bed" }));
+    await screen.findByRole("option", { name: /W1-02/ });
     fireEvent.change(screen.getByLabelText("Destination bed UUID *"), { target: { value: "bed-2" } });
     fireEvent.change(screen.getByLabelText("Transfer reason *"), { target: { value: "Higher observation level" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm Transfer to clean bed" }));
@@ -440,7 +449,10 @@ describe("module dashboard access", () => {
 
   it("issues stock against a requisition only with both stock and approval grants", async () => {
     const apiRequest = vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => ({
-      data: path === "/inventory/requests/?page_size=50" ? [{ id: "request-uuid", request_number: "INV-001", status: "submitted", store_id: "store-uuid", inventory_item_id: "item-uuid", requested_quantity: "2.500" }] : { id: "movement-uuid" },
+      data: path === "/inventory/requests/?page_size=50" ? [{ id: "request-uuid", request_number: "INV-001", status: "submitted", store_id: "store-uuid", inventory_item_id: "item-uuid", requested_quantity: "2.500" }]
+        : path === "/inventory/stores/?page_size=100" ? [{ id: "store-uuid", store_code: "STORE-1", name: "Main Store" }]
+          : path === "/inventory/items/?page_size=100" ? [{ id: "item-uuid", item_code: "ITEM-1", name: "Demo item" }]
+            : { id: "movement-uuid" },
       meta: { request_id: null, timestamp: "2026-12-14T00:00:00Z", pagination: null },
       links: null,
     } as never));
@@ -463,6 +475,8 @@ describe("module dashboard access", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Department requests" }));
     await screen.findByText("INV-001");
     fireEvent.click(screen.getByRole("button", { name: "Issue requested stock" }));
+    await screen.findByRole("option", { name: /STORE-1/ });
+    await screen.findByRole("option", { name: /ITEM-1/ });
     expect(screen.getByLabelText("Store ID *")).toHaveValue("store-uuid");
     expect(screen.getByLabelText("Quantity to issue *")).toHaveValue(2.5);
     fireEvent.change(screen.getByLabelText("Issue notes"), { target: { value: "Issued against approved request." } });

@@ -187,6 +187,84 @@ function normalizeRecords(value: unknown): JsonRecord[] {
   return [];
 }
 
+interface LinkedRecordConfig {
+  endpoint: string;
+  labelFields: readonly string[];
+}
+
+const LINKED_RECORD_FIELDS: Record<string, LinkedRecordConfig> = {
+  patient_id: { endpoint: "/patients/?page_size=100", labelFields: ["uhid", "full_name", "patient_name"] },
+  department_id: { endpoint: "/admin/departments/?page_size=100", labelFields: ["code", "name", "department_name"] },
+  requesting_department_id: { endpoint: "/admin/departments/?page_size=100", labelFields: ["code", "name", "department_name"] },
+  target_department_id: { endpoint: "/admin/departments/?page_size=100", labelFields: ["code", "name", "department_name"] },
+  new_department_id: { endpoint: "/admin/departments/?page_size=100", labelFields: ["code", "name", "department_name"] },
+  doctor_id: { endpoint: "/appointments/doctors/?page_size=100", labelFields: ["display_name", "doctor_name", "department_name"] },
+  admitting_doctor_id: { endpoint: "/appointments/doctors/?page_size=100", labelFields: ["display_name", "doctor_name", "department_name"] },
+  new_doctor_id: { endpoint: "/appointments/doctors/?page_size=100", labelFields: ["display_name", "doctor_name", "department_name"] },
+  bed_id: { endpoint: "/beds/?page_size=100", labelFields: ["bed_code", "bed_label", "room_number", "status"] },
+  to_bed_id: { endpoint: "/beds/?page_size=100", labelFields: ["bed_code", "bed_label", "room_number", "status"] },
+  room_id: { endpoint: "/beds/rooms/?page_size=100", labelFields: ["room_code", "name", "room_number"] },
+  inventory_item_id: { endpoint: "/inventory/items/?page_size=100", labelFields: ["item_code", "name"] },
+  store_id: { endpoint: "/inventory/stores/?page_size=100", labelFields: ["store_code", "name", "store_name"] },
+  category_config_id: { endpoint: "/quality/categories/?page_size=100", labelFields: ["category_code", "name"] },
+  investigator_id: { endpoint: "/iam/users/?page_size=100", labelFields: ["username", "full_name"] },
+  consent_record_id: { endpoint: "/telemedicine/consents/?page_size=100", labelFields: ["patient_name", "consent_type", "consent_status"] },
+  beneficiary_id: { endpoint: "/government-schemes/beneficiaries/?page_size=100", labelFields: ["beneficiary_number", "patient_name", "scheme_name"] },
+};
+
+function linkedRecordLabel(record: JsonRecord, fields: readonly string[]): string {
+  const label = fields.map((field) => {
+    const value = record[field];
+    return typeof value === "string" || typeof value === "number" ? String(value) : "";
+  }).filter(Boolean).join(" · ");
+  return label || String(record.id ?? record.uuid ?? "Linked record");
+}
+
+function LinkedRecordSelect({
+  field,
+  value,
+  onChange,
+  tone = "normal",
+}: {
+  field: MutationField;
+  value: string;
+  onChange: (value: string) => void;
+  tone?: "normal" | "confirm";
+}) {
+  const config = LINKED_RECORD_FIELDS[field.key];
+  const [records, setRecords] = useState<JsonRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!config) return;
+    let cancelled = false;
+    apiRequestLive<unknown>(config.endpoint)
+      .then((response) => { if (!cancelled) setRecords(normalizeRecords(response.data)); })
+      .catch(() => { if (!cancelled) setFailed(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [config]);
+
+  if (!config || failed) {
+    return <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type="text" required={field.required} value={value} placeholder={failed ? "Linked records could not load; enter an authorized ID" : field.placeholder} onChange={(event) => onChange(event.target.value)} />;
+  }
+
+  const style = tone === "confirm"
+    ? "mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2"
+    : "mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2";
+  return (
+    <select className={style} required={field.required} value={value} onChange={(event) => onChange(event.target.value)} disabled={loading || records.length === 0}>
+      <option value="">{loading ? "Loading linked records…" : records.length ? "Select a linked record…" : "No linked records available"}</option>
+      {records.map((record) => {
+        const id = record.id ?? record.uuid;
+        if (id === undefined || id === null) return null;
+        return <option key={String(id)} value={String(id)}>{linkedRecordLabel(record, config.labelFields)}</option>;
+      })}
+    </select>
+  );
+}
+
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -412,7 +490,7 @@ export function OperationalModuleWorkspace({
           {activeResource.queryFields.map((field) => (
             <label className="block text-sm" key={field.key}>
               {field.label}{field.required ? " *" : ""}
-              <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type={field.type ?? "text"} required={field.required} value={queryValues[field.key] ?? ""} onChange={(event) => setQueryValues((current) => ({ ...current, [field.key]: event.target.value }))} />
+              {LINKED_RECORD_FIELDS[field.key] ? <LinkedRecordSelect field={field} value={queryValues[field.key] ?? ""} onChange={(next) => setQueryValues((current) => ({ ...current, [field.key]: next }))} /> : <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type={field.type ?? "text"} required={field.required} value={queryValues[field.key] ?? ""} onChange={(event) => setQueryValues((current) => ({ ...current, [field.key]: event.target.value }))} />}
             </label>
           ))}
           <button className="rounded-lg border border-line px-3 py-2 text-sm font-semibold" type="submit">{activeResource.queryActionLabel ?? "Check availability"}</button>
@@ -429,7 +507,7 @@ export function OperationalModuleWorkspace({
             const key = rowActionValueKey(pendingRowAction.action, field.key);
             return <label className={`block text-sm ${field.type === "textarea" || field.type === "json" ? "sm:col-span-2" : ""}`} key={key}>
               {field.label}{field.required ? " *" : ""}
-              {field.type === "checkbox" ? <input className="ml-2 align-middle" type="checkbox" required={field.required} checked={rowActionValues[key] === true} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.checked }))} /> : field.type === "select" ? <select className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" required={field.required} value={String(rowActionValues[key] ?? "")} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))}><option value="">Select…</option>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === "textarea" || field.type === "json" ? <textarea className="mt-1 min-h-24 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" required={field.required} value={String(rowActionValues[key] ?? "")} placeholder={field.placeholder} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))} /> : <input className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" type={field.type ?? "text"} step={field.type === "number" ? "any" : undefined} required={field.required} value={String(rowActionValues[key] ?? "")} placeholder={field.placeholder} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))} />}
+              {field.type === "checkbox" ? <input className="ml-2 align-middle" type="checkbox" required={field.required} checked={rowActionValues[key] === true} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.checked }))} /> : field.type === "select" ? <select className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" required={field.required} value={String(rowActionValues[key] ?? "")} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))}><option value="">Select…</option>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === "textarea" || field.type === "json" ? <textarea className="mt-1 min-h-24 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" required={field.required} value={String(rowActionValues[key] ?? "")} placeholder={field.placeholder} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))} /> : LINKED_RECORD_FIELDS[field.key] ? <LinkedRecordSelect field={field} tone="confirm" value={String(rowActionValues[key] ?? "")} onChange={(next) => setRowActionValues((current) => ({ ...current, [key]: next }))} /> : <input className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2" type={field.type ?? "text"} step={field.type === "number" ? "any" : undefined} required={field.required} value={String(rowActionValues[key] ?? "")} placeholder={field.placeholder} onChange={(event) => setRowActionValues((current) => ({ ...current, [key]: event.target.value }))} />}
             </label>;
           })}</div> : null}
           <div className="flex flex-wrap gap-2">
@@ -460,6 +538,8 @@ export function OperationalModuleWorkspace({
                   </select>
                 ) : field.type === "textarea" || field.type === "json" ? (
                   <textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs" required={field.required} placeholder={field.placeholder} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))} />
+                ) : LINKED_RECORD_FIELDS[field.key] ? (
+                  <LinkedRecordSelect field={field} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(next) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: next }))} />
                 ) : (
                   <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" type={field.type ?? "text"} step={field.type === "number" ? "any" : undefined} required={field.required} placeholder={field.placeholder} value={String(createValues[createValueKey(createConfig.endpoint, field.key)] ?? "")} onChange={(event) => setCreateValues((current) => ({ ...current, [createValueKey(createConfig.endpoint, field.key)]: event.target.value }))} />
                 )}
