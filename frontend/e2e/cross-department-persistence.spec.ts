@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 type Envelope<T> = { data: T };
 
-async function api<T>(page: Page, path: string, method = "GET", body?: unknown, idempotencyKey?: string) {
+async function api(page: Page, path: string, method = "GET", body?: unknown, idempotencyKey?: string) {
   return page.evaluate(async ({ path, method, body, idempotencyKey }) => {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
