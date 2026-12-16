@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     rootDir: backend
-    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && if [ "$NEXTCARE_ALLOW_DEMO_SEED" = "true" ]; then python manage.py seed_demo --skip-public-website; fi
+    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && if [ "$NEXTCARE_ALLOW_DEMO_SEED" = "true" ]; then python manage.py seed_demo --skip-public-website --sync-demo-passwords; fi
     startCommand: gunicorn config.asgi:application -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT
     healthCheckPath: /api/health/
     autoDeploy: true

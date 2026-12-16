@@ -73,6 +73,11 @@ class Command(BaseCommand):
                 "default behavior; the option remains available for explicit callers."
             ),
         )
+        parser.add_argument(
+            "--sync-demo-passwords",
+            action="store_true",
+            help="Reset synthetic demo users to NEXTCARE_DEMO_USER_PASSWORD.",
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -2478,7 +2483,7 @@ class Command(BaseCommand):
             },
         )
 
-        # 9. Synthetic Users (never overwrite existing passwords or manually edited users)
+        # 9. Synthetic Users (passwords are only synchronized when explicitly requested)
         def _ensure_user(
             *,
             username: str,
@@ -2501,7 +2506,7 @@ class Command(BaseCommand):
                     "is_superuser": False,
                 },
             )
-            if created:
+            if created or options["sync_demo_passwords"]:
                 user.set_password(dev_password)
                 user.save(update_fields=["password"])
             return user
