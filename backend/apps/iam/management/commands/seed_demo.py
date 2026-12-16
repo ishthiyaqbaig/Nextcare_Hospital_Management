@@ -3160,6 +3160,31 @@ class Command(BaseCommand):
                 notes="Seeded central storekeeper assignment",
             )
 
+        # Keep the review credentials usable by email as well as by demo username.
+        demo_email_aliases = {
+            "demo.admin": "admin@gmail.com",
+            "demo.director": "director@gmail.com",
+            "demo.doctor": "doctor@gmail.com",
+            "demo.nurse": "nurse@gmail.com",
+            "demo.reception": "reception@gmail.com",
+            "demo.pharmacist": "pharmacist@gmail.com",
+            "demo.labtech": "labtech@gmail.com",
+            "demo.labapprover": "labapprover@gmail.com",
+            "demo.radiologist": "radiologist@gmail.com",
+            "demo.billing": "billing@gmail.com",
+            "demo.finance": "finance@gmail.com",
+            "demo.hr": "hr@gmail.com",
+            "demo.inventory": "inventory@gmail.com",
+            "demo.patient": "patient@gmail.com",
+            "demo.auditor": "auditor@gmail.com",
+            "demo.itadmin": "itadmin@gmail.com",
+        }
+        for username, email in demo_email_aliases.items():
+            user = User.objects.filter(username=username).first()
+            if user and not user.email:
+                user.email = email
+                user.save(update_fields=["email"])
+
         self.stdout.write(
             self.style.SUCCESS(
                 "seed_demo completed: "
