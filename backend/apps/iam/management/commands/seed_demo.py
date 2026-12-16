@@ -2729,6 +2729,11 @@ class Command(BaseCommand):
                     assigned_by=admin_user,
                     is_active=True,
                 )
+            elif dept_obj is not None and user_role.department_id != dept_obj.id:
+                # Repair stale synthetic assignments so department-scoped portals
+                # (notably Nursing) do not retain an old hospital-wide/null grant.
+                user_role.department = dept_obj
+                user_role.save(update_fields=["department"])
             for ws_slug in portal_slugs:
                 if not WorkspaceGrant.objects.filter(
                     user_role=user_role,
