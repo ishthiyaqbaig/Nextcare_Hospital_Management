@@ -80,6 +80,7 @@ export interface IamUserSummary {
   account_state: string;
   is_active: boolean;
   last_login_at: string | null;
+  created_at: string;
 }
 
 export interface AuditEventItem {

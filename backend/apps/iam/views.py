@@ -3,6 +3,7 @@ from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -127,6 +128,49 @@ class PublicPortalCatalogView(APIView):
         else:
             portals = V4_PORTALS
         return api_success(portals, request=request)
+
+
+class DemoPatientRegistrationView(APIView):
+    """Create a persisted patient identity for the local demo OTP flow only."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        if str(request.data.get("otp", "")) != "123456":
+            return api_error(code="INVALID_DEMO_OTP", message="Use the demo OTP 123456.", status_code=400, request=request)
+        full_name = str(request.data.get("full_name", "")).strip()
+        phone = str(request.data.get("phone", "")).strip()
+        if len(full_name) < 2 or not phone.isdigit() or len(phone) != 10:
+            return api_error(code="INVALID_PATIENT_DETAILS", message="Provide a name and valid 10-digit mobile number.", status_code=400, request=request)
+        now = timezone.now()
+        first_name, _, last_name = full_name.partition(" ")
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=f"demo.patient.{phone}.{now.strftime('%H%M%S%f')}",
+                first_name=first_name,
+                last_name=last_name,
+                phone=phone,
+                identity_type="patient",
+                account_state=AccountState.ACTIVE,
+                is_active=True,
+            )
+            user.last_login_at = now
+            user.save(update_fields=["last_login_at", "updated_at"])
+            role = Role.objects.get(code="R-14")
+            workspace = Workspace.objects.get(slug="patient")
+            approver = User.objects.filter(username="demo.admin").first() or user
+            assignment = UserRole.objects.create(
+                user=user, role=role, department=None, valid_from=now, assigned_by=approver, is_active=True
+            )
+            WorkspaceGrant.objects.create(
+                user_role=assignment, workspace=workspace, valid_from=now, approved_by=approver
+            )
+        return api_success(
+            {"username": user.username, "created_at": user.created_at, "last_login_at": user.last_login_at},
+            request=request,
+            status=201,
+        )
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -434,7 +478,7 @@ class UserListView(APIView):
         tags=["IAM"],
     )
     def get(self, request):
-        queryset = User.objects.all().order_by("username", "id")
+        queryset = User.objects.all().order_by("-created_at", "-id")
         search = (request.query_params.get("search") or "").strip()
         if search:
             queryset = queryset.filter(

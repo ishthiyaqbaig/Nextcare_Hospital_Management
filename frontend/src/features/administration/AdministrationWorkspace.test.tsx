@@ -186,14 +186,14 @@ describe("AdministrationWorkspace (Portal 0)", () => {
     });
   }
 
-  it("renders live Overview metrics and UHID sequence status", async () => {
+  it("renders live Overview metrics without backend implementation details", async () => {
     mockBaselineFetch();
     render(<AdministrationWorkspace portal={adminPortal} activeTab="Overview" />);
 
     await waitFor(() => {
-      expect(screen.getByText(/UHID sequence \(NC, FY 2026-27\) current value: 1004/)).toBeInTheDocument();
+      expect(screen.getByText("DEPARTMENTS")).toBeInTheDocument();
     });
-    expect(screen.getByText(/Shared UHID/)).toBeInTheDocument();
+    expect(screen.queryByText(/Shared UHID/)).not.toBeInTheDocument();
   });
 
   it("creates department and resolves both free (0.00) and missing (422) tariffs", async () => {

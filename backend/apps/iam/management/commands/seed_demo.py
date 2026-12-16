@@ -901,6 +901,7 @@ class Command(BaseCommand):
             ("R-01", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-01", ("FR-IAM", "permissions", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-01", ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS), ScopeType.HOSPITAL),
+            ("R-01", ("FR-BBK", "blood_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-01", ("FR-BIL", "reconciliation", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-01", ("FR-BIL", "reconciliation", PermissionAction.UPDATE), ScopeType.HOSPITAL),
             ("R-01", ("FR-BIL", "payer_selection", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
@@ -917,6 +918,8 @@ class Command(BaseCommand):
             ("R-16", ("FR-ADM", "document_sequences", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
             ("R-16", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-16", ("FR-IAM", "permissions", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            # R-17 Blood Bank Officer: hospital-scoped request review
+            ("R-17", ("FR-BBK", "blood_request", PermissionAction.VIEW), ScopeType.HOSPITAL),
             # R-05 Receptionist: HOSPITAL scope strictly on FR-PAT / FR-APT / FR-QUE / FR-ADM:view (OD-05)
             ("R-05", ("FR-PAT", "patient", PermissionAction.VIEW), ScopeType.HOSPITAL),
             ("R-05", ("FR-PAT", "patient", PermissionAction.CREATE), ScopeType.HOSPITAL),
@@ -2557,8 +2560,17 @@ class Command(BaseCommand):
             account_state=AccountState.ACTIVE,
             is_active=True,
         )
+        demo_blood_bank_user = _ensure_user(
+            username="demo.bloodbank",
+            first_name="Demo",
+            last_name="Blood Bank Officer",
+            identity_type=IdentityType.STAFF,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+        )
         staff_accounts = [
-            (admin_user, "R-01", None, ["administration", "management", "facilities", "ipd", "emergency", "operation-theatre", "icu", "maternity", "medical-records", "supply-chain"]),
+            (admin_user, "R-01", None, ["administration", "management", "facilities", "ipd", "emergency", "operation-theatre", "icu", "maternity", "medical-records", "supply-chain", "blood-bank"]),
+            (demo_blood_bank_user, "R-17", None, ["blood-bank"]),
             (demo_director_user, "R-02", None, ["management"]),
             (
                 _ensure_user(

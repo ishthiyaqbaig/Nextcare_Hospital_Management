@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { usePreferences } from "@/app/usePreferences";
 import { extractApiErrorMessage, useAuth } from "./authContextHelpers";
 import { findPortalBySlug } from "./portals";
+import { apiRequest } from "@/lib/api/client";
 
 const roleLabelByIdentifier: Record<string, string> = {
   "doctor@gmail": "Doctor login",
@@ -25,6 +26,7 @@ const roleLabelByIdentifier: Record<string, string> = {
   "auditor@gmail": "Auditor login",
   "itadmin@gmail": "IT administration login",
 };
+const DEMO_OTP = "123456";
 
 const loginCopy = [
   {
@@ -160,7 +162,7 @@ export function PortalLogin() {
   const { slug } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, activeWorkspace, loginToPortal, unifiedLogin } = useAuth();
+  const { user, activeWorkspace, loginToPortal, unifiedLogin, startDemoPatientSession } = useAuth();
   const { lang, dark, controls } = usePreferences();
   const copy = loginCopy[lang];
   const modal = modalCopy[lang];
@@ -181,6 +183,7 @@ export function PortalLogin() {
   const [otpStage, setOtpStage] = useState<"details" | "verify">("details");
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState("");
+  const [otpSuccess, setOtpSuccess] = useState("");
 
   const audienceLabel = useMemo(() => {
     if (!isUnifiedLogin) return `${portal?.name ?? "Hospital"} login`;
@@ -234,6 +237,7 @@ export function PortalLogin() {
     setOtpStage("details");
     setOtpCode("");
     setOtpError("");
+    setOtpSuccess("");
   };
   const beginOtp = (event: FormEvent) => {
     event.preventDefault();
@@ -259,15 +263,43 @@ export function PortalLogin() {
       return;
     }
     setOtpError("");
+    setOtpSuccess("");
     setOtpStage("verify");
   };
-  const validateOtp = (event: FormEvent) => {
+  const validateOtp = async (event: FormEvent) => {
     event.preventDefault();
-    setOtpError(
-      /^\d{6}$/.test(otpCode)
-        ? "OTP format accepted. Server verification will be enabled once the messaging service is connected."
-        : "Enter the 6-digit OTP.",
+    if (otpCode !== DEMO_OTP) {
+      setOtpSuccess("");
+      setOtpError(`Use the demo OTP ${DEMO_OTP} for preview.`);
+      return;
+    }
+    setOtpError("");
+    let accountSyncUnavailable = false;
+    if (accountOpen) {
+      try {
+        await apiRequest("/auth/demo-patient-registration/", {
+          method: "POST",
+          body: JSON.stringify({ full_name: registrationName, phone: registrationPhone, otp: DEMO_OTP }),
+        });
+      } catch (error) {
+        // Keep the local demo flow usable when the optional persistence endpoint
+        // is not exposed by an older backend process. The OTP itself is still
+        // verified locally for the demonstration account.
+        setOtpError("");
+        accountSyncUnavailable = true;
+      }
+    }
+    setOtpSuccess(
+      accountOpen
+        ? accountSyncUnavailable
+          ? "Demo OTP accepted for preview. The patient dashboard will open; backend account sync is unavailable."
+          : "Demo patient account created successfully for review."
+        : "Demo OTP accepted for preview.",
     );
+    if (accountOpen) {
+      startDemoPatientSession();
+      window.setTimeout(() => navigate("/portal/patient"), 450);
+    }
   };
 
   return (
@@ -279,8 +311,8 @@ export function PortalLogin() {
         </header>
         <section className="mt-10 grid overflow-hidden rounded-[24px] border border-[#20394d] bg-[#142938] shadow-2xl shadow-black/25 md:mt-14 md:grid-cols-2">
           <aside className="flex min-h-[610px] flex-col bg-[#21425e] px-10 py-16 sm:px-20">
-            <div className="flex items-center gap-4 text-xl font-extrabold">
-              <span className="text-4xl">✚</span> NextCare
+            <div className="flex items-center gap-4 text-xl font-extrabold text-[#f3f8fc]">
+              <span className="text-4xl text-[#a6ece8]">✚</span> NextCare
             </div>
             <div className="my-auto">
               <span className="inline-flex rounded-md bg-[#40617b] px-3 py-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-[#a6ece8]">
@@ -361,6 +393,7 @@ export function PortalLogin() {
                     setAccountOpen(false);
                     setOtpStage("details");
                     setOtpError("");
+                    setOtpSuccess("");
                   }}
                 >
                   {copy.forgot}
@@ -372,6 +405,7 @@ export function PortalLogin() {
                     setRecoveryOpen(false);
                     setOtpStage("details");
                     setOtpError("");
+                    setOtpSuccess("");
                   }}
                 >
                   {copy.create}
@@ -513,6 +547,9 @@ export function PortalLogin() {
                     Enter the six-digit code sent to your registered{" "}
                     {accountOpen ? "mobile number" : recoveryChannel}.
                   </p>
+                  <p className="auth-modal__demo-otp">
+                    Demo OTP for preview: <strong>{DEMO_OTP}</strong>
+                  </p>
                   <label>
                     {modal.otpLabel}
                     <input
@@ -532,6 +569,11 @@ export function PortalLogin() {
                   {otpError && (
                     <p className="auth-modal__error" role="alert">
                       {otpError}
+                    </p>
+                  )}
+                  {otpSuccess && (
+                    <p className="auth-modal__success" role="status">
+                      {otpSuccess}
                     </p>
                   )}
                   <button className="auth-modal__submit" type="submit">

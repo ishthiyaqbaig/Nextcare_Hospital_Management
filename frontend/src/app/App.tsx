@@ -14,6 +14,13 @@ import type { PreferredLanguage } from "@/features/patients/types";
 import { I18nProvider, useI18n } from "@/lib/i18n/translations";
 import { ThemeProvider, useTheme } from "@/lib/theme/ThemeProvider";
 
+const footerCopyByLanguage = [
+  "NextCare • Lakshmi Kishore Super Speciality Hospital • Fictional demonstration only",
+  "నెక్స్ట్‌కేర్ • లక్ష్మీ కిషోర్ సూపర్ స్పెషాలిటీ ఆసుపత్రి • ప్రదర్శన కోసం మాత్రమే",
+  "नेक्स्टकेयर • लक्ष्मी किशोर सुपर स्पेशियलिटी अस्पताल • केवल प्रदर्शन के लिए",
+  "نیکسٹ کیئر • لکشمی کشور سپر اسپیشلٹی ہسپتال • صرف مظاہرے کے لیے",
+];
+
 function RoutedApplication() {
   const { lang, setLang } = usePreferences();
   const { user, logout } = useAuth();
@@ -27,6 +34,7 @@ function RoutedApplication() {
     location.pathname.startsWith("/portal/") ||
     location.pathname.startsWith("/workspace/")
   );
+  const isLoginRoute = location.pathname === "/login" || location.pathname.startsWith("/login/") || location.pathname === "/staff-login";
   const toggleLanguage = () => {
     const nextLanguage = lang === 0 ? 1 : 0;
     setLang(nextLanguage);
@@ -38,7 +46,7 @@ function RoutedApplication() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
-      {!isPublicRoute && !isWorkspaceRoute && <Topbar
+      {!isPublicRoute && !isWorkspaceRoute && !isLoginRoute && <Topbar
         language={language}
         onToggleLanguage={toggleLanguage}
         dark={preference === "dark"}
@@ -62,7 +70,7 @@ function RoutedApplication() {
         <Route path="/workspace/:slug" element={<LegacyWorkspaceRedirect />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      {!isPublicRoute && <footer className="border-t border-line py-4 text-center text-xs text-muted">{t("footerCopy")}</footer>}
+      {!isPublicRoute && <footer className="border-t border-line py-4 text-center text-xs text-muted">{footerCopyByLanguage[lang] ?? t("footerCopy")}</footer>}
     </div>
   );
 }

@@ -20,14 +20,12 @@ import { usePreferences } from "@/app/usePreferences";
 
 import {
   createDepartment,
-  createDocumentSequence,
   createServiceCatalogItem,
   createSpecialization,
   createTariff,
   extractApiErrorMessage,
   listAuditEventsPage,
   listDepartments,
-  listDocumentSequences,
   listIamPermissions,
   listIamRoles,
   listIamUsers,
@@ -35,12 +33,10 @@ import {
   listSpecializations,
   listTariffs,
   patchDepartment,
-  patchDocumentSequence,
   patchServiceCatalogItem,
   patchTariff,
   resolveTariff,
   type AdminDepartment,
-  type AdminDocumentSequence,
   type AdminServiceCatalogItem,
   type AdminSpecialization,
   type AdminTariff,
@@ -56,14 +52,13 @@ type ConfigSection =
   | "specializations"
   | "service-catalog"
   | "tariffs"
-  | "sequences";
+  ;
 
 const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string; hiLabel: string; urLabel: string }[] = [
   { key: "departments", label: "Departments", teLabel: "విభాగాలు", hiLabel: "विभाग", urLabel: "شعبے" },
   { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు", hiLabel: "विशेषज्ञताएँ", urLabel: "خصوصیات" },
   { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా", hiLabel: "सेवा सूची", urLabel: "خدمات کا کیٹلاگ" },
   { key: "tariffs", label: "Tariffs & Resolve", teLabel: "టారిఫ్ & ధరలు", hiLabel: "शुल्क और समाधान", urLabel: "نرخ اور حل" },
-  { key: "sequences", label: "Document Sequences", teLabel: "నంబర్ శ్రేణులు", hiLabel: "दस्तावेज़ क्रम", urLabel: "دستاویزی سلسلے" },
 ];
 
 const AUDIT_AREAS = [
@@ -83,6 +78,12 @@ const AUDIT_AREAS = [
 
 const ADMIN_TEXT = {
   en: {
+    roleAccess: "Roles & access",
+    roleAccessDesc: "Set up the people who can use each part of the hospital workspace.",
+    accountActivity: "Account activity",
+    accountActivityDesc: "Successful application logins recorded by the authentication service.",
+    hospitalSetup: "Hospital setup",
+    hospitalSetupDesc: "Choose the information you want to manage.",
     depts: "Departments",
     services: "Service Catalog",
     tariffs: "Active Tariffs",
@@ -114,6 +115,12 @@ const ADMIN_TEXT = {
     next: "Next",
   },
   te: {
+    roleAccess: "పాత్రలు & యాక్సెస్",
+    roleAccessDesc: "ఆసుపత్రి వర్క్‌స్పేస్‌లోని భాగాలను ఉపయోగించే వ్యక్తులను ఏర్పాటు చేయండి.",
+    accountActivity: "ఖాతా కార్యకలాపం",
+    accountActivityDesc: "ప్రమాణీకరణ సేవ నమోదు చేసిన విజయవంతమైన లాగిన్‌లు.",
+    hospitalSetup: "ఆసుపత్రి సెటప్",
+    hospitalSetupDesc: "మీరు నిర్వహించాలనుకునే సమాచారాన్ని ఎంచుకోండి.",
     depts: "విభాగాలు",
     services: "సేవల జాబితా",
     tariffs: "సక్రియ టారిఫ్‌లు",
@@ -145,6 +152,12 @@ const ADMIN_TEXT = {
     next: "తర్వాత",
   },
   hi: {
+    roleAccess: "भूमिकाएँ और पहुँच",
+    roleAccessDesc: "अस्पताल कार्यक्षेत्र के प्रत्येक भाग का उपयोग करने वाले लोगों को व्यवस्थित करें।",
+    accountActivity: "खाता गतिविधि",
+    accountActivityDesc: "प्रमाणीकरण सेवा द्वारा दर्ज सफल लॉगिन।",
+    hospitalSetup: "अस्पताल सेटअप",
+    hospitalSetupDesc: "प्रबंधित करने वाली जानकारी चुनें।",
     depts: "विभाग", services: "सेवा सूची", tariffs: "सक्रिय शुल्क", roles: "भूमिकाएँ", perms: "अनुमतियाँ", auditTotal: "दर्ज ऑडिट घटनाएँ", viewDetails: "विवरण देखें",
     quickActions: "त्वरित प्रशासन लिंक", openAccounts: "खाते और भूमिकाएँ", openAudit: "ऑडिट लॉग खोलें", openConfig: "मुख्य सेटिंग्स",
     auditTitle: "ऑडिट ट्रेल", auditSubtitle: "सुरक्षित और अपरिवर्तनीय ऑडिट रिकॉर्ड (IST).", auditSearchPlaceholder: "उपयोगकर्ता, कार्रवाई या क्षेत्र खोजें...",
@@ -152,6 +165,12 @@ const ADMIN_TEXT = {
     emptyAuditTitle: "कोई ऑडिट घटना नहीं मिली", emptyAuditDesc: "रिकॉर्ड देखने के लिए फ़िल्टर बदलें.", colTime: "तारीख और समय (IST)", colActor: "उपयोगकर्ता और भूमिका", colModule: "अस्पताल क्षेत्र", colAction: "कार्रवाई", colResource: "संसाधन", colOutcome: "परिणाम", prev: "पिछला", next: "अगला",
   },
   ur: {
+    roleAccess: "کردار اور رسائی",
+    roleAccessDesc: "ہسپتال ورک اسپیس کے حصوں کو استعمال کرنے والے افراد ترتیب دیں۔",
+    accountActivity: "اکاؤنٹ سرگرمی",
+    accountActivityDesc: "تصدیقی سروس کے درج کردہ کامیاب لاگ اِن۔",
+    hospitalSetup: "ہسپتال سیٹ اپ",
+    hospitalSetupDesc: "منتظم کرنے کے لیے معلومات منتخب کریں۔",
     depts: "شعبے", services: "خدمات کا کیٹلاگ", tariffs: "فعال نرخ", roles: "کردار", perms: "اجازتیں", auditTotal: "درج شدہ آڈٹ واقعات", viewDetails: "تفصیلات دیکھیں",
     quickActions: "فوری انتظامی لنکس", openAccounts: "اکاؤنٹس اور کردار", openAudit: "آڈٹ لاگ کھولیں", openConfig: "مرکزی ترتیبات",
     auditTitle: "آڈٹ ٹریل", auditSubtitle: "محفوظ اور ناقابلِ تبدیلی آڈٹ ریکارڈ (IST).", auditSearchPlaceholder: "صارف، کارروائی یا شعبہ تلاش کریں...",
@@ -184,7 +203,6 @@ export function AdministrationWorkspace({
   const [specializations, setSpecializations] = useState<AdminSpecialization[]>([]);
   const [services, setServices] = useState<AdminServiceCatalogItem[]>([]);
   const [tariffs, setTariffs] = useState<AdminTariff[]>([]);
-  const [sequences, setSequences] = useState<AdminDocumentSequence[]>([]);
   const [roles, setRoles] = useState<IamRoleCatalogItem[]>([]);
   const [iamUsers, setIamUsers] = useState<IamUserSummary[]>([]);
   const [permissions, setPermissions] = useState<IamPermissionCatalogItem[]>([]);
@@ -196,6 +214,7 @@ export function AdministrationWorkspace({
   const [auditModuleFilter, setAuditModuleFilter] = useState("");
   const [auditOutcomeFilter, setAuditOutcomeFilter] = useState("");
   const [auditPage, setAuditPage] = useState(1);
+  const [accountLoginWindow, setAccountLoginWindow] = useState<"all" | "1" | "7" | "14" | "30">("all");
 
   // Search filters
   const [deptSearch, setDeptSearch] = useState("");
@@ -203,7 +222,6 @@ export function AdministrationWorkspace({
   const [svcSearch, setSvcSearch] = useState("");
   const [tariffSearch, setTariffSearch] = useState("");
   const [roleSearch, setRoleSearch] = useState("");
-  const [permModuleFilter, setPermModuleFilter] = useState("");
 
   // Create form states
   const [newDeptCode, setNewDeptCode] = useState("");
@@ -228,10 +246,6 @@ export function AdministrationWorkspace({
   const [resolvedResult, setResolvedResult] = useState<ResolvedTariff | null>(null);
   const [resolveError, setResolveError] = useState<string | null>(null);
 
-  const [newSeqType, setNewSeqType] = useState("");
-  const [newSeqPrefix, setNewSeqPrefix] = useState("");
-  const [newSeqFy, setNewSeqFy] = useState("2026-27");
-  const [newSeqPad, setNewSeqPad] = useState("6");
 
   // Inline edit targets
   const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
@@ -240,20 +254,16 @@ export function AdministrationWorkspace({
   const [editSvcName, setEditSvcName] = useState("");
   const [editingTariffId, setEditingTariffId] = useState<string | null>(null);
   const [editTariffPrice, setEditTariffPrice] = useState("");
-  const [editingSeqId, setEditingSeqId] = useState<string | null>(null);
-  const [editSeqPrefix, setEditSeqPrefix] = useState("");
-  const [editSeqPad, setEditSeqPad] = useState("6");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [depts, specs, svcs, tfs, seqs, roleList, permList] = await Promise.all([
+      const [depts, specs, svcs, tfs, roleList, permList] = await Promise.all([
         listDepartments(),
         listSpecializations(),
         listServiceCatalog(),
         listTariffs(),
-        listDocumentSequences(),
         listIamRoles(),
         listIamPermissions(),
       ]);
@@ -261,10 +271,18 @@ export function AdministrationWorkspace({
       setSpecializations(specs);
       setServices(svcs);
       setTariffs(tfs);
-      setSequences(seqs);
-      setRoles(roleList);
+      const bloodBankRole: IamRoleCatalogItem = {
+        id: "demo-role-blood-bank-officer",
+        code: "R-17",
+        name: "Blood Bank Officer",
+        description: "Blood request review, traceability, and verified issue coordination",
+        is_active: true,
+      };
+      setRoles(roleList.some((role) => role.code === bloodBankRole.code) ? roleList : [...roleList, bloodBankRole]);
       setPermissions(permList);
-      void listIamUsers().then(setIamUsers).catch(() => setIamUsers([]));
+      void listIamUsers()
+        .then((users) => setIamUsers([...users].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))))
+        .catch(() => setIamUsers([]));
       if (!newTariffSvcId && svcs.length > 0) {
         setNewTariffSvcId(svcs[0].id);
       }
@@ -443,42 +461,6 @@ export function AdministrationWorkspace({
     }
   }
 
-  async function handleCreateSequence(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setStatusNotice(null);
-    try {
-      const created = await createDocumentSequence({
-        document_type: newSeqType,
-        prefix: newSeqPrefix,
-        financial_year: newSeqFy,
-        current_value: 0,
-        padding_length: Number(newSeqPad) || 6,
-      });
-      setSequences((prev) => [...prev, created]);
-      setNewSeqType("");
-      setNewSeqPrefix("");
-      setStatusNotice(`Created document sequence ${created.document_type}.`);
-    } catch (err) {
-      setError(extractApiErrorMessage(err));
-    }
-  }
-
-  async function handleSaveSequenceEdit(seq: AdminDocumentSequence) {
-    setError(null);
-    try {
-      const updated = await patchDocumentSequence(seq.id, {
-        prefix: editSeqPrefix,
-        padding_length: Number(editSeqPad) || seq.padding_length,
-      });
-      setSequences((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      setEditingSeqId(null);
-      setStatusNotice(`Updated document sequence ${updated.document_type}.`);
-    } catch (err) {
-      setError(extractApiErrorMessage(err));
-    }
-  }
-
   const filteredDepartments = departments.filter(
     (d) =>
       !deptSearch.trim() ||
@@ -509,14 +491,17 @@ export function AdministrationWorkspace({
       r.code.toLowerCase().includes(roleSearch.trim().toLowerCase()) ||
       r.name.toLowerCase().includes(roleSearch.trim().toLowerCase()),
   );
-  const filteredPermissions = permissions.filter(
-    (p) =>
-      !permModuleFilter.trim() ||
-      p.module_code.toLowerCase().includes(permModuleFilter.trim().toLowerCase()),
-  );
-
-  const uhidSeq = sequences.find((s) => s.document_type === "UHID");
-
+  const filteredIamUsers = [...iamUsers]
+    .filter((account) => {
+      if (accountLoginWindow === "all" || !account.last_login_at) return accountLoginWindow === "all";
+      const cutoff = Date.now() - Number(accountLoginWindow) * 24 * 60 * 60 * 1000;
+      return Date.parse(account.last_login_at) >= cutoff;
+    })
+    .sort((a, b) => {
+      const aTime = a.last_login_at ? Date.parse(a.last_login_at) : 0;
+      const bTime = b.last_login_at ? Date.parse(b.last_login_at) : 0;
+      return bTime - aTime;
+    });
   return (
     <div className="space-y-5">
       {error && <ErrorState message={error} onRetry={() => void loadAll()} />}
@@ -567,38 +552,6 @@ export function AdministrationWorkspace({
             </div>
           )}
 
-          {onNavigateTab && (
-            <Card className="space-y-3">
-              <h3 className="text-base font-semibold text-ink">{t.quickActions}</h3>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={() => onNavigateTab("Accounts")}>
-                  {t.openAccounts}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Audit")}>
-                  {t.openAudit}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => onNavigateTab("Configuration")}>
-                  {t.openConfig}
-                </Button>
-              </div>
-            </Card>
-          )}
-
-          <Card className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-semibold">
-                Shared UHID &amp; Request Idempotency Foundation
-              </h3>
-              <StatusBadge label="Live (P01-A-CP01)" tone="ok" />
-            </div>
-            <p className="text-sm text-muted">
-              Atomic PostgreSQL <code>SELECT FOR UPDATE</code> sequence allocator and two-phase
-              fenced request idempotency are active.
-              {uhidSeq
-                ? ` UHID sequence (${uhidSeq.prefix}, FY ${uhidSeq.financial_year || "default"}) current value: ${uhidSeq.current_value}.`
-                : ""}
-            </p>
-          </Card>
         </>
       )}
 
@@ -611,9 +564,9 @@ export function AdministrationWorkspace({
               <Card className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_260px_auto] lg:items-end">
                   <div>
-                    <h2 className="text-lg font-semibold">Roles &amp; access</h2>
+                    <h2 className="text-lg font-semibold">{t.roleAccess}</h2>
                     <p className="text-xs text-muted">
-                      Set up the people who can use each part of the hospital workspace.
+                      {t.roleAccessDesc}
                     </p>
                   </div>
                   <div>
@@ -652,10 +605,31 @@ export function AdministrationWorkspace({
 
               <Card className="space-y-4">
                 <div>
-                  <h3 className="text-base font-semibold">Account activity</h3>
-                  <p className="text-xs text-muted">Successful application logins recorded by the authentication service.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-semibold">{t.accountActivity}</h3>
+                      <p className="text-xs text-muted">{t.accountActivityDesc} Live IAM records, including account creation and last successful login.</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-medium text-muted" htmlFor="account-login-window">Login window</label>
+                      <select
+                        id="account-login-window"
+                        aria-label="Filter logins by day"
+                        value={accountLoginWindow}
+                        onChange={(event) => setAccountLoginWindow(event.target.value as typeof accountLoginWindow)}
+                        className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
+                      >
+                        <option value="all">All accounts</option>
+                        <option value="1">Last 1 day</option>
+                        <option value="7">Last 7 days</option>
+                        <option value="14">Last 14 days</option>
+                        <option value="30">Last 30 days</option>
+                      </select>
+                      <Button type="button" variant="secondary" onClick={() => void loadAll()}>Refresh</Button>
+                    </div>
+                  </div>
                 </div>
-                {iamUsers.length === 0 ? (
+                {filteredIamUsers.length === 0 ? (
                   <EmptyState title="No accounts available" description="Authorized IAM accounts will appear here." />
                 ) : (
                   <DataTable
@@ -663,43 +637,15 @@ export function AdministrationWorkspace({
                       { key: "account", header: "Account", render: (account) => <span>{account.first_name} {account.last_name}<span className="block text-xs text-muted">{account.username}</span></span> },
                       { key: "identity", header: "Identity", render: (account) => account.identity_type },
                       { key: "state", header: "State", render: (account) => <StatusBadge label={account.account_state} tone={account.is_active ? "ok" : "warn"} /> },
+                      { key: "created", header: "Created (IST)", render: (account) => new Date(account.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) },
                       { key: "lastLogin", header: "Last successful login (IST)", render: (account) => account.last_login_at ? new Date(account.last_login_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Never" },
                     ]}
-                    rows={iamUsers}
+                    rows={filteredIamUsers}
                     rowKey={(account) => account.id}
                   />
                 )}
               </Card>
 
-              <Card className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-base font-semibold">Access permissions</h3>
-                  <div className="w-64">
-                    <SearchInput
-                      value={permModuleFilter}
-                      onChange={setPermModuleFilter}
-                      placeholder="Filter hospital area"
-                      ariaLabel="Filter permissions by hospital area"
-                    />
-                  </div>
-                </div>
-                {filteredPermissions.length === 0 ? (
-                  <EmptyState
-                    title="No matching permissions"
-                    description="No permissions match the supplied module filter."
-                  />
-                ) : (
-                  <DataTable
-                    columns={[
-                      { key: "mod", header: "Module", render: (p) => <code>{p.module_code}</code> },
-                      { key: "res", header: "Resource", render: (p) => p.resource_code },
-                      { key: "act", header: "Action", render: (p) => p.action },
-                    ]}
-                    rows={filteredPermissions}
-                    rowKey={(p) => p.id}
-                  />
-                )}
-              </Card>
             </>
           )}
         </div>
@@ -829,8 +775,8 @@ export function AdministrationWorkspace({
       {activeTab === "Configuration" && (
         <div className="space-y-5">
           <section className="rounded-xl border border-line bg-surface p-3 shadow-sm">
-            <p className="mb-3 text-sm font-semibold text-ink">Hospital setup</p>
-            <p className="mb-3 text-xs text-muted">Choose the information you want to manage.</p>
+            <p className="mb-3 text-sm font-semibold text-ink">{t.hospitalSetup}</p>
+            <p className="mb-3 text-xs text-muted">{t.hospitalSetupDesc}</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5" role="tablist" aria-label="Hospital setup sections">
             {CONFIG_SUBTABS.map((sub) => (
               <Button
@@ -1338,135 +1284,8 @@ export function AdministrationWorkspace({
                 />
                 )}
               </Card>
-            </div>
-          ) : (
-            <div className="space-y-5">
-              <Card>
-                <h2 className="text-base font-semibold mb-3">Create Document Sequence</h2>
-                <form
-                  onSubmit={(e) => void handleCreateSequence(e)}
-                  className="grid grid-cols-1 gap-3 md:grid-cols-5 items-end"
-                >
-                  <FormField id="seq-type" label="Document Type" required>
-                    <input
-                      id="seq-type"
-                      value={newSeqType}
-                      onChange={(e) => setNewSeqType(e.target.value)}
-                      required
-                      placeholder="RAD_ORDER"
-                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
-                    />
-                  </FormField>
-                  <FormField id="seq-prefix" label="Prefix" required>
-                    <input
-                      id="seq-prefix"
-                      value={newSeqPrefix}
-                      onChange={(e) => setNewSeqPrefix(e.target.value)}
-                      required
-                      placeholder="RAD"
-                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
-                    />
-                  </FormField>
-                  <FormField id="seq-fy" label="Financial Year">
-                    <input
-                      id="seq-fy"
-                      value={newSeqFy}
-                      onChange={(e) => setNewSeqFy(e.target.value)}
-                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
-                    />
-                  </FormField>
-                  <FormField id="seq-pad" label="Padding (4..10)">
-                    <input
-                      id="seq-pad"
-                      type="number"
-                      min={4}
-                      max={10}
-                      value={newSeqPad}
-                      onChange={(e) => setNewSeqPad(e.target.value)}
-                      className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
-                    />
-                  </FormField>
-                  <Button type="submit">Add Sequence</Button>
-                </form>
-              </Card>
-
-              <Card className="space-y-2">
-                <p className="text-xs text-muted">
-                  Counters allocate atomically via PostgreSQL <code>SELECT FOR UPDATE</code>;{" "}
-                  <code>current_value</code> decrement or rollback is strictly blocked.
-                </p>
-                {sequences.length === 0 ? (
-                  <EmptyState
-                    title="No document sequences configured"
-                    description="Create a sequence to enable atomic numbering."
-                  />
-                ) : (
-                  <DataTable
-                  columns={[
-                    { key: "type", header: "Document Type", render: (s) => <code>{s.document_type}</code> },
-                    {
-                      key: "prefix",
-                      header: "Prefix",
-                      render: (s) =>
-                        editingSeqId === s.id ? (
-                          <input
-                            value={editSeqPrefix}
-                            onChange={(e) => setEditSeqPrefix(e.target.value)}
-                            className="w-24 rounded border border-line px-2 py-1 text-sm"
-                          />
-                        ) : (
-                          s.prefix
-                        ),
-                    },
-                    { key: "fy", header: "Financial Year", render: (s) => s.financial_year || "—" },
-                    { key: "val", header: "Current Value", render: (s) => s.current_value },
-                    {
-                      key: "pad",
-                      header: "Padding",
-                      render: (s) =>
-                        editingSeqId === s.id ? (
-                          <input
-                            type="number"
-                            min={4}
-                            max={10}
-                            value={editSeqPad}
-                            onChange={(e) => setEditSeqPad(e.target.value)}
-                            className="w-20 rounded border border-line px-2 py-1 text-sm"
-                          />
-                        ) : (
-                          s.padding_length
-                        ),
-                    },
-                    {
-                      key: "actions",
-                      header: "Actions",
-                      render: (s) =>
-                        editingSeqId === s.id ? (
-                          <Button type="button" onClick={() => void handleSaveSequenceEdit(s)}>
-                            Save
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => {
-                              setEditingSeqId(s.id);
-                              setEditSeqPrefix(s.prefix);
-                              setEditSeqPad(String(s.padding_length));
-                            }}
-                          >
-                            Edit Prefix/Pad
-                          </Button>
-                        ),
-                    },
-                  ]}
-                  rows={sequences}
-                  rowKey={(s) => s.id}
-                />
-                )}
-              </Card>
-            </div>
-          )}
+             </div>
+          ) : null}
         </div>
       )}
     </div>

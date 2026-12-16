@@ -1,4 +1,4 @@
-"""Canonical 16 baseline roles and 24 NextCare V4 portal experiences."""
+"""Canonical baseline roles and 24 NextCare V4 portal experiences."""
 
 BASELINE_ROLES = [
     ("R-01", "Hospital Administrator", "Hospital configuration, departments, services, and authorized administration"),
@@ -17,6 +17,7 @@ BASELINE_ROLES = [
     ("R-14", "Patient", "Own verified patient portal records, appointments, released reports, and bills"),
     ("R-15", "Auditor", "Read-only audit, compliance, and approved record review"),
     ("R-16", "IT Administrator", "Technical operations, accounts, and infrastructure without unrestricted clinical access"),
+    ("R-17", "Blood Bank Officer", "Blood request review, traceability, and verified issue coordination"),
 ]
 
 # Exact 24 V4 portal experiences matching docs/design/nextcare_v4.html (0..23)
