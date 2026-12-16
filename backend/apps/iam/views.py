@@ -146,28 +146,41 @@ class DemoPatientRegistrationView(APIView):
         now = timezone.now()
         first_name, _, last_name = full_name.partition(" ")
         with transaction.atomic():
-            user = User.objects.create_user(
-                username=f"demo.patient.{phone}.{now.strftime('%H%M%S%f')}",
-                first_name=first_name,
-                last_name=last_name,
-                phone=phone,
-                identity_type="patient",
-                account_state=AccountState.ACTIVE,
-                is_active=True,
-            )
+            user = User.objects.filter(username=phone, identity_type="patient").first()
+            if user is None:
+                user = User.objects.create_user(
+                    username=phone,
+                    first_name=first_name,
+                    last_name=last_name,
+                    phone=phone,
+                    identity_type="patient",
+                    account_state=AccountState.ACTIVE,
+                    is_active=True,
+                )
+            else:
+                user.first_name = first_name
+                user.last_name = last_name
+                user.phone = phone
+                user.account_state = AccountState.ACTIVE
+                user.is_active = True
             user.last_login_at = now
-            user.save(update_fields=["last_login_at", "updated_at"])
+            user.save(update_fields=["first_name", "last_name", "phone", "account_state", "is_active", "last_login_at", "updated_at"])
             role = Role.objects.get(code="R-14")
             workspace = Workspace.objects.get(slug="patient")
             approver = User.objects.filter(username="demo.admin").first() or user
-            assignment = UserRole.objects.create(
-                user=user, role=role, department=None, valid_from=now, assigned_by=approver, is_active=True
+            assignment, _ = UserRole.objects.get_or_create(
+                user=user,
+                role=role,
+                department=None,
+                defaults={"valid_from": now, "assigned_by": approver, "is_active": True},
             )
-            WorkspaceGrant.objects.create(
-                user_role=assignment, workspace=workspace, valid_from=now, approved_by=approver
+            WorkspaceGrant.objects.get_or_create(
+                user_role=assignment,
+                workspace=workspace,
+                defaults={"valid_from": now, "approved_by": approver},
             )
         return api_success(
-            {"username": user.username, "created_at": user.created_at, "last_login_at": user.last_login_at},
+            {"username": user.username, "phone": user.phone, "created_at": user.created_at, "last_login_at": user.last_login_at},
             request=request,
             status=201,
         )

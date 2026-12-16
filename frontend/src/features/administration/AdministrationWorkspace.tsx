@@ -634,7 +634,22 @@ export function AdministrationWorkspace({
                 ) : (
                   <DataTable
                     columns={[
-                      { key: "account", header: "Account", render: (account) => <span>{account.first_name} {account.last_name}<span className="block text-xs text-muted">{account.username}</span></span> },
+                      { key: "account", header: "Account", render: (account) => {
+                        const fullName = `${account.first_name} ${account.last_name}`.trim();
+                        const identifier = account.identity_type === "patient"
+                          ? (account.phone || account.username || fullName)
+                          : (account.username || account.phone || fullName);
+                        return (
+                          <span>
+                            {fullName || identifier}
+                            <span className="block text-xs text-muted">
+                              {account.identity_type === "patient" && account.phone
+                                ? `Username: ${identifier} · Phone: ${account.phone}`
+                                : identifier}
+                            </span>
+                          </span>
+                        );
+                      } },
                       { key: "identity", header: "Identity", render: (account) => account.identity_type },
                       { key: "state", header: "State", render: (account) => <StatusBadge label={account.account_state} tone={account.is_active ? "ok" : "warn"} /> },
                       { key: "created", header: "Created (IST)", render: (account) => new Date(account.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) },
