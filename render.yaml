@@ -14,7 +14,10 @@ services:
       - key: DJANGO_DEBUG
         value: "false"
       - key: DJANGO_ALLOWED_HOSTS
-        sync: false
+        fromService:
+          name: nextcare-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: POSTGRES_DB
