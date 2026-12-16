@@ -96,6 +96,7 @@ export function WorkspaceView({
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
   const selectedModule = moduleId ? MODULE_BY_CODE.get(moduleId.toUpperCase()) : undefined;
+  const emergencyModule = MODULE_BY_CODE.get("ER");
   const isModuleRoute = Boolean(moduleId);
   const isModuleDirectory = !moduleId && location.pathname.endsWith("/modules");
 
@@ -286,7 +287,19 @@ export function WorkspaceView({
       ) : portal.slug === "quality" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "emergency" ? (
-        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+        emergencyModule ? (
+          <ModuleDashboard
+            key={emergencyModule.code}
+            module={emergencyModule}
+            portal={portal}
+            roleCode={authorizedGrant.role_code}
+            departmentId={authorizedGrant.department_id}
+            language={language}
+            grants={grants}
+            effectivePermissions={user.effective_permissions ?? []}
+            onNavigatePath={navigate}
+          />
+        ) : null
       ) : portal.slug === "ipd" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "icu" ? (
