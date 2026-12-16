@@ -76,9 +76,14 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-        if not settings.DEBUG:
+        production_seed_enabled = os.environ.get("NEXTCARE_ALLOW_DEMO_SEED", "").lower() == "true"
+        if not settings.DEBUG and not production_seed_enabled:
             raise CommandError(
-                "seed_demo is restricted to local development (DEBUG=True) and cannot run in production."
+                "seed_demo requires DEBUG=True or NEXTCARE_ALLOW_DEMO_SEED=true."
+            )
+        if not settings.DEBUG and not os.environ.get("NEXTCARE_DEMO_USER_PASSWORD", "").strip():
+            raise CommandError(
+                "NEXTCARE_DEMO_USER_PASSWORD must be set for production demo seeding."
             )
 
         now = timezone.now()
