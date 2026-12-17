@@ -9,12 +9,16 @@ from .models import BillingChargeRequest, Invoice, InvoiceItem, InvoiceType
 from .services import ConsumerRejectionError, validate_canonical_charge_key
 
 
-def _lookup_uhid_label(patient_id) -> str | None:
+def _lookup_uhid_label(patient_id, hospital_id=None) -> str | None:
     """Safely query Patient.uhid only when Developer B's patients app is installed."""
     if not apps.is_installed("apps.patients"):
         return None
     PatientModel = apps.get_model("patients", "Patient")
-    return PatientModel.objects.filter(id=patient_id).values_list("uhid", flat=True).first()
+    return (
+        PatientModel.objects.filter(id=patient_id, hospital_id=hospital_id)
+        .values_list("uhid", flat=True)
+        .first()
+    )
 
 
 class BillingChargeSerializer(serializers.ModelSerializer):
@@ -47,7 +51,7 @@ class BillingChargeSerializer(serializers.ModelSerializer):
         )
 
     def get_uhid_label(self, obj: BillingChargeRequest) -> str | None:
-        return _lookup_uhid_label(obj.patient_id)
+        return _lookup_uhid_label(obj.patient_id, obj.hospital_id)
 
 
 class BillingChargeCreateSerializer(serializers.Serializer):
@@ -141,6 +145,24 @@ class InvoiceItemSerializer(serializers.ModelSerializer):
             "source_event_id",
             "is_active",
         )
+
+
+class InvoiceItemAddSerializer(serializers.Serializer):
+    """Attach one already-priced pending charge to an existing draft invoice."""
+
+    charge_request_id = serializers.UUIDField()
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            unknown_fields = set(data) - {"charge_request_id"}
+            if unknown_fields:
+                raise serializers.ValidationError(
+                    {
+                        field: ["Unknown field."]
+                        for field in sorted(unknown_fields)
+                    }
+                )
+        return super().to_internal_value(data)
 
 
 class InvoiceListSerializer(serializers.ModelSerializer):

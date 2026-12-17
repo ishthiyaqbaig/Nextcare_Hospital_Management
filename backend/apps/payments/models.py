@@ -26,6 +26,8 @@ class PaymentMethod(models.TextChoices):
     CASH = "cash", "Cash"
     CARD = "card", "Card"
     UPI = "upi", "UPI"
+    BANK_TRANSFER = "bank_transfer", "Bank Transfer"
+    CHEQUE = "cheque", "Cheque"
 
 
 class PaymentStatus(models.TextChoices):

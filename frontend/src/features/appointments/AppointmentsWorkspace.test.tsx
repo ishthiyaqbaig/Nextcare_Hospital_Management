@@ -193,7 +193,7 @@ describe("AppointmentsWorkspace (FR-APT)", () => {
     expect(await screen.findByText("APT-2026-001001")).toBeInTheDocument();
 
     // Check-in flow
-    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    fireEvent.change(screen.getByLabelText("Actions for APT-2026-001001"), { target: { value: "check-in" } });
     await waitFor(() => {
       expect(checkInSpy).toHaveBeenCalledWith(
         "apt-1",
@@ -204,7 +204,7 @@ describe("AppointmentsWorkspace (FR-APT)", () => {
     expect(await screen.findByText(/Token Q-OPD-GEN-001/)).toBeInTheDocument();
 
     // Reschedule flow
-    fireEvent.click(screen.getByRole("button", { name: "Reschedule" }));
+    fireEvent.change(screen.getByLabelText("Actions for APT-2026-001001"), { target: { value: "reschedule" } });
     expect(await screen.findByText(/Reschedule APT-2026-001001/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm reschedule" }));
     await waitFor(() => {
@@ -212,7 +212,7 @@ describe("AppointmentsWorkspace (FR-APT)", () => {
     });
 
     // Cancel flow validates non-blank reason before hitting API
-    fireEvent.click(screen.getByRole("button", { name: /Cancel/i }));
+    fireEvent.change(screen.getByLabelText("Actions for APT-2026-001001"), { target: { value: "cancel" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm cancel" }));
     expect(
       await screen.findByText("Cancellation reason is required."),
@@ -278,10 +278,10 @@ describe("AppointmentsWorkspace (FR-APT)", () => {
     expect(await screen.findByText("APT-2026-009001")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Check in" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    fireEvent.change(screen.getByLabelText("Actions for APT-2026-009001"), { target: { value: "history" } });
     expect(await screen.findByText("appointment.requested")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.change(screen.getByLabelText("Actions for APT-2026-009001"), { target: { value: "reject" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
     expect(await screen.findByText("Rejection reason is required.")).toBeInTheDocument();
     expect(rejectSpy).not.toHaveBeenCalled();
@@ -298,7 +298,7 @@ describe("AppointmentsWorkspace (FR-APT)", () => {
       );
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.change(screen.getByLabelText("Actions for APT-2026-009001"), { target: { value: "approve" } });
     await waitFor(() => {
       expect(approveSpy).toHaveBeenCalledWith(
         "apt-req-1",

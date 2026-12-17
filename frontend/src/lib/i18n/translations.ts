@@ -9,13 +9,14 @@ import {
 } from "react";
 
 export type UiLanguage = "en" | "te";
+export type DashboardLanguage = UiLanguage | "hi" | "ur";
 
 export const UI_LANGUAGE_STORAGE_KEY = "nextcare.ui.language";
 
 export function readStoredUiLanguage(): UiLanguage {
   try {
     const raw = window.localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
-    return raw === "te" ? "te" : "en";
+    return raw === "te" ? raw : "en";
   } catch {
     return "en";
   }
@@ -29,15 +30,27 @@ export function writeStoredUiLanguage(lang: UiLanguage): void {
   }
 }
 
-export const PORTAL_TRANSLATIONS: Record<
-  string,
-  { enName: string; teName: string; enTagline: string; teTagline: string }
-> = {
+type PortalTranslation = {
+  enName: string;
+  teName: string;
+  enTagline: string;
+  teTagline: string;
+  hiName?: string;
+  urName?: string;
+  hiTagline?: string;
+  urTagline?: string;
+};
+
+export const PORTAL_TRANSLATIONS: Record<string, PortalTranslation> = {
   administration: {
     enName: "Administration",
     teName: "పరిపాలన (Administration)",
     enTagline: "Users, access, audit",
     teTagline: "వినియోగదారులు, యాక్సెస్, ఆడిట్",
+    hiName: "प्रशासन",
+    urName: "انتظامیہ",
+    hiTagline: "उपयोगकर्ता, पहुँच और ऑडिट",
+    urTagline: "صارفین، رسائی اور آڈٹ",
   },
   management: {
     enName: "Management",
@@ -179,20 +192,26 @@ export const PORTAL_TRANSLATIONS: Record<
   },
 };
 
-const TAB_TRANSLATIONS: Record<string, { en: string; te: string }> = {
-  Overview: { en: "Overview", te: "అవలోకనం (Overview)" },
-  Accounts: { en: "Accounts", te: "ఖాతాలు & పాత్రలు" },
-  Audit: { en: "Audit", te: "ఆడిట్ లాగ్" },
-  Configuration: { en: "Configuration", te: "సెట్టింగులు" },
+const TAB_TRANSLATIONS: Record<string, { en: string; te: string; hi?: string; ur?: string }> = {
+  Overview: { en: "Overview", te: "అవలోకనం (Overview)", hi: "अवलोकन", ur: "جائزہ" },
+  "Laboratory Reports": { en: "Laboratory Reports", te: "ప్రయోగశాల నివేదికలు", hi: "प्रयोगशाला रिपोर्ट", ur: "لیبارٹری رپورٹس" },
+  "Radiology Reports": { en: "Radiology Reports", te: "రేడియాలజీ నివేదికలు", hi: "रेडियोलॉजी रिपोर्ट", ur: "ریڈیولوجی رپورٹس" },
+  "Health Progress": { en: "Health Progress", te: "ఆరోగ్య పురోగతి", hi: "स्वास्थ्य प्रगति", ur: "صحت کی پیش رفت" },
+  "Insurance Information": { en: "Insurance Information", te: "బీమా సమాచారం", hi: "बीमा जानकारी", ur: "انشورنس کی معلومات" },
+  "Contact Reception": { en: "Contact Reception", te: "రిసెప్షన్‌ను సంప్రదించండి", hi: "रिसेप्शन से संपर्क", ur: "ریسیپشن سے رابطہ" },
+  "Help & Contact": { en: "Help & Contact", te: "సహాయం & సంప్రదింపు", hi: "सहायता और संपर्क", ur: "مدد اور رابطہ" },
+  Accounts: { en: "Accounts", te: "ఖాతాలు & పాత్రలు", hi: "खाते और भूमिकाएँ", ur: "اکاؤنٹس اور کردار" },
+  Audit: { en: "Audit", te: "ఆడిట్ లాగ్", hi: "ऑडिट लॉग", ur: "آڈٹ لاگ" },
+  Configuration: { en: "Configuration", te: "సెట్టింగులు", hi: "सेटिंग्स", ur: "ترتیبات" },
   Patients: { en: "Patients", te: "రోగులు" },
-  Appointments: { en: "Appointments", te: "అపాయింట్‌మెంట్లు" },
+  Appointments: { en: "Appointments", te: "అపాయింట్‌మెంట్లు", hi: "अपॉइंटमेंट", ur: "اپائنٹمنٹس" },
   Queue: { en: "Queue", te: "క్యూ & టోకెన్లు" },
   Consultations: { en: "Consultations", te: "సంప్రదింపులు" },
   Orders: { en: "Orders", te: "ఆదేశాలు / Rx" },
   "Assigned patients": { en: "Assigned patients", te: "కేటాయించిన రోగులు" },
   "Care tasks": { en: "Care tasks", te: "సంరక్షణ పనులు" },
   Handover: { en: "Handover", te: "హ్యాండోవర్" },
-  Prescriptions: { en: "Prescriptions", te: "ప్రిస్క్రిప్షన్లు" },
+  Prescriptions: { en: "Prescriptions", te: "ప్రిస్క్రిప్షన్లు", hi: "नुस्खे", ur: "نسخے" },
   Stock: { en: "Stock", te: "నిల్వ (ప్రణాళికలో)" },
   Invoices: { en: "Invoices", te: "బిల్లులు (Invoices)" },
   Payments: { en: "Payments", te: "చెల్లింపులు" },
@@ -231,10 +250,10 @@ const TAB_TRANSLATIONS: Record<string, { en: string; te: string }> = {
   Actions: { en: "Actions", te: "చర్యలు" },
   "My reports": { en: "My reports", te: "నా నివేదికలు" },
   "My bills": { en: "My bills", te: "నా బిల్లులు" },
-  "My Profile": { en: "My Profile", te: "నా వివరాలు (Profile)" },
-  "Queue Status": { en: "Queue Status", te: "క్యూ స్థితి" },
-  "Bills & Receipts": { en: "Bills & Receipts", te: "బిల్లులు & రసీదులు" },
-  "Help & Support": { en: "Help & Support", te: "సహాయం & మద్దతు" },
+  "My Profile": { en: "My Profile", te: "నా వివరాలు (Profile)", hi: "मेरी प्रोफ़ाइल", ur: "میری پروفائل" },
+  "Queue Status": { en: "Queue Status", te: "క్యూ స్థితి", hi: "कतार स्थिति", ur: "قطار کی حالت" },
+  "Bills & Receipts": { en: "Bills & Receipts", te: "బిల్లులు & రసీదులు", hi: "बिल और रसीदें", ur: "بل اور رسیدیں" },
+  "Help & Support": { en: "Help & Support", te: "సహాయం & మద్దతు", hi: "सहायता", ur: "مدد اور معاونت" },
   Services: { en: "Services", te: "సేవలు" },
   Contact: { en: "Contact", te: "సంప్రదించండి" },
 };
@@ -332,30 +351,72 @@ const CORE_STRINGS = {
 
 export type CoreStringKey = keyof typeof CORE_STRINGS.en;
 
-export function getCoreText(lang: UiLanguage, key: CoreStringKey): string {
-  return CORE_STRINGS[lang]?.[key] ?? CORE_STRINGS.en[key];
+const EXTRA_CORE_STRINGS: Record<Exclude<DashboardLanguage, UiLanguage>, Partial<Record<CoreStringKey, string>>> = {
+  hi: {
+    workspacePrefix: "कार्यस्थान",
+    heroEyebrow: "एकीकृत देखभाल • एक अस्पताल",
+    switchWorkspace: "कार्यस्थान बदलें",
+    signOut: "साइन आउट",
+  },
+  ur: {
+    workspacePrefix: "ورک اسپیس",
+    heroEyebrow: "مربوط نگہداشت • ایک ہسپتال",
+    switchWorkspace: "ورک اسپیس تبدیل کریں",
+    signOut: "سائن آؤٹ",
+  },
+};
+
+export function getCoreText(lang: DashboardLanguage, key: CoreStringKey): string {
+  if (lang === "en" || lang === "te") return CORE_STRINGS[lang][key];
+  return EXTRA_CORE_STRINGS[lang][key] ?? CORE_STRINGS.en[key];
 }
 
-export function getPortalDisplayName(slug: string, fallbackName: string, lang: UiLanguage): string {
+export function getPortalDisplayName(slug: string, fallbackName: string, lang: DashboardLanguage): string {
+  if (slug === "patient" && lang === "hi") return "मरीज";
+  if (slug === "patient" && lang === "ur") return "مریض";
+  if (slug === "blood-bank" && lang === "hi") return "रक्त बैंक";
+  if (slug === "blood-bank" && lang === "ur") return "بلڈ بینک";
+  if (slug === "insurance" && lang === "hi") return "बीमा";
+  if (slug === "insurance" && lang === "ur") return "انشورنس";
   const entry = PORTAL_TRANSLATIONS[slug];
   if (!entry) return fallbackName;
-  return lang === "te" ? entry.teName : entry.enName;
+  if (lang === "te") return entry.teName;
+  if (lang === "hi") return entry.hiName ?? entry.enName;
+  if (lang === "ur") return entry.urName ?? entry.enName;
+  return entry.enName;
 }
 
 export function getPortalDisplayTagline(
   slug: string,
   fallbackTagline: string,
-  lang: UiLanguage,
+  lang: DashboardLanguage,
 ): string {
+  if (slug === "patient" && lang === "hi") return "स्वास्थ्य सेवाएँ और रिकॉर्ड";
+  if (slug === "patient" && lang === "ur") return "صحت کی خدمات اور ریکارڈ";
+  if (slug === "blood-bank" && lang === "hi") return "रक्त अनुरोध और स्थिति";
+  if (slug === "blood-bank" && lang === "ur") return "خون کی درخواستیں اور صورتحال";
+  if (slug === "insurance" && lang === "hi") return "दावे और योजनाएँ";
+  if (slug === "insurance" && lang === "ur") return "کلیمز اور اسکیمیں";
   const entry = PORTAL_TRANSLATIONS[slug];
   if (!entry) return fallbackTagline;
-  return lang === "te" ? entry.teTagline : entry.enTagline;
+  if (lang === "te") return entry.teTagline;
+  if (lang === "hi") return entry.hiTagline ?? entry.enTagline;
+  if (lang === "ur") return entry.urTagline ?? entry.enTagline;
+  return entry.enTagline;
 }
 
-export function getTabDisplayLabel(tabKey: string, lang: UiLanguage): string {
+export function getTabDisplayLabel(tabKey: string, lang: DashboardLanguage): string {
+  if (lang === "hi" && tabKey === "Requests") return "अनुरोध";
+  if (lang === "hi" && tabKey === "Units") return "इकाइयाँ";
+  if (lang === "ur" && tabKey === "Requests") return "درخواستیں";
+  if (lang === "ur" && tabKey === "Units") return "یونٹس";
+  if (lang === "hi" && tabKey === "Claims") return "दावे";
+  if (lang === "hi" && tabKey === "Authorizations") return "पूर्व-अनुमतियाँ";
+  if (lang === "ur" && tabKey === "Claims") return "کلیمز";
+  if (lang === "ur" && tabKey === "Authorizations") return "پیشگی منظوری";
   const entry = TAB_TRANSLATIONS[tabKey];
   if (!entry) return tabKey;
-  return lang === "te" ? entry.te : entry.en;
+  return entry[lang] ?? entry.en;
 }
 
 interface I18nContextValue {
@@ -380,6 +441,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     writeStoredUiLanguage(next);
     if (typeof document !== "undefined") {
       document.documentElement.lang = next;
+      document.documentElement.dir = "ltr";
     }
   }, []);
 
@@ -389,6 +451,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       writeStoredUiLanguage(next);
       if (typeof document !== "undefined") {
         document.documentElement.lang = next;
+        document.documentElement.dir = "ltr";
       }
       return next;
     });
@@ -397,6 +460,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.lang = language;
+      document.documentElement.dir = "ltr";
     }
   }, [language]);
 

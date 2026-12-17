@@ -589,3 +589,194 @@ def test_websocket_queue_scoping_zero_phi_and_rest_resync():
         assert resync.json()["data"]["tokens"][0]["status"] == QueueTokenStatus.CALLED
 
     asyncio.run(_run())
+
+
+@pytest.mark.django_db
+def test_queue_cancel_priority_ordering_departments_search_and_public_display():
+    fx = seed_appointment_fixtures()
+    _grant_que_permissions()
+    _seed_approved_counters(fx["opd_dept"], fx["rec_dept"])
+
+    rec = APIClient()
+    _attach_session(rec, fx["rec_user"], fx["rec_grant"])
+    doc_opd = APIClient()
+    _attach_session(doc_opd, fx["doc_user_1"], fx["doc1_grant"])
+    doc_cardio = APIClient()
+    _attach_session(doc_cardio, fx["doc_user_2"], fx["doc2_grant"])
+    anon = APIClient()
+
+    # 1. Clinical departments metadata is R-05 hospital-wide and R-03 department-scoped
+    depts_rec = rec.get("/api/v1/queue/departments/")
+    assert depts_rec.status_code == 200
+    dept_codes = {d["code"]: d for d in depts_rec.json()["data"]}
+    assert "OPD-GEN" in dept_codes
+    assert dept_codes["OPD-GEN"]["approved_counters"] == ["Counter 1", "OPD Room 1"]
+    depts_doc = doc_opd.get("/api/v1/queue/departments/")
+    assert depts_doc.status_code == 200
+    assert [d["code"] for d in depts_doc.json()["data"]] == ["OPD-GEN"]
+
+    # 2. Urgent appointment check-in defaults to priority 2, routine walk-in defaults to priority 3
+    urgent_appt = _seed_confirmed_appointment(fx, hour=11, minute=0)
+    urgent_appt.visit_type = "urgent"
+    urgent_appt.save(update_fields=["visit_type"])
+
+    ci_urgent = rec.post(
+        f"/api/v1/appointments/{urgent_appt.id}/check-in/",
+        data={},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="que-prio-ci-1",
+    )
+    assert ci_urgent.status_code == 200
+    tok_urgent_id = ci_urgent.json()["data"]["token_id"]
+    assert ci_urgent.json()["data"]["queue_token"]["priority"] == 2
+
+    tok_routine = rec.post(
+        "/api/v1/queue/tokens/",
+        data={
+            "patient_id": str(fx["patient_2"].id),
+            "department_id": str(fx["opd_dept"].id),
+            "doctor_id": str(fx["doc_profile_1"].id),
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="que-prio-walkin-2",
+    )
+    assert tok_routine.status_code == 201
+    tok_routine_id = tok_routine.json()["data"]["id"]
+    assert tok_routine.json()["data"]["priority"] == 3
+
+    # Priority-first ordering places P2 urgent ahead of P3 normal; search filters cleanly
+    listed = rec.get(f"/api/v1/queue/tokens/?department_id={fx['opd_dept'].id}&active_only=true")
+    assert listed.status_code == 200
+    assert [r["id"] for r in listed.json()["data"]] == [tok_urgent_id, tok_routine_id]
+    searched = rec.get(f"/api/v1/queue/tokens/?search={fx['patient_2'].uhid}")
+    assert searched.status_code == 200
+    assert [r["id"] for r in searched.json()["data"]] == [tok_routine_id]
+
+    # 3. Priority escalation & version conflict enforcement
+    escalate = doc_opd.post(
+        f"/api/v1/queue/tokens/{tok_routine_id}/priority/",
+        data={"priority": 1, "reason": "Acute chest distress", "expected_version": 1},
+        format="json",
+    )
+    assert escalate.status_code == 200
+    assert escalate.json()["data"]["priority"] == 1
+    assert escalate.json()["data"]["version"] == 2
+
+    # Stale version conflict 409; cross-department R-03 blocked 403
+    assert (
+        doc_opd.post(
+            f"/api/v1/queue/tokens/{tok_routine_id}/priority/",
+            data={"priority": 3, "expected_version": 1},
+            format="json",
+        ).status_code
+        == 409
+    )
+    assert (
+        doc_cardio.post(
+            f"/api/v1/queue/tokens/{tok_routine_id}/priority/",
+            data={"priority": 4, "expected_version": 2},
+            format="json",
+        ).status_code
+        == 403
+    )
+
+    reordered = rec.get(f"/api/v1/queue/tokens/?department_id={fx['opd_dept'].id}&active_only=true")
+    assert [r["id"] for r in reordered.json()["data"]] == [tok_routine_id, tok_urgent_id]
+
+    # Call escalated P1 token so public display splits Now Serving vs Waiting Next
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{tok_routine_id}/call/",
+            data={"counter_label": "Counter 1", "expected_version": 2},
+            format="json",
+        ).status_code
+        == 200
+    )
+
+    # 4. Unauthenticated public display exposes zero PHI and rejects non-clinical depts
+    assert (
+        anon.get(f"/api/v1/queue/public-display/?department_id={fx['rec_dept'].id}").status_code
+        == 404
+    )
+    pub = anon.get(f"/api/v1/queue/public-display/?department_id={fx['opd_dept'].id}")
+    assert pub.status_code == 200
+    pub_data = pub.json()["data"]
+    assert pub_data["department_code"] == "OPD-GEN"
+    assert len(pub_data["now_serving"]) == 1
+    assert len(pub_data["waiting_next"]) == 1
+    assert pub_data["summary"]["called"] == 1
+    assert pub_data["summary"]["waiting"] == 1
+    for section in ("now_serving", "waiting_next", "tokens"):
+        for item in pub_data[section]:
+            assert set(item.keys()) == {
+                "token_number",
+                "display_token",
+                "status",
+                "priority",
+                "counter_label",
+                "updated_at",
+            }
+    pub_dump = str(pub_data)
+    for forbidden in (
+        fx["patient_1"].first_name,
+        fx["patient_1"].uhid,
+        fx["patient_2"].first_name,
+        fx["patient_2"].uhid,
+        "Acute chest distress",
+        str(tok_routine_id),
+        str(tok_urgent_id),
+    ):
+        assert forbidden not in pub_dump
+
+    # 5. Queue token cancellation: R-03 denied 403, R-05 cancels with reason & frees active constraint
+    assert (
+        doc_opd.post(
+            f"/api/v1/queue/tokens/{tok_urgent_id}/cancel/",
+            data={"reason": "Doctor cannot cancel", "expected_version": 1},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{tok_urgent_id}/cancel/",
+            data={"reason": "   ", "expected_version": 1},
+            format="json",
+        ).status_code
+        == 400
+    )
+    cancel_res = rec.post(
+        f"/api/v1/queue/tokens/{tok_urgent_id}/cancel/",
+        data={"reason": "Patient left OPD waiting area", "expected_version": 1},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="que-cancel-idemp-1",
+    )
+    assert cancel_res.status_code == 200
+    assert cancel_res.json()["data"]["status"] == QueueTokenStatus.CANCELLED
+    assert cancel_res.json()["data"]["cancel_reason"] == "Patient left OPD waiting area"
+    assert AuditEvent.objects.filter(
+        action="queue.token.cancelled", module_code="FR-QUE", outcome=AuditOutcome.SUCCESS
+    ).exists()
+
+    # Same-key replay returns 200 without failing version conflict
+    replay_cancel = rec.post(
+        f"/api/v1/queue/tokens/{tok_urgent_id}/cancel/",
+        data={"reason": "Patient left OPD waiting area", "expected_version": 1},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="que-cancel-idemp-1",
+    )
+    assert replay_cancel.status_code == 200
+    assert replay_cancel.json()["data"]["version"] == cancel_res.json()["data"]["version"]
+
+    # Cancelled token leaves public display cleanly and cannot be recalled
+    assert (
+        rec.post(
+            f"/api/v1/queue/tokens/{tok_urgent_id}/recall/",
+            data={},
+            format="json",
+        ).status_code
+        == 409
+    )
+    pub_after_cancel = anon.get(f"/api/v1/queue/public-display/?department_id={fx['opd_dept'].id}")
+    assert len(pub_after_cancel.json()["data"]["waiting_next"]) == 0
+

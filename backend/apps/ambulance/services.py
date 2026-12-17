@@ -15,6 +15,8 @@ from apps.attendance.models import ShiftAssignment, ShiftAssignmentStatus
 from apps.audit.models import AuditOutcome
 from apps.common.audit import record_audit_event
 from apps.hr.models import Employee, EmploymentStatus
+from apps.iam.models import PermissionAction
+from apps.iam.services import has_scoped_permission
 from apps.notifications.models import NotificationPriority
 from apps.notifications.services import try_notify_scoped_recipients
 
@@ -34,6 +36,7 @@ from .models import (
     EmergencyRequestStatus,
     EmergencyTransportRequest,
     FuelExpenseRecord,
+    PatientTransportRecord,
     RequestPriority,
     TripStatus,
 )
@@ -280,10 +283,52 @@ def validate_ambulance_dispatch_eligibility(ambulance: AmbulanceVehicle, check_d
 
 @transaction.atomic
 def create_emergency_request(*, data: dict, user, request=None) -> EmergencyTransportRequest:
+    er_visit = None
+    if data.get("source_emergency_visit_id"):
+        from apps.emergency.models import ACTIVE_ER_VISIT_STATUSES, EmergencyVisit
+        from apps.patients.models import IdentityStatus
+
+        grant = getattr(request, "active_grant", None)
+        if not (
+            has_scoped_permission(user=user, grant=grant, module_code="FR-ER", resource_code="visit", action=PermissionAction.UPDATE)
+            and has_scoped_permission(user=user, grant=grant, module_code="FR-AMB", resource_code="request", action=PermissionAction.CREATE)
+        ):
+            raise ValidationError("Authorized FR-ER and FR-AMB grants are required to request linked transport.")
+        er_visit = (
+            EmergencyVisit.objects.select_for_update()
+            .select_related("patient", "hospital")
+            .filter(id=data["source_emergency_visit_id"])
+            .first()
+        )
+        if (
+            er_visit is None
+            or er_visit.status not in ACTIVE_ER_VISIT_STATUSES
+            or er_visit.patient.identity_status != IdentityStatus.VERIFIED
+            or er_visit.patient.merged_into_patient_id is not None
+        ):
+            raise ValidationError("A current ER visit with verified canonical patient identity is required.")
+        existing = EmergencyTransportRequest.objects.select_for_update().filter(source_emergency_visit=er_visit).first()
+        if existing is not None:
+            replay_matches = (
+                existing.destination == data["destination"]
+                and existing.pickup_location == data["pickup_location"]
+                and existing.contact_person == data["contact_person"]
+                and existing.contact_number == data["contact_number"]
+                and existing.emergency_description == data.get("emergency_description", "")
+                and existing.priority == data.get("priority", RequestPriority.HIGH)
+                and existing.required_category_id == getattr(data.get("required_category"), "id", None)
+                and existing.required_medical_support == data.get("required_medical_support", "")
+                and existing.patient_id == er_visit.patient_id
+            )
+            if not replay_matches:
+                raise ValidationError("ER transport replay conflicts with the existing request.")
+            return existing
+
     req = EmergencyTransportRequest(
         request_number=allocate_sequence_number("AMB-REQ")[0],
         source=data.get("source", "emergency_dept"),
-        patient=data.get("patient"),
+        patient=er_visit.patient if er_visit else data.get("patient"),
+        source_emergency_visit=er_visit,
         patient_name=data.get("patient_name", ""),
         contact_person=data["contact_person"],
         contact_number=data["contact_number"],
@@ -323,6 +368,50 @@ def create_emergency_request(*, data: dict, user, request=None) -> EmergencyTran
         user=user,
     )
     return req
+
+
+@transaction.atomic
+def confirm_patient_handover(*, transport_id, user, request=None) -> PatientTransportRecord:
+    record = (
+        PatientTransportRecord.objects.select_for_update()
+        .select_related("patient", "emergency_request__source_emergency_visit", "trip")
+        .filter(pk=transport_id)
+        .first()
+    )
+    if record is None or record.emergency_request_id is None:
+        raise ValidationError("A linked ambulance transport record is required.")
+    if record.emergency_request.source_emergency_visit_id is None:
+        raise ValidationError("Transport is not linked to an ER visit.")
+    er_visit = record.emergency_request.source_emergency_visit
+    if (
+        er_visit is None
+        or record.patient_id != er_visit.patient_id
+        or record.trip_id is None
+        or record.trip.dispatch.emergency_request_id != record.emergency_request_id
+        or record.trip.status != TripStatus.COMPLETED
+    ):
+        raise ValidationError("Completed transport and matching ER patient identity are required for handover.")
+    grant = getattr(request, "active_grant", None)
+    if not has_scoped_permission(
+        user=user,
+        grant=grant,
+        module_code="FR-ER",
+        resource_code="visit",
+        action=PermissionAction.UPDATE,
+    ):
+        raise ValidationError("An authorized FR-ER handover grant is required.")
+    trip = AmbulanceTrip.objects.select_for_update().get(pk=record.trip_id)
+    if PatientTransportRecord.objects.filter(trip=trip, handover_confirmed=True).exclude(pk=record.pk).exists():
+        raise ValidationError("Another transport record has already confirmed this trip handover.")
+    if record.handover_confirmed:
+        return record
+    record.handover_confirmed = True
+    record.handover_confirmed_by_id = user.id
+    record.handover_confirmed_at = timezone.now()
+    record.updated_by_id = user.id
+    record.save(update_fields=["handover_confirmed", "handover_confirmed_by_id", "handover_confirmed_at", "updated_by_id", "updated_at"])
+    _audit(request=request, user=user, action="AMBULANCE_PATIENT_HANDOVER_CONFIRMED", resource_type="patient_transport", resource_id=str(record.id), metadata={"emergency_visit_id": str(er_visit.id), "trip_id": str(trip.id)})
+    return record
 
 
 @transaction.atomic

@@ -33,6 +33,13 @@
     "patient_id": { "type": "string", "format": "uuid" },
     "encounter_id": { "type": ["string", "null"], "format": "uuid" },
     "admission_id": { "type": ["string", "null"], "format": "uuid" },
+    "payer_category": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Optional payer context; BIL verifies it against the canonical linked admission and resolves its own active tariff."
+    },
     "service_code": {
       "type": ["string", "null"],
       "minLength": 1,

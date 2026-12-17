@@ -241,6 +241,8 @@ class CollectionsSummaryMethodsSerializer(serializers.Serializer):
     cash = PaymentMethodSummarySerializer()
     card = PaymentMethodSummarySerializer()
     upi = PaymentMethodSummarySerializer()
+    bank_transfer = PaymentMethodSummarySerializer()
+    cheque = PaymentMethodSummarySerializer()
 
 
 class CollectionsSummarySerializer(serializers.Serializer):

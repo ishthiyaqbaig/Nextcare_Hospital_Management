@@ -870,6 +870,37 @@ def ensure_encounter(appointment_id: uuid.UUID | str, *, actor_user=None) -> Enc
             return Encounter.objects.select_for_update().get(appointment=appt)
 
 
+def start_telemedicine_encounter(*, appointment, actor_user, reason, now):
+    enc = ensure_encounter(appointment.pk, actor_user=actor_user)
+    if enc.status != EncounterStatus.DRAFT:
+        raise NextCareApiError(
+            code="ENCOUNTER_INVALID_CONTEXT",
+            message="A teleconsultation requires an unstarted encounter.", status_code=409,
+        )
+    enc.status = EncounterStatus.IN_PROGRESS
+    enc.started_at = now
+    enc.reason = reason[:300]
+    enc.save(update_fields=["status", "started_at", "reason", "updated_at"])
+    return enc
+
+
+def complete_telemedicine_encounter(*, appointment, encounter_id, now):
+    enc = Encounter.objects.select_for_update().filter(
+        pk=encounter_id, appointment=appointment, patient_id=appointment.patient_id,
+        doctor_id=appointment.doctor_id, department_id=appointment.department_id,
+        status=EncounterStatus.IN_PROGRESS,
+    ).first()
+    if enc is None:
+        raise NextCareApiError(
+            code="ENCOUNTER_INVALID_CONTEXT",
+            message="Teleconsultation encounter is inconsistent.", status_code=409,
+        )
+    enc.status = EncounterStatus.COMPLETED
+    enc.completed_at = now
+    enc.save(update_fields=["status", "completed_at", "updated_at"])
+    return enc
+
+
 def create_walkin_encounter_for_token(
     *,
     token: QueueToken,

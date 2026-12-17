@@ -66,6 +66,8 @@ class QueueTokenSerializer(serializers.ModelSerializer):
             "counter_label",
             "status",
             "skip_reason",
+            "cancel_reason",
+            "cancelled_at",
             "called_at",
             "started_at",
             "completed_at",
@@ -85,6 +87,9 @@ class AppointmentCheckInRequestSerializer(serializers.Serializer):
     counter_label = serializers.CharField(
         max_length=40, required=False, allow_blank=True, default="", trim_whitespace=False
     )
+    priority = serializers.IntegerField(
+        min_value=1, max_value=5, required=False, allow_null=True, default=None
+    )
 
 
 class QueueTokenCreateSerializer(serializers.Serializer):
@@ -92,7 +97,9 @@ class QueueTokenCreateSerializer(serializers.Serializer):
     department_id = serializers.UUIDField()
     doctor_id = serializers.UUIDField(required=False, allow_null=True)
     appointment_id = serializers.UUIDField(required=False, allow_null=True)
-    priority = serializers.IntegerField(min_value=1, max_value=5, required=False, default=3)
+    priority = serializers.IntegerField(
+        min_value=1, max_value=5, required=False, allow_null=True, default=None
+    )
     counter_label = serializers.CharField(
         max_length=40, required=False, allow_blank=True, default="", trim_whitespace=False
     )
@@ -110,8 +117,29 @@ class QueueTokenSkipSerializer(serializers.Serializer):
     expected_version = serializers.IntegerField(min_value=1, required=False, allow_null=True)
 
 
+class QueueTokenCancelSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=300, allow_blank=False, trim_whitespace=True)
+    expected_version = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
+class QueueTokenPrioritySerializer(serializers.Serializer):
+    priority = serializers.IntegerField(min_value=1, max_value=5)
+    reason = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    expected_version = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
 class QueueTokenVersionSerializer(serializers.Serializer):
     expected_version = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
+class QueueDepartmentSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    code = serializers.CharField()
+    name = serializers.CharField()
+    allows_appointments = serializers.BooleanField()
+    approved_counters = serializers.ListField(child=serializers.CharField())
 
 
 class QueueTokenEnsureEncounterSerializer(serializers.Serializer):

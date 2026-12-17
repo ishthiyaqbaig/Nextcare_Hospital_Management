@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
+import { usePreferences } from "./usePreferences";
 import "./public-care.css";
 
-const languages = ["English", "తెలుగు", "हिन्दी", "اردو"];
-const codes = ["en", "te", "hi", "ur"];
 const rows = [
   [
     "Exceptional care. Every step of the way.",
@@ -64,64 +63,6 @@ const rows = [
     "ڈاکٹر منتخب کریں اور ملاقات کے لیے لاگ ان کریں۔",
   ],
 ];
-export function usePreferences() {
-  const [lang, setLang] = useState(
-    Math.max(
-      0,
-      codes.indexOf(
-        localStorage.getItem("nextcare.ui.language") ||
-          localStorage.getItem("language") ||
-          "en",
-      ),
-    ),
-  );
-  const [dark, setDark] = useState(
-    (localStorage.getItem("nextcare.ui.theme") ||
-      localStorage.getItem("theme")) === "dark",
-  );
-  useEffect(() => {
-    document.documentElement.lang = codes[lang];
-    document.documentElement.dir = lang === 3 ? "rtl" : "ltr";
-    localStorage.setItem("language", codes[lang]);
-    localStorage.setItem("nextcare.ui.language", codes[lang]);
-  }, [lang]);
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("theme", dark ? "dark" : "light");
-    localStorage.setItem("nextcare.ui.theme", dark ? "dark" : "light");
-  }, [dark]);
-  const themeLabel = rows[dark ? 17 : 16][lang];
-  return {
-    lang,
-    dark,
-    controls: (
-      <div className="preferences">
-        <label className="language-control">
-          <span aria-hidden="true">{codes[lang].toUpperCase()}</span>
-          <select
-            aria-label="Language"
-            value={lang}
-            onChange={(e) => setLang(Number(e.target.value))}
-          >
-            {languages.map((name, i) => (
-              <option key={name} value={i}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          className="theme-control"
-          aria-label={themeLabel}
-          title={themeLabel}
-          onClick={() => setDark(!dark)}
-        >
-          <span aria-hidden="true">☀</span>
-        </button>
-      </div>
-    ),
-  };
-}
 type Doctor = {
   id: string;
   display_name: string;

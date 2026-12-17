@@ -69,6 +69,19 @@ export interface IamRoleCatalogItem {
   is_active: boolean;
 }
 
+export interface IamUserSummary {
+  id: string;
+  username: string;
+  email: string | null;
+  phone: string | null;
+  first_name: string;
+  last_name: string;
+  identity_type: "staff" | "patient";
+  account_state: string;
+  is_active: boolean;
+  last_login_at: string | null;
+}
+
 export interface AuditEventItem {
   id: string;
   event_time: string;
@@ -311,6 +324,13 @@ export async function listIamRoles(search?: string): Promise<IamRoleCatalogItem[
     withQuery("/iam/roles/", { search, page_size: "100" }),
   );
   return asArray<IamRoleCatalogItem>(res.data);
+}
+
+export async function listIamUsers(search?: string): Promise<IamUserSummary[]> {
+  const res = await apiRequest<IamUserSummary[]>(
+    withQuery("/iam/users/", { search, page_size: "100" }),
+  );
+  return asArray<IamUserSummary>(res.data);
 }
 
 export async function listIamPermissions(

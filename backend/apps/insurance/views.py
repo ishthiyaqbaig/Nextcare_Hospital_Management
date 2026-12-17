@@ -1,0 +1,730 @@
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.views import APIView
+
+from apps.common.queries import paginate_queryset
+from apps.common.responses import api_success
+from apps.iam.models import PermissionAction
+
+from .permissions import (
+    INS_CONFIG_ROLES,
+    INS_CONFIG_WORKSPACES,
+    INS_FINANCE_REVIEW_WORKSPACES,
+    INS_FINANCE_ROLES,
+    INS_READ_ROLES,
+    INS_READ_WORKSPACES,
+    INS_STAFF_WRITE_ROLES,
+    INS_STAFF_WRITE_WORKSPACES,
+    InsurancePortalPermission,
+)
+from .serializers import (
+    InsuranceClaimCreateSerializer,
+    InsuranceClaimDocumentCreateSerializer,
+    InsuranceClaimDocumentSerializer,
+    InsuranceClaimResubmitSerializer,
+    InsuranceClaimReviewSerializer,
+    InsuranceClaimSerializer,
+    InsuranceClaimSettleSerializer,
+    InsuranceClaimSubmitSerializer,
+    InsuranceCopayCollectSerializer,
+    InsuranceCopayTraceSerializer,
+    InsuranceEligibilityCreateSerializer,
+    InsuranceEligibilitySerializer,
+    InsuranceEnumSchemaCoverageSerializer,
+    InsurancePreAuthCreateSerializer,
+    InsurancePreAuthDecideSerializer,
+    InsurancePreAuthSerializer,
+    InsuranceSettlementSerializer,
+    InsurerMasterSerializer,
+    InsurerUpsertSerializer,
+    PatientInsurancePolicyCreateSerializer,
+    PatientInsurancePolicySerializer,
+    PatientInsurancePolicyUpdateSerializer,
+    TpaMasterSerializer,
+    TpaUpsertSerializer,
+)
+from .services import (
+    attach_claim_document,
+    collect_claim_copay,
+    create_eligibility_record,
+    create_insurance_claim,
+    create_patient_policy,
+    create_preauth,
+    decide_preauth,
+    get_claim_detail,
+    list_claims_queryset,
+    list_eligibilities_queryset,
+    list_insurer_receivables_report,
+    list_insurers_queryset,
+    list_patient_policies_queryset,
+    list_preauths_queryset,
+    list_tpas_queryset,
+    reconcile_claim_against_invoice,
+    resubmit_insurance_claim,
+    review_insurance_claim,
+    settle_insurance_claim,
+    submit_insurance_claim,
+    submit_preauth,
+    update_patient_policy,
+    upsert_insurer,
+    upsert_tpa,
+    verify_eligibility_external_fail_closed,
+)
+
+
+class InsurerCollectionView(APIView):
+    """List or configure approved Insurer masters (FR-INS)."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsurerMaster"
+    permission_map = {
+        "GET": [("FR-INS", "insurer_master", PermissionAction.VIEW)],
+        "POST": [("FR-INS", "insurer_master", PermissionAction.CONFIGURE)],
+    }
+    allowed_workspaces_map = {
+        "GET": INS_READ_WORKSPACES,
+        "POST": INS_CONFIG_WORKSPACES,
+    }
+    allowed_role_codes_map = {
+        "GET": INS_READ_ROLES,
+        "POST": INS_CONFIG_ROLES,
+    }
+
+    @extend_schema(
+        summary="List Insurer masters (FR-INS)",
+        parameters=[
+            OpenApiParameter(name="is_active", required=False, type=bool),
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: InsurerMasterSerializer(many=True), 403: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request):
+        return paginate_queryset(list_insurers_queryset(request), request, InsurerMasterSerializer)
+
+    @extend_schema(
+        summary="Create or update Insurer master (FR-INS)",
+        request=InsurerUpsertSerializer,
+        responses={
+            200: InsurerMasterSerializer,
+            201: InsurerMasterSerializer,
+            400: dict,
+            403: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request):
+        ser = InsurerUpsertSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj, existing_or_replay = upsert_insurer(request, ser.validated_data)
+        return api_success(
+            InsurerMasterSerializer(obj).data,
+            request=request,
+            status=200 if existing_or_replay else 201,
+        )
+
+
+class TpaCollectionView(APIView):
+    """List or configure Third-Party Administrator (TPA) masters (FR-INS)."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "TpaMaster"
+    permission_map = {
+        "GET": [("FR-INS", "tpa_master", PermissionAction.VIEW)],
+        "POST": [("FR-INS", "tpa_master", PermissionAction.CONFIGURE)],
+    }
+    allowed_workspaces_map = {
+        "GET": INS_READ_WORKSPACES,
+        "POST": INS_CONFIG_WORKSPACES,
+    }
+    allowed_role_codes_map = {
+        "GET": INS_READ_ROLES,
+        "POST": INS_CONFIG_ROLES,
+    }
+
+    @extend_schema(
+        summary="List TPA masters (FR-INS)",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: TpaMasterSerializer(many=True), 403: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request):
+        return paginate_queryset(list_tpas_queryset(request), request, TpaMasterSerializer)
+
+    @extend_schema(
+        summary="Create or update TPA master (FR-INS)",
+        request=TpaUpsertSerializer,
+        responses={200: TpaMasterSerializer, 201: TpaMasterSerializer, 400: dict, 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request):
+        ser = TpaUpsertSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj, existing_or_replay = upsert_tpa(request, ser.validated_data)
+        return api_success(
+            TpaMasterSerializer(obj).data,
+            request=request,
+            status=200 if existing_or_replay else 201,
+        )
+
+
+class PatientPolicyCollectionView(APIView):
+    """List or register patient insurance policies & validity periods."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "PatientInsurancePolicy"
+    permission_map = {
+        "GET": [("FR-INS", "policy", PermissionAction.VIEW)],
+        "POST": [("FR-INS", "policy", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": INS_READ_WORKSPACES,
+        "POST": INS_STAFF_WRITE_WORKSPACES,
+    }
+    allowed_role_codes_map = {
+        "GET": INS_READ_ROLES,
+        "POST": INS_STAFF_WRITE_ROLES,
+    }
+
+    @extend_schema(
+        summary="List patient insurance policies (FR-INS)",
+        parameters=[
+            OpenApiParameter(name="patient_id", required=False, type=str),
+            OpenApiParameter(name="status", required=False, type=str),
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: PatientInsurancePolicySerializer(many=True), 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request):
+        return paginate_queryset(
+            list_patient_policies_queryset(request), request, PatientInsurancePolicySerializer
+        )
+
+    @extend_schema(
+        summary="Register patient insurance policy & validity dates (FR-INS)",
+        request=PatientInsurancePolicyCreateSerializer,
+        responses={
+            200: PatientInsurancePolicySerializer,
+            201: PatientInsurancePolicySerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request):
+        ser = PatientInsurancePolicyCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj, replayed = create_patient_policy(request, ser.validated_data)
+        return api_success(
+            PatientInsurancePolicySerializer(obj).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class PatientPolicyDetailView(APIView):
+    """Update validity or cashless status of an existing patient policy."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "PatientInsurancePolicy"
+    required_permissions = [("FR-INS", "policy", PermissionAction.UPDATE)]
+    allowed_workspaces = INS_STAFF_WRITE_WORKSPACES
+    allowed_role_codes = INS_STAFF_WRITE_ROLES
+
+    @extend_schema(
+        summary="Update patient insurance policy details (FR-INS)",
+        request=PatientInsurancePolicyUpdateSerializer,
+        responses={200: PatientInsurancePolicySerializer, 400: dict, 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def patch(self, request, policy_id: str):
+        ser = PatientInsurancePolicyUpdateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj = update_patient_policy(request, policy_id, ser.validated_data)
+        return api_success(PatientInsurancePolicySerializer(obj).data, request=request)
+
+
+class EligibilityCollectionView(APIView):
+    """List or record documented insurance eligibility checks (never falsifying approval)."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceEligibilityRecord"
+    permission_map = {
+        "GET": [("FR-INS", "eligibility", PermissionAction.VIEW)],
+        "POST": [("FR-INS", "eligibility", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": INS_READ_WORKSPACES,
+        "POST": INS_STAFF_WRITE_WORKSPACES,
+    }
+    allowed_role_codes_map = {
+        "GET": INS_READ_ROLES,
+        "POST": INS_STAFF_WRITE_ROLES,
+    }
+
+    @extend_schema(
+        summary="List documented policy eligibility checks (FR-INS)",
+        parameters=[
+            OpenApiParameter(name="patient_id", required=False, type=str),
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: InsuranceEligibilitySerializer(many=True), 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request):
+        return paginate_queryset(
+            list_eligibilities_queryset(request), request, InsuranceEligibilitySerializer
+        )
+
+    @extend_schema(
+        summary="Document manual/staff eligibility sighting (external API fails closed 424)",
+        request=InsuranceEligibilityCreateSerializer,
+        responses={
+            200: InsuranceEligibilitySerializer,
+            201: InsuranceEligibilitySerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            424: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request):
+        ser = InsuranceEligibilityCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj, replayed = create_eligibility_record(request, ser.validated_data)
+        return api_success(
+            InsuranceEligibilitySerializer(obj).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class EligibilityExternalVerifyView(APIView):
+    """Fail-closed external payer eligibility verification endpoint."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceEligibilityRecord"
+    required_permissions = [("FR-INS", "eligibility", PermissionAction.APPROVE)]
+    allowed_workspaces = INS_FINANCE_REVIEW_WORKSPACES
+    allowed_role_codes = INS_FINANCE_ROLES
+
+    @extend_schema(
+        summary="Verify policy eligibility with external insurer API (fails closed 424)",
+        request=None,
+        responses={200: dict, 403: dict, 404: dict, 424: dict},
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, eligibility_id: str):
+        verify_eligibility_external_fail_closed(request, eligibility_id)
+        return api_success({"verified": True}, request=request)
+
+
+class PreAuthCollectionView(APIView):
+    """List or draft cashless / reimbursement pre-authorization requests."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsurancePreAuthorization"
+    permission_map = {
+        "GET": [("FR-INS", "preauth", PermissionAction.VIEW)],
+        "POST": [("FR-INS", "preauth", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": INS_READ_WORKSPACES,
+        "POST": INS_STAFF_WRITE_WORKSPACES,
+    }
+    allowed_role_codes_map = {
+        "GET": INS_READ_ROLES,
+        "POST": INS_STAFF_WRITE_ROLES,
+    }
+
+    @extend_schema(
+        summary="List pre-authorizations (FR-INS)",
+        parameters=[
+            OpenApiParameter(name="patient_id", required=False, type=str),
+            OpenApiParameter(name="status", required=False, type=str),
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: InsurancePreAuthSerializer(many=True), 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request):
+        return paginate_queryset(
+            list_preauths_queryset(request), request, InsurancePreAuthSerializer
+        )
+
+    @extend_schema(
+        summary="Create cashless/reimbursement pre-authorization draft (FR-INS)",
+        request=InsurancePreAuthCreateSerializer,
+        responses={
+            200: InsurancePreAuthSerializer,
+            201: InsurancePreAuthSerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request):
+        ser = InsurancePreAuthCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj, replayed = create_preauth(request, ser.validated_data)
+        return api_success(
+            InsurancePreAuthSerializer(obj).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class PreAuthSubmitView(APIView):
+    """Submit a pre-authorization request and sync IPD admission preauth status."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsurancePreAuthorization"
+    required_permissions = [("FR-INS", "preauth", PermissionAction.UPDATE)]
+    allowed_workspaces = INS_STAFF_WRITE_WORKSPACES
+    allowed_role_codes = INS_STAFF_WRITE_ROLES
+
+    @extend_schema(
+        summary="Submit pre-authorization request to insurer/TPA tracking (FR-INS)",
+        request=None,
+        responses={200: InsurancePreAuthSerializer, 403: dict, 404: dict, 409: dict},
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, preauth_id: str):
+        obj = submit_preauth(request, preauth_id)
+        return api_success(InsurancePreAuthSerializer(obj).data, request=request)
+
+
+class PreAuthDecideView(APIView):
+    """Record insurer/TPA pre-authorization approval, partial approval, query, or rejection."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsurancePreAuthorization"
+    required_permissions = [("FR-INS", "preauth", PermissionAction.APPROVE)]
+    allowed_workspaces = INS_FINANCE_REVIEW_WORKSPACES
+    allowed_role_codes = INS_FINANCE_ROLES
+
+    @extend_schema(
+        summary="Record pre-authorization decision & approved cashless limit (FR-INS)",
+        request=InsurancePreAuthDecideSerializer,
+        responses={200: InsurancePreAuthSerializer, 400: dict, 403: dict, 404: dict, 409: dict, 422: dict},
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, preauth_id: str):
+        ser = InsurancePreAuthDecideSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj = decide_preauth(request, preauth_id, ser.validated_data)
+        return api_success(InsurancePreAuthSerializer(obj).data, request=request)
+
+
+class ClaimCollectionView(APIView):
+    """List or create insurance claims tied 1:1 to finalized invoices."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    permission_map = {
+        "GET": [("FR-INS", "claim", PermissionAction.VIEW)],
+        "POST": [("FR-INS", "claim", PermissionAction.CREATE)],
+    }
+    allowed_workspaces_map = {
+        "GET": INS_READ_WORKSPACES,
+        "POST": INS_STAFF_WRITE_WORKSPACES,
+    }
+    allowed_role_codes_map = {
+        "GET": INS_READ_ROLES,
+        "POST": INS_STAFF_WRITE_ROLES,
+    }
+
+    @extend_schema(
+        summary="List insurance claims (FR-INS)",
+        parameters=[
+            OpenApiParameter(name="patient_id", required=False, type=str),
+            OpenApiParameter(name="status", required=False, type=str),
+            OpenApiParameter(name="insurer_id", required=False, type=str),
+            OpenApiParameter(name="page", required=False, type=int),
+            OpenApiParameter(name="page_size", required=False, type=int),
+        ],
+        responses={200: InsuranceClaimSerializer(many=True), 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request):
+        return paginate_queryset(list_claims_queryset(request), request, InsuranceClaimSerializer)
+
+    @extend_schema(
+        summary="Create insurance claim anchored to canonical Patient, Policy & Invoice (FR-INS)",
+        request=InsuranceClaimCreateSerializer,
+        responses={
+            200: InsuranceClaimSerializer,
+            201: InsuranceClaimSerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request):
+        ser = InsuranceClaimCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj, replayed = create_insurance_claim(request, ser.validated_data)
+        return api_success(
+            InsuranceClaimSerializer(obj).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class ClaimDetailView(APIView):
+    """Retrieve a single insurance claim with documents, immutable history, copays & settlement."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    required_permissions = [("FR-INS", "claim", PermissionAction.VIEW)]
+    allowed_workspaces = INS_READ_WORKSPACES
+    allowed_role_codes = INS_READ_ROLES
+
+    @extend_schema(
+        summary="Get insurance claim detail & full immutable history (FR-INS)",
+        responses={200: InsuranceClaimSerializer, 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request, claim_id: str):
+        obj = get_claim_detail(request, claim_id)
+        return api_success(InsuranceClaimSerializer(obj).data, request=request)
+
+
+class ClaimDocumentAttachView(APIView):
+    """Attach supporting claim documentation (EMR/MRD references; DocumentFile fail-closed)."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaimDocument"
+    required_permissions = [("FR-INS", "claim_document", PermissionAction.CREATE)]
+    allowed_workspaces = INS_STAFF_WRITE_WORKSPACES
+    allowed_role_codes = INS_STAFF_WRITE_ROLES
+
+    @extend_schema(
+        summary="Attach claim document metadata or EMR/MRD reference (FR-INS)",
+        request=InsuranceClaimDocumentCreateSerializer,
+        responses={
+            200: InsuranceClaimDocumentSerializer,
+            201: InsuranceClaimDocumentSerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            424: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, claim_id: str):
+        ser = InsuranceClaimDocumentCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        doc, replayed = attach_claim_document(request, claim_id, ser.validated_data)
+        return api_success(
+            InsuranceClaimDocumentSerializer(doc).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class ClaimSubmitView(APIView):
+    """Submit a documented insurance claim."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    required_permissions = [("FR-INS", "claim", PermissionAction.UPDATE)]
+    allowed_workspaces = INS_STAFF_WRITE_WORKSPACES
+    allowed_role_codes = INS_STAFF_WRITE_ROLES
+
+    @extend_schema(
+        summary="Submit claim after verifying policy validity & supporting documents (FR-INS)",
+        request=InsuranceClaimSubmitSerializer,
+        responses={200: InsuranceClaimSerializer, 400: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, claim_id: str):
+        ser = InsuranceClaimSubmitSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj = submit_insurance_claim(request, claim_id, ser.validated_data)
+        return api_success(InsuranceClaimSerializer(obj).data, request=request)
+
+
+class ClaimReviewView(APIView):
+    """Record insurer review, query, approval (enforcing cashless limits), or rejection."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    required_permissions = [("FR-INS", "claim", PermissionAction.APPROVE)]
+    allowed_workspaces = INS_FINANCE_REVIEW_WORKSPACES
+    allowed_role_codes = INS_FINANCE_ROLES
+
+    @extend_schema(
+        summary="Record insurer/TPA claim review, approved amount, co-pay & rejection (FR-INS)",
+        request=InsuranceClaimReviewSerializer,
+        responses={
+            200: InsuranceClaimSerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, claim_id: str):
+        ser = InsuranceClaimReviewSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj = review_insurance_claim(request, claim_id, ser.validated_data)
+        return api_success(InsuranceClaimSerializer(obj).data, request=request)
+
+
+class ClaimResubmitView(APIView):
+    """Resubmit a rejected or query-raised claim preserving audit history."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    required_permissions = [("FR-INS", "claim", PermissionAction.UPDATE)]
+    allowed_workspaces = INS_STAFF_WRITE_WORKSPACES
+    allowed_role_codes = INS_STAFF_WRITE_ROLES
+
+    @extend_schema(
+        summary="Resubmit rejected/queried claim (FR-INS)",
+        request=InsuranceClaimResubmitSerializer,
+        responses={200: InsuranceClaimSerializer, 400: dict, 403: dict, 404: dict, 409: dict, 422: dict},
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, claim_id: str):
+        ser = InsuranceClaimResubmitSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj = resubmit_insurance_claim(request, claim_id, ser.validated_data)
+        return api_success(InsuranceClaimSerializer(obj).data, request=request)
+
+
+class ClaimCopayCollectView(APIView):
+    """Collect patient co-payment directly via canonical FR-PAY record_payment service."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    required_permissions = [("FR-INS", "copay", PermissionAction.CREATE)]
+    allowed_workspaces = INS_FINANCE_REVIEW_WORKSPACES
+    allowed_role_codes = ("R-01", "R-05", "R-10", "R-11")
+
+    @extend_schema(
+        summary="Collect patient co-payment through FR-PAY against canonical Invoice (FR-INS / FR-PAY)",
+        request=InsuranceCopayCollectSerializer,
+        responses={
+            200: InsuranceCopayTraceSerializer,
+            201: InsuranceCopayTraceSerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, claim_id: str):
+        ser = InsuranceCopayCollectSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        trace, replayed = collect_claim_copay(request, claim_id, ser.validated_data)
+        return api_success(
+            InsuranceCopayTraceSerializer(trace).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class ClaimSettleView(APIView):
+    """Atomically settle an approved claim once & emit FIN/BIL outbox contracts."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceSettlement"
+    required_permissions = [("FR-INS", "settlement", PermissionAction.APPROVE)]
+    allowed_workspaces = INS_FINANCE_REVIEW_WORKSPACES
+    allowed_role_codes = INS_FINANCE_ROLES
+
+    @extend_schema(
+        summary="Settle approved insurance claim once & emit BIL/FIN outbox events (FR-INS)",
+        request=InsuranceClaimSettleSerializer,
+        responses={
+            200: InsuranceSettlementSerializer,
+            201: InsuranceSettlementSerializer,
+            400: dict,
+            403: dict,
+            404: dict,
+            409: dict,
+            422: dict,
+            424: dict,
+        },
+        tags=["Insurance & TPA"],
+    )
+    def post(self, request, claim_id: str):
+        ser = InsuranceClaimSettleSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        obj, replayed = settle_insurance_claim(request, claim_id, ser.validated_data)
+        return api_success(
+            InsuranceSettlementSerializer(obj).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class ClaimReconcileView(APIView):
+    """Live INR invoice reconciliation view (claim vs invoice vs FR-PAY vs receivables)."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    required_permissions = [("FR-INS", "claim", PermissionAction.VIEW)]
+    allowed_workspaces = INS_READ_WORKSPACES
+    allowed_role_codes = INS_READ_ROLES
+
+    @extend_schema(
+        summary="Reconcile claim settlement, co-pay & receivables against canonical Invoice (FR-INS / FR-BIL)",
+        responses={200: dict, 403: dict, 404: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request, claim_id: str):
+        return api_success(reconcile_claim_against_invoice(request, claim_id), request=request)
+
+
+class InsurerReceivablesView(APIView):
+    """Insurer-wise open receivables and settled claims summary."""
+
+    permission_classes = [InsurancePortalPermission]
+    audit_resource_type = "InsuranceClaim"
+    required_permissions = [("FR-INS", "report", PermissionAction.VIEW)]
+    allowed_workspaces = INS_READ_WORKSPACES
+    allowed_role_codes = ("R-01", "R-02", "R-05", "R-10", "R-11", "R-15")
+
+    @extend_schema(
+        summary="Get insurer receivables & settlement summary report (FR-INS)",
+        responses={200: dict, 403: dict},
+        tags=["Insurance & TPA"],
+    )
+    def get(self, request):
+        return api_success(list_insurer_receivables_report(request), request=request)
+
+
+class InsuranceSchemaMetaView(APIView):
+    """Internal unused reference view keeping all OpenAPI enums deterministic."""
+
+    permission_classes = [InsurancePortalPermission]
+    required_permissions = [("FR-INS", "claim", PermissionAction.VIEW)]
+    allowed_workspaces = INS_CONFIG_WORKSPACES
+    allowed_role_codes = INS_CONFIG_ROLES
+
+    @extend_schema(exclude=True, responses={200: InsuranceEnumSchemaCoverageSerializer})
+    def get(self, request):
+        return api_success({}, request=request)

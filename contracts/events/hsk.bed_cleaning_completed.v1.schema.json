@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextcare.local/contracts/events/hsk.bed_cleaning_completed.v1.schema.json",
+  "title": "hsk.bed_cleaning_completed.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "source_module",
+    "bed_id",
+    "cleaning_task_id",
+    "cleaning_request_event_id",
+    "verified_at"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "const": "hsk.bed_cleaning_completed.v1" },
+    "source_module": { "const": "FR-HSK" },
+    "bed_id": { "type": "string", "format": "uuid" },
+    "cleaning_task_id": { "type": "string", "format": "uuid" },
+    "cleaning_request_event_id": { "type": "string", "format": "uuid" },
+    "verified_at": { "type": "string", "format": "date-time" },
+    "notes": { "type": "string" }
+  }
+}

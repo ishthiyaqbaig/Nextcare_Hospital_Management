@@ -129,6 +129,13 @@ const INPUT_CLASS =
 const SELECT_CLASS =
   "rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink [color-scheme:light] dark:[color-scheme:dark]";
 
+const NURSING_ROSTER = [
+  { name: "Nurse Priya Nair", shift: "Morning", time: "07:00 – 15:00", area: "General Medicine OPD", onDuty: true },
+  { name: "Nurse S. Kavitha", shift: "Morning", time: "07:00 – 15:00", area: "Emergency & Triage", onDuty: false },
+  { name: "Nurse Arjun Das", shift: "Evening", time: "15:00 – 23:00", area: "Cardiology OPD", onDuty: false },
+  { name: "Nurse Farah Khan", shift: "Night", time: "23:00 – 07:00", area: "General Medicine Ward", onDuty: false },
+];
+
 interface VitalFormState {
   temperature_c: string;
   pulse_bpm: string;
@@ -767,6 +774,30 @@ export function NursingWorkspace({
             <p className="text-2xl font-bold text-ink">{metrics.completed}</p>
           </Card>
         </div>
+        <Card className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-ink">Today’s nursing roster</h3>
+              <p className="text-sm text-muted">13 December 2026 · Assigned nurses and duty shifts</p>
+            </div>
+            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200">
+              Your shift: Morning · 07:00 – 15:00
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] text-left text-sm">
+              <thead className="border-b border-line text-xs font-semibold uppercase tracking-wide text-muted">
+                <tr><th className="p-2">Nurse</th><th className="p-2">Shift</th><th className="p-2">Duty hours</th><th className="p-2">Assigned area</th></tr>
+              </thead>
+              <tbody>
+                {NURSING_ROSTER.map((entry) => <tr key={entry.name} className={entry.onDuty ? "border-b border-line bg-teal-50/60 dark:bg-teal-950/20" : "border-b border-line"}>
+                  <td className="p-2 font-medium text-ink">{entry.name}{entry.onDuty && <span className="ml-2 text-xs font-semibold text-teal-700 dark:text-teal-300">You</span>}</td>
+                  <td className="p-2">{entry.shift}</td><td className="p-2">{entry.time}</td><td className="p-2">{entry.area}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </Card>
         </>
       )}
 

@@ -1,5 +1,7 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.utils import extend_schema
@@ -15,25 +17,86 @@ from apps.common.queries import (
 from apps.common.responses import api_success
 
 from .constants import V4_PORTALS
-from .models import Permission, PermissionAction, Role, Workspace
+from .models import (
+    AccountState,
+    Permission,
+    PermissionAction,
+    Role,
+    RolePermission,
+    ScopeType,
+    User,
+    UserRole,
+    UserSession,
+    Workspace,
+    WorkspaceGrant,
+)
 from .permissions import PortalPermission
 from .serializers import (
+    AdminWorkspaceCatalogSerializer,
+    AdminWorkspaceGrantSummarySerializer,
     LoginRequestSerializer,
     PermissionCatalogSerializer,
     PortalSummarySerializer,
     RoleCatalogSerializer,
     UnifiedLoginRequestSerializer,
+    UserCreateSerializer,
+    UserProfilePatchSerializer,
+    UserRoleAssignmentCreateSerializer,
+    UserRoleAssignmentSummarySerializer,
+    UserSessionSummarySerializer,
+    UserSummarySerializer,
+    WorkspaceGrantCreateSerializer,
     WorkspaceGrantSummarySerializer,
     WorkspaceSelectSerializer,
 )
 from .services import (
     LoginError,
     active_grants_for_user,
+    admin_revoke_user_role,
+    admin_revoke_user_session,
+    admin_save_user_role,
+    admin_save_user_state,
+    admin_save_workspace_grant,
     authenticate_portal_login,
     authenticate_unified_login,
     logout_session,
     select_workspace_grant,
 )
+
+
+def _effective_permissions_for_grant(grant):
+    """Return only permission bindings effective for the selected grant scope."""
+    if grant is None:
+        return []
+    bindings = RolePermission.objects.select_related("permission").filter(
+        role=grant.user_role.role
+    )
+    if grant.user_role.department_id:
+        bindings = bindings.filter(
+            Q(scope_type=ScopeType.HOSPITAL)
+            | Q(scope_type=ScopeType.DEPARTMENT)
+            | Q(scope_type=ScopeType.SELF)
+        )
+    else:
+        bindings = bindings.filter(
+            Q(scope_type=ScopeType.HOSPITAL) | Q(scope_type=ScopeType.SELF)
+        )
+    if grant.user_role.user.identity_type != "patient":
+        bindings = bindings.exclude(scope_type=ScopeType.SELF)
+    return [
+        {
+            "module_code": binding.permission.module_code,
+            "resource_code": binding.permission.resource_code,
+            "action": binding.permission.action,
+            "scope_type": binding.scope_type,
+        }
+        for binding in bindings.order_by(
+            "permission__module_code",
+            "permission__resource_code",
+            "permission__action",
+            "scope_type",
+        )
+    ]
 
 
 class PublicPortalCatalogView(APIView):
@@ -196,6 +259,13 @@ class MeView(APIView):
                 "username": request.user.username,
                 "full_name": request.user.full_name,
                 "identity_type": request.user.identity_type,
+                "last_login_at": request.user.last_login_at,
+                "roles": list(
+                    active_grants_for_user(request.user)
+                    .values_list("user_role__role__code", flat=True)
+                    .distinct()
+                ),
+                "effective_permissions": _effective_permissions_for_grant(active_grant),
                 "active_workspace": (
                     {
                         "grant_id": str(active_grant.id),
@@ -345,3 +415,363 @@ class PermissionListView(APIView):
         )
         queryset = queryset.order_by(ordering, "resource_code", "action")
         return paginate_queryset(queryset, request, PermissionCatalogSerializer)
+
+
+class UserListView(APIView):
+    """List user profiles only for an authorized Administration IAM administrator."""
+
+    permission_classes = [PortalPermission]
+    required_permissions = [
+        ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS),
+    ]
+    allowed_workspaces = ("administration",)
+    audit_module_code = "FR-IAM"
+    audit_resource_type = "User"
+
+    @extend_schema(
+        summary="List IAM user profiles",
+        responses={200: UserSummarySerializer(many=True), 401: dict, 403: dict},
+        tags=["IAM"],
+    )
+    def get(self, request):
+        queryset = User.objects.all().order_by("username", "id")
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(username__icontains=search)
+                | Q(email__icontains=search)
+                | Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+            )
+        account_state = (request.query_params.get("account_state") or "").strip()
+        if account_state:
+            if account_state not in AccountState.values:
+                return api_error(
+                    code="VALIDATION_ERROR",
+                    message="Unsupported account_state.",
+                    status_code=400,
+                    request=request,
+                )
+            queryset = queryset.filter(account_state=account_state)
+        return paginate_queryset(queryset, request, UserSummarySerializer)
+
+    @extend_schema(
+        summary="Create an invited IAM staff identity",
+        request=UserCreateSerializer,
+        responses={201: UserSummarySerializer, 400: dict, 401: dict, 403: dict, 409: dict},
+        tags=["IAM"],
+    )
+    def post(self, request):
+        serializer = UserCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        target_user = User(
+            **serializer.validated_data,
+            identity_type="staff",
+            account_state=AccountState.INVITED,
+            is_active=False,
+        )
+        target_user.set_unusable_password()
+        try:
+            with transaction.atomic():
+                created = admin_save_user_state(
+                    actor_user=request.user,
+                    target_user=target_user,
+                    change=False,
+                    active_grant=getattr(request, "active_grant", None),
+                    request=request,
+                )
+        except IntegrityError:
+            return api_error(
+                code="CONFLICT",
+                message="A user with this username or email already exists.",
+                status_code=409,
+                request=request,
+            )
+        return api_success(UserSummarySerializer(created).data, request=request, status=201)
+
+
+class UserDetailView(APIView):
+    """Read or safely update one IAM user without exposing credentials or grants."""
+
+    permission_classes = [PortalPermission]
+    required_permissions = [
+        ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS),
+    ]
+    allowed_workspaces = ("administration",)
+    audit_module_code = "FR-IAM"
+    audit_resource_type = "User"
+
+    @extend_schema(
+        summary="Get IAM user profile",
+        responses={200: UserSummarySerializer, 401: dict, 403: dict, 404: dict},
+        tags=["IAM"],
+    )
+    def get(self, request, user_id):
+        target_user = get_object_or_404(User, id=user_id)
+        return api_success(UserSummarySerializer(target_user).data, request=request)
+
+    @extend_schema(
+        summary="Update safe IAM user profile or account state",
+        request=UserProfilePatchSerializer,
+        responses={200: UserSummarySerializer, 400: dict, 401: dict, 403: dict, 404: dict},
+        tags=["IAM"],
+    )
+    def patch(self, request, user_id):
+        with transaction.atomic():
+            target_user = get_object_or_404(
+                User.objects.select_for_update(), id=user_id
+            )
+            serializer = UserProfilePatchSerializer(
+                data=request.data,
+                instance=target_user,
+                partial=True,
+            )
+            serializer.is_valid(raise_exception=True)
+
+            previous_state = target_user.account_state
+            previous_is_active = target_user.is_active
+            for field, value in serializer.validated_data.items():
+                if field == "account_state":
+                    target_user.account_state = value
+                    target_user.is_active = value == AccountState.ACTIVE
+                else:
+                    setattr(target_user, field, value)
+
+            updated = admin_save_user_state(
+                actor_user=request.user,
+                target_user=target_user,
+                previous_state=previous_state,
+                previous_is_active=previous_is_active,
+                active_grant=getattr(request, "active_grant", None),
+                request=request,
+            )
+        return api_success(UserSummarySerializer(updated).data, request=request)
+
+
+class IAMAccessAdminAPIView(APIView):
+    permission_classes = [PortalPermission]
+    required_permissions = [
+        ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS),
+    ]
+    allowed_workspaces = ("administration",)
+    audit_module_code = "FR-IAM"
+    audit_resource_type = "User"
+
+
+class AdminWorkspaceCatalogView(IAMAccessAdminAPIView):
+    @extend_schema(
+        summary="List workspaces eligible for an IAM access grant",
+        responses={200: AdminWorkspaceCatalogSerializer(many=True), 401: dict, 403: dict},
+        tags=["IAM"],
+    )
+    def get(self, request):
+        workspaces = Workspace.objects.filter(
+            is_enabled=True, requires_grant=True
+        ).order_by("portal_index")
+        return paginate_queryset(workspaces, request, AdminWorkspaceCatalogSerializer)
+
+
+class UserRoleAssignmentsView(IAMAccessAdminAPIView):
+    @extend_schema(
+        summary="List IAM role assignments for a user",
+        responses={200: UserRoleAssignmentSummarySerializer(many=True), 401: dict, 403: dict},
+        tags=["IAM"],
+    )
+    def get(self, request, user_id):
+        user = get_object_or_404(User, id=user_id)
+        queryset = UserRole.objects.filter(user=user).select_related("role", "department", "assigned_by").order_by("-created_at", "id")
+        return paginate_queryset(queryset, request, UserRoleAssignmentSummarySerializer)
+
+    @extend_schema(
+        summary="Assign an IAM role to a user",
+        request=UserRoleAssignmentCreateSerializer,
+        responses={201: UserRoleAssignmentSummarySerializer, 400: dict, 401: dict, 403: dict, 409: dict},
+        tags=["IAM"],
+    )
+    def post(self, request, user_id):
+        user = get_object_or_404(User, id=user_id)
+        serializer = UserRoleAssignmentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        try:
+            with transaction.atomic():
+                User.objects.select_for_update().get(id=user.id)
+                duplicate = UserRole.objects.filter(
+                    user=user,
+                    role=values["role"],
+                    department=values["department"],
+                    valid_from=values["valid_from"],
+                    valid_until=values.get("valid_until"),
+                    is_active=True,
+                ).exists()
+                if duplicate:
+                    return api_error(
+                        code="CONFLICT",
+                        message="This user-role assignment already exists.",
+                        status_code=409,
+                        request=request,
+                    )
+                assignment = admin_save_user_role(
+                    actor_user=request.user,
+                    user_role=UserRole(
+                        user=user,
+                        role=values["role"],
+                        department=values["department"],
+                        valid_from=values["valid_from"],
+                        valid_until=values.get("valid_until"),
+                        is_active=True,
+                        assigned_by=request.user,
+                    ),
+                    active_grant=getattr(request, "active_grant", None),
+                    request=request,
+                )
+        except IntegrityError:
+            return api_error(
+                code="CONFLICT",
+                message="The user-role assignment conflicts with existing data.",
+                status_code=409,
+                request=request,
+            )
+        return api_success(
+            UserRoleAssignmentSummarySerializer(assignment).data,
+            request=request,
+            status=201,
+        )
+
+
+class UserRoleAssignmentDetailView(IAMAccessAdminAPIView):
+    @extend_schema(
+        summary="Remove an IAM role assignment from a user",
+        responses={200: UserRoleAssignmentSummarySerializer, 401: dict, 403: dict, 404: dict},
+        tags=["IAM"],
+    )
+    def delete(self, request, user_id, user_role_id):
+        user = get_object_or_404(User, id=user_id)
+        assignment = get_object_or_404(
+            UserRole.objects.select_related("role"), id=user_role_id, user=user
+        )
+        revoked = admin_revoke_user_role(
+            actor_user=request.user,
+            user_role=assignment,
+            active_grant=getattr(request, "active_grant", None),
+            request=request,
+        )
+        return api_success(UserRoleAssignmentSummarySerializer(revoked).data, request=request)
+
+
+class UserWorkspaceGrantsView(IAMAccessAdminAPIView):
+    @extend_schema(
+        summary="List workspace grants for a user-role assignment",
+        responses={200: AdminWorkspaceGrantSummarySerializer(many=True), 401: dict, 403: dict},
+        tags=["IAM"],
+    )
+    def get(self, request, user_id, user_role_id):
+        user = get_object_or_404(User, id=user_id)
+        assignment = get_object_or_404(UserRole, id=user_role_id, user=user)
+        queryset = WorkspaceGrant.objects.filter(user_role=assignment).select_related("workspace", "approved_by").order_by("workspace__portal_index", "id")
+        return paginate_queryset(queryset, request, AdminWorkspaceGrantSummarySerializer)
+
+    @extend_schema(
+        summary="Grant a workspace to a user-role assignment",
+        request=WorkspaceGrantCreateSerializer,
+        responses={201: AdminWorkspaceGrantSummarySerializer, 400: dict, 401: dict, 403: dict, 409: dict},
+        tags=["IAM"],
+    )
+    def post(self, request, user_id, user_role_id):
+        user = get_object_or_404(User, id=user_id)
+        assignment = get_object_or_404(UserRole, id=user_role_id, user=user, is_active=True)
+        serializer = WorkspaceGrantCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        try:
+            with transaction.atomic():
+                UserRole.objects.select_for_update().get(id=assignment.id, is_active=True)
+                if WorkspaceGrant.objects.filter(
+                    user_role=assignment,
+                    workspace=values["workspace"],
+                    revoked_at__isnull=True,
+                ).exists():
+                    return api_error(
+                        code="CONFLICT",
+                        message="An active grant already exists for this workspace.",
+                        status_code=409,
+                        request=request,
+                    )
+                grant = admin_save_workspace_grant(
+                    actor_user=request.user,
+                    grant=WorkspaceGrant(
+                        user_role=assignment,
+                        workspace=values["workspace"],
+                        valid_from=values["valid_from"],
+                        valid_until=values.get("valid_until"),
+                        approved_by=request.user,
+                    ),
+                    change=False,
+                    active_grant=getattr(request, "active_grant", None),
+                    request=request,
+                )
+        except IntegrityError:
+            return api_error(
+                code="CONFLICT",
+                message="The workspace grant conflicts with existing data.",
+                status_code=409,
+                request=request,
+            )
+        return api_success(
+            AdminWorkspaceGrantSummarySerializer(grant).data,
+            request=request,
+            status=201,
+        )
+
+
+class UserWorkspaceGrantDetailView(IAMAccessAdminAPIView):
+    @extend_schema(
+        summary="Revoke a user workspace grant",
+        responses={200: AdminWorkspaceGrantSummarySerializer, 401: dict, 403: dict, 404: dict},
+        tags=["IAM"],
+    )
+    def delete(self, request, user_id, user_role_id, grant_id):
+        user = get_object_or_404(User, id=user_id)
+        assignment = get_object_or_404(UserRole, id=user_role_id, user=user)
+        grant = get_object_or_404(WorkspaceGrant, id=grant_id, user_role=assignment)
+        saved = admin_save_workspace_grant(
+            actor_user=request.user,
+            grant=grant,
+            change=True,
+            revoke=True,
+            active_grant=getattr(request, "active_grant", None),
+            request=request,
+        )
+        return api_success(AdminWorkspaceGrantSummarySerializer(saved).data, request=request)
+
+
+class UserSessionsView(IAMAccessAdminAPIView):
+    @extend_schema(
+        summary="List a user's tracked sessions without exposing token secrets",
+        responses={200: UserSessionSummarySerializer(many=True), 401: dict, 403: dict, 404: dict},
+        tags=["IAM"],
+    )
+    def get(self, request, user_id):
+        user = get_object_or_404(User, id=user_id)
+        queryset = UserSession.objects.filter(user=user).select_related("active_grant__workspace").order_by("-created_at", "id")
+        return paginate_queryset(queryset, request, UserSessionSummarySerializer)
+
+
+class UserSessionRevokeView(IAMAccessAdminAPIView):
+    @extend_schema(
+        summary="Revoke a user's tracked session",
+        request=None,
+        responses={200: UserSessionSummarySerializer, 401: dict, 403: dict, 404: dict},
+        tags=["IAM"],
+    )
+    def post(self, request, user_id, session_id):
+        user = get_object_or_404(User, id=user_id)
+        session = get_object_or_404(UserSession, id=session_id, user=user)
+        revoked = admin_revoke_user_session(
+            actor_user=request.user,
+            user=user,
+            user_session=session,
+            active_grant=getattr(request, "active_grant", None),
+            request=request,
+        )
+        return api_success(UserSessionSummarySerializer(revoked).data, request=request)

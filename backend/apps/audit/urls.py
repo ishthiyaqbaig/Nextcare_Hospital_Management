@@ -1,7 +1,21 @@
 from django.urls import path
 
+from .backup_views import (
+    SystemBackupListCreateView,
+    SystemBackupScheduleView,
+    SystemBackupVerifyView,
+    SystemRestoreDecisionView,
+    SystemRestoreRejectView,
+    SystemRestoreRequestListCreateView,
+)
 from .views import AuditEventListView
 
 urlpatterns = [
     path("events/", AuditEventListView.as_view(), name="audit-events-list"),
+    path("backups/", SystemBackupListCreateView.as_view(), name="system-backups"),
+    path("backups/schedule/", SystemBackupScheduleView.as_view(), name="system-backup-schedule"),
+    path("backups/<uuid:backup_id>/verify/", SystemBackupVerifyView.as_view(), name="system-backup-verify"),
+    path("restores/", SystemRestoreRequestListCreateView.as_view(), name="system-restores"),
+    path("restores/<uuid:restore_id>/approve/", SystemRestoreDecisionView.as_view(), name="system-restore-approve"),
+    path("restores/<uuid:restore_id>/reject/", SystemRestoreRejectView.as_view(), name="system-restore-reject"),
 ]

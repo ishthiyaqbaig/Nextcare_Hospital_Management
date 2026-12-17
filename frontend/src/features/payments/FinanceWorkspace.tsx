@@ -63,29 +63,29 @@ interface FinanceWorkspaceProps {
 
 const FINANCE_TEXT = {
   en: {
-    eyebrow: "REVENUE CYCLE • FR-PAY COLLECTIONS & APPROVALS",
-    badge: "IST Net Collections",
-    subtitle: "Gross collections, completed refunds, net IST collections, and independent refund approval queue.",
+    eyebrow: "FINANCE • COLLECTIONS & REFUNDS",
+    badge: "Today's totals",
+    subtitle: "Review payments received, refunds, and today's total collection.",
     refresh: "Refresh",
     refreshing: "Refreshing...",
     openLedger: "Open Ledger",
     openReports: "Open Reports",
     todayTitle: "Today's Collections (IST)",
     pendingRefundTitle: "Pending Refund Approval Queue",
-    pendingRefundDesc: "Independent Accountant authorization (maker-checker enforced; self-approval rejected).",
+    pendingRefundDesc: "Refunds requested by Billing are reviewed here before they are processed.",
     recentReceiptsTitle: "Recent Posted Receipts",
   },
   te: {
-    eyebrow: "ఆదాయ చక్రం • FR-PAY వసూళ్లు & ఆమోదాలు",
+    eyebrow: "ఫైనాన్స్ • వసూళ్లు & రీఫండ్లు",
     badge: "IST నికర వసూళ్లు",
-    subtitle: "మొత్తం వసూళ్లు, పూర్తయిన రీఫండ్లు, నికర IST వసూళ్లు మరియు స్వతంత్ర రీఫండ్ ఆమోద జాబితా.",
+    subtitle: "చెల్లింపులు, రీఫండ్లు మరియు నేటి మొత్తం వసూళ్లను సమీక్షించండి.",
     refresh: "రిఫ్రెష్",
     refreshing: "రిఫ్రెష్ అవుతోంది...",
     openLedger: "లెడ్జర్ చూడండి",
     openReports: "నివేదికలు చూడండి",
     todayTitle: "నేటి వసూళ్లు (IST)",
     pendingRefundTitle: "ఆమోదం కోసం వేచి ఉన్న రీఫండ్లు",
-    pendingRefundDesc: "స్వతంత్ర అకౌంటెంట్ ఆమోదం (మేకర్-చెకర్ విధానం అమలులో ఉంది).",
+    pendingRefundDesc: "బిల్లింగ్ అభ్యర్థించిన రీఫండ్లు ప్రాసెస్ చేసే ముందు ఇక్కడ సమీక్షించబడతాయి.",
     recentReceiptsTitle: "ఇటీవలి రసీదులు",
   },
 };
@@ -416,25 +416,24 @@ export function FinanceWorkspace({ portal, activeTab, language, onNavigateTab }:
       );
     }
     return (
-      <>
-        <Button
-          type="button"
-          onClick={() => setPendingApproveRefund(refund)}
-        >
-          Approve
-        </Button>
-        <Button
-          type="button"
-          variant="danger"
-          onClick={() => {
+      <select
+        aria-label={`Refund actions for ${refund.refund_number}`}
+        className={PAYMENT_SELECT_CLASS}
+        defaultValue=""
+        onChange={(event) => {
+          if (event.target.value === "approve") setPendingApproveRefund(refund);
+          if (event.target.value === "reject") {
             setPendingRejectRefund(refund);
             setRejectionReason("");
             setRejectError(null);
-          }}
-        >
-          Reject
-        </Button>
-      </>
+          }
+          event.currentTarget.value = "";
+        }}
+      >
+        <option value="">More actions</option>
+        <option value="approve">Approve refund</option>
+        <option value="reject">Reject refund</option>
+      </select>
     );
   }
 
@@ -814,18 +813,16 @@ export function FinanceWorkspace({ portal, activeTab, language, onNavigateTab }:
       )}
 
       {activeTab === "Expenses" && (
-        <Card className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">Expenses &amp; Disbursements</h3>
-            <StatusBadge label="Planned (Phase 2+)" tone="warn" />
-          </div>
-          <p className="text-sm text-muted">
-            Hospital expense vouchers, vendor payouts, and general ledger accounting are planned
-            for subsequent phases and are intentionally inactive here.
-          </p>
-        </Card>
+        <div className="space-y-4">
+          <Card className="space-y-2" role="status">
+            <h2 className="text-lg font-semibold">Expenses API unavailable</h2>
+            <p className="text-sm text-muted">
+              This backend does not expose an expense workflow. No sample totals or actions are shown in the live workspace.
+            </p>
+            <Button type="button" disabled title="No supported expense API is available">Add expense unavailable</Button>
+          </Card>
+        </div>
       )}
-
       <ConfirmDialog
         open={pendingApproveRefund !== null}
         title={

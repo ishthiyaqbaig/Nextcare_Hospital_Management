@@ -11,12 +11,12 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.db import IntegrityError, OperationalError, connection, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, Max, OuterRef, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from redis.exceptions import RedisError
 
-from apps.administration.models import Department
+from apps.administration.models import Department, HospitalProfile
 from apps.administration.services import (
     allocate_sequence_number,
     resolve_active_tariff,
@@ -27,6 +27,7 @@ from apps.common.exceptions import NextCareApiError
 from apps.common.realtime import emit_workspace_event
 from apps.iam.models import PermissionAction
 from apps.integration.models import InboxStatus, IntegrationInbox
+from apps.patients.models import Patient
 
 from .models import (
     BillingChargeRequest,
@@ -35,13 +36,53 @@ from .models import (
     InvoiceItem,
     InvoiceStatus,
     InvoiceType,
+    OutpatientPayerSelection,
 )
 
 logger = logging.getLogger("nextcare.billing")
 
+
+@transaction.atomic
+def configure_outpatient_payer_selection(*, hospital_id, encounter_id, actor_user, self_pay=False, insurance_policy_id=None):
+    """Persist an explicit outpatient payer choice against canonical encounter/policy masters."""
+    from apps.insurance.models import PatientInsurancePolicy, PolicyStatus
+    from apps.opd.models import Encounter
+
+    encounter = Encounter.objects.select_for_update().select_related("patient", "department").filter(id=encounter_id, department__hospital_id=hospital_id).first()
+    if encounter is None:
+        raise NextCareApiError(code="ENCOUNTER_NOT_FOUND", message="Encounter was not found.", status_code=404)
+    if bool(self_pay) == bool(insurance_policy_id):
+        raise NextCareApiError(code="PAYER_SELECTION_INVALID", message="Choose exactly one explicit self-pay selection or active insurance policy.", status_code=400)
+    policy = None
+    if insurance_policy_id:
+        policy = PatientInsurancePolicy.objects.select_for_update().select_related("insurer").filter(
+            id=insurance_policy_id, patient_id=encounter.patient_id,
+            hospital_id=encounter.department.hospital_id, status=PolicyStatus.ACTIVE,
+            valid_from__lte=timezone.localdate(), valid_to__gte=timezone.localdate(),
+            insurer__is_active=True,
+        ).first()
+        if policy is None:
+            raise NextCareApiError(code="PAYER_POLICY_UNAVAILABLE", message="An active, in-date policy for this patient and hospital is required.", status_code=422)
+        category = policy.insurer.payer_category.strip().upper()
+    else:
+        category = "SELF_PAY"
+    selection, _ = OutpatientPayerSelection.objects.update_or_create(
+        encounter=encounter,
+        defaults={"patient_id": encounter.patient_id, "hospital_id": encounter.department.hospital_id,
+            "payer_category": category, "insurance_policy": policy, "selected_by": actor_user},
+    )
+    record_audit_event(
+        actor_user=actor_user, action="billing.outpatient_payer.selected", module_code="FR-BIL",
+        resource_type="OutpatientPayerSelection", resource_id=selection.id,
+        after_snapshot={"encounter_id": str(encounter.id), "payer_category": category,
+            "insurance_policy_id": str(policy.id) if policy else None},
+    )
+    return selection
+
 STRICT_CHARGE_KEY_RE = re.compile(r"\A[a-z0-9][a-z0-9._:-]*\Z")
 QUANTITY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,3})?\Z")
 MONEY_STR_RE = re.compile(r"\A[0-9]+(\.[0-9]{1,2})?\Z")
+MAX_CHARGE_AMOUNT = Decimal("999999999999.99")
 
 BILLING_CONSUMER_NAME = "FR-BIL"
 TRANSIENT_PG_SQLSTATES = frozenset({"40001", "40P01"})
@@ -71,6 +112,7 @@ BILLING_EVENT_ALLOWED_KEYS = frozenset(
         "patient_id",
         "encounter_id",
         "admission_id",
+        "payer_category",
         "service_code",
         "description",
         "quantity",
@@ -228,7 +270,12 @@ def _parse_uuid_str(value: Any, *, field_name: str, required: bool = True) -> uu
 
 
 def _parse_money_str(
-    value: Any, *, field_name: str, required: bool = True, allow_none: bool = False
+    value: Any,
+    *,
+    field_name: str,
+    required: bool = True,
+    allow_none: bool = False,
+    max_integer_digits: int | None = None,
 ) -> Decimal | None:
     if value is None:
         if allow_none and not required:
@@ -246,7 +293,17 @@ def _parse_money_str(
             http_status=400,
             field_errors={field_name: ["Invalid monetary string format."]},
         )
-    return Decimal(value).quantize(Decimal("0.01"))
+    integer_part = value.partition(".")[0].lstrip("0")
+    if max_integer_digits is not None and len(integer_part) > max_integer_digits:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message=f"{field_name} exceeds the supported monetary precision.",
+            http_status=400,
+            field_errors={field_name: ["Exceeds the supported monetary precision."]},
+        )
+    # Decimal(string) preserves exact input without applying the process-wide
+    # decimal context. The producer unit_price is informational and is ignored.
+    return Decimal(value)
 
 
 def _parse_iso_datetime(value: Any, *, field_name: str) -> datetime:
@@ -354,6 +411,14 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
             http_status=400,
             field_errors={"quantity": ["Invalid decimal string format."]},
         )
+    quantity_integer = raw_qty.partition(".")[0].lstrip("0")
+    if len(quantity_integer) > 9:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="quantity exceeds the supported billing precision.",
+            http_status=400,
+            field_errors={"quantity": ["Exceeds the supported billing precision."]},
+        )
     quantity = Decimal(raw_qty).quantize(Decimal("0.001"))
     if quantity <= Decimal("0.000"):
         raise ConsumerRejectionError(
@@ -378,6 +443,7 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
         field_name="discount_amount",
         required=True,
         allow_none=False,
+        max_integer_digits=12,
     )
 
     tax_code = payload.get("tax_code")
@@ -417,6 +483,19 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
     admission_uuid = _parse_uuid_str(
         payload.get("admission_id"), field_name="admission_id", required=False
     )
+    payer_category = payload.get("payer_category")
+    if payer_category is not None and (
+        not isinstance(payer_category, str)
+        or not payer_category.strip()
+        or len(payer_category.strip()) > 40
+        or not re.fullmatch(r"[A-Za-z0-9_-]+", payer_category.strip())
+    ):
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="payer_category must be a non-empty code of at most 40 characters.",
+            http_status=400,
+            field_errors={"payer_category": ["Use a valid payer category code."]},
+        )
     performed_dt = _parse_iso_datetime(
         payload["performed_at"], field_name="performed_at"
     )
@@ -486,6 +565,7 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
         "patient_id": patient_uuid,
         "encounter_id": encounter_uuid,
         "admission_id": admission_uuid,
+        "payer_category": payer_category.strip().upper() if payer_category else None,
         "service_code": raw_service_code.strip(),
         "description": description.strip(),
         "quantity": quantity,
@@ -499,13 +579,62 @@ def validate_charge_requested_payload(payload: Any) -> dict[str, Any]:
     }
 
 
-def _resolve_billing_department_id() -> str | None:
+def _resolve_billing_department_id(hospital_id=None) -> str | None:
+    if hospital_id is None:
+        return None
+    departments = Department.objects.filter(code="BIL", is_active=True)
+    departments = departments.filter(hospital_id=hospital_id)
     dept = (
-        Department.objects.filter(code="BIL", is_active=True)
-        .values_list("id", flat=True)
+        departments.values_list("id", flat=True)
         .first()
     )
     return str(dept) if dept else None
+
+
+def _hospital_for_charge_patient(*, patient_id, service) -> HospitalProfile:
+    """Resolve tenant from authoritative patient/service records, failing closed."""
+    patient_hospital_id = (
+        Patient.objects.filter(id=patient_id).values_list("hospital_id", flat=True).first()
+    )
+    service_hospital_id = (
+        service.department.hospital_id if service.department_id is not None else None
+    )
+    if (
+        patient_hospital_id is not None
+        and service_hospital_id is not None
+        and patient_hospital_id != service_hospital_id
+    ):
+        raise NextCareApiError(
+            code="HOSPITAL_SCOPE_MISMATCH",
+            message="The patient and billable service belong to different hospitals.",
+            status_code=422,
+        )
+
+    hospital_id = patient_hospital_id or service_hospital_id
+    if hospital_id is None:
+        active_ids = list(
+            HospitalProfile.objects.filter(is_active=True).values_list("id", flat=True)[:2]
+        )
+        if len(active_ids) != 1:
+            raise NextCareApiError(
+                code="HOSPITAL_SCOPE_UNRESOLVED",
+                message="The charge hospital could not be resolved safely.",
+                status_code=422,
+            )
+        hospital_id = active_ids[0]
+    return HospitalProfile.objects.get(id=hospital_id)
+
+
+def _validate_patient_hospital(*, patient_id, hospital_id) -> None:
+    patient_hospital_id = (
+        Patient.objects.filter(id=patient_id).values_list("hospital_id", flat=True).first()
+    )
+    if patient_hospital_id is not None and patient_hospital_id != hospital_id:
+        raise NextCareApiError(
+            code="HOSPITAL_SCOPE_MISMATCH",
+            message="The patient does not belong to the active hospital.",
+            status_code=404,
+        )
 
 
 def _safe_emit_billing_realtime(
@@ -516,6 +645,7 @@ def _safe_emit_billing_realtime(
     resource_type: str = "billing_charge_request",
     version: int = 1,
     correlation_id: str | None = None,
+    hospital_id=None,
 ) -> None:
     """Emit zero-PHI billing notification after commit via approved Channels group.
 
@@ -523,7 +653,9 @@ def _safe_emit_billing_realtime(
     never fails due to broker downtime, while leaving programming or contract
     validation defects unmasked.
     """
-    dept_id = _resolve_billing_department_id()
+    dept_id = _resolve_billing_department_id(hospital_id)
+    if dept_id is None:
+        return
     payload: dict[str, Any] = {
         "event_id": str(uuid.uuid4()),
         "event_type": event_type,
@@ -581,11 +713,102 @@ def _extract_envelope_metadata(payload: Any) -> tuple[uuid.UUID, str | None, uui
     return event_id, normalized_idem, correlation_id
 
 
-def _resolve_authoritative_tariff(*, service_code: str, at: datetime):
+def _event_payer_category(*, cleaned: dict[str, Any]) -> str:
+    """Resolve payer identity from the linked admission, never from producer price data."""
+    from apps.ipd.models import Admission
+
+    admission = None
+    if cleaned["admission_id"] is not None:
+        admission = (
+            Admission.objects.select_for_update()
+            .filter(id=cleaned["admission_id"], patient_id=cleaned["patient_id"])
+            .first()
+        )
+        if admission is None:
+            raise ConsumerRejectionError(
+                reason_code="PAYER_CONTEXT_INVALID",
+                message="The event admission does not belong to the billed patient.",
+                http_status=422,
+            )
+        if cleaned["encounter_id"] and admission.encounter_id != cleaned["encounter_id"]:
+            raise ConsumerRejectionError(
+                reason_code="PAYER_CONTEXT_INVALID",
+                message="The event encounter does not match its admission.",
+                http_status=422,
+            )
+    elif cleaned["encounter_id"] is not None:
+        admission = (
+            Admission.objects.select_for_update()
+            .filter(
+                encounter_id=cleaned["encounter_id"],
+                patient_id=cleaned["patient_id"],
+            )
+            .order_by("-created_at", "-id")
+            .first()
+        )
+        if admission is not None:
+            cleaned["admission_id"] = admission.id
+
+    outpatient_selection = None
+    if (
+        admission is None
+        and cleaned["encounter_id"] is not None
+    ):
+        outpatient_selection = OutpatientPayerSelection.objects.select_for_update(
+            of=("self",)
+        ).filter(
+            encounter_id=cleaned["encounter_id"], patient_id=cleaned["patient_id"]
+        ).first()
+        if outpatient_selection is None:
+            raise ConsumerRejectionError(
+                reason_code="PAYER_CONTEXT_REQUIRED",
+                message="An authorized outpatient payer selection is required before billing.",
+                http_status=422,
+            )
+        if outpatient_selection.insurance_policy_id:
+            from apps.insurance.models import InsurerMaster, PatientInsurancePolicy
+
+            policy = PatientInsurancePolicy.objects.select_for_update(of=("self",)).get(
+                id=outpatient_selection.insurance_policy_id
+            )
+            insurer = InsurerMaster.objects.select_for_update(of=("self",)).get(
+                id=policy.insurer_id
+            )
+            if (
+                policy.status != "active"
+                or policy.valid_from > timezone.localdate()
+                or policy.valid_to < timezone.localdate()
+                or not insurer.is_active
+                or policy.hospital_id != outpatient_selection.hospital_id
+            ):
+                raise ConsumerRejectionError(
+                    reason_code="PAYER_CONTEXT_INVALID",
+                    message="The selected outpatient insurance policy is no longer active.",
+                    http_status=422,
+                )
+
+    canonical = (
+        (admission.insurance_payer_category or "SELF_PAY").strip().upper()
+        if admission is not None
+        else outpatient_selection.payer_category.strip().upper()
+        if outpatient_selection is not None
+        else "SELF_PAY"
+    )
+    requested = cleaned["payer_category"]
+    if requested is not None and requested != canonical:
+        raise ConsumerRejectionError(
+            reason_code="PAYER_CONTEXT_MISMATCH",
+            message="Event payer category does not match the linked admission.",
+            http_status=422,
+        )
+    return canonical
+
+
+def _resolve_authoritative_tariff(*, service_code: str, payer_category: str, at: datetime):
     try:
         tariff = resolve_active_tariff(
             service_code=service_code,
-            payer_category="SELF_PAY",
+            payer_category=payer_category,
             at=at,
         )
     except NextCareApiError as exc:
@@ -616,6 +839,17 @@ def _compute_amounts(
     *, quantity: Decimal, unit_price: Decimal, discount_amount: Decimal
 ) -> tuple[Decimal, Decimal]:
     gross = (quantity * unit_price).quantize(Decimal("0.01"))
+    if gross > MAX_CHARGE_AMOUNT:
+        raise ConsumerRejectionError(
+            reason_code="VALIDATION_ERROR",
+            message="Calculated charge exceeds the supported billing precision.",
+            http_status=400,
+            field_errors={
+                "quantity": [
+                    "Calculated charge exceeds the supported billing precision."
+                ]
+            },
+        )
     if discount_amount > gross:
         raise ConsumerRejectionError(
             reason_code="VALIDATION_ERROR",
@@ -830,8 +1064,10 @@ def consume_billing_charge_requested_event(
                 try:
                     with transaction.atomic():
                         cleaned = validate_charge_requested_payload(payload)
+                        payer_category = _event_payer_category(cleaned=cleaned)
                         tariff = _resolve_authoritative_tariff(
                             service_code=cleaned["service_code"],
+                            payer_category=payer_category,
                             at=cleaned["performed_at"],
                         )
                         _, net_amount = _compute_amounts(
@@ -839,11 +1075,22 @@ def consume_billing_charge_requested_event(
                             unit_price=tariff.unit_price,
                             discount_amount=cleaned["discount_amount"],
                         )
+                        try:
+                            charge_hospital = _hospital_for_charge_patient(
+                                patient_id=cleaned["patient_id"], service=tariff.service
+                            )
+                        except NextCareApiError as exc:
+                            raise ConsumerRejectionError(
+                                reason_code=exc.code,
+                                message=exc.message,
+                                http_status=exc.status_code,
+                            ) from exc
 
                         try:
                             with transaction.atomic():
                                 charge = BillingChargeRequest.objects.create(
                                     patient_id=cleaned["patient_id"],
+                                    hospital=charge_hospital,
                                     encounter_id=cleaned["encounter_id"],
                                     admission_id=cleaned["admission_id"],
                                     source_module=cleaned["source_module"],
@@ -895,20 +1142,45 @@ def consume_billing_charge_requested_event(
                             ]
                         )
 
+                        record_audit_event(
+                            actor_user=None,
+                            action="billing.charge.accepted",
+                            module_code="FR-BIL",
+                            resource_type="BillingChargeRequest",
+                            resource_id=charge.id,
+                            outcome=AuditOutcome.SUCCESS,
+                            after_snapshot={
+                                "event_id": str(inbox.event_id),
+                                "source_module": charge.source_module,
+                                "source_record_id": str(charge.source_record_id),
+                                "charge_key": charge.charge_key,
+                                "service_code": charge.service_code,
+                                "tariff_id": str(charge.tariff_id),
+                                "quantity": str(charge.quantity),
+                                "unit_price": str(charge.unit_price),
+                                "discount_amount": str(charge.discount_amount),
+                                "tax_amount": str(charge.tax_amount),
+                                "net_amount": str(charge.net_amount),
+                            },
+                        )
+
                         transaction.on_commit(
                             lambda ch=charge, cid=str(cleaned["correlation_id"]): _safe_emit_billing_realtime(
                                 event_type="billing.charge.accepted",
                                 resource_id=str(ch.id),
                                 status=ch.status,
                                 correlation_id=cid,
+                                hospital_id=ch.hospital_id,
                             )
                         )
-                        if django_apps.is_installed("apps.notifications"):
+                        dept_id = _resolve_billing_department_id(charge.hospital_id)
+                        if dept_id is not None and django_apps.is_installed(
+                            "apps.notifications"
+                        ):
                             from apps.notifications.services import (
                                 try_notify_scoped_recipients,
                             )
 
-                            dept_id = _resolve_billing_department_id()
                             try_notify_scoped_recipients(
                                 workspace_slug="billing",
                                 department_id=dept_id,
@@ -930,6 +1202,36 @@ def consume_billing_charge_requested_event(
                             charge_request=charge,
                         )
                 except ConsumerRejectionError as exc:
+                    rejected_hospital_id = None
+                    if isinstance(payload, dict):
+                        try:
+                            rejected_patient_id = uuid.UUID(str(payload.get("patient_id")))
+                        except (TypeError, ValueError):
+                            rejected_patient_id = None
+                        if rejected_patient_id is not None:
+                            rejected_hospital_id = (
+                                Patient.objects.filter(id=rejected_patient_id)
+                                .values_list("hospital_id", flat=True)
+                                .first()
+                            )
+                    if rejected_hospital_id is None and isinstance(payload, dict):
+                        service_code = payload.get("service_code")
+                        if isinstance(service_code, str) and service_code.strip():
+                            rejected_hospital_id = (
+                                Department.objects.filter(
+                                    services__service_code=service_code.strip()
+                                )
+                                .values_list("hospital_id", flat=True)
+                                .first()
+                            )
+                    if rejected_hospital_id is None:
+                        active_hospitals = list(
+                            HospitalProfile.objects.filter(is_active=True).values_list(
+                                "id", flat=True
+                            )[:2]
+                        )
+                        if len(active_hospitals) == 1:
+                            rejected_hospital_id = active_hospitals[0]
                     inbox.status = InboxStatus.REJECTED
                     inbox.processed_at = None
                     inbox.reason_code = exc.reason_code
@@ -947,20 +1249,23 @@ def consume_billing_charge_requested_event(
                     transaction.on_commit(
                         lambda iid=str(inbox.id), ver=inbox.attempt_count, cid=(
                             str(inbox.correlation_id) if inbox.correlation_id else None
-                        ): _safe_emit_billing_realtime(
+                        ), hid=rejected_hospital_id: _safe_emit_billing_realtime(
                             event_type="billing.charge.reconciliation_required",
                             resource_id=iid,
                             status=BillingChargeStatus.ON_HOLD_TARIFF,
                             version=ver,
                             correlation_id=cid,
+                            hospital_id=hid,
                         )
                     )
-                    if django_apps.is_installed("apps.notifications"):
+                    dept_id = _resolve_billing_department_id(rejected_hospital_id)
+                    if dept_id is not None and django_apps.is_installed(
+                        "apps.notifications"
+                    ):
                         from apps.notifications.services import (
                             try_notify_scoped_recipients,
                         )
 
-                        dept_id = _resolve_billing_department_id()
                         try_notify_scoped_recipients(
                             workspace_slug="billing",
                             department_id=dept_id,
@@ -1013,6 +1318,7 @@ def create_manual_charge(
     *,
     validated_data: dict[str, Any],
     actor_user,
+    hospital_id,
     request=None,
 ) -> BillingChargeRequest:
     """Create a BillingChargeRequest via direct R-10 API using authoritative FR-ADM tariff."""
@@ -1045,6 +1351,18 @@ def create_manual_charge(
             message="Tariff unit_price cannot be negative.",
             status_code=422,
         )
+    _validate_patient_hospital(
+        patient_id=validated_data["patient_id"], hospital_id=hospital_id
+    )
+    if (
+        tariff.service.department_id is not None
+        and tariff.service.department.hospital_id != hospital_id
+    ):
+        raise NextCareApiError(
+            code="HOSPITAL_SCOPE_MISMATCH",
+            message="The billable service does not belong to the active hospital.",
+            status_code=404,
+        )
 
     try:
         _, net_amount = _compute_amounts(
@@ -1067,6 +1385,7 @@ def create_manual_charge(
         with transaction.atomic():
             charge = BillingChargeRequest.objects.create(
                 patient_id=validated_data["patient_id"],
+                hospital_id=hospital_id,
                 encounter_id=validated_data.get("encounter_id"),
                 admission_id=validated_data.get("admission_id"),
                 source_module=validated_data["source_module"].strip(),
@@ -1114,6 +1433,7 @@ def create_manual_charge(
                     resource_id=str(ch.id),
                     status=ch.status,
                     correlation_id=cid,
+                    hospital_id=ch.hospital_id,
                 )
             )
             return charge
@@ -1349,6 +1669,7 @@ def create_draft_invoice(
     invoice_type: str,
     charge_request_ids: list[uuid.UUID],
     actor_user,
+    hospital_id,
     encounter_id: uuid.UUID | None = None,
     admission_id: uuid.UUID | None = None,
     request=None,
@@ -1362,12 +1683,13 @@ def create_draft_invoice(
             status_code=400,
             field_errors={"charge_request_ids": ["Must select at least 1 charge."]},
         )
+    _validate_patient_hospital(patient_id=patient_id, hospital_id=hospital_id)
 
     with transaction.atomic():
         locked_charges = list(
             BillingChargeRequest.objects.select_for_update(of=("self",))
             .select_related("service", "inbox_record")
-            .filter(id__in=ordered_unique_ids)
+            .filter(id__in=ordered_unique_ids, hospital_id=hospital_id)
             .order_by("id")
         )
         found_ids = {c.id for c in locked_charges}
@@ -1389,6 +1711,36 @@ def create_draft_invoice(
                     field_errors={
                         "charge_request_ids": [
                             f"Charge {charge.id} belongs to a different patient."
+                        ]
+                    },
+                )
+            if (
+                encounter_id is not None
+                and charge.encounter_id is not None
+                and charge.encounter_id != encounter_id
+            ):
+                raise NextCareApiError(
+                    code="VALIDATION_ERROR",
+                    message="A charge linked to another encounter cannot be added to this invoice.",
+                    status_code=400,
+                    field_errors={
+                        "charge_request_ids": [
+                            f"Charge {charge.id} belongs to a different encounter."
+                        ]
+                    },
+                )
+            if (
+                admission_id is not None
+                and charge.admission_id is not None
+                and charge.admission_id != admission_id
+            ):
+                raise NextCareApiError(
+                    code="VALIDATION_ERROR",
+                    message="A charge linked to another admission cannot be added to this invoice.",
+                    status_code=400,
+                    field_errors={
+                        "charge_request_ids": [
+                            f"Charge {charge.id} belongs to a different admission."
                         ]
                     },
                 )
@@ -1429,6 +1781,7 @@ def create_draft_invoice(
         invoice = Invoice.objects.create(
             invoice_number=invoice_number,
             patient_id=patient_id,
+            hospital_id=hospital_id,
             encounter_id=encounter_id,
             admission_id=admission_id,
             invoice_type=invoice_type or InvoiceType.OPD,
@@ -1498,10 +1851,208 @@ def create_draft_invoice(
         return Invoice.objects.prefetch_related("items").get(id=invoice.id)
 
 
+def add_charge_to_draft_invoice(
+    *,
+    invoice_id: uuid.UUID,
+    charge_request_id: uuid.UUID,
+    actor_user,
+    hospital_id=None,
+    request=None,
+) -> InvoiceItem:
+    """Attach an existing tariff-priced pending charge to a draft invoice atomically."""
+    with transaction.atomic():
+        invoice_queryset = Invoice.objects.select_for_update(of=("self",)).filter(
+            id=invoice_id
+        )
+        if hospital_id is not None:
+            invoice_queryset = invoice_queryset.filter(hospital_id=hospital_id)
+        invoice = invoice_queryset.first()
+        if invoice is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Invoice was not found.",
+                status_code=404,
+            )
+        if invoice.status != InvoiceStatus.DRAFT:
+            raise NextCareApiError(
+                code="INVOICE_INVALID_TRANSITION",
+                message="Only draft invoices can be edited.",
+                status_code=409,
+            )
+
+        charge = (
+            BillingChargeRequest.objects.select_for_update(of=("self",))
+            .select_related("service", "tariff", "inbox_record")
+            .filter(id=charge_request_id)
+            .first()
+        )
+        if charge is None:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Charge request was not found.",
+                status_code=404,
+            )
+        if charge.hospital_id != invoice.hospital_id:
+            raise NextCareApiError(
+                code="RESOURCE_NOT_FOUND",
+                message="Charge request was not found.",
+                status_code=404,
+            )
+        if charge.patient_id != invoice.patient_id:
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message="Charge request must belong to the invoice patient.",
+                status_code=400,
+                field_errors={
+                    "charge_request_id": ["Charge belongs to a different patient."]
+                },
+            )
+        if (
+            invoice.encounter_id is not None
+            and charge.encounter_id is not None
+            and charge.encounter_id != invoice.encounter_id
+        ):
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message="A charge linked to another encounter cannot be added to this invoice.",
+                status_code=400,
+                field_errors={
+                    "charge_request_id": [
+                        "Charge belongs to a different encounter."
+                    ]
+                },
+            )
+        if (
+            invoice.admission_id is not None
+            and charge.admission_id is not None
+            and charge.admission_id != invoice.admission_id
+        ):
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message="A charge linked to another admission cannot be added to this invoice.",
+                status_code=400,
+                field_errors={
+                    "charge_request_id": [
+                        "Charge belongs to a different admission."
+                    ]
+                },
+            )
+        if charge.status == BillingChargeStatus.INVOICED or InvoiceItem.objects.filter(
+            charge_request=charge, is_active=True
+        ).exists():
+            raise NextCareApiError(
+                code="CHARGE_ALREADY_INVOICED",
+                message=f"Charge '{charge.id}' is already assigned to an invoice.",
+                status_code=409,
+                details={"charge_request_id": str(charge.id)},
+            )
+        if charge.status != BillingChargeStatus.PENDING or charge.is_reversed:
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message=f"Charge '{charge.id}' is not available for invoicing.",
+                status_code=400,
+            )
+        if charge.tariff_id is None or charge.tariff.service_id != charge.service_id:
+            raise NextCareApiError(
+                code="TARIFF_NOT_CONFIGURED",
+                message="Charge request has no valid server-resolved tariff.",
+                status_code=422,
+            )
+        if charge.unit_price is None or charge.unit_price < Decimal("0.00"):
+            raise NextCareApiError(
+                code="INVALID_TARIFF_CONFIG",
+                message="Charge request has an invalid tariff amount.",
+                status_code=422,
+            )
+
+        previous_totals = {
+            "gross_amount": str(invoice.gross_amount),
+            "discount_amount": str(invoice.discount_amount),
+            "tax_amount": str(invoice.tax_amount),
+            "net_amount": str(invoice.net_amount),
+            "balance_due": str(invoice.balance_due),
+        }
+        max_line_number = (
+            InvoiceItem.objects.filter(invoice=invoice)
+            .aggregate(max_line_number=Max("line_number"))["max_line_number"]
+            or 0
+        )
+        item = InvoiceItem.objects.create(
+            invoice=invoice,
+            line_number=max_line_number + 1,
+            charge_request=charge,
+            service=charge.service,
+            service_code=charge.service_code,
+            description=charge.description,
+            quantity=charge.quantity,
+            unit_price=charge.unit_price,
+            discount_amount=charge.discount_amount,
+            tax_amount=charge.tax_amount,
+            net_amount=charge.net_amount,
+            source_event_id=charge.inbox_record.event_id if charge.inbox_record else None,
+        )
+        charge.status = BillingChargeStatus.INVOICED
+        charge.save(update_fields=["status", "updated_at"])
+
+        items = list(InvoiceItem.objects.filter(invoice=invoice, is_active=True))
+        invoice.gross_amount = sum(
+            ((row.quantity * row.unit_price).quantize(Decimal("0.01")) for row in items),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"))
+        invoice.discount_amount = sum(
+            (row.discount_amount for row in items), Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+        invoice.tax_amount = sum(
+            (row.tax_amount for row in items), Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+        invoice.net_amount = sum(
+            (row.net_amount for row in items), Decimal("0.00")
+        ).quantize(Decimal("0.01"))
+        invoice.balance_due = invoice.net_amount
+        invoice.save(
+            update_fields=[
+                "gross_amount",
+                "discount_amount",
+                "tax_amount",
+                "net_amount",
+                "balance_due",
+                "updated_at",
+            ]
+        )
+
+        record_audit_event(
+            request=request,
+            actor_user=actor_user,
+            action="billing.invoice_item.created",
+            module_code="FR-BIL",
+            resource_type="InvoiceItem",
+            resource_id=item.id,
+            outcome=AuditOutcome.SUCCESS,
+            before_snapshot={"invoice_totals": previous_totals},
+            after_snapshot={
+                "invoice_id": str(invoice.id),
+                "charge_request_id": str(charge.id),
+                "line_number": item.line_number,
+                "unit_price": str(item.unit_price),
+                "quantity": str(item.quantity),
+                "tax_amount": str(item.tax_amount),
+                "invoice_totals": {
+                    "gross_amount": str(invoice.gross_amount),
+                    "discount_amount": str(invoice.discount_amount),
+                    "tax_amount": str(invoice.tax_amount),
+                    "net_amount": str(invoice.net_amount),
+                    "balance_due": str(invoice.balance_due),
+                },
+            },
+        )
+        return InvoiceItem.objects.get(id=item.id)
+
+
 def finalize_invoice(
     *,
     invoice_id: uuid.UUID,
     actor_user,
+    hospital_id=None,
     request=None,
 ) -> Invoice:
     """Lock and finalize a draft Invoice using server-authoritative decimal totals."""
@@ -1509,11 +2060,12 @@ def finalize_invoice(
     corr_str = str(corr_uuid) if corr_uuid else None
 
     with transaction.atomic():
-        invoice = (
-            Invoice.objects.select_for_update(of=("self",))
-            .filter(id=invoice_id)
-            .first()
+        invoice_queryset = Invoice.objects.select_for_update(of=("self",)).filter(
+            id=invoice_id
         )
+        if hospital_id is not None:
+            invoice_queryset = invoice_queryset.filter(hospital_id=hospital_id)
+        invoice = invoice_queryset.first()
         if invoice is None:
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND",
@@ -1559,7 +2111,11 @@ def finalize_invoice(
         for item in items:
             if item.charge_request_id is not None:
                 charge = locked_charges.get(item.charge_request_id)
-                if charge is None or charge.patient_id != invoice.patient_id:
+                if (
+                    charge is None
+                    or charge.patient_id != invoice.patient_id
+                    or charge.hospital_id != invoice.hospital_id
+                ):
                     raise NextCareApiError(
                         code="VALIDATION_ERROR",
                         message="Invoice line items must reference valid same-patient charges.",
@@ -1645,12 +2201,13 @@ def finalize_invoice(
                 resource_id=inv_id,
                 status=InvoiceStatus.FINAL,
                 correlation_id=corr,
+                hospital_id=invoice.hospital_id,
             )
         )
-        if django_apps.is_installed("apps.notifications"):
+        dept_id = _resolve_billing_department_id(invoice.hospital_id)
+        if dept_id is not None and django_apps.is_installed("apps.notifications"):
             from apps.notifications.services import try_notify_scoped_recipients
 
-            dept_id = _resolve_billing_department_id()
             try_notify_scoped_recipients(
                 workspace_slug="billing",
                 department_id=dept_id,
@@ -1678,6 +2235,7 @@ def cancel_invoice(
     invoice_id: uuid.UUID,
     cancel_reason: str,
     actor_user,
+    hospital_id=None,
     request=None,
 ) -> Invoice:
     """Controlled cancellation for unfinalized draft invoices without hard deletion."""
@@ -1694,11 +2252,12 @@ def cancel_invoice(
     corr_str = str(corr_uuid) if corr_uuid else None
 
     with transaction.atomic():
-        invoice = (
-            Invoice.objects.select_for_update(of=("self",))
-            .filter(id=invoice_id)
-            .first()
+        invoice_queryset = Invoice.objects.select_for_update(of=("self",)).filter(
+            id=invoice_id
         )
+        if hospital_id is not None:
+            invoice_queryset = invoice_queryset.filter(hospital_id=hospital_id)
+        invoice = invoice_queryset.first()
         if invoice is None:
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND",
@@ -1748,6 +2307,12 @@ def cancel_invoice(
             .filter(id__in=charge_ids)
             .order_by("id")
         )
+        if any(charge.hospital_id != invoice.hospital_id for charge in locked_charges):
+            raise NextCareApiError(
+                code="VALIDATION_ERROR",
+                message="Invoice line items must reference charges from the same hospital.",
+                status_code=422,
+            )
 
         released_charge_ids: list[str] = []
         for item in items:
@@ -1811,6 +2376,7 @@ def cancel_invoice(
                 resource_id=inv_id,
                 status=InvoiceStatus.CANCELLED,
                 correlation_id=corr,
+                hospital_id=invoice.hospital_id,
             )
         )
         return (

@@ -270,6 +270,13 @@ class EmergencyTransportRequest(DecoupledAuditableModel):
         blank=True,
         related_name="ambulance_requests",
     )
+    source_emergency_visit = models.OneToOneField(
+        "emergency.EmergencyVisit",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="ambulance_transport_request",
+    )
     patient_name = models.CharField(max_length=160, blank=True, default="")
     contact_person = models.CharField(max_length=160)
     contact_number = models.CharField(max_length=30)

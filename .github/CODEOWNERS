@@ -91,3 +91,7 @@
 # Shared API & event contracts
 /contracts/                             @ishthiyaqbaig @Abhiramtshetty
 /README.md                              @ishthiyaqbaig @Abhiramtshetty
+
+# Frontend module dashboard registry and review documentation
+/frontend/src/features/modules/       @Abhiramtshetty @ishthiyaqbaig
+/docs/frontend/                        @Abhiramtshetty @ishthiyaqbaig

@@ -1,21 +1,7 @@
-# Mock API architecture
+# Isolated demo workspace architecture
 
-Set `VITE_API_MODE=mock` to run the frontend without Django.  In this mode the
-central `apiRequest` client delegates to `src/services/mock/provider.ts`; it
-never sends a network request.  `VITE_API_MODE=real` (or unset) retains the
-existing API client and does not fall back to mock data after an error.
+Mock workspaces do not emulate the network API. They use a typed local provider with curated synthetic seed rows, module-specific columns and workflow states, and explicit local create/advance actions. Storage keys are `nextcare.demo.module.{CODE}.{workspaceGrantId}.v1`, so data stays separate by module and workspace grant in the current browser origin. No data is shared with another module, backend, or browser.
 
-The provider owns one browser-local, synthetic store (`nextcare.mock.store.v1`)
-and exposes typed list, create and lifecycle-transition operations.  Mock
-workspaces use those operations rather than embedding records in components.
-Resetting the demo data is available only from the mock workspace UI.
+The UI labels every mock as **DEMO WORKSPACE · SYNTHETIC DATA**, asks users not to enter patient or staff identifiers, and states that changes remain local. Live API failures never switch a screen into demo mode. The BED preview rejects duplicate bed identifiers. Preview transitions are illustrative and do not encode clinical or operational policy.
 
-The current mock contract is provisional.  Real backend API contracts remain
-in each feature's existing `api.ts` file; do not replace them with the mock
-contracts during integration.
-
-## Safety boundary
-
-Mock permissions and state are demonstration controls only.  They are not a
-security boundary and do not represent a live hospital, external vendor, PACS,
-payment gateway, insurance system or clinical decision-support service.
+Demo storage is unencrypted browser local storage, untrusted, and visible to users of the same browser profile. Use synthetic data only. Clearing the corresponding `nextcare.demo.module.*` local-storage key clears that module preview. Do not use these previews for real care, audit, finance, staffing, or compliance records.

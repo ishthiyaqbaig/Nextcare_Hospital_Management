@@ -30,5 +30,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: "./src/app/testSetup.ts",
     globals: true,
+    fileParallelism: false,
+    maxWorkers: 1,
+    exclude: ["e2e/**", "node_modules/**", "dist/**", ".git/**"],
   },
 });

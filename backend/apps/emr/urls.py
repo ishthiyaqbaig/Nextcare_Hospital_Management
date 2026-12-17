@@ -2,9 +2,12 @@ from django.urls import path
 
 from .views import (
     EmrClinicalNoteAmendView,
+    EmrClinicalNoteFinalizeView,
+    EmrDischargeSummaryPdfView,
     EmrEncounterDiagnosisCollectionView,
     EmrEncounterNoteCollectionView,
     EmrPatientAllergyCollectionView,
+    EmrPatientClinicalRecordPdfView,
     EmrPatientTimelineView,
     EmrRadiologyPdfView,
 )
@@ -14,6 +17,11 @@ urlpatterns = [
         "patients/<uuid:patient_id>/radiology-reports/<uuid:report_id>/versions/<int:version>/pdf/",
         EmrRadiologyPdfView.as_view(),
         name="emr-radiology-report-pdf",
+    ),
+    path(
+        "patients/<str:patient_id>/clinical-record-pdf/",
+        EmrPatientClinicalRecordPdfView.as_view(),
+        name="emr-patient-clinical-record-pdf",
     ),
     path(
         "patients/<str:patient_id>/timeline/",
@@ -31,6 +39,11 @@ urlpatterns = [
         name="emr-encounter-diagnoses",
     ),
     path(
+        "encounters/<str:encounter_id>/discharge-summary-pdf/",
+        EmrDischargeSummaryPdfView.as_view(),
+        name="emr-encounter-discharge-summary-pdf",
+    ),
+    path(
         "encounters/<str:encounter_id>/notes/",
         EmrEncounterNoteCollectionView.as_view(),
         name="emr-encounter-notes",
@@ -39,5 +52,10 @@ urlpatterns = [
         "notes/<str:note_id>/amend/",
         EmrClinicalNoteAmendView.as_view(),
         name="emr-note-amend",
+    ),
+    path(
+        "notes/<str:note_id>/finalize/",
+        EmrClinicalNoteFinalizeView.as_view(),
+        name="emr-note-finalize",
     ),
 ]

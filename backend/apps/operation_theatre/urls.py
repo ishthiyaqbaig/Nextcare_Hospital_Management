@@ -1,0 +1,67 @@
+from django.urls import path
+
+from .views import (
+    OtAnaesthesiaView,
+    OtAvailabilityView,
+    OtChargeView,
+    OtConsumableView,
+    OtOperativeNoteView,
+    OtPreopAssessmentView,
+    OtRecoveryDischargeView,
+    OtRecoveryView,
+    OtRoomCollectionView,
+    OtRoomDetailView,
+    OtRoomMarkCleanedView,
+    OtSafetyChecklistView,
+    OtSterileBatchVerifyView,
+    OtSurgeryCancelView,
+    OtSurgeryCollectionView,
+    OtSurgeryCompleteView,
+    OtSurgeryDetailView,
+    OtSurgeryRescheduleView,
+    OtSurgeryStartView,
+    OtSurgeryVerifyConsentView,
+)
+
+urlpatterns = [
+    path("rooms/", OtRoomCollectionView.as_view(), name="ot-room-collection"),
+    path("rooms/<uuid:room_id>/", OtRoomDetailView.as_view(), name="ot-room-detail"),
+    path("rooms/<uuid:room_id>/mark-cleaned/", OtRoomMarkCleanedView.as_view(), name="ot-room-cleaned"),
+    path("availability/", OtAvailabilityView.as_view(), name="ot-availability"),
+    path("surgeries/", OtSurgeryCollectionView.as_view(), name="ot-surgery-collection"),
+    path("surgeries/<uuid:surgery_id>/", OtSurgeryDetailView.as_view(), name="ot-surgery-detail"),
+    path(
+        "surgeries/<uuid:surgery_id>/verify-consent/",
+        OtSurgeryVerifyConsentView.as_view(),
+        name="ot-surgery-verify-consent",
+    ),
+    path(
+        "surgeries/<uuid:surgery_id>/preop-assessment/",
+        OtPreopAssessmentView.as_view(),
+        name="ot-surgery-preop",
+    ),
+    path(
+        "surgeries/<uuid:surgery_id>/verify-sterile-batch/",
+        OtSterileBatchVerifyView.as_view(),
+        name="ot-surgery-verify-sterile",
+    ),
+    path(
+        "surgeries/<uuid:surgery_id>/checklist/",
+        OtSafetyChecklistView.as_view(),
+        name="ot-surgery-checklist",
+    ),
+    path("surgeries/<uuid:surgery_id>/start/", OtSurgeryStartView.as_view(), name="ot-surgery-start"),
+    path("surgeries/<uuid:surgery_id>/anaesthesia/", OtAnaesthesiaView.as_view(), name="ot-surgery-anaesthesia"),
+    path("surgeries/<uuid:surgery_id>/operative-note/", OtOperativeNoteView.as_view(), name="ot-surgery-operative-note"),
+    path("surgeries/<uuid:surgery_id>/consumables/", OtConsumableView.as_view(), name="ot-surgery-consumables"),
+    path("surgeries/<uuid:surgery_id>/charges/", OtChargeView.as_view(), name="ot-surgery-charges"),
+    path("surgeries/<uuid:surgery_id>/complete/", OtSurgeryCompleteView.as_view(), name="ot-surgery-complete"),
+    path("surgeries/<uuid:surgery_id>/recovery/", OtRecoveryView.as_view(), name="ot-surgery-recovery"),
+    path(
+        "surgeries/<uuid:surgery_id>/recovery/discharge-to-ward/",
+        OtRecoveryDischargeView.as_view(),
+        name="ot-surgery-recovery-discharge",
+    ),
+    path("surgeries/<uuid:surgery_id>/cancel/", OtSurgeryCancelView.as_view(), name="ot-surgery-cancel"),
+    path("surgeries/<uuid:surgery_id>/reschedule/", OtSurgeryRescheduleView.as_view(), name="ot-surgery-reschedule"),
+]

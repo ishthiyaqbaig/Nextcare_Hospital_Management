@@ -16,10 +16,17 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.administration.models import Department, ServiceCatalog, Tariff
+from apps.appointments.tests import seed_appointment_fixtures
 from apps.audit.models import AuditEvent, AuditOutcome
-from apps.billing.models import BillingChargeRequest, BillingChargeStatus, Invoice
+from apps.billing.models import (
+    BillingChargeRequest,
+    BillingChargeStatus,
+    Invoice,
+    OutpatientPayerSelection,
+)
 from apps.billing.services import (
     _safe_emit_billing_realtime,
+    configure_outpatient_payer_selection,
     consume_billing_charge_requested_event,
 )
 from apps.common.realtime import RealtimePayloadError
@@ -35,6 +42,7 @@ from apps.iam.models import (
     WorkspaceGrant,
 )
 from apps.integration.models import InboxStatus, IntegrationInbox
+from apps.opd.models import Encounter, EncounterStatus
 from config.asgi import application
 
 
@@ -953,13 +961,17 @@ def test_billing_realtime_events_on_commit_scope_zero_phi_and_no_duplicates(sett
 
 
 @pytest.mark.django_db
-def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog):
+def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog, settings):
+    with override_settings(DEBUG=True):
+        _seed_dev_users(settings.REPO_ROOT)
+    hospital_id = Department.objects.get(code="BIL").hospital_id
     # Genuine Redis/network error is handled safely and logged as transport warning
     with patch("apps.billing.services.emit_workspace_event", side_effect=ConnectionError("redis down")):
         _safe_emit_billing_realtime(
             event_type="billing.charge.accepted",
             resource_id=str(uuid.uuid4()),
             status="pending",
+            hospital_id=hospital_id,
         )
     assert any(
         "transport failure" in rec.message for rec in caplog.records
@@ -971,6 +983,7 @@ def test_safe_emit_billing_realtime_transport_failure_vs_programming_bug(caplog)
             event_type="billing.charge.invalid_event",
             resource_id=str(uuid.uuid4()),
             status="pending",
+            hospital_id=hospital_id,
         )
 
 
@@ -1114,3 +1127,39 @@ def test_reconciliation_excludes_resolved_items_and_preserves_audit_lineage(sett
         assert repeat.json()["error"]["code"] == "INVALID_REPLAY_STATE"
 
     assert BillingChargeRequest.objects.filter(source_record_id=src_1).count() == 1
+
+
+@pytest.mark.django_db
+def test_outpatient_payer_selection_persists_explicit_self_pay_context():
+    from apps.billing.services import ConsumerRejectionError, _event_payer_category
+
+    fixture = seed_appointment_fixtures()
+    encounter = Encounter.objects.create(
+        encounter_number=f"PAYSEL-{uuid.uuid4().hex[:8]}",
+        patient=fixture["patient_1"],
+        department=fixture["opd_dept"],
+        doctor=fixture["doc_profile_1"],
+        status=EncounterStatus.COMPLETED,
+        created_by=fixture["doc_user_1"],
+    )
+    context = {
+        "admission_id": None,
+        "encounter_id": encounter.id,
+        "patient_id": fixture["patient_1"].id,
+        "payer_category": None,
+        "source_module": "FR-OPD",
+    }
+    with pytest.raises(ConsumerRejectionError) as raised:
+        _event_payer_category(cleaned=context)
+    assert raised.value.reason_code == "PAYER_CONTEXT_REQUIRED"
+    selection = configure_outpatient_payer_selection(
+        hospital_id=fixture["hospital"].id,
+        encounter_id=encounter.id,
+        actor_user=fixture["doc_user_1"],
+        self_pay=True,
+    )
+    persisted = OutpatientPayerSelection.objects.get(encounter=encounter)
+    assert persisted.id == selection.id
+    assert persisted.payer_category == "SELF_PAY"
+    assert persisted.insurance_policy_id is None
+    assert _event_payer_category(cleaned=context) == "SELF_PAY"

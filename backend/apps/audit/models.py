@@ -71,3 +71,119 @@ class AuditEvent(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("AuditEvent records are append-only and cannot be deleted.")
+
+
+class SystemBackupStatus(models.TextChoices):
+    QUEUED = "queued", "Queued"
+    RUNNING = "running", "Running"
+    SUCCEEDED = "succeeded", "Succeeded"
+    FAILED = "failed", "Failed"
+
+
+class SystemBackupRun(models.Model):
+    """Execution history for encrypted FR-SYS backup artifacts."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    idempotency_key = models.CharField(max_length=180, unique=True)
+    trigger = models.CharField(max_length=16, choices=(("manual", "Manual"), ("scheduled", "Scheduled")))
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="system_backup_runs"
+    )
+    status = models.CharField(max_length=16, choices=SystemBackupStatus.choices, default=SystemBackupStatus.QUEUED)
+    storage_alias = models.CharField(max_length=80, blank=True, default="")
+    object_name = models.CharField(max_length=500, blank=True, default="")
+    source_database = models.CharField(max_length=128, blank=True, default="")
+    byte_size = models.PositiveBigIntegerField(null=True, blank=True)
+    sha256 = models.CharField(max_length=64, blank=True, default="")
+    authentication_tag = models.CharField(max_length=64, blank=True, default="")
+    document_manifest = models.JSONField(default=list, blank=True)
+    retention_expires_at = models.DateTimeField(null=True, blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    verification_status = models.CharField(max_length=16, blank=True, default="pending")
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    failure_code = models.CharField(max_length=80, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "sys_backup_runs"
+        ordering = ["-created_at", "id"]
+        indexes = [models.Index(fields=["status", "created_at"], name="idx_sys_backup_status")]
+
+
+class SystemBackupSchedule(models.Model):
+    """Explicit operator-configured recurring backup schedule; no retention deletes."""
+
+    schedule_key = models.CharField(max_length=40, unique=True, default="default")
+    enabled = models.BooleanField(default=False)
+    interval_seconds = models.PositiveIntegerField(null=True, blank=True)
+    retention_days = models.PositiveIntegerField(null=True, blank=True)
+    next_run_at = models.DateTimeField(null=True, blank=True)
+    configured_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="system_backup_schedules"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "sys_backup_schedules"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(enabled=False)
+                | models.Q(interval_seconds__gte=60, interval_seconds__isnull=False),
+                name="ck_sys_backup_schedule_interval",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(retention_days__isnull=True) | models.Q(retention_days__gte=1),
+                name="ck_sys_backup_schedule_retention",
+            ),
+        ]
+
+
+class SystemRestoreStatus(models.TextChoices):
+    PENDING_APPROVAL = "pending_approval", "Pending Approval"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+    RUNNING = "running", "Running"
+    SUCCEEDED = "succeeded", "Succeeded"
+    FAILED = "failed", "Failed"
+
+
+class SystemRestoreRequest(models.Model):
+    """Two-person controlled restore request and execution evidence."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    idempotency_key = models.CharField(max_length=180, unique=True)
+    backup = models.ForeignKey(SystemBackupRun, on_delete=models.PROTECT, related_name="restore_requests")
+    target_key = models.CharField(max_length=100)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="system_restore_requests"
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="system_restore_approvals",
+    )
+    status = models.CharField(
+        max_length=24, choices=SystemRestoreStatus.choices, default=SystemRestoreStatus.PENDING_APPROVAL
+    )
+    approval_reason = models.CharField(max_length=500, blank=True, default="")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    verification_evidence = models.JSONField(default=dict, blank=True)
+    failure_code = models.CharField(max_length=80, blank=True, default="")
+
+    class Meta:
+        db_table = "sys_restore_requests"
+        ordering = ["-requested_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(approved_by__isnull=True)
+                | ~models.Q(approved_by=models.F("requested_by")),
+                name="ck_sys_restore_separate_approver",
+            )
+        ]
+        indexes = [models.Index(fields=["status", "requested_at"], name="idx_sys_restore_status")]

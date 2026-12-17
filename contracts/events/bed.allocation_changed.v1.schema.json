@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextcare.local/contracts/events/bed.allocation_changed.v1.schema.json",
+  "title": "bed.allocation_changed.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "source_module",
+    "event_action",
+    "allocation_id",
+    "allocation_number",
+    "bed_id",
+    "bed_code",
+    "ward_id",
+    "department_id",
+    "patient_id",
+    "source_context",
+    "occurred_at",
+    "actor_user_id",
+    "correlation_id"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "source_module": { "const": "FR-BED" },
+    "event_action": {
+      "type": "string",
+      "enum": ["reserved", "allocated", "transferred", "released", "reservation_cancelled"]
+    },
+    "allocation_id": { "type": "string", "format": "uuid" },
+    "allocation_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "bed_id": { "type": "string", "format": "uuid" },
+    "bed_code": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "ward_id": { "type": "string", "format": "uuid" },
+    "department_id": { "type": "string", "format": "uuid" },
+    "patient_id": { "type": "string", "format": "uuid" },
+    "admission_id": { "type": ["string", "null"], "format": "uuid" },
+    "encounter_id": { "type": ["string", "null"], "format": "uuid" },
+    "from_bed_id": { "type": ["string", "null"], "format": "uuid" },
+    "daily_charge_service_code": { "type": ["string", "null"], "maxLength": 60 },
+    "isolation_precaution": { "type": "boolean" },
+    "source_context": {
+      "type": "string",
+      "enum": ["ipd_admission", "opd_recommendation", "emergency", "direct_transfer"]
+    },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "actor_user_id": { "type": "string", "format": "uuid" },
+    "correlation_id": { "type": "string", "format": "uuid" }
+  }
+}

@@ -5,6 +5,7 @@ from .views import (
     DepartmentListCreateView,
     DocumentSequenceDetailPatchView,
     DocumentSequenceListCreateView,
+    HospitalProfileView,
     ServiceCatalogDetailPatchView,
     ServiceCatalogListCreateView,
     SpecializationListCreateView,
@@ -14,6 +15,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("hospital-profile/", HospitalProfileView.as_view(), name="admin-hospital-profile"),
     path("departments/", DepartmentListCreateView.as_view(), name="admin-departments"),
     path(
         "departments/<uuid:pk>/",

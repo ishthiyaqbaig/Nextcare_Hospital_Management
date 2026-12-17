@@ -1,0 +1,162 @@
+"""Typed cross-module FR-OT contracts and fail-closed CSSD / Inventory adapters."""
+
+import uuid
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from django.apps import apps as django_apps
+from django.utils import timezone
+
+from apps.common.exceptions import NextCareApiError
+
+from .models import ACTIVE_OT_SLOT_STATUSES, OtSurgery
+
+
+@dataclass(frozen=True)
+class CssdBatchValidationResult:
+    status: str
+    contract_source: str
+    sterilized_at: Any
+    expires_at: Any
+    details: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class InventoryConsumptionResult:
+    contract_source: str
+    contract_reference: str
+    item_name: str
+    unit_of_measure: str
+
+
+def validate_cssd_sterile_batch_contract(
+    *,
+    hospital_id: uuid.UUID,
+    batch_number: str,
+    instrument_pack_code: str,
+    now=None,
+) -> CssdBatchValidationResult:
+    """Validate sterile instrument batch via FR-CSSD contract or approved policy; fail closed."""
+    ts = now or timezone.now()
+    clean_batch = batch_number.strip()
+    clean_pack = instrument_pack_code.strip()
+
+    if django_apps.is_installed("apps.cssd"):
+        from apps.cssd import contracts as cssd_contracts  # type: ignore
+
+        fn = getattr(cssd_contracts, "validate_sterile_batch_for_ot", None)
+        if fn is None:
+            raise NextCareApiError(
+                code="CSSD_CONTRACT_UNAVAILABLE",
+                message="FR-CSSD validate_sterile_batch_for_ot contract is unavailable; cannot verify sterility.",
+                status_code=424,
+            )
+        res = fn(
+            hospital_id=hospital_id,
+            batch_number=clean_batch,
+            instrument_pack_code=clean_pack,
+            at=ts,
+        )
+        return CssdBatchValidationResult(
+            status=str(res["status"]),
+            contract_source="apps.cssd.contracts",
+            sterilized_at=res.get("sterilized_at"),
+            expires_at=res.get("expires_at"),
+            details=dict(res.get("details") or {}),
+        )
+
+    raise NextCareApiError(
+        code="CSSD_CONTRACT_UNAVAILABLE",
+        message="FR-CSSD sterile-batch validation contract is unavailable; surgical safety gate fails closed.",
+        status_code=424,
+    )
+
+
+def consume_ot_inventory_contract(
+    *,
+    hospital_id: uuid.UUID,
+    surgery_id: uuid.UUID,
+    item_code: str,
+    lot_number: str,
+    quantity: Decimal,
+    actor_user_id: uuid.UUID,
+    correlation_id: uuid.UUID,
+    now=None,
+) -> InventoryConsumptionResult:
+    """Require a real FR-INV issue movement in the caller's transaction."""
+    clean_code = item_code.strip()
+    clean_lot = lot_number.strip()
+
+    if django_apps.is_installed("apps.inventory"):
+        from apps.inventory import contracts as inv_contracts  # type: ignore
+
+        fn = getattr(inv_contracts, "consume_stock_for_ot", None)
+        if fn is None:
+            raise NextCareApiError(
+                code="INVENTORY_CONTRACT_UNAVAILABLE",
+                message="FR-INV consume_stock_for_ot contract is unavailable.",
+                status_code=424,
+            )
+        res = fn(
+            hospital_id=hospital_id,
+            surgery_id=surgery_id,
+            item_code=clean_code,
+            lot_number=clean_lot,
+            quantity=quantity,
+            actor_user_id=actor_user_id,
+            correlation_id=correlation_id,
+        )
+        if not res.get("issue_reference"):
+            raise NextCareApiError(
+                code="INVENTORY_MOVEMENT_REQUIRED",
+                message="Inventory did not return an issue movement.",
+                status_code=424,
+            )
+        return InventoryConsumptionResult(
+            contract_source="apps.inventory.contracts",
+            contract_reference=str(res["issue_reference"]),
+            item_name=str(res.get("item_name") or clean_code),
+            unit_of_measure=str(res.get("unit_of_measure") or "unit"),
+        )
+
+    raise NextCareApiError(
+        code="INVENTORY_CONTRACT_UNAVAILABLE",
+        message="Surgical stock consumption requires FR-INV.",
+        status_code=424,
+    )
+
+
+def get_ot_surgeries_summary_for_admission(*, admission_id: uuid.UUID) -> list[dict[str, Any]]:
+    """Read-only OT surgery summary consumed by IPD, Nursing, and EMR."""
+    return [
+        {
+            "surgery_id": str(s.id),
+            "surgery_number": s.surgery_number,
+            "procedure_name": s.procedure_name,
+            "status": s.status,
+            "urgency": s.urgency,
+            "ot_room_code": s.ot_room.room_code,
+            "scheduled_start_at": s.scheduled_start_at.isoformat(),
+            "scheduled_end_at": s.scheduled_end_at.isoformat(),
+            "who_checklist_completed": s.who_checklist_completed,
+            "cssd_sterile_verified": s.cssd_sterile_verified,
+        }
+        for s in OtSurgery.objects.select_related("ot_room")
+        .filter(admission_id=admission_id)
+        .order_by("-scheduled_start_at")
+    ]
+
+
+def has_active_ot_surgery_for_patient(*, hospital_id: uuid.UUID, patient_id: uuid.UUID) -> bool:
+    return OtSurgery.objects.filter(
+        hospital_id=hospital_id,
+        patient_id=patient_id,
+        status__in=list(ACTIVE_OT_SLOT_STATUSES),
+    ).exists()
+
+
+FR_OT_DEFERRED_DEPENDENCIES = (
+    "FR-ICU (Automated postoperative PACU-to-ICU handoff contract): apps.icu is installed, while apps.icu.contracts.admit_from_ot_recovery_contract remains unimplemented; discharge_from_recovery fails closed with 424 ICU_HANDOFF_DEFERRED unless an authorized handoff contract allocates/verifies the ICU stay.",
+    "FR-CSSD sterile batch validation requires Developer D integration or the approved sterile batch contract.",
+)

@@ -225,9 +225,8 @@ describe("HrWorkspace (FR-HR)", () => {
       />,
     );
 
-    expect(
-      await screen.findByText("Human Resource Management (FR-HR)"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("People & staff")).toBeInTheDocument();
+    expect(screen.getByText("Total Employees")).toBeInTheDocument();
     expect(await screen.findByText(/Dr\. Ananya Sharma \(EMP-2026-00001\)/)).toBeInTheDocument();
     expect(screen.getByText(/APMC Registration/)).toBeInTheDocument();
   });

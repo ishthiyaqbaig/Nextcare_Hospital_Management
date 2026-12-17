@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from apps.administration.models import Department, HospitalProfile
 from apps.audit.models import AuditEvent
+from apps.beds.models import Bed, BedStatus, Room, RoomType, Ward, WardGenderPolicy
 from apps.hr.models import Designation, DesignationCategory, Employee, EmploymentType
 from apps.iam.models import (
     AccountState,
@@ -155,7 +156,12 @@ def _create_hsk_context():
         joining_date=date(2026, 1, 1),
     )
 
-    return {"dept_ward": dept_ward, "staff_emp": staff_emp}
+    return {
+        "hospital": hospital,
+        "dept_ward": dept_ward,
+        "staff_emp": staff_emp,
+        "hsk_user": hsk_user,
+    }
 
 
 def _login_client(username: str, workspace_slug: str) -> APIClient:
@@ -231,16 +237,53 @@ def test_hsk_masters_schedules_tasks_checklist_bed_coordination_and_incidents():
     assert run_resp.json()["data"]["created_count"] == 1
 
     # Idempotent discharge bed cleaning task creation
-    bed_uuid = str(uuid.uuid4())
+    ward = Ward.objects.create(
+        hospital=ctx["hospital"],
+        department=ctx["dept_ward"],
+        code="HSK-BED-WARD",
+        name="Housekeeping Test Ward",
+        gender_policy=WardGenderPolicy.ANY,
+        created_by=ctx["hsk_user"],
+    )
+    room = Room.objects.create(
+        hospital=ctx["hospital"],
+        ward=ward,
+        room_number="HSK-12",
+        room_type=RoomType.GENERAL_BAY,
+        bed_capacity=1,
+        created_by=ctx["hsk_user"],
+    )
+    bed = Bed.objects.create(
+        hospital=ctx["hospital"],
+        ward=ward,
+        room=room,
+        bed_code="HSK-BED-12",
+        bed_label="Bed 12",
+        status=BedStatus.CLEANING_REQUIRED,
+        is_clean=False,
+        created_by=ctx["hsk_user"],
+    )
+    from apps.beds.services import _emit_bed_outbox_cleaning_requested
+
+    _emit_bed_outbox_cleaning_requested(
+        bed=bed,
+        trigger_reason="release",
+        reason_notes="Discharge cleaning",
+        actor_user_id=ctx["hsk_user"].id,
+        correlation_id=uuid.uuid4(),
+        occurred_at=timezone.now(),
+    )
+    bed.refresh_from_db()
+    cleaning_request_id = str(bed.cleaning_request_event_id)
     task_payload = {
         "category": cat_id,
         "checklist": chk_id,
         "department": str(ctx["dept_ward"].id),
         "area_type": AreaType.BED,
         "location_label": "Ward A - Bed 12",
-        "external_bed_id": bed_uuid,
+        "external_bed_id": str(bed.id),
         "source": TaskSource.DISCHARGE,
-        "source_event_id": "ipd-discharge-9001",
+        "source_event_id": cleaning_request_id,
         "priority": TaskPriority.HIGH,
         "scheduled_at": timezone.now().isoformat(),
     }
@@ -303,6 +346,9 @@ def test_hsk_masters_schedules_tasks_checklist_bed_coordination_and_incidents():
     )
     assert verify_resp.status_code == 200
     assert verify_resp.json()["data"]["bed_readiness_status"] == BedCleaningStatus.CLEANING_VERIFIED
+    bed.refresh_from_db()
+    assert bed.cleaning_request_event_id == uuid.UUID(cleaning_request_id)
+    assert bed.status == BedStatus.AVAILABLE and bed.is_clean is True
 
     # Hard delete blocked
     with pytest.raises(PermissionError):

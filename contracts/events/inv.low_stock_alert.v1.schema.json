@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextcare.local/contracts/events/inv.low_stock_alert.v1.schema.json",
+  "title": "inv.low_stock_alert.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "source_module",
+    "event_type",
+    "hospital_id",
+    "store_id",
+    "store_code",
+    "store",
+    "inventory_item_id",
+    "item_code",
+    "available_quantity",
+    "reorder_level",
+    "occurred_at",
+    "actor_user_id",
+    "correlation_id"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "source_module": { "const": "FR-INV" },
+    "event_type": { "const": "inv.low_stock_alert" },
+    "hospital_id": { "type": ["string", "null"], "format": "uuid" },
+    "store_id": { "type": "string", "format": "uuid" },
+    "store_code": { "type": "string", "minLength": 1, "maxLength": 30 },
+    "store": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "inventory_item_id": { "type": "string", "format": "uuid" },
+    "item_code": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "available_quantity": { "type": "string", "minLength": 1 },
+    "reorder_level": { "type": "string", "minLength": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "actor_user_id": { "type": "string", "format": "uuid" },
+    "correlation_id": { "type": "string", "format": "uuid" }
+  }
+}

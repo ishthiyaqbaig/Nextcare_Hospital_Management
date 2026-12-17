@@ -9,7 +9,7 @@ from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 
-from apps.common.exceptions import NextCareApiError
+from apps.common.exceptions import NextCareApiError, api_error
 from apps.common.queries import (
     paginate_queryset,
     parse_bool_param,
@@ -34,6 +34,8 @@ from .serializers import (
     DocumentNumberSequenceCreateSerializer,
     DocumentNumberSequencePatchSerializer,
     DocumentNumberSequenceSerializer,
+    HospitalProfilePatchSerializer,
+    HospitalProfileSerializer,
     ServiceCatalogCreateSerializer,
     ServiceCatalogPatchSerializer,
     ServiceCatalogSerializer,
@@ -45,6 +47,7 @@ from .serializers import (
     TariffSerializer,
 )
 from .services import (
+    active_hospital_for_grant,
     create_department,
     create_document_sequence,
     create_service,
@@ -53,6 +56,7 @@ from .services import (
     resolve_active_tariff,
     update_department,
     update_document_sequence,
+    update_hospital_profile,
     update_service,
     update_tariff,
 )
@@ -96,6 +100,73 @@ def _notify_adm_master_changed(
         correlation_id=req_id,
         created_by=getattr(request, "user", None),
     )
+
+
+class HospitalProfileView(APIView):
+    permission_classes = [PortalPermission]
+    permission_map = {
+        "GET": [("FR-ADM", "master_data", PermissionAction.VIEW)],
+        "PATCH": [("FR-ADM", "master_data", PermissionAction.CONFIGURE)],
+    }
+    allowed_role_codes_map = {
+        "GET": ("R-01", "R-16"),
+        "PATCH": ("R-01", "R-16"),
+    }
+    audit_module_code = "FR-ADM"
+    audit_resource_type = "HospitalProfile"
+
+    @extend_schema(
+        summary="Get active hospital profile",
+        responses={200: HospitalProfileSerializer, 401: dict, 403: dict, 404: dict},
+        tags=["Administration"],
+    )
+    def get(self, request):
+        try:
+            profile = active_hospital_for_grant(
+                getattr(request, "active_grant", None)
+            )
+        except ValidationError:
+            return api_error(
+                code="RESOURCE_NOT_FOUND",
+                message="An active hospital profile is not configured.",
+                status_code=404,
+                request=request,
+            )
+        return api_success(HospitalProfileSerializer(profile).data, request=request)
+
+    @extend_schema(
+        summary="Update active hospital profile contact and address fields",
+        request=HospitalProfilePatchSerializer,
+        responses={200: HospitalProfileSerializer, 400: dict, 401: dict, 403: dict, 404: dict},
+        tags=["Administration"],
+    )
+    def patch(self, request):
+        try:
+            profile = active_hospital_for_grant(
+                getattr(request, "active_grant", None)
+            )
+        except ValidationError:
+            return api_error(
+                code="RESOURCE_NOT_FOUND",
+                message="An active hospital profile is not configured.",
+                status_code=404,
+                request=request,
+            )
+        serializer = HospitalProfilePatchSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = update_hospital_profile(
+            request=request,
+            hospital=profile,
+            validated_data=dict(serializer.validated_data),
+        )
+        _notify_adm_master_changed(
+            request,
+            resource_type="hospital-profile",
+            resource_id=updated.id,
+            label="Hospital profile",
+            operation="updated",
+        )
+        return api_success(HospitalProfileSerializer(updated).data, request=request)
 
 
 class DepartmentListCreateView(APIView):

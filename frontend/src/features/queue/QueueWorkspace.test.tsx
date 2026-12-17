@@ -133,6 +133,7 @@ describe("QueueWorkspace (FR-QUE)", () => {
 
     // Zero-PHI display board shows token & counter only (no patient name or UHID)
     const board = await screen.findByLabelText("Zero-PHI Queue Display Board");
+    await waitFor(() => expect(within(board).getByText("Q-OPD-GEN-001")).toBeInTheDocument());
     expect(within(board).getByText("Q-OPD-GEN-001")).toBeInTheDocument();
     expect(within(board).getByText("OPD Room 1")).toBeInTheDocument();
     expect(within(board).queryByText(/Kiran Rao/i)).not.toBeInTheDocument();
@@ -152,7 +153,9 @@ describe("QueueWorkspace (FR-QUE)", () => {
     });
 
     // Call token
-    fireEvent.click(screen.getByRole("button", { name: "Call" }));
+    fireEvent.change(screen.getByLabelText("Actions for token Q-OPD-GEN-001"), {
+      target: { value: "call" },
+    });
     await waitFor(() => {
       expect(callSpy).toHaveBeenCalledWith("tok-1", {
         counter_label: undefined,
@@ -161,7 +164,9 @@ describe("QueueWorkspace (FR-QUE)", () => {
     });
 
     // Skip requires non-blank reason
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    fireEvent.change(screen.getByLabelText("Actions for token Q-OPD-GEN-001"), {
+      target: { value: "skip" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm skip" }));
     expect(await screen.findByText("Skip reason is required.")).toBeInTheDocument();
     expect(skipSpy).not.toHaveBeenCalled();
@@ -183,13 +188,13 @@ describe("QueueWorkspace (FR-QUE)", () => {
       totalCount: 1,
     });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    const recallBtn = await screen.findByRole("button", { name: "Recall" });
+    const recallSelect = await screen.findByLabelText("Actions for token Q-OPD-GEN-001");
     const recallSpy = vi.spyOn(queueApi, "recallQueueTokenApi").mockResolvedValue({
       data: { ...sampleToken, status: "recalled", version: 4 },
       meta: { request_id: "6", timestamp: "", pagination: null },
       links: null,
     });
-    fireEvent.click(recallBtn);
+    fireEvent.change(recallSelect, { target: { value: "recall" } });
     await waitFor(() => {
       expect(recallSpy).toHaveBeenCalledTimes(1);
     });
@@ -237,8 +242,9 @@ describe("QueueWorkspace (FR-QUE)", () => {
 
     render(<QueueWorkspace language="en" />);
     expect(await screen.findByText("Queue & Token Management")).toBeInTheDocument();
-    const linkBtn = await screen.findByRole("button", { name: "Link Encounter" });
-    fireEvent.click(linkBtn);
+    fireEvent.change(await screen.findByLabelText("Actions for token Q-OPD-GEN-009"), {
+      target: { value: "link" },
+    });
 
     fireEvent.change(await screen.findByLabelText(/Visit type/i), {
       target: { value: "urgent" },

@@ -236,9 +236,9 @@ export function HrWorkspace({
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold">Human Resource Management (FR-HR)</h1>
+              <h1 className="text-xl font-bold">People &amp; staff</h1>
               <p className="text-sm opacity-90">
-                Employee lifecycle, credentials, secure HR documents, recruitment &amp; onboarding.
+                Manage employees, credentials, recruitment, and onboarding in one place.
               </p>
             </div>
             <Button

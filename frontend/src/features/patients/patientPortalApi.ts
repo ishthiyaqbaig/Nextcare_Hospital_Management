@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
+import { isMockMode } from "@/services/mock/provider";
 
 export interface PatientPortalProfile {
   id: string;
@@ -147,6 +148,15 @@ export interface PatientPortalLabReport {
   results: PatientPortalLabResult[];
 }
 
+export interface PatientPortalRadiologyReport {
+  id: string;
+  report_number: string;
+  order_number: string;
+  procedure: string;
+  modality: string;
+  released_at: string;
+  version: number;
+}
 export interface PatientPortalInvoiceItem {
   id: string;
   line_number: number;
@@ -190,6 +200,39 @@ export interface PatientPortalPayment {
   notes: string;
 }
 
+export type PatientContactCategory = "appointment" | "profile" | "records" | "billing" | "other";
+export type PatientContactRequest = {
+  id: string;
+  reference: string;
+  patient_uhid: string;
+  patient_name: string;
+  category: PatientContactCategory;
+  message: string;
+  status: "received" | "under_review" | "resolved";
+  created_at: string;
+  created_at_ist: string;
+};
+export type PatientPortalCoverage = {
+  payer_name: string;
+  plan_name: string;
+  policy_number: string;
+  member_id: string;
+  status: string;
+  valid_from: string;
+  valid_to: string;
+  coverage_limit_inr: string;
+  note: string;
+};
+export type PatientHealthProgressEvent = {
+  id: string;
+  occurred_at: string;
+  category: string;
+  title: string;
+  summary: string;
+  provider: string;
+  status: string;
+};
+
 export interface PatientPortalOverview {
   profile: PatientPortalProfile;
   upcoming_appointments_count: number;
@@ -220,7 +263,30 @@ async function listPaginated<T>(path: string, page = 1): Promise<PaginatedResult
   };
 }
 
+function makeDemoPdf(): Blob {
+  const stream = "BT /F1 14 Tf 50 740 Td (NextCare demo document - no patient report data) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => { offsets.push(pdf.length); pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new Blob([pdf], { type: "application/pdf" });
+}
+
 async function downloadProtectedPdf(relativePath: string, download = true): Promise<Blob> {
+  if (isMockMode) {
+    await apiRequest<{ allowed: boolean }>(relativePath);
+    return makeDemoPdf();
+  }
   const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
   const qs = download ? "?download=1" : "";
   const response = await fetch(`${base}${relativePath}${qs}`, {
@@ -316,6 +382,10 @@ export function listPatientPortalPrescriptions(page = 1) {
   return listPaginated<PatientPortalPrescription>("/patient/prescriptions/", page);
 }
 
+export function listPatientPortalRadiologyReports(page = 1) {
+  return listPaginated<PatientPortalRadiologyReport>("/patient/radiology-reports/", page);
+}
+
 export function listPatientPortalLabReports(page = 1) {
   return listPaginated<PatientPortalLabReport>("/patient/lab-reports/", page);
 }
@@ -326,6 +396,39 @@ export function listPatientPortalInvoices(page = 1) {
 
 export function listPatientPortalPayments(page = 1) {
   return listPaginated<PatientPortalPayment>("/patient/payments/", page);
+}
+
+export function listPatientPortalContactRequests(page = 1) {
+  return listPaginated<PatientContactRequest>("/patient/contact-requests/", page);
+}
+
+export async function getPatientPortalCoverage() {
+  if (!isMockMode) throw new Error("Demo coverage details are available only in mock preview mode.");
+  return (await apiRequest<PatientPortalCoverage>("/patient/insurance/")).data;
+}
+
+export async function listPatientPortalHealthProgress() {
+  if (!isMockMode) throw new Error("Demo health progress is available only in mock preview mode.");
+  return (await apiRequest<PatientHealthProgressEvent[]>("/patient/health-progress/")).data;
+}
+
+export async function createPatientContactRequest(payload: { category: PatientContactCategory; message: string }) {
+  if (!isMockMode) throw new Error("Reception contact requests are available only in the connected demo preview.");
+  const response = await apiRequest<PatientContactRequest>("/patient/contact-requests/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+}
+
+export async function listReceptionPatientContactRequests() {
+  if (!isMockMode) return [] as PatientContactRequest[];
+  return (await apiRequest<PatientContactRequest[]>("/reception/patient-contact-requests/")).data;
+}
+
+export async function acknowledgeReceptionPatientContactRequest(requestId: string) {
+  if (!isMockMode) throw new Error("Reception demo inbox is available only in mock preview mode.");
+  return (await apiRequest<PatientContactRequest>(`/reception/patient-contact-requests/${encodeURIComponent(requestId)}/acknowledge/`, { method: "POST", body: JSON.stringify({}) })).data;
 }
 
 export function downloadPatientPrescriptionPdf(prescriptionId: string, download = true) {
@@ -342,4 +445,8 @@ export function downloadPatientInvoicePdf(invoiceId: string, download = true) {
 
 export function downloadPatientPaymentPdf(paymentId: string, download = true) {
   return downloadProtectedPdf(`/patient/payments/${paymentId}/pdf/`, download);
+}
+
+export function downloadPatientRadiologyReportPdf(reportId: string, download = true) {
+  return downloadProtectedPdf(`/patient/radiology-reports/${encodeURIComponent(reportId)}/pdf/`, download);
 }

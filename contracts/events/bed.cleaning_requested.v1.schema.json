@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextcare.local/contracts/events/bed.cleaning_requested.v1.schema.json",
+  "title": "bed.cleaning_requested.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "source_module",
+    "bed_id",
+    "bed_code",
+    "ward_id",
+    "ward_code",
+    "room_id",
+    "room_number",
+    "department_id",
+    "is_isolation_cleaning",
+    "trigger_reason",
+    "occurred_at",
+    "requested_by_user_id",
+    "idempotency_key",
+    "correlation_id"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "cleaning_request_event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Present on current producers; optional for backward compatibility with legacy events."
+    },
+    "source_module": { "const": "FR-BED" },
+    "bed_id": { "type": "string", "format": "uuid" },
+    "bed_code": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "ward_id": { "type": "string", "format": "uuid" },
+    "ward_code": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "room_id": { "type": "string", "format": "uuid" },
+    "room_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "department_id": { "type": "string", "format": "uuid" },
+    "is_isolation_cleaning": { "type": "boolean" },
+    "trigger_reason": {
+      "type": "string",
+      "enum": ["release", "transfer", "manual", "isolation_clearance"]
+    },
+    "reason_notes": { "type": "string", "maxLength": 300 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "requested_by_user_id": { "type": "string", "format": "uuid" },
+    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "correlation_id": { "type": "string", "format": "uuid" }
+  }
+}

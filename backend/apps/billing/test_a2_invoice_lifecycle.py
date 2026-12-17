@@ -279,6 +279,15 @@ def test_invoice_cancellation_lifecycle_charge_release_and_rejections():
     assert c_data["cancelled_at"] is not None
     mock_ws.assert_called_once()
     assert mock_ws.call_args.kwargs["event_type"] == "billing.invoice.cancelled"
+    history_response = bil_client.get(
+        f"/api/v1/billing/invoices/{inv_id}/history/"
+    )
+    assert history_response.status_code == 200
+    assert [row["action"] for row in history_response.json()["data"]] == [
+        "billing.charge.created",
+        "billing.invoice.created",
+        "billing.invoice.cancelled",
+    ]
 
     # Historical invoice and inactive item preserved (no hard delete) while charge is released
     inv_obj = Invoice.objects.get(id=inv_id)
@@ -351,6 +360,116 @@ def test_invoice_cancellation_lifecycle_charge_release_and_rejections():
         )
         assert paid_cancel.status_code == 409
         assert paid_cancel.json()["error"]["code"] == "INVOICE_CANCELLATION_NOT_ALLOWED"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_invoice_aggregates_patient_encounter_and_admission_charges():
+    password = _seed_test_users()
+    _seed_tariff_and_patient()
+    bil_client = _login_client("demo.billing", password, "billing")
+
+    patient_id = uuid.uuid4()
+    encounter_id = uuid.uuid4()
+    admission_id = uuid.uuid4()
+    charge_ids = []
+    for index, quantity in enumerate(("1.000", "2.000"), start=1):
+        response = bil_client.post(
+            "/api/v1/billing/charges/",
+            data={
+                "patient_id": str(patient_id),
+                "encounter_id": str(encounter_id),
+                "admission_id": str(admission_id),
+                "source_module": "FR-BIL",
+                "source_record_id": str(uuid.uuid4()),
+                "charge_key": f"a2-admission-{index}-{uuid.uuid4().hex[:8]}",
+                "service_code": "A2-CONSULT",
+                "quantity": quantity,
+                "performed_at": timezone.now().isoformat(),
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"a2-admission-charge-{uuid.uuid4()}",
+        )
+        assert response.status_code == 201, response.content
+        charge_ids.append(response.json()["data"]["id"])
+
+    invoice_response = bil_client.post(
+        "/api/v1/billing/invoices/",
+        data={
+            "patient_id": str(patient_id),
+            "encounter_id": str(encounter_id),
+            "admission_id": str(admission_id),
+            "invoice_type": "OTHER",
+            "charge_request_ids": charge_ids,
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"a2-admission-invoice-{uuid.uuid4()}",
+    )
+
+    assert invoice_response.status_code == 201, invoice_response.content
+    invoice = invoice_response.json()["data"]
+    assert invoice["patient_id"] == str(patient_id)
+    assert invoice["encounter_id"] == str(encounter_id)
+    assert invoice["admission_id"] == str(admission_id)
+    assert [item["charge_request_id"] for item in invoice["items"]] == charge_ids
+    assert invoice["gross_amount"] == "1350.00"
+    assert invoice["net_amount"] == "1350.00"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_invoice_rejects_charges_linked_to_a_different_encounter_or_admission():
+    password = _seed_test_users()
+    _seed_tariff_and_patient()
+    bil_client = _login_client("demo.billing", password, "billing")
+
+    patient_id = uuid.uuid4()
+    charge_encounter_id = uuid.uuid4()
+    charge_admission_id = uuid.uuid4()
+    charge_response = bil_client.post(
+        "/api/v1/billing/charges/",
+        data={
+            "patient_id": str(patient_id),
+            "encounter_id": str(charge_encounter_id),
+            "admission_id": str(charge_admission_id),
+            "source_module": "FR-BIL",
+            "source_record_id": str(uuid.uuid4()),
+            "charge_key": f"a2-scope-{uuid.uuid4().hex[:8]}",
+            "service_code": "A2-CONSULT",
+            "quantity": "1.000",
+            "performed_at": timezone.now().isoformat(),
+        },
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=f"a2-scope-charge-{uuid.uuid4()}",
+    )
+    assert charge_response.status_code == 201, charge_response.content
+    charge_id = charge_response.json()["data"]["id"]
+
+    for invoice_scope in (
+        {
+            "encounter_id": str(uuid.uuid4()),
+            "admission_id": str(charge_admission_id),
+        },
+        {
+            "encounter_id": str(charge_encounter_id),
+            "admission_id": str(uuid.uuid4()),
+        },
+    ):
+        response = bil_client.post(
+            "/api/v1/billing/invoices/",
+            data={
+                "patient_id": str(patient_id),
+                "invoice_type": "OTHER",
+                "charge_request_ids": [charge_id],
+                **invoice_scope,
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=f"a2-scope-invoice-{uuid.uuid4()}",
+        )
+        assert response.status_code == 400, response.content
+        assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    charge = BillingChargeRequest.objects.get(id=charge_id)
+    assert charge.status == BillingChargeStatus.PENDING
+    assert Invoice.objects.filter(patient_id=patient_id).count() == 0
 
 
 @pytest.mark.django_db(transaction=True)

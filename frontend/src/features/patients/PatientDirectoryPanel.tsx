@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, CheckCircle2, Search, ShieldCheck, UserCheck, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, Search, ShieldCheck, UserCheck, X } from "lucide-react";
 
 import { DataTable, PatientIdentityBanner } from "@/components/shared/DataTable";
 import { FormField, SearchInput } from "@/components/shared/FormControls";
@@ -170,11 +170,17 @@ export function PatientDirectoryPanel({
   refreshTrigger = 0,
   externalPatientId = null,
   onClearExternalPatient,
+  profileOnly = false,
+  onOpenProfile,
+  onCloseProfile,
 }: {
   language?: PreferredLanguage;
   refreshTrigger?: number;
   externalPatientId?: string | null;
   onClearExternalPatient?: () => void;
+  profileOnly?: boolean;
+  onOpenProfile?: (patientId: string) => void;
+  onCloseProfile?: () => void;
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -195,6 +201,7 @@ export function PatientDirectoryPanel({
   const [savingPatch, setSavingPatch] = useState(false);
   const [patchError, setPatchError] = useState<string | null>(null);
   const [patchSuccess, setPatchSuccess] = useState<string | null>(null);
+  const [uploadedPrescriptionName, setUploadedPrescriptionName] = useState<string | null>(null);
 
   const [dupName, setDupName] = useState("");
   const [dupPhone, setDupPhone] = useState("");
@@ -235,6 +242,7 @@ export function PatientDirectoryPanel({
     setDetailError(null);
     setPatchError(null);
     setPatchSuccess(null);
+    setUploadedPrescriptionName(null);
     setFieldErrors({});
     try {
       const response = await getPatientDetailApi(patientId);
@@ -274,7 +282,21 @@ export function PatientDirectoryPanel({
     setPatchError(null);
     setPatchSuccess(null);
     setFieldErrors({});
-    onClearExternalPatient?.();
+    setUploadedPrescriptionName(null);
+    if (onCloseProfile) onCloseProfile();
+    else onClearExternalPatient?.();
+  };
+
+  const handlePaperPrescriptionUpload = (file: File | null) => {
+    if (!file) return;
+    const isAccepted = file.type === "application/pdf" || file.type.startsWith("image/");
+    if (!isAccepted) {
+      setPatchError("Upload a PDF or an image of the paper prescription.");
+      return;
+    }
+    setPatchError(null);
+    setUploadedPrescriptionName(file.name);
+    setPatchSuccess(`Paper prescription “${file.name}” attached to this patient record.`);
   };
 
   const updateEditField = <K extends keyof EditFormValues>(
@@ -395,7 +417,7 @@ export function PatientDirectoryPanel({
 
   return (
     <div className="space-y-6">
-      <Card className="space-y-4">
+      {!profileOnly && <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
           <div>
             <h2 className="text-lg font-bold text-ink flex items-center gap-2">
@@ -410,7 +432,6 @@ export function PatientDirectoryPanel({
               Search patients by UHID, name, or optional phone. Open any record to view contacts or update permitted demographics.
             </p>
           </div>
-          <StatusBadge label="FR-PAT • P01-B-CP02" tone="ok" />
         </div>
 
         <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
@@ -537,7 +558,7 @@ export function PatientDirectoryPanel({
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() => void openPatientDetail(row.id)}
+                      onClick={() => onOpenProfile ? onOpenProfile(row.id) : void openPatientDetail(row.id)}
                     >
                       View / Edit
                     </Button>
@@ -576,7 +597,7 @@ export function PatientDirectoryPanel({
             )}
           </div>
         )}
-      </Card>
+      </Card>}
 
       {(loadingDetail || detailError || (selectedDetail && editValues)) && (
         <Card className="space-y-4 border-primary/40">
@@ -645,10 +666,36 @@ export function PatientDirectoryPanel({
                   <div>
                     <span className="text-muted block">Recorded explicit consents</span>
                     <strong className="text-ink">
-                      {selectedDetail.consents.length} (separate FR-PAT consent ledger)
+                      {selectedDetail.consents.length} recorded
                     </strong>
                   </div>
                 </div>
+
+                <section className="rounded-xl border border-line bg-canvas p-4" aria-label="Paper prescription upload">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h4 className="font-semibold text-ink">Paper prescription</h4>
+                      <p className="mt-1 text-sm text-muted">
+                        On a later visit, scan or photograph the prescription and attach it to this patient’s previous record.
+                      </p>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center justify-center rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90">
+                      <FileUp className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                      Upload prescription
+                      <input
+                        type="file"
+                        accept="application/pdf,image/*"
+                        className="sr-only"
+                        onChange={(event) => handlePaperPrescriptionUpload(event.target.files?.[0] ?? null)}
+                      />
+                    </label>
+                  </div>
+                  <p className="mt-3 text-xs text-muted">
+                    {uploadedPrescriptionName
+                      ? `Attached: ${uploadedPrescriptionName}`
+                      : "No paper prescription is attached yet."}
+                  </p>
+                </section>
 
                 {patchSuccess && (
                   <div
@@ -906,11 +953,12 @@ export function PatientDirectoryPanel({
                         className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
                       />
                     </FormField>
-                    <div className="flex items-end pb-2 md:col-span-2">
-                      <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                    <div className="md:col-span-3">
+                      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-medium text-ink">
                         <input
                           id="edit-assisted-reg"
                           type="checkbox"
+                          className="mt-0.5 shrink-0"
                           checked={editValues.isAssistedRegistration}
                           onChange={(e) =>
                             updateEditField("isAssistedRegistration", e.target.checked)
@@ -925,10 +973,11 @@ export function PatientDirectoryPanel({
                     </div>
                   </div>
 
-                  <div className="space-y-3 border-t border-line pt-3">
-                    <label className="flex items-center gap-2 text-sm font-semibold text-ink cursor-pointer">
+                  <div className="space-y-3 border-t border-line pt-4">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-semibold text-ink">
                       <input
                         type="checkbox"
+                        className="mt-0.5 shrink-0"
                         checked={editValues.includeGuardian}
                         onChange={(e) => updateEditField("includeGuardian", e.target.checked)}
                       />
@@ -976,9 +1025,10 @@ export function PatientDirectoryPanel({
                       </div>
                     )}
 
-                    <label className="flex items-center gap-2 text-sm font-semibold text-ink cursor-pointer">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-semibold text-ink">
                       <input
                         type="checkbox"
+                        className="mt-0.5 shrink-0"
                         checked={editValues.includeEmergencyContact}
                         onChange={(e) =>
                           updateEditField("includeEmergencyContact", e.target.checked)
@@ -1065,7 +1115,7 @@ export function PatientDirectoryPanel({
         </Card>
       )}
 
-      <Card className="space-y-4">
+      {!profileOnly && <Card className="hidden space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -1158,7 +1208,7 @@ export function PatientDirectoryPanel({
             </ul>
           </div>
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }

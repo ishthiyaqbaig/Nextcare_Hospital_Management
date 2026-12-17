@@ -2,9 +2,10 @@ name: NextCare CI
 
 on:
   pull_request:
-    branches: [main, next_implementations]
+    branches: [main, next_implementations, integration/sprint-02, integration/full-stack-44-modules]
   push:
-    branches: [main]
+    branches: [main, 44-modules-backend, integration/full-stack-44-modules]
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -1,9 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { usePreferences } from "@/app/PublicCare";
-import { apiRequest } from "@/lib/api/client";
-
+import { usePreferences } from "@/app/usePreferences";
 import { extractApiErrorMessage, useAuth } from "./authContextHelpers";
 import { findPortalBySlug } from "./portals";
 
@@ -15,6 +13,8 @@ const roleLabelByIdentifier: Record<string, string> = {
   "labtech@gmail": "Laboratory login",
   "labapprover@gmail": "Laboratory approver login",
   "radiologist@gmail": "Radiology login",
+  "bloodbank@gmail": "Blood Bank login",
+  "insurance@gmail": "Insurance login",
   "billing@gmail": "Billing login",
   "accountant@gmail": "Finance login",
   "hr@gmail": "HR login",
@@ -158,8 +158,9 @@ const modalCopy = [
 
 export function PortalLogin() {
   const { slug } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
-  const { user, activeWorkspace, loginToPortal, refreshSession } = useAuth();
+  const { user, activeWorkspace, loginToPortal, unifiedLogin } = useAuth();
   const { lang, dark, controls } = usePreferences();
   const copy = loginCopy[lang];
   const modal = modalCopy[lang];
@@ -205,15 +206,12 @@ export function PortalLogin() {
     setSubmitting(true);
     try {
       if (isUnifiedLogin) {
-        const result = await apiRequest<{ active_workspace: { slug: string } }>(
-          "/auth/unified-login/",
-          {
-            method: "POST",
-            body: JSON.stringify({ identifier: identifier.trim(), password }),
-          },
-        );
-        await refreshSession();
-        navigate(`/portal/${result.data.active_workspace.slug}`);
+        const workspace = await unifiedLogin({
+          identifier: identifier.trim(),
+          password,
+          ...(location.pathname === "/staff-login" ? { audience: "staff" as const } : {}),
+        });
+        navigate(`/portal/${workspace.slug}`);
       } else {
         const workspace = await loginToPortal({
           username: identifier.trim(),

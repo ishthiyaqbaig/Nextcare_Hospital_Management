@@ -4,6 +4,7 @@ from .views import (
     PatientCollectionView,
     PatientConsentCollectionView,
     PatientConsentWithdrawView,
+    PatientDelegationStaffVerifyView,
     PatientDetailView,
     PatientDuplicateCandidatesView,
     PatientEmergencyContactCollectionView,
@@ -12,6 +13,7 @@ from .views import (
     PatientGuardianDetailView,
     PatientIdentifierCollectionView,
     PatientIdentifierDetailView,
+    PatientPortalStaffReactivateView,
 )
 
 urlpatterns = [
@@ -22,9 +24,19 @@ urlpatterns = [
         name="patients-duplicate-candidates",
     ),
     path(
+        "delegations/<str:delegation_id>/verify/",
+        PatientDelegationStaffVerifyView.as_view(),
+        name="patients-delegation-verify",
+    ),
+    path(
         "<str:patient_id>/",
         PatientDetailView.as_view(),
         name="patients-detail",
+    ),
+    path(
+        "<str:patient_id>/portal-reactivate/",
+        PatientPortalStaffReactivateView.as_view(),
+        name="patients-portal-reactivate",
     ),
     path(
         "<str:patient_id>/guardians/",

@@ -202,11 +202,12 @@ def _validate_method_and_reference(
 ) -> tuple[str, str]:
     method = (payment_method or "").strip().lower()
     if method not in PaymentMethod.values:
+        allowed_methods = ", ".join(PaymentMethod.values)
         raise NextCareApiError(
             code="VALIDATION_ERROR",
-            message=f"Unsupported method '{payment_method}'. Allowed: cash, card, upi.",
+            message=f"Unsupported method '{payment_method}'. Allowed: {allowed_methods}.",
             status_code=400,
-            field_errors={"payment_method": ["Choose one of: cash, card, upi."]},
+            field_errors={"payment_method": [f"Choose one of: {allowed_methods}."]},
         )
 
     ref = (raw_reference or "").strip()
@@ -217,12 +218,12 @@ def _validate_method_and_reference(
             status_code=400,
             field_errors={"transaction_reference": ["Ensure this value has at most 120 characters."]},
         )
-    if method in (PaymentMethod.CARD, PaymentMethod.UPI) and not ref:
+    if method != PaymentMethod.CASH and not ref:
         raise NextCareApiError(
             code="VALIDATION_ERROR",
-            message=f"Transaction reference is required for {method.upper()} transactions.",
+            message=f"Transaction reference is required for {method.replace('_', ' ').upper()} transactions.",
             status_code=400,
-            field_errors={"transaction_reference": ["Transaction reference is required for card and UPI transactions."]},
+            field_errors={"transaction_reference": ["Transaction reference is required for non-cash transactions."]},
         )
     digits_collapsed = re.sub(r"[\s-]+", "", ref)
     if RAW_CARD_PAN_RE.search(digits_collapsed) or FORBIDDEN_REF_TOKEN_RE.search(ref):
@@ -267,6 +268,8 @@ def _reconcile_invoice_net_and_outstanding(
     *, invoice: Invoice, payments: list[Payment], refunds: list[Refund]
 ) -> tuple[Decimal, Decimal, Decimal, Decimal]:
     """Compute gross valid collections, completed refunds, net collections, and outstanding."""
+    from apps.insurance.contracts import settled_invoice_credit
+
     zero = Decimal("0.00")
     gross_valid = sum(
         (p.amount for p in payments if p.status in VALID_COLLECTED_PAYMENT_STATUSES),
@@ -277,7 +280,10 @@ def _reconcile_invoice_net_and_outstanding(
         zero,
     ).quantize(Decimal("0.01"))
     net_collected = (gross_valid - completed_refunds).quantize(Decimal("0.01"))
-    outstanding = (invoice.net_amount - net_collected).quantize(Decimal("0.01"))
+    payer_credit = settled_invoice_credit(invoice_id=invoice.id)
+    outstanding = (
+        invoice.net_amount - net_collected - payer_credit
+    ).quantize(Decimal("0.01"))
     return gross_valid, completed_refunds, net_collected, outstanding
 
 
@@ -375,6 +381,17 @@ def record_payment(
                 _, _, _, outstanding = _reconcile_invoice_net_and_outstanding(
                     invoice=invoice, payments=payments, refunds=refunds
                 )
+
+                persisted_balance = invoice.balance_due.quantize(Decimal("0.01"))
+                if persisted_balance != outstanding:
+                    raise NextCareApiError(
+                        code="INVOICE_BALANCE_RECONCILIATION_REQUIRED",
+                        message=(
+                            "Invoice balance does not match recorded payment and refund history. "
+                            "Reconcile the invoice before collecting another payment."
+                        ),
+                        status_code=409,
+                    )
 
                 if invoice.net_amount == Decimal("0.00") or outstanding <= Decimal("0.00"):
                     raise NextCareApiError(
@@ -1077,9 +1094,19 @@ def complete_refund(
                         message="Net collections on invoice cannot become negative.",
                         status_code=422,
                     )
-                new_balance_due = (invoice.net_amount - new_net_collected).quantize(
-                    Decimal("0.01")
-                )
+                from apps.insurance.contracts import settled_invoice_credit
+
+                new_balance_due = (
+                    invoice.net_amount
+                    - new_net_collected
+                    - settled_invoice_credit(invoice_id=invoice.id)
+                ).quantize(Decimal("0.01"))
+                if new_balance_due < Decimal("0.00"):
+                    raise NextCareApiError(
+                        code="INVOICE_SETTLEMENT_CREDIT_EXCEEDS_BALANCE",
+                        message="Completed payer credits exceed the invoice after refund reconciliation.",
+                        status_code=409,
+                    )
 
                 now = timezone.now()
                 before_inv_status = invoice.status
@@ -1231,6 +1258,20 @@ def compute_collections_summary(
             output_field=out_field,
         ),
         upi_count=Count("id", filter=Q(payment_method=PaymentMethod.UPI)),
+        bank_transfer_amount=Coalesce(
+            Sum("amount", filter=Q(payment_method=PaymentMethod.BANK_TRANSFER)),
+            zero,
+            output_field=out_field,
+        ),
+        bank_transfer_count=Count(
+            "id", filter=Q(payment_method=PaymentMethod.BANK_TRANSFER)
+        ),
+        cheque_amount=Coalesce(
+            Sum("amount", filter=Q(payment_method=PaymentMethod.CHEQUE)),
+            zero,
+            output_field=out_field,
+        ),
+        cheque_count=Count("id", filter=Q(payment_method=PaymentMethod.CHEQUE)),
     )
 
     ref_qs = Refund.objects.filter(
@@ -1259,6 +1300,20 @@ def compute_collections_summary(
             output_field=out_field,
         ),
         upi_count=Count("id", filter=Q(refund_method=PaymentMethod.UPI)),
+        bank_transfer_amount=Coalesce(
+            Sum("amount", filter=Q(refund_method=PaymentMethod.BANK_TRANSFER)),
+            zero,
+            output_field=out_field,
+        ),
+        bank_transfer_count=Count(
+            "id", filter=Q(refund_method=PaymentMethod.BANK_TRANSFER)
+        ),
+        cheque_amount=Coalesce(
+            Sum("amount", filter=Q(refund_method=PaymentMethod.CHEQUE)),
+            zero,
+            output_field=out_field,
+        ),
+        cheque_count=Count("id", filter=Q(refund_method=PaymentMethod.CHEQUE)),
     )
 
     gross_dec = Decimal(pay_agg["gross_collected"]).quantize(Decimal("0.01"))
@@ -1297,6 +1352,14 @@ def compute_collections_summary(
                 "amount": str(Decimal(pay_agg["upi_amount"]).quantize(Decimal("0.01"))),
                 "count": int(pay_agg["upi_count"]),
             },
+            "bank_transfer": {
+                "amount": str(Decimal(pay_agg["bank_transfer_amount"]).quantize(Decimal("0.01"))),
+                "count": int(pay_agg["bank_transfer_count"]),
+            },
+            "cheque": {
+                "amount": str(Decimal(pay_agg["cheque_amount"]).quantize(Decimal("0.01"))),
+                "count": int(pay_agg["cheque_count"]),
+            },
         },
         "refund_methods": {
             "cash": {
@@ -1311,12 +1374,22 @@ def compute_collections_summary(
                 "amount": str(Decimal(ref_agg["upi_amount"]).quantize(Decimal("0.01"))),
                 "count": int(ref_agg["upi_count"]),
             },
+            "bank_transfer": {
+                "amount": str(Decimal(ref_agg["bank_transfer_amount"]).quantize(Decimal("0.01"))),
+                "count": int(ref_agg["bank_transfer_count"]),
+            },
+            "cheque": {
+                "amount": str(Decimal(ref_agg["cheque_amount"]).quantize(Decimal("0.01"))),
+                "count": int(ref_agg["cheque_count"]),
+            },
         },
         "net_methods": {
             "cash": _method_net("cash"),
             "card": _method_net("card"),
             "upi": _method_net("upi"),
+            "bank_transfer": _method_net("bank_transfer"),
+            "cheque": _method_net("cheque"),
         },
         "refund_adjusted": True,
-        "note": "IST-dated cash/card/UPI collections: gross valid payments by paid_at less completed refunds by completed_at (not accrual revenue).",
+        "note": "IST-dated cash, card, UPI, bank-transfer, and cheque collections: gross valid payments by paid_at less completed refunds by completed_at (not accrual revenue).",
     }

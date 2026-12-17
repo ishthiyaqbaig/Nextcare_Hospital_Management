@@ -85,6 +85,94 @@ CANONICAL_RESOURCE_TYPES: dict[str, str] = {
     "ClinicalDiagnosis": "clinical_diagnosis",
     "clinical_note": "clinical_note",
     "ClinicalNote": "clinical_note",
+    "bed": "bed",
+    "Bed": "bed",
+    "bed_allocation": "bed_allocation",
+    "BedAllocation": "bed_allocation",
+    "ipd_admission": "ipd_admission",
+    "Admission": "ipd_admission",
+    "nursing_care_plan": "nursing_care_plan",
+    "mar_entry": "mar_entry",
+    "shift_handover": "shift_handover",
+    "senior_nursing_approval": "senior_nursing_approval",
+    "emergency_visit": "emergency_visit",
+    "EmergencyVisit": "emergency_visit",
+    "emergency_triage": "emergency_triage",
+    "EmergencyTriage": "emergency_triage",
+    "emergency_stat_order": "emergency_stat_order",
+    "EmergencyStatOrder": "emergency_stat_order",
+    "ot_room": "ot_room",
+    "OtRoom": "ot_room",
+    "ot_surgery": "ot_surgery",
+    "OtSurgery": "ot_surgery",
+    "ot_safety_checklist": "ot_safety_checklist",
+    "OtSafetyChecklist": "ot_safety_checklist",
+    "icu_stay": "icu_stay",
+    "IcuStay": "icu_stay",
+    "icu_flowsheet": "icu_flowsheet",
+    "IcuFlowsheetEntry": "icu_flowsheet",
+    "icu_escalation": "icu_escalation",
+    "IcuEscalationEvent": "icu_escalation",
+    "maternity_episode": "maternity_episode",
+    "MaternityEpisode": "maternity_episode",
+    "maternity_labour": "maternity_labour",
+    "LabourDeliveryRecord": "maternity_labour",
+    "newborn_record": "newborn_record",
+    "NewbornRecord": "newborn_record",
+    "maternity_postnatal": "maternity_postnatal",
+    "MaternityPostnatalCheck": "maternity_postnatal",
+    "mrd_record": "mrd_record",
+    "MedicalRecordIndex": "mrd_record",
+    "mrd_record_request": "mrd_record_request",
+    "MrdRecordRequest": "mrd_record_request",
+    "mrd_mortuary_clearance": "mrd_mortuary_clearance",
+    "MrdMortuaryClearance": "mrd_mortuary_clearance",
+    "rural_camp": "rural_camp",
+    "HealthCamp": "rural_camp",
+    "rural_referral": "rural_referral",
+    "RuralReferralTrack": "rural_referral",
+    "rural_sync_batch": "rural_sync_batch",
+    "DowntimeSyncBatch": "rural_sync_batch",
+    "telemedicine_consultation": "telemedicine_consultation",
+    "TelemedicineConsultation": "telemedicine_consultation",
+    "insurance_preauth": "insurance_preauth",
+    "InsurancePreAuthorization": "insurance_preauth",
+    "insurance_claim": "insurance_claim",
+    "InsuranceClaim": "insurance_claim",
+    "insurance_settlement": "insurance_settlement",
+    "InsuranceSettlement": "insurance_settlement",
+    "gov_authorization": "gov_authorization",
+    "GovSchemeAuthorization": "gov_authorization",
+    "gov_claim": "gov_claim",
+    "GovSchemeClaim": "gov_claim",
+    "gov_settlement": "gov_settlement",
+    "GovSchemeSettlement": "gov_settlement",
+    "com_dispatch": "com_dispatch",
+    "CommunicationDispatch": "com_dispatch",
+    "com_announcement": "com_announcement",
+    "HospitalAnnouncement": "com_announcement",
+    "qlt_grievance": "qlt_grievance",
+    "QualityGrievance": "qlt_grievance",
+    "inventory_item": "inventory_item",
+    "InventoryItem": "inventory_item",
+    "stock_batch": "stock_batch",
+    "StockBatch": "stock_batch",
+    "stock_movement": "stock_movement",
+    "StockMovement": "stock_movement",
+    "stock_reservation": "stock_reservation",
+    "StockReservation": "stock_reservation",
+    "stock_transfer": "stock_transfer",
+    "StockTransfer": "stock_transfer",
+    "inventory_adjustment": "inventory_adjustment",
+    "StockAdjustmentRequest": "inventory_adjustment",
+    "qlt_incident": "qlt_incident",
+    "QualityIncident": "qlt_incident",
+    "qlt_infection_record": "qlt_infection_record",
+    "InfectionControlRecord": "qlt_infection_record",
+    "qlt_capa": "qlt_capa",
+    "QualityCapaAction": "qlt_capa",
+    "qlt_audit_run": "qlt_audit_run",
+    "QualityAuditRun": "qlt_audit_run",
 }
 
 # Contracted WebSocket event types mapped to their allowed canonical resource_type(s)
@@ -97,6 +185,8 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "queue.token.started": frozenset({"queue_token"}),
     "queue.token.completed": frozenset({"queue_token"}),
     "queue.token.skipped": frozenset({"queue_token"}),
+    "queue.token.cancelled": frozenset({"queue_token"}),
+    "queue.token.priority_updated": frozenset({"queue_token"}),
     "appointment.status_changed": frozenset({"appointment"}),
     "billing.charge.accepted": frozenset({"billing_charge_request"}),
     "billing.charge.reconciliation_required": frozenset({"billing_charge_request"}),
@@ -119,6 +209,47 @@ APPROVED_RESOURCE_BY_EVENT_TYPE: dict[str, frozenset[str]] = {
     "emr.clinical_note.recorded": frozenset({"clinical_note"}),
     "emr.clinical_note.finalized": frozenset({"clinical_note"}),
     "emr.clinical_note.amended": frozenset({"clinical_note"}),
+    "bed.status_changed": frozenset({"bed"}),
+    "bed.allocation_changed": frozenset({"bed_allocation"}),
+    "ipd.admission_changed": frozenset({"ipd_admission"}),
+    "nursing.care_plan.updated": frozenset({"nursing_care_plan"}),
+    "nursing.mar.updated": frozenset({"mar_entry"}),
+    "nursing.handover.updated": frozenset({"shift_handover"}),
+    "nursing.senior_approval.updated": frozenset({"senior_nursing_approval"}),
+    "er.visit.updated": frozenset({"emergency_visit"}),
+    "er.triage.recorded": frozenset({"emergency_triage"}),
+    "er.stat_order.updated": frozenset({"emergency_stat_order"}),
+    "ot.room.updated": frozenset({"ot_room"}),
+    "ot.surgery.updated": frozenset({"ot_surgery"}),
+    "ot.checklist.updated": frozenset({"ot_safety_checklist"}),
+    "icu.stay.updated": frozenset({"icu_stay"}),
+    "icu.flowsheet.recorded": frozenset({"icu_flowsheet"}),
+    "icu.escalation.updated": frozenset({"icu_escalation"}),
+    "maternity.episode.updated": frozenset({"maternity_episode"}),
+    "maternity.labour.updated": frozenset({"maternity_labour"}),
+    "maternity.newborn.updated": frozenset({"newborn_record"}),
+    "maternity.postnatal.updated": frozenset({"maternity_postnatal"}),
+    "mrd.record.updated": frozenset({"mrd_record"}),
+    "mrd.request.updated": frozenset({"mrd_record_request"}),
+    "mrd.mortuary_clearance.updated": frozenset({"mrd_mortuary_clearance"}),
+    "rur.camp.updated": frozenset({"rural_camp"}),
+    "rur.referral.updated": frozenset({"rural_referral"}),
+    "rur.sync_batch.updated": frozenset({"rural_sync_batch"}),
+    "tel.consultation.updated": frozenset({"telemedicine_consultation"}),
+    "tel.session.updated": frozenset({"telemedicine_consultation"}),
+    "ins.preauth.updated": frozenset({"insurance_preauth"}),
+    "ins.claim.updated": frozenset({"insurance_claim"}),
+    "ins.settlement.recorded": frozenset({"insurance_settlement"}),
+    "gov.authorization.updated": frozenset({"gov_authorization"}),
+    "gov.claim.updated": frozenset({"gov_claim"}),
+    "gov.settlement.recorded": frozenset({"gov_settlement"}),
+    "com.dispatch.updated": frozenset({"com_dispatch"}),
+    "com.announcement.published": frozenset({"com_announcement"}),
+    "qlt.grievance.updated": frozenset({"qlt_grievance"}),
+    "qlt.incident.updated": frozenset({"qlt_incident"}),
+    "qlt.infection.updated": frozenset({"qlt_infection_record"}),
+    "qlt.capa.updated": frozenset({"qlt_capa"}),
+    "qlt.audit_run.updated": frozenset({"qlt_audit_run"}),
 }
 
 APPROVED_WS_EVENT_TYPES = frozenset(APPROVED_RESOURCE_BY_EVENT_TYPE.keys())
@@ -172,6 +303,220 @@ APPROVED_STATUSES_BY_RESOURCE_TYPE: dict[str, frozenset[str]] = {
     "patient_allergy": frozenset({"active", "inactive", "unverified"}),
     "clinical_diagnosis": frozenset({"active", "resolved", "cancelled"}),
     "clinical_note": frozenset({"draft", "final", "amended", "superseded"}),
+    "bed": frozenset(
+        {
+            "available",
+            "reserved",
+            "occupied",
+            "cleaning_required",
+            "cleaning_in_progress",
+            "isolation_blocked",
+            "out_of_service",
+        }
+    ),
+    "bed_allocation": frozenset(
+        {"reserved", "active", "transferred_out", "released", "cancelled"}
+    ),
+    "ipd_admission": frozenset(
+        {"admitted", "transfer_pending", "discharge_initiated", "discharged", "cancelled"}
+    ),
+    "nursing_care_plan": frozenset({"active", "under_review", "completed", "discontinued"}),
+    "mar_entry": frozenset(
+        {"scheduled", "administered", "missed", "refused", "held", "exception_pending"}
+    ),
+    "shift_handover": frozenset(
+        {"draft", "submitted", "acknowledged", "senior_approved", "rejected"}
+    ),
+    "senior_nursing_approval": frozenset({"pending", "approved", "rejected", "cancelled"}),
+    "emergency_visit": frozenset(
+        {
+            "registered",
+            "triaged",
+            "in_treatment",
+            "under_observation",
+            "admitted_to_ipd",
+            "referred_out",
+            "discharged",
+            "lama",
+            "expired",
+            "absconded",
+        }
+    ),
+    "emergency_triage": frozenset({"red", "orange", "yellow", "green", "black"}),
+    "emergency_stat_order": frozenset({"ordered", "in_progress", "completed", "cancelled"}),
+    "ot_room": frozenset({"available", "in_use", "cleaning_required", "out_of_service"}),
+    "ot_surgery": frozenset(
+        {
+            "scheduled",
+            "preop_ready",
+            "in_theatre",
+            "recovery",
+            "completed",
+            "postponed",
+            "cancelled",
+        }
+    ),
+    "ot_safety_checklist": frozenset({"sign_in", "time_out", "sign_out"}),
+    "icu_stay": frozenset(
+        {
+            "admitted",
+            "stabilized",
+            "step_down_planned",
+            "transferred_to_ward",
+            "discharged",
+            "referred_out",
+            "lama",
+            "expired",
+        }
+    ),
+    "icu_flowsheet": frozenset({"recorded", "alert_raised"}),
+    "icu_escalation": frozenset({"open", "acknowledged", "resolved"}),
+    "maternity_episode": frozenset(
+        {
+            "antenatal_admitted",
+            "in_labour",
+            "delivered_postnatal",
+            "discharged",
+            "referred_out",
+            "cancelled",
+        }
+    ),
+    "maternity_labour": frozenset({"in_labour", "delivered"}),
+    "newborn_record": frozenset(
+        {
+            "rooming_in_stable",
+            "observation_nursery",
+            "nicu_admitted",
+            "discharged",
+            "referred_out",
+            "expired",
+        }
+    ),
+    "maternity_postnatal": frozenset({"recorded", "escalated"}),
+    "mrd_record": frozenset(
+        {
+            "active_incomplete",
+            "pending_verification",
+            "verified_complete",
+            "released",
+            "archived",
+            "retention_hold",
+        }
+    ),
+    "mrd_record_request": frozenset(
+        {"submitted", "approved", "rejected", "released", "cancelled"}
+    ),
+    "mrd_mortuary_clearance": frozenset(
+        {"pending_review", "blocked", "cleared", "revoked"}
+    ),
+    "rural_camp": frozenset({"planned", "active", "completed", "cancelled"}),
+    "rural_referral": frozenset(
+        {
+            "pending_arrival",
+            "arrived_checked_in",
+            "completed",
+            "lost_to_followup",
+            "cancelled",
+        }
+    ),
+    "rural_sync_batch": frozenset(
+        {"received", "reconciled", "partial_conflicts", "failed"}
+    ),
+    "telemedicine_consultation": frozenset(
+        {
+            "requested",
+            "confirmed",
+            "ready",
+            "in_session",
+            "completed",
+            "cancelled",
+            "no_show",
+            "failed",
+        }
+    ),
+    "insurance_preauth": frozenset(
+        {
+            "draft",
+            "submitted",
+            "query_raised",
+            "approved",
+            "partially_approved",
+            "rejected",
+            "cancelled",
+        }
+    ),
+    "insurance_claim": frozenset(
+        {
+            "draft",
+            "submitted",
+            "under_review",
+            "query_raised",
+            "approved",
+            "rejected",
+            "resubmitted",
+            "settled",
+        }
+    ),
+    "insurance_settlement": frozenset(
+        {"pending_fr_fin_posting", "posted"}
+    ),
+    "gov_authorization": frozenset(
+        {
+            "draft",
+            "submitted",
+            "query_raised",
+            "approved",
+            "partially_approved",
+            "rejected",
+            "cancelled",
+        }
+    ),
+    "gov_claim": frozenset(
+        {
+            "draft",
+            "submitted",
+            "under_review",
+            "query_raised",
+            "approved",
+            "rejected",
+            "resubmitted",
+            "settled",
+        }
+    ),
+    "gov_settlement": frozenset(
+        {"pending_fr_fin_posting", "posted"}
+    ),
+    "com_dispatch": frozenset(
+        {
+            "pending",
+            "delivered",
+            "failed",
+            "suppressed_by_preference",
+            "blocked_provider_unavailable",
+            "blocked_phi_guard",
+        }
+    ),
+    "com_announcement": frozenset({"published"}),
+    "qlt_grievance": frozenset(
+        {"registered", "assigned", "under_review", "resolved", "closed"}
+    ),
+    "qlt_incident": frozenset(
+        {
+            "reported",
+            "assigned",
+            "under_investigation",
+            "investigation_reviewed",
+            "capa_pending",
+            "closed",
+        }
+    ),
+    "qlt_infection_record": frozenset(
+        {"detected", "under_surveillance", "contained", "closed"}
+    ),
+    "qlt_capa": frozenset(
+        {"open", "in_progress", "implemented", "verified", "cancelled"}
+    ),
+    "qlt_audit_run": frozenset({"completed", "capa_required"}),
 }
 
 

@@ -13,13 +13,13 @@ def _format_inr(amount: Decimal) -> str:
     return f"INR {amount.quantize(Decimal('0.01'))}"
 
 
-def _resolve_patient_summary(patient_id) -> tuple[str, str]:
+def _resolve_patient_summary(patient_id, hospital_id=None) -> tuple[str, str]:
     """Return safe (patient_name, uhid_label) using Patient lookup when installed."""
     if not apps.is_installed("apps.patients"):
         return f"Patient {str(patient_id)[:8]}", "UHID Pending"
     PatientModel = apps.get_model("patients", "Patient")
     patient = (
-        PatientModel.objects.filter(id=patient_id)
+        PatientModel.objects.filter(id=patient_id, hospital_id=hospital_id)
         .only("uhid", "first_name", "middle_name", "last_name")
         .first()
     )
@@ -71,8 +71,10 @@ def _actor_label(user) -> str:
 
 def render_invoice_pdf(invoice: Invoice) -> bytes:
     """Render an immutable A4 ReportLab PDF for an Invoice using stored line snapshots."""
-    hospital_name, hospital_lines = _resolve_hospital_header()
-    patient_name, uhid_label = _resolve_patient_summary(invoice.patient_id)
+    hospital_name, hospital_lines = _resolve_hospital_header(invoice.hospital)
+    patient_name, uhid_label = _resolve_patient_summary(
+        invoice.patient_id, invoice.hospital_id
+    )
 
     watermark_text: str | None = None
     doc_title = f"PATIENT {invoice.invoice_type} INVOICE"

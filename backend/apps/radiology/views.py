@@ -316,7 +316,9 @@ class ReportListCreate(RadAPIView):
         )
         if self.role() == "R-03":
             qs = qs.filter(
-                order__ordering_department_id=self.department_id(), status="released"
+                order__ordering_department_id=self.department_id(),
+                order__ordered_by=request.user,
+                status="released",
             )
         return page(request, qs, ImagingReportSerializer)
 
@@ -391,13 +393,19 @@ class Pdf(RadAPIView):
 
     @extend_schema(request=None, responses={(200, "application/pdf"): OpenApiTypes.BINARY})
     def get(self, request, report_id):
-        report = get_object_or_404(
-            ImagingReport.objects.filter(hospital_id=self.hospital_id()).select_related(
-                "hospital", "order__patient", "order__procedure"
-            ),
-            id=report_id,
+        qs = ImagingReport.objects.filter(hospital_id=self.hospital_id()).select_related(
+            "hospital", "order__patient", "order__procedure"
         )
-        if self.role() == "R-03" and report.status != "released":
+        if self.role() == "R-03":
+            qs = qs.filter(
+                order__ordering_department_id=self.department_id(),
+                order__ordered_by=request.user,
+                status="released",
+            )
+        report = get_object_or_404(qs, id=report_id)
+        if self.role() == "R-03" and (
+            report.status != "released" or report.order.ordered_by_id != request.user.id
+        ):
             raise NextCareApiError(
                 code="REPORT_NOT_RELEASED",
                 message="Report is not released.",

@@ -231,6 +231,26 @@ def _build_pre_replay_auth_check(
     return _verify
 
 
+def register_rural_patient(patient: Patient) -> None:
+    """Persist an assisted registration only after PAT validates the new identity."""
+    from .models import RegistrationSource
+
+    if not patient._state.adding or patient.registration_source != RegistrationSource.RURAL:
+        raise NextCareApiError(
+            code="INVALID_REGISTRATION", message="Expected a new rural patient.", status_code=409
+        )
+    try:
+        patient.full_clean()
+    except DjangoValidationError as exc:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message="Patient demographic validation failed.",
+            field_errors=exc.message_dict if hasattr(exc, "message_dict") else None,
+            status_code=400,
+        ) from exc
+    patient.save(force_insert=True)
+
+
 def register_patient(
     request,
     validated_data: dict[str, Any],

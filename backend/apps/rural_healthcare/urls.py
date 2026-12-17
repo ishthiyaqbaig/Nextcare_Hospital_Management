@@ -1,0 +1,97 @@
+from django.urls import path
+
+from .views import (
+    AssistedRuralPatientCreateView,
+    AssistedTelemedicineCollectionView,
+    AssistedTelemedicineDispatchView,
+    DowntimeItemReconcileView,
+    DowntimeSyncBatchCollectionView,
+    GovernmentSchemeInfoCollectionView,
+    HealthCampCollectionView,
+    HealthCampDetailView,
+    HealthCampEnrollView,
+    RegionalAnnouncementView,
+    RegionalInstructionsView,
+    RuralAssistCardPdfView,
+    RuralConcessionCollectionView,
+    RuralConcessionReviewView,
+    RuralReferralCollectionView,
+    RuralReferralDetailView,
+    VillageReportView,
+)
+
+urlpatterns = [
+    path(
+        "assisted-registrations/",
+        AssistedRuralPatientCreateView.as_view(),
+        name="rur-assisted-registrations",
+    ),
+    path(
+        "schemes/",
+        GovernmentSchemeInfoCollectionView.as_view(),
+        name="rur-schemes",
+    ),
+    path("camps/", HealthCampCollectionView.as_view(), name="rur-camps"),
+    path("camps/<str:camp_id>/", HealthCampDetailView.as_view(), name="rur-camp-detail"),
+    path(
+        "camps/<str:camp_id>/enroll/",
+        HealthCampEnrollView.as_view(),
+        name="rur-camp-enroll",
+    ),
+    path("referrals/", RuralReferralCollectionView.as_view(), name="rur-referrals"),
+    path(
+        "referrals/<str:referral_id>/",
+        RuralReferralDetailView.as_view(),
+        name="rur-referral-detail",
+    ),
+    path(
+        "concessions/",
+        RuralConcessionCollectionView.as_view(),
+        name="rur-concessions",
+    ),
+    path(
+        "concessions/<str:tag_id>/review/",
+        RuralConcessionReviewView.as_view(),
+        name="rur-concession-review",
+    ),
+    path(
+        "telemedicine-requests/",
+        AssistedTelemedicineCollectionView.as_view(),
+        name="rur-telemedicine-requests",
+    ),
+    path(
+        "telemedicine-requests/<str:request_id>/dispatch/",
+        AssistedTelemedicineDispatchView.as_view(),
+        name="rur-telemedicine-dispatch",
+    ),
+    path(
+        "patients/<str:patient_id>/instructions/",
+        RegionalInstructionsView.as_view(),
+        name="rur-patient-instructions",
+    ),
+    path(
+        "patients/<str:patient_id>/assist-card-pdf/",
+        RuralAssistCardPdfView.as_view(),
+        name="rur-assist-card-pdf",
+    ),
+    path(
+        "instructions/announcements/",
+        RegionalAnnouncementView.as_view(),
+        name="rur-announcements",
+    ),
+    path(
+        "sync-batches/",
+        DowntimeSyncBatchCollectionView.as_view(),
+        name="rur-sync-batches",
+    ),
+    path(
+        "sync-batches/items/<str:item_id>/reconcile/",
+        DowntimeItemReconcileView.as_view(),
+        name="rur-sync-item-reconcile",
+    ),
+    path(
+        "reports/village-summary/",
+        VillageReportView.as_view(),
+        name="rur-village-summary",
+    ),
+]

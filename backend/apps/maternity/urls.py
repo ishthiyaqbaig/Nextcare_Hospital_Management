@@ -1,0 +1,67 @@
+from django.urls import path
+
+from .views import (
+    MaternityBloodIssueView,
+    MaternityBloodRequestView,
+    MaternityChargeView,
+    MaternityDischargeView,
+    MaternityEpisodeCollectionView,
+    MaternityEpisodeDetailView,
+    MaternityEpisodeNewbornCollectionView,
+    MaternityLabourDeliveryView,
+    MaternityNewbornDetailView,
+    MaternityPostnatalCheckView,
+)
+
+urlpatterns = [
+    path(
+        "episodes/",
+        MaternityEpisodeCollectionView.as_view(),
+        name="maternity-episode-collection",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/",
+        MaternityEpisodeDetailView.as_view(),
+        name="maternity-episode-detail",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/labour-delivery/",
+        MaternityLabourDeliveryView.as_view(),
+        name="maternity-labour-delivery",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/newborns/",
+        MaternityEpisodeNewbornCollectionView.as_view(),
+        name="maternity-episode-newborns",
+    ),
+    path(
+        "newborns/<uuid:newborn_id>/",
+        MaternityNewbornDetailView.as_view(),
+        name="maternity-newborn-detail",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/postnatal-checks/",
+        MaternityPostnatalCheckView.as_view(),
+        name="maternity-postnatal-checks",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/charges/",
+        MaternityChargeView.as_view(),
+        name="maternity-charges",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/blood-requests/",
+        MaternityBloodRequestView.as_view(),
+        name="maternity-blood-requests",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/blood-issue/",
+        MaternityBloodIssueView.as_view(),
+        name="maternity-blood-issue",
+    ),
+    path(
+        "episodes/<uuid:episode_id>/discharge/",
+        MaternityDischargeView.as_view(),
+        name="maternity-discharge",
+    ),
+]

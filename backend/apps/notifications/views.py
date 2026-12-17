@@ -6,15 +6,43 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 
 from apps.common.pagination import NextCarePageNumberPagination
-from apps.common.queries import parse_bool_param
+from apps.common.queries import paginate_queryset, parse_bool_param
 from apps.common.responses import api_success
 from apps.iam.permissions import check_portal_permission
 
-from .models import NotificationPriority
+from .com_services import (
+    create_communication_dispatch,
+    get_or_create_user_preference,
+    ingest_domain_communication_event,
+    list_announcements_queryset,
+    list_dispatches_queryset,
+    list_templates_queryset,
+    publish_hospital_announcement,
+    retry_communication_dispatch,
+    update_user_preference,
+    upsert_notification_template,
+)
+from .models import (
+    CommunicationChannel,
+    DeliveryStatus,
+    NotificationPriority,
+    TemplateLanguage,
+)
 from .serializers import (
+    CommunicationDispatchCreateSerializer,
+    CommunicationDispatchRetrySerializer,
+    CommunicationDispatchSerializer,
+    CommunicationEventIngestResponseSerializer,
+    CommunicationEventIngestSerializer,
+    HospitalAnnouncementCreateSerializer,
+    HospitalAnnouncementSerializer,
     NotificationMarkAllReadRequestSerializer,
     NotificationMarkAllReadResponseSerializer,
+    NotificationPreferenceSerializer,
+    NotificationPreferenceUpdateSerializer,
     NotificationSerializer,
+    NotificationTemplateSerializer,
+    NotificationTemplateUpsertSerializer,
     NotificationUnreadCountSerializer,
 )
 from .services import (
@@ -140,3 +168,178 @@ class NotificationMarkAllReadView(APIView):
             event_type=serializer.validated_data.get("event_type"),
         )
         return api_success(payload, request=request)
+
+
+# ---------------------------------------------------------------------------
+# FR-COM Endpoints (Extending /api/v1/notifications/)
+# ---------------------------------------------------------------------------
+
+
+class NotificationPreferenceView(APIView):
+    """Get or update authenticated user's notification channel & language preferences."""
+
+    @extend_schema(
+        summary="Get authenticated user notification preferences",
+        responses={200: NotificationPreferenceSerializer, 401: dict, 403: dict},
+        tags=["Communication"],
+    )
+    def get(self, request):
+        _require_active_notification_grant(request)
+        pref = get_or_create_user_preference(request.user)
+        return api_success(NotificationPreferenceSerializer(pref).data, request=request)
+
+    @extend_schema(
+        summary="Update authenticated user notification preferences",
+        request=NotificationPreferenceUpdateSerializer,
+        responses={200: NotificationPreferenceSerializer, 400: dict, 401: dict, 403: dict, 409: dict},
+        tags=["Communication"],
+    )
+    def put(self, request):
+        _require_active_notification_grant(request)
+        serializer = NotificationPreferenceUpdateSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        pref = update_user_preference(request, serializer.validated_data)
+        return api_success(NotificationPreferenceSerializer(pref).data, request=request)
+
+
+class NotificationTemplateCollectionView(APIView):
+    """List or configure multilingual (EN/TE/UR) notification templates."""
+
+    @extend_schema(
+        summary="List communication notification templates",
+        parameters=[
+            OpenApiParameter(name="language", required=False, type=OpenApiTypes.STR, enum=TemplateLanguage.values),
+            OpenApiParameter(name="channel", required=False, type=OpenApiTypes.STR, enum=CommunicationChannel.values),
+            OpenApiParameter(name="event_type", required=False, type=OpenApiTypes.STR),
+            OpenApiParameter(name="page", required=False, type=OpenApiTypes.INT),
+            OpenApiParameter(name="page_size", required=False, type=OpenApiTypes.INT),
+        ],
+        responses={200: NotificationTemplateSerializer(many=True), 401: dict, 403: dict},
+        tags=["Communication"],
+    )
+    def get(self, request):
+        qs = list_templates_queryset(request)
+        return paginate_queryset(qs, request, NotificationTemplateSerializer)
+
+    @extend_schema(
+        summary="Create or update a communication notification template",
+        request=NotificationTemplateUpsertSerializer,
+        responses={200: NotificationTemplateSerializer, 201: NotificationTemplateSerializer, 400: dict, 401: dict, 403: dict, 409: dict},
+        tags=["Communication"],
+    )
+    def post(self, request):
+        serializer = NotificationTemplateUpsertSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        tpl, replayed = upsert_notification_template(request, serializer.validated_data)
+        return api_success(
+            NotificationTemplateSerializer(tpl).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class CommunicationDispatchCollectionView(APIView):
+    """List or create auditable multi-channel communication dispatches."""
+
+    @extend_schema(
+        summary="List communication dispatches",
+        parameters=[
+            OpenApiParameter(name="status", required=False, type=OpenApiTypes.STR, enum=DeliveryStatus.values),
+            OpenApiParameter(name="channel", required=False, type=OpenApiTypes.STR, enum=CommunicationChannel.values),
+            OpenApiParameter(name="event_type", required=False, type=OpenApiTypes.STR),
+            OpenApiParameter(name="page", required=False, type=OpenApiTypes.INT),
+            OpenApiParameter(name="page_size", required=False, type=OpenApiTypes.INT),
+        ],
+        responses={200: CommunicationDispatchSerializer(many=True), 401: dict, 403: dict},
+        tags=["Communication"],
+    )
+    def get(self, request):
+        qs = list_dispatches_queryset(request)
+        return paginate_queryset(qs, request, CommunicationDispatchSerializer)
+
+    @extend_schema(
+        summary="Create and attempt an idempotent communication dispatch",
+        request=CommunicationDispatchCreateSerializer,
+        responses={200: CommunicationDispatchSerializer, 201: CommunicationDispatchSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Communication"],
+    )
+    def post(self, request):
+        serializer = CommunicationDispatchCreateSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        dispatch, replayed = create_communication_dispatch(request, serializer.validated_data)
+        return api_success(
+            CommunicationDispatchSerializer(dispatch).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class CommunicationDispatchRetryView(APIView):
+    """Retry a failed or provider-blocked communication dispatch."""
+
+    @extend_schema(
+        summary="Retry failed or blocked communication dispatch",
+        request=CommunicationDispatchRetrySerializer,
+        responses={200: CommunicationDispatchSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict},
+        tags=["Communication"],
+    )
+    def post(self, request, dispatch_id: str):
+        serializer = CommunicationDispatchRetrySerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        dispatch = retry_communication_dispatch(
+            request, dispatch_id, serializer.validated_data
+        )
+        return api_success(CommunicationDispatchSerializer(dispatch).data, request=request)
+
+
+class HospitalAnnouncementCollectionView(APIView):
+    """List or publish hospital-wide or scoped staff announcements."""
+
+    @extend_schema(
+        summary="List hospital announcements",
+        parameters=[
+            OpenApiParameter(name="page", required=False, type=OpenApiTypes.INT),
+            OpenApiParameter(name="page_size", required=False, type=OpenApiTypes.INT),
+        ],
+        responses={200: HospitalAnnouncementSerializer(many=True), 401: dict, 403: dict},
+        tags=["Communication"],
+    )
+    def get(self, request):
+        qs = list_announcements_queryset(request)
+        return paginate_queryset(qs, request, HospitalAnnouncementSerializer)
+
+    @extend_schema(
+        summary="Publish hospital announcement via canonical notifications",
+        request=HospitalAnnouncementCreateSerializer,
+        responses={200: HospitalAnnouncementSerializer, 201: HospitalAnnouncementSerializer, 400: dict, 401: dict, 403: dict, 404: dict, 409: dict, 424: dict},
+        tags=["Communication"],
+    )
+    def post(self, request):
+        serializer = HospitalAnnouncementCreateSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        ann, replayed = publish_hospital_announcement(request, serializer.validated_data)
+        return api_success(
+            HospitalAnnouncementSerializer(ann).data,
+            request=request,
+            status=200 if replayed else 201,
+        )
+
+
+class CommunicationEventIngestView(APIView):
+    """Ingest canonical cross-module events via IntegrationInbox into communication dispatches."""
+
+    @extend_schema(
+        summary="Ingest domain event for multi-channel communication dispatch",
+        request=CommunicationEventIngestSerializer,
+        responses={200: CommunicationEventIngestResponseSerializer, 201: CommunicationEventIngestResponseSerializer, 400: dict, 401: dict, 403: dict},
+        tags=["Communication"],
+    )
+    def post(self, request):
+        serializer = CommunicationEventIngestSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        result = ingest_domain_communication_event(request, serializer.validated_data)
+        return api_success(
+            result,
+            request=request,
+            status=200 if result.get("deduplicated") else 201,
+        )

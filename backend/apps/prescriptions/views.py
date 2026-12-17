@@ -1,14 +1,18 @@
 from django.http import HttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import serializers
 from rest_framework.views import APIView
 
+from apps.administration.models import ServiceCatalog
 from apps.audit.models import AuditOutcome
+from apps.billing.access import request_hospital_id
 from apps.common.audit import record_audit_event
 from apps.common.pdf import PdfBinaryRenderer
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
 
+from .models import Medicine, PharmacyBillingServiceMapping
 from .pdf import render_prescription_pdf
 from .permissions import PrescriptionPortalPermission
 from .serializers import (
@@ -34,6 +38,49 @@ from .services import (
     update_medicine_record,
     update_prescription,
 )
+
+
+class PharmacyBillingMappingSerializer(serializers.Serializer):
+    medicine_id = serializers.UUIDField()
+    service_code = serializers.CharField(max_length=60)
+    is_active = serializers.BooleanField(required=False, default=True)
+
+
+class PharmacyBillingMappingView(APIView):
+    permission_classes = [PrescriptionPortalPermission]
+    permission_map = {
+        "GET": [("FR-RX", "medicine", PermissionAction.VIEW)],
+        "PUT": [("FR-RX", "medicine", PermissionAction.CONFIGURE)],
+    }
+    allowed_workspaces_map = {"GET": ("administration",), "PUT": ("administration",)}
+    allowed_role_codes_map = {"GET": ("R-01",), "PUT": ("R-01",)}
+    audit_module_code = "FR-PHM"
+    audit_resource_type = "PharmacyBillingServiceMapping"
+
+    @extend_schema(responses={200: dict}, tags=["Pharmacy"])
+    def get(self, request):
+        hospital_id = request_hospital_id(request)
+        mappings = PharmacyBillingServiceMapping.objects.filter(hospital_id=hospital_id).select_related("medicine", "service").order_by("medicine__medicine_code")
+        return api_success([{"id": str(row.id), "medicine_id": str(row.medicine_id), "medicine_code": row.medicine.medicine_code, "service_code": row.service.service_code, "is_active": row.is_active} for row in mappings], request=request)
+
+    @extend_schema(request=PharmacyBillingMappingSerializer, responses={200: dict, 400: dict, 403: dict, 404: dict}, tags=["Pharmacy"])
+    def put(self, request):
+        serializer = PharmacyBillingMappingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        hospital_id = request_hospital_id(request)
+        values = serializer.validated_data
+        medicine = Medicine.objects.filter(id=values["medicine_id"], is_active=True).first()
+        service = ServiceCatalog.objects.filter(service_code=values["service_code"], is_active=True).first()
+        if medicine is None or service is None or (service.department_id and service.department.hospital_id != hospital_id):
+            from apps.common.exceptions import NextCareApiError
+
+            raise NextCareApiError(code="PHARMACY_BILLING_MAPPING_INVALID", message="Select an active medicine and an active service in the authorized hospital.", status_code=404)
+        mapping, _ = PharmacyBillingServiceMapping.objects.update_or_create(
+            hospital_id=hospital_id, medicine=medicine,
+            defaults={"service": service, "is_active": values["is_active"], "configured_by_id": request.user.id},
+        )
+        record_audit_event(request=request, actor_user=request.user, action="pharmacy.billing_service_mapping.configured", module_code="FR-PHM", resource_type="PharmacyBillingServiceMapping", resource_id=mapping.id, after_snapshot={"medicine_id": str(medicine.id), "service_code": service.service_code, "is_active": mapping.is_active})
+        return api_success({"id": str(mapping.id), "medicine_id": str(medicine.id), "service_code": service.service_code, "is_active": mapping.is_active}, request=request)
 
 
 class MedicineCollectionView(APIView):

@@ -1,7 +1,7 @@
 # FR-PRL — Payroll Management
 
-**Project:** NextCare Hospital Management & ERP (LKSH)  
-**Module:** FR-PRL (`apps.payroll` + `frontend/src/features/payroll`)  
+**Project:** NextCare Hospital Management & ERP (LKSH)
+**Module:** FR-PRL (`apps.payroll` + `frontend/src/features/payroll`)
 **Branch:** `feature/payroll-management`
 
 ---

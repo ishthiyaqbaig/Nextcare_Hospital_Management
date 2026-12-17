@@ -3,7 +3,12 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.blood_bank.views import BloodBankQueueView, EncounterBloodRequestsView
 from apps.common.views import HealthCheckView, ReadinessCheckView
-from apps.prescriptions.pharmacy import PharmacyQueueView
+from apps.prescriptions.pharmacy import (
+    PharmacyDispenseHistoryView,
+    PharmacyDispenseReturnView,
+    PharmacyDispenseView,
+    PharmacyQueueView,
+)
 
 urlpatterns = [
     path(
@@ -35,10 +40,42 @@ urlpatterns = [
     path("api/v1/appointments/", include("apps.appointments.urls")),
     path("api/v1/queue/", include("apps.appointments.queue_urls")),
     path("api/v1/opd/", include("apps.opd.urls")),
+    path("api/v1/beds/", include("apps.beds.urls")),
+    path("api/v1/ipd/", include("apps.ipd.urls")),
+    path("api/v1/emergency/", include("apps.emergency.urls")),
+    path("api/v1/ot/", include("apps.operation_theatre.urls")),
+    path("api/v1/icu/", include("apps.icu.urls")),
+    path("api/v1/maternity/", include("apps.maternity.urls")),
+    path("api/v1/website/", include("apps.website.urls")),
+    path("api/v1/mrd/", include("apps.medical_records.urls")),
+    path("api/v1/mortuary/", include("apps.mortuary.urls")),
+    path("api/v1/rural/", include("apps.rural_healthcare.urls")),
+    path("api/v1/telemedicine/", include("apps.telemedicine.urls")),
+    path("api/v1/insurance/", include("apps.insurance.urls")),
+    path("api/v1/government-schemes/", include("apps.government_schemes.urls")),
+    path("api/v1/quality/", include("apps.quality.urls")),
+    path("api/v1/reports/", include("apps.reporting.urls")),
+    path("api/v1/inventory/", include("apps.inventory.urls")),
+    path("api/v1/procurement/", include("apps.procurement.urls")),
     path("api/v1/emr/", include("apps.emr.urls")),
     path("api/v1/nursing/", include("apps.nursing.urls")),
     path("api/v1/prescriptions/", include("apps.prescriptions.urls")),
     path("api/v1/pharmacy/queue/", PharmacyQueueView.as_view(), name="pharmacy-queue"),
+    path(
+        "api/v1/pharmacy/prescriptions/<uuid:prescription_id>/dispense/",
+        PharmacyDispenseView.as_view(),
+        name="pharmacy-prescription-dispense",
+    ),
+    path(
+        "api/v1/pharmacy/prescriptions/<uuid:prescription_id>/history/",
+        PharmacyDispenseHistoryView.as_view(),
+        name="pharmacy-prescription-dispense-history",
+    ),
+    path(
+        "api/v1/pharmacy/dispensations/<uuid:original_movement_id>/returns/",
+        PharmacyDispenseReturnView.as_view(),
+        name="pharmacy-dispense-return",
+    ),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/hr/", include("apps.hr.urls")),
     path("api/v1/lab/", include("apps.laboratory.urls")),
@@ -47,6 +84,7 @@ urlpatterns = [
     path("api/v1/housekeeping/", include("apps.housekeeping.urls")),
     path("api/v1/cssd/", include("apps.cssd.urls")),
     path("api/v1/payroll/", include("apps.payroll.urls")),
+    path("api/v1/finance/", include("apps.finance.urls")),
     path("api/v1/assets/", include("apps.assets.urls")),
     path("api/v1/ambulance/", include("apps.ambulance.urls")),
     path("api/v1/radiology/", include("apps.radiology.urls")),

@@ -1,24 +1,5 @@
-# Mock-mode demonstration accounts
+# Demo access
 
-Use `Demo@123` as the password for every synthetic account below.  These are
-available only when `VITE_API_MODE=mock`; they must not be represented as
-production credentials.
+This branch adds no username, password, seeded identity, or authentication bypass. Use a valid backend account that has a grant for the relevant workspace. The unified login form calls the existing `/auth/unified-login/` endpoint and routes to the server-selected workspace.
 
-| Account | Role |
-|---|---|
-| demo.admin | Hospital Administrator |
-| demo.director | Hospital Director |
-| demo.doctor | Doctor |
-| demo.nurse | Nurse |
-| demo.reception | Receptionist |
-| demo.pharmacist | Pharmacist |
-| demo.labtech | Laboratory Technician |
-| demo.labapprover | Laboratory Approver |
-| demo.radiologist | Radiologist |
-| demo.billing | Billing Executive |
-| demo.accountant | Accountant |
-| demo.hr | HR Manager |
-| demo.inventory | Inventory Manager |
-| demo.patient | Patient |
-| demo.auditor | Auditor |
-| demo.it | IT Administrator |
+The demo module screens need the normal authenticated session and workspace grant; they do not sign users in. Their records are synthetic and local to that workspace grant in the current browser. A backend demo account/password was not included in the supplied frontend specification or available repository docs, so none is documented or guessed here.

@@ -451,6 +451,15 @@ class QueueToken(NonDeletableAppointmentModel):
         default=QueueTokenStatus.WAITING,
     )
     skip_reason = models.CharField(max_length=300, blank=True, default="")
+    cancel_reason = models.CharField(max_length=300, blank=True, default="")
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="cancelled_queue_tokens",
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
     called_at = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)

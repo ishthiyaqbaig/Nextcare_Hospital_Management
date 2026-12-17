@@ -1,7 +1,7 @@
 # FR-AST — Asset and Equipment Management
 
-**Project:** NextCare Hospital Management & ERP (LKSH)  
-**Module:** FR-AST (`apps.assets` + `frontend/src/features/assets`)  
+**Project:** NextCare Hospital Management & ERP (LKSH)
+**Module:** FR-AST (`apps.assets` + `frontend/src/features/assets`)
 **Branch:** `feature/asset-management`
 
 ---
