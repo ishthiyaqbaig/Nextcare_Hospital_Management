@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { Topbar } from "@/components/shared/Topbar";
 import { AuthProvider } from "@/features/iam/AuthContext";
 import { useAuth } from "@/features/iam/authContextHelpers";
-import { PortalGateway } from "@/features/iam/PortalGateway";
 import { PortalLogin } from "@/features/iam/PortalLogin";
 import { WorkspaceView } from "@/features/iam/WorkspaceView";
 import { PhoneBooking } from "@/app/PhoneBooking";
@@ -23,6 +22,11 @@ function RoutedApplication() {
   const location = useLocation();
   const preferredLanguage: PreferredLanguage = lang === 1 ? "te" : "en";
   const isPublicRoute = location.pathname === "/" || location.pathname === "/public";
+  const isWorkspaceRoute = (
+    location.pathname === "/portal" ||
+    location.pathname.startsWith("/portal/") ||
+    location.pathname.startsWith("/workspace/")
+  );
   const toggleLanguage = () => {
     const nextLanguage = lang === 0 ? 1 : 0;
     setLang(nextLanguage);
@@ -34,7 +38,7 @@ function RoutedApplication() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
-      {!isPublicRoute && <Topbar
+      {!isPublicRoute && !isWorkspaceRoute && <Topbar
         language={language}
         onToggleLanguage={toggleLanguage}
         dark={preference === "dark"}
@@ -48,7 +52,7 @@ function RoutedApplication() {
         <Route path="/login" element={<PortalLogin />} />
         <Route path="/login/:slug" element={<PortalLogin />} />
         <Route path="/staff-login" element={<PortalLogin />} />
-        <Route path="/gateway" element={<PortalGateway language={language} />} />
+        <Route path="/gateway" element={<Navigate to="/login" replace />} />
         <Route path="/phone-booking" element={<PhoneBooking />} />
         <Route path="/portal/:slug/modules/:moduleId" element={<WorkspaceView language={preferredLanguage} />} />
         <Route path="/portal/:slug/modules" element={<WorkspaceView language={preferredLanguage} />} />

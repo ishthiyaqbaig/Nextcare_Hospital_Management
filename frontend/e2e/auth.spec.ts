@@ -146,10 +146,9 @@ test("administrator sees persisted login time and audit event across browser con
 
   const refreshedActivityResponsePromise = adminPage.waitForResponse((response) =>
     response.url().includes("/iam/users/") && response.status() === 200,
-  );
+  ).then(async (response) => response.json());
   await adminPage.reload();
-  const refreshedActivity = await refreshedActivityResponsePromise;
-  const refreshedEnvelope = await refreshedActivity.json();
+  const refreshedEnvelope = await refreshedActivityResponsePromise;
   const refreshedActor = refreshedEnvelope.data.find((account: { username: string }) => account.username === identifier);
   expect(Date.parse(refreshedActor?.last_login_at)).toBe(Date.parse(successfulLoginAt));
   await adminContext.close();
