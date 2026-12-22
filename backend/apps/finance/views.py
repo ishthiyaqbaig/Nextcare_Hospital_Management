@@ -3591,7 +3591,7 @@ class FinancePettyCashFundDetailView(
             with transaction.atomic():
                 fund = FinancePettyCashFund.objects.select_for_update().filter(
                     id=fund_id, hospital_id=self.hospital_id(request)
-                ).select_related("cost_centre").first()
+                ).first()
                 if fund is None:
                     raise NotFound("Petty cash fund was not found.")
                 before = {
