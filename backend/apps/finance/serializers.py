@@ -22,6 +22,8 @@ from .models import (
     FinanceExpenseEvidence,
     FinanceExpenseEvidencePolicy,
     FinanceExpenseEvidenceType,
+    FinanceExpensePayout,
+    FinanceExpensePayoutStatus,
     FinanceExpenseType,
     FinanceJournalAttachment,
     FinancePaymentVoucher,

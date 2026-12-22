@@ -108,6 +108,9 @@ from .serializers import (
     FinanceExpenseEvidencePolicySerializer,
     FinanceExpenseEvidenceSerializer,
     FinanceExpenseEvidenceUploadSerializer,
+    FinanceExpensePayoutReconcileSerializer,
+    FinanceExpensePayoutSerializer,
+    FinanceExpensePayoutUpdateSerializer,
     FinanceJournalAttachmentSerializer,
     FinanceJournalAttachmentUploadSerializer,
     FinancePaymentVoucherSerializer,
@@ -139,6 +142,7 @@ from .services import (
     close_financial_period,
     close_fiscal_year,
     create_contra_voucher_draft,
+    create_expense_accounting_entry,
     create_expense_draft,
     create_finance_voucher,
     create_petty_cash_reconciliation,
@@ -157,7 +161,10 @@ from .services import (
     post_journal_entry,
     post_payroll_accounting_batch,
     reconcile_bank_statement_line,
+    reconcile_expense_payout,
     reject_journal_entry,
+    request_expense_authority_change,
+    request_expense_payout,
     reverse_journal_entry,
     reopen_financial_period,
     submit_expense,
@@ -170,6 +177,7 @@ from .services import (
     update_contra_voucher_draft,
     update_draft_journal_entry,
     update_expense_draft,
+    update_expense_payout,
     update_payment_voucher_draft,
     update_receipt_voucher_draft,
 )
@@ -1510,20 +1518,48 @@ class FinanceContraVoucherDetailView(FinanceScopedView):
 
 class FinanceExpenseDraftListCreateView(FinanceScopedView):
     permission_map = {
-        "GET": [("FR-FIN", "journal_entry", PermissionAction.VIEW)],
+        "GET": [("FR-FIN", "expense_draft", PermissionAction.VIEW)],
         "POST": [
-            ("FR-FIN", "journal_entry", PermissionAction.CREATE),
-            ("FR-FIN", "expense_category", PermissionAction.VIEW),
+            ("FR-FIN", "expense_draft", PermissionAction.CREATE),
         ],
     }
+
+    def get_permission_department_id(self, request):
+        grant_id = getattr(getattr(request, "auth", None), "active_grant_id", None)
+        if grant_id is None:
+            return None
+        grant = (
+            active_grants_for_user(request.user)
+            .select_related("user_role__department")
+            .filter(id=grant_id)
+            .first()
+        )
+        if grant is None or grant.user_role.department_id is None:
+            return None
+        action = (
+            PermissionAction.VIEW
+            if request.method.upper() == "GET"
+            else PermissionAction.CREATE
+        )
+        binding = RolePermission.objects.filter(
+            role_id=grant.user_role.role_id,
+            permission__module_code="FR-FIN",
+            permission__resource_code="expense_draft",
+            permission__action=action,
+        ).first()
+        if binding is None or binding.scope_type != ScopeType.DEPARTMENT:
+            return None
+        return grant.user_role.department_id
 
     @extend_schema(operation_id="finance_expenses_list", responses={200: dict}, tags=["Finance"])
     def get(self, request):
         hospital_id = self.hospital_id(request)
         queryset = FinanceExpenseDraft.objects.filter(
             hospital_id=hospital_id,
-            status=FinanceExpenseDraftStatus.DRAFT,
         ).select_related("cost_centre")
+        department_id = self.get_permission_department_id(request)
+        if department_id is not None:
+            queryset = queryset.filter(cost_centre__department_id=department_id)
         start_date, end_date = _get_date_filters(request)
         if start_date:
             queryset = queryset.filter(expense_date__gte=start_date)
@@ -1532,7 +1568,11 @@ class FinanceExpenseDraftListCreateView(FinanceScopedView):
         cost_centre_id = _uuid_filter(request, "cost_centre_id")
         if cost_centre_id:
             queryset = queryset.filter(cost_centre_id=cost_centre_id)
-        _voucher_status_filter(request, "expense")
+        requested_status = request.query_params.get("status", "").strip()
+        if requested_status:
+            if requested_status not in FinanceExpenseDraftStatus.values:
+                raise ValidationError({"status": "Select a valid expense status."})
+            queryset = queryset.filter(status=requested_status)
         search = request.query_params.get("search", "").strip()
         if search:
             queryset = queryset.filter(
@@ -1561,6 +1601,15 @@ class FinanceExpenseDraftListCreateView(FinanceScopedView):
                 context={"hospital_id": hospital_id},
             )
             serializer.is_valid(raise_exception=True)
+            department_id = self.get_permission_department_id(request)
+            cost_centre_id = serializer.validated_data.get("cost_centre_id")
+            if department_id is not None and not FinanceCostCentre.objects.filter(
+                id=cost_centre_id,
+                hospital_id=hospital_id,
+                department_id=department_id,
+                is_active=True,
+            ).exists():
+                raise ValidationError({"cost_centre_id": "Department-scoped users can create expenses only for their assigned department cost centres."})
             expense = create_expense_draft(
                 hospital_id=hospital_id,
                 actor=request.user,
@@ -1585,12 +1634,25 @@ class FinanceExpenseDraftListCreateView(FinanceScopedView):
 
 class FinanceExpenseDraftDetailView(FinanceScopedView):
     permission_map = {
-        "GET": [("FR-FIN", "journal_entry", PermissionAction.VIEW)],
+        "GET": [("FR-FIN", "expense_draft", PermissionAction.VIEW)],
         "PATCH": [
-            ("FR-FIN", "journal_entry", PermissionAction.UPDATE),
-            ("FR-FIN", "expense_category", PermissionAction.VIEW),
+            ("FR-FIN", "expense_draft", PermissionAction.UPDATE),
         ],
     }
+
+    def get_permission_department_id(self, request):
+        expense_id = self.kwargs.get("expense_id")
+        hospital_id = self.permission_hospital_id(request)
+        if not expense_id or not hospital_id:
+            return None
+        expense = FinanceExpenseDraft.objects.filter(
+            id=expense_id, hospital_id=hospital_id
+        ).select_related("cost_centre").first()
+        return (
+            expense.cost_centre.department_id
+            if expense and expense.cost_centre_id
+            else None
+        )
 
     def get_object(self, request, expense_id):
         expense = (

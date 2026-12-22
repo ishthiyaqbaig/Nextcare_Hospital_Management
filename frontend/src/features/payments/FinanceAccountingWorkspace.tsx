@@ -2249,9 +2249,15 @@ export function FinanceAccountingWorkspace({
 
       {activeSection === "Expense Drafts" && !loading && (
         <FinanceExpenseDraftWorkspace
-          canView={allowed(permissions, "journal_entry", "view")}
-          canCreate={allowed(permissions, "journal_entry", "create")}
-          canEdit={allowed(permissions, "journal_entry", "update")}
+          canView={allowed(permissions, "expense_draft", "view")}
+          canCreate={
+            allowed(permissions, "expense_draft", "create") &&
+            allowed(permissions, "expense_category", "view")
+          }
+          canEdit={
+            allowed(permissions, "expense_draft", "update") &&
+            allowed(permissions, "expense_category", "view")
+          }
           canViewCategories={allowed(permissions, "expense_category", "view")}
           canViewEvidence={allowed(permissions, "expense_evidence", "view")}
           canUploadEvidence={allowed(permissions, "expense_evidence", "create")}

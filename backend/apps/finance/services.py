@@ -5,11 +5,11 @@ import os
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from django.db import connection, models, transaction
+from django.db import IntegrityError, connection, models, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
-from apps.administration.models import HospitalProfile
+from apps.administration.models import Department, HospitalProfile
 from apps.common.audit import record_audit_event
 from apps.common.exceptions import NextCareApiError
 from apps.iam.models import AccountState, IdentityType, User

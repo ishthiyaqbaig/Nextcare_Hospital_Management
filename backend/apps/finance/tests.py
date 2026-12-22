@@ -72,6 +72,7 @@ from .models import (
     FinanceExpenseCategory,
     FinanceExpenseDecision,
     FinanceExpenseDraft,
+    FinanceExpenseDraftStatus,
     FinanceExpenseEvidence,
     FinanceExpenseEvidencePolicy,
     FinancePaymentVoucher,
@@ -96,6 +97,7 @@ from .services import (
     approve_journal_entry,
     close_fiscal_year,
     consume_settlement_outbox,
+    create_expense_accounting_entry,
     create_finance_voucher,
     create_fiscal_year,
     create_journal_entry,
@@ -107,9 +109,11 @@ from .services import (
     post_payroll_accounting_batch,
     reconcile_bank_statement_line,
     reject_journal_entry,
+    request_expense_payout,
     reverse_journal_entry,
     submit_journal_entry,
     update_draft_journal_entry,
+    update_expense_payout,
 )
 from .views import FinanceSubledgerView, GeneralLedgerView
 
@@ -3526,7 +3530,6 @@ def _payment_voucher_client(ledger, *, user=None, permissions=None):
             ("journal_entry", PermissionAction.VIEW),
             ("journal_entry", PermissionAction.CREATE),
             ("journal_entry", PermissionAction.UPDATE),
-            ("expense_category", PermissionAction.VIEW),
         ]
     return _finance_dashboard_api_client(
         user=user or ledger.actor,
@@ -4385,9 +4388,10 @@ def _expense_draft_payload(**overrides):
 def _expense_draft_client(ledger, *, user=None, permissions=None):
     if permissions is None:
         permissions = [
-            ("journal_entry", PermissionAction.VIEW),
-            ("journal_entry", PermissionAction.CREATE),
-            ("journal_entry", PermissionAction.UPDATE),
+            ("expense_draft", PermissionAction.VIEW),
+            ("expense_draft", PermissionAction.CREATE),
+            ("expense_draft", PermissionAction.UPDATE),
+            ("expense_category", PermissionAction.VIEW),
         ]
     return _finance_dashboard_api_client(
         user=user or ledger.actor,
@@ -4395,6 +4399,37 @@ def _expense_draft_client(ledger, *, user=None, permissions=None):
         grant_report_permission=False,
         extra_permissions=permissions,
     )
+
+
+@pytest.mark.django_db
+def test_expense_category_view_does_not_grant_draft_create_or_update(ledger):
+    draft = FinanceExpenseDraft.objects.create(
+        hospital=ledger.hospital,
+        expense_date=date(2026, 6, 18),
+        payee_name="Synthetic permission vendor",
+        description="Permission boundary test draft",
+        amount=Decimal("25.00"),
+        created_by_id=ledger.actor.id,
+    )
+    category_reader = _expense_draft_client(
+        ledger, permissions=[("expense_category", PermissionAction.VIEW)]
+    )
+
+    create = category_reader.post(
+        "/api/v1/finance/expenses/",
+        _expense_draft_payload(reference_number="SYN-EXP-PERMISSION"),
+        format="json",
+    )
+    update = category_reader.patch(
+        f"/api/v1/finance/expenses/{draft.id}/",
+        {"description": "Unauthorized category-only update"},
+        format="json",
+    )
+
+    assert create.status_code == 403
+    assert update.status_code == 403
+    draft.refresh_from_db()
+    assert draft.description == "Permission boundary test draft"
 
 
 @pytest.mark.django_db
@@ -4525,8 +4560,15 @@ def test_petty_cash_fund_register_is_scoped_permissioned_and_audited(ledger):
     assert deactivated.status_code == 200
     assert deactivated.data["data"]["is_active"] is False
     assert AuditEvent.objects.filter(
-        module_code="FR-FIN", resource_type="FinancePettyCashFund"
-    ).count() == 3
+        module_code="FR-FIN",
+        resource_type="FinancePettyCashFund",
+        action="finance.petty_cash_fund.created",
+    ).count() == 1
+    assert AuditEvent.objects.filter(
+        module_code="FR-FIN",
+        resource_type="FinancePettyCashFund",
+        action="finance.petty_cash_fund.updated",
+    ).count() == 1
 
 
 @pytest.mark.django_db
@@ -4668,6 +4710,7 @@ def test_expense_evidence_upload_is_quarantined_append_only_and_permissioned(led
 def test_expense_draft_create_replay_audit_filter_and_edit(ledger):
     cost_centre = FinanceCostCentre.objects.create(
         hospital=ledger.hospital,
+        department=ledger.department,
         code="EXP-CC-1",
         name="Synthetic expense centre",
     )
@@ -5579,7 +5622,7 @@ def test_expense_draft_rejects_unapproved_fields_and_cross_hospital_cost_centre(
     client = _expense_draft_client(
         ledger,
         permissions=[
-            ("journal_entry", PermissionAction.CREATE),
+            ("expense_draft", PermissionAction.CREATE),
             ("expense_category", PermissionAction.VIEW),
         ],
     )
@@ -5620,7 +5663,7 @@ def test_expense_draft_permissions_hospital_isolation_and_database_guards(ledger
     )
     viewer = _expense_draft_client(
         ledger,
-        permissions=[("journal_entry", PermissionAction.VIEW)],
+        permissions=[("expense_draft", PermissionAction.VIEW)],
     )
     assert viewer.get("/api/v1/finance/expenses/").data["data"] == []
     assert viewer.get(f"/api/v1/finance/expenses/{hidden.id}/").status_code == 404
