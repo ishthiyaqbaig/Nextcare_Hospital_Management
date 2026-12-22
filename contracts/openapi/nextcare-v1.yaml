@@ -10651,7 +10651,7 @@ paths:
   /api/v1/finance/periods/{period_id}/close/:
     post:
       operationId: api_v1_finance_periods_close_create
-      description: Requires `period:configure` in the active Finance hospital.
+      description: Requires `period_close:approve` in the active Finance hospital. Period configuration permission does not grant close authority.
       parameters:
       - in: path
         name: period_id
@@ -10672,7 +10672,7 @@ paths:
           description: ''
         '400': {description: Period cannot be closed in its current state., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
         '401': {description: Authentication required., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
-        '403': {description: Finance period configure permission required., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
+        '403': {description: Finance period close approval permission required., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
         '404': {description: Period not found in active hospital., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
   /api/v1/finance/posting-mappings/:
     get:
@@ -11605,7 +11605,7 @@ paths:
   /api/v1/finance/fiscal-years/{fiscal_year_id}/close/:
     post:
       operationId: api_v1_finance_fiscal_years_close_create
-      description: Requires `period:configure`; closure requires periods closed and no unresolved journals.
+      description: Requires `period_close:approve`; closure requires periods closed and no unresolved journals.
       parameters:
       - in: path
         name: fiscal_year_id
@@ -11618,7 +11618,7 @@ paths:
         '200': {description: Closed fiscal year., content: {application/json: {schema: {$ref: '#/components/schemas/FiscalYearEnvelope'}}}}
         '400': {description: Open periods or unresolved journals prevent close., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
         '401': {description: Authentication required., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
-        '403': {description: Finance period configure permission required., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
+        '403': {description: Finance period close approval permission required., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
         '404': {description: Fiscal year not found in the active hospital., content: {application/json: {schema: {$ref: '#/components/schemas/FinanceErrorEnvelope'}}}}
   /api/v1/finance/periods/{period_id}/:
     get:
@@ -93204,6 +93204,45 @@ components:
       type: object
       properties:
         data: {type: array, items: {$ref: '#/components/schemas/FinancePettyCashFund'}}
+        meta: {$ref: '#/components/schemas/FinanceResponseMeta'}
+        links: {type: object, nullable: true}
+      required: [data, meta, links]
+    FinancePettyCashCustodian:
+      type: object
+      properties:
+        id: {type: string, format: uuid, readOnly: true}
+        fund: {type: string, format: uuid, readOnly: true}
+        custodian: {type: string, format: uuid}
+        custodian_username: {type: string, readOnly: true}
+        custodian_name: {type: string, readOnly: true}
+        is_active: {type: boolean, readOnly: true}
+        created_at: {type: string, format: date-time, readOnly: true}
+        created_by_id: {type: string, format: uuid, nullable: true, readOnly: true}
+        revoked_at: {type: string, format: date-time, nullable: true, readOnly: true}
+        revoked_by_id: {type: string, format: uuid, nullable: true, readOnly: true}
+        revocation_reason: {type: string, readOnly: true}
+      required: [id, fund, custodian, custodian_username, custodian_name, is_active, created_at]
+    FinancePettyCashCustodianRequest:
+      type: object
+      properties:
+        custodian: {type: string, format: uuid}
+      required: [custodian]
+    FinancePettyCashCustodianRevokeRequest:
+      type: object
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+      required: [reason]
+    FinancePettyCashCustodianEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/FinancePettyCashCustodian'}
+        meta: {$ref: '#/components/schemas/FinanceResponseMeta'}
+        links: {type: object, nullable: true}
+      required: [data, meta, links]
+    FinancePettyCashCustodianPage:
+      type: object
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/FinancePettyCashCustodian'}}
         meta: {$ref: '#/components/schemas/FinanceResponseMeta'}
         links: {type: object, nullable: true}
       required: [data, meta, links]

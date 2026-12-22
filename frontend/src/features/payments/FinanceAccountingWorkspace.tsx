@@ -316,7 +316,10 @@ export function FinanceAccountingWorkspace({
     [
       "Petty Cash Funds",
       allowed(permissions, "petty_cash_fund", "view") ||
-        allowed(permissions, "petty_cash_fund", "configure"),
+        allowed(permissions, "petty_cash_fund", "configure") ||
+        allowed(permissions, "petty_cash_custodian", "view") ||
+        allowed(permissions, "petty_cash_custodian", "create") ||
+        allowed(permissions, "petty_cash_custodian", "update"),
     ],
     ["Department Revenue & Expense", allowed(permissions, "report", "view")],
     ["Bank & Reconciliation", allowed(permissions, "bank_account", "view")],
@@ -2947,7 +2950,7 @@ export function FinanceAccountingWorkspace({
                     {year.status}
                   </span>
                   {year.status === "open" &&
-                    allowed(permissions, "period", "configure") && (
+                    allowed(permissions, "period_close", "approve") && (
                       <Button
                         disabled={busy}
                         variant="secondary"
@@ -2979,9 +2982,9 @@ export function FinanceAccountingWorkspace({
                         "Legacy unlinked"}{" "}
                       · {period.status}
                     </span>
-                    {period.status === "open" &&
-                      allowed(permissions, "period", "configure") && (
-                        <div className="flex gap-2">
+                    {period.status === "open" && (
+                      <div className="flex gap-2">
+                        {allowed(permissions, "period", "configure") && (
                           <Button
                             disabled={busy}
                             variant="secondary"
@@ -2995,6 +2998,8 @@ export function FinanceAccountingWorkspace({
                               ? "Cancel edit"
                               : "Edit period"}
                           </Button>
+                        )}
+                        {allowed(permissions, "period_close", "approve") && (
                           <Button
                             disabled={busy}
                             variant="secondary"

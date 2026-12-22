@@ -75,6 +75,7 @@ from .models import (
     FinanceExpenseDraftStatus,
     FinanceExpenseEvidence,
     FinanceExpenseEvidencePolicy,
+    FinanceExpensePayout,
     FinancePaymentVoucher,
     FinancePettyCashCustodianAssignment,
     FinancePostingMapping,
@@ -95,6 +96,7 @@ from .serializers import FinanceBankAccountSerializer
 from .services import (
     _parse_bank_statement_csv,
     approve_journal_entry,
+    close_financial_period,
     close_fiscal_year,
     consume_settlement_outbox,
     create_expense_accounting_entry,
@@ -5368,6 +5370,10 @@ def test_expense_approval_routes_department_then_finance_without_posting(ledger,
         actor_user=ledger.reviewer,
     ).exists()
     assert not FinancePaymentVoucher.objects.filter(hospital=ledger.hospital).exists()
+    assert not FinanceExpensePayout.objects.filter(hospital=ledger.hospital).exists()
+    assert not IntegrationOutbox.objects.filter(
+        event_type="finance.expense.payout.requested.v1"
+    ).exists()
     assert not JournalEntry.objects.filter(hospital=ledger.hospital).exists()
 
 

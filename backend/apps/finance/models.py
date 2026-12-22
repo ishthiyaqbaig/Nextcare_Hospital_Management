@@ -1,6 +1,7 @@
 from decimal import Decimal
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import models
 
 from apps.administration.models import Department, HospitalProfile
@@ -1362,6 +1363,20 @@ class FinancePettyCashFund(DecoupledAuditableModel):
         HospitalProfile,
         on_delete=models.PROTECT,
         related_name="finance_petty_cash_funds",
+    )
+    ledger_account = models.ForeignKey(
+        FinanceAccount,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="petty_cash_funds",
+    )
+    cost_centre = models.ForeignKey(
+        FinanceCostCentre,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="petty_cash_funds",
     )
     code = models.CharField(max_length=40)
     name = models.CharField(max_length=120)
