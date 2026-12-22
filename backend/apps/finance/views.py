@@ -126,6 +126,7 @@ from .serializers import (
     FinancePostingMappingSerializer,
     FinanceReceiptVoucherSerializer,
     FinanceVoucherInputSerializer,
+    FinanceVoucherRejectSerializer,
     FinanceVoucherSerializer,
     FinanceVoucherSubmitSerializer,
     FinancialPeriodPatchSerializer,
@@ -4511,7 +4512,7 @@ class FinanceVoucherListCreateView(FinanceScopedView):
         voucher_status = request.query_params.get("status")
         if voucher_status:
             if voucher_status not in FinanceVoucherStatus.values:
-                raise ValidationError({"status": "Choose draft, posted or cancelled."})
+                raise ValidationError({"status": "Choose draft, submitted, approved, rejected, posted or cancelled."})
             qs = qs.filter(status=voucher_status)
         search = request.query_params.get("search", "").strip()
         if search:
@@ -4548,7 +4549,7 @@ class FinanceVoucherListCreateView(FinanceScopedView):
 
 class FinanceVoucherPostView(FinanceScopedView):
     audit_resource_type = "FinanceVoucher"
-    permission_map = {"POST": [("FR-FIN", "journal_entry", PermissionAction.APPROVE)]}
+    permission_map = {"POST": [("FR-FIN", "voucher_post", PermissionAction.APPROVE)]}
 
     @extend_schema(request=None, responses={200: FinanceVoucherSerializer})
     def post(self, request, voucher_id):
