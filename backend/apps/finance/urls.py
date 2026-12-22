@@ -52,6 +52,12 @@ from .views import (
     FinancePostingMappingView,
     FinanceReceiptVoucherDetailView,
     FinanceReceiptVoucherListCreateView,
+    FinanceReceiptVoucherSubmitView,
+    FinanceFinancialAdjustmentListCreateView,
+    FinanceFinancialAdjustmentSubmitView,
+    FinanceFinancialAdjustmentApproveView,
+    FinanceFinancialAdjustmentRejectView,
+    FinanceFinancialAdjustmentPostView,
     FinanceSubledgerView,
     FinanceVoucherListCreateView,
     FinanceVoucherApproveView,
@@ -146,6 +152,7 @@ urlpatterns = [
         FinancePaymentVoucherDetailView.as_view(),
         name="fin-payment-voucher-detail",
     ),
+    path("payment-vouchers/<uuid:voucher_id>/submit/", FinancePaymentVoucherSubmitView.as_view(), name="fin-payment-voucher-submit"),
     path(
         "contra-vouchers/",
         FinanceContraVoucherListCreateView.as_view(),
@@ -156,6 +163,7 @@ urlpatterns = [
         FinanceContraVoucherDetailView.as_view(),
         name="fin-contra-voucher-detail",
     ),
+    path("contra-vouchers/<uuid:voucher_id>/submit/", FinanceContraVoucherSubmitView.as_view(), name="fin-contra-voucher-submit"),
     path(
         "receipt-vouchers/",
         FinanceReceiptVoucherListCreateView.as_view(),

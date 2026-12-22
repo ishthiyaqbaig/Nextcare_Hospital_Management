@@ -35,6 +35,8 @@ from .models import (
     FinancePettyCashTransactionType,
     FinancePostingMapping,
     FinanceReceiptVoucher,
+    FinancePettyCashMovement,
+    FinanceFinancialAdjustment,
     FinanceVoucher,
     FinancialPeriod,
     FiscalYear,
@@ -119,6 +121,8 @@ class FinanceReceiptVoucherSerializer(serializers.ModelSerializer):
             "narration",
             "status",
             "journal_entry",
+            "workflow_voucher_id",
+            "workflow_status",
             "created_by_id",
             "created_at",
             "updated_at",
@@ -213,6 +217,8 @@ class FinancePaymentVoucherSerializer(serializers.ModelSerializer):
             "narration",
             "cost_centre_id",
             "status",
+            "workflow_voucher_id",
+            "workflow_status",
             "created_by_id",
             "created_at",
             "updated_by_id",
@@ -340,6 +346,8 @@ class FinanceContraVoucherSerializer(serializers.ModelSerializer):
             "reference_number",
             "narration",
             "status",
+            "workflow_voucher_id",
+            "workflow_status",
             "created_by_id",
             "created_at",
             "updated_by_id",
@@ -797,6 +805,19 @@ class FinancePettyCashFundSerializer(serializers.ModelSerializer):
         if qs.exists():
             raise serializers.ValidationError("Fund code already exists.")
         return value
+
+    @extend_schema_field(OpenApiTypes.DECIMAL)
+    def get_posted_cash_balance(self, obj):
+        from django.db.models import Sum
+
+        from .models import FinancePettyCashMovementStatus, FinancePettyCashMovementType
+
+        rows = obj.movements.filter(status=FinancePettyCashMovementStatus.POSTED)
+        plus = rows.filter(movement_type__in=[FinancePettyCashMovementType.OPENING, FinancePettyCashMovementType.RETURN, FinancePettyCashMovementType.REPLENISHMENT]).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        plus += rows.filter(movement_type=FinancePettyCashMovementType.COUNT, variance_is_excess=True).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        minus = rows.filter(movement_type__in=[FinancePettyCashMovementType.ISSUE, FinancePettyCashMovementType.SETTLEMENT]).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        minus += rows.filter(movement_type=FinancePettyCashMovementType.COUNT, variance_is_excess=False).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        return str(plus - minus)
 
     def validate_name(self, value):
         value = value.strip()
@@ -1603,6 +1624,7 @@ class FinanceVoucherInputSerializer(serializers.Serializer):
     )
     debit_account_id = serializers.UUIDField()
     credit_account_id = serializers.UUIDField()
+    cost_centre_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class FinanceVoucherRejectSerializer(serializers.Serializer):
@@ -1612,6 +1634,12 @@ class FinanceVoucherRejectSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("A rejection reason is required.")
         return value
+
+
+class SpecializedVoucherSubmitSerializer(serializers.Serializer):
+    period_id = serializers.UUIDField()
+    debit_account_id = serializers.UUIDField(required=False)
+    credit_account_id = serializers.UUIDField(required=False)
 
 
 class FinanceVoucherSerializer(serializers.ModelSerializer):
@@ -1630,6 +1658,7 @@ class FinanceVoucherSerializer(serializers.ModelSerializer):
             "amount",
             "debit_account",
             "credit_account",
+            "cost_centre",
             "status",
             "journal_entry",
             "posted_at",
