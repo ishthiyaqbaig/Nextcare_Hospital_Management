@@ -1161,18 +1161,13 @@ def book_appointment(
                 doctor=doctor,
                 department_id=validated_data["department_id"],
             )
-            service, resolved_service_code = _validate_configured_service(
-                raw_service_code=validated_data["service_code"],
-                department=department,
-                doctor=doctor,
+            shared = _validate_appointment_booking_resources(
+                doctor_id=doctor.id, department_id=department.id,
+                start_at=validated_data["start_at"], end_at=validated_data.get("end_at"),
+                service_code=validated_data["service_code"], booking_source=validated_data["booking_source"],
             )
-            schedule, start_at, end_at, ist_date = _resolve_schedule_and_slot_window(
-                doctor=doctor,
-                department=department,
-                start_at=validated_data["start_at"],
-                end_at=validated_data.get("end_at"),
-                booking_source=validated_data["booking_source"],
-            )
+            service, resolved_service_code = shared["service"], shared["service_code"]
+            schedule, start_at, end_at, ist_date = shared["schedule"], shared["start_at"], shared["end_at"], shared["appointment_date"]
 
             overlap_exists = Appointment.objects.filter(
                 doctor=doctor,
