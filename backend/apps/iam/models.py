@@ -397,6 +397,48 @@ class PasswordRecoveryChallenge(models.Model):
         ]
 
 
+class PatientEnrollmentPurpose(models.TextChoices):
+    ACCOUNT_ENROLLMENT = "account_enrollment", "Patient account enrollment"
+
+
+class PatientEnrollmentChallenge(models.Model):
+    """Purpose-bound, single-use enrollment challenge; OTP is never stored plaintext."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    enrollment_identifier = models.CharField(max_length=32, db_index=True)
+    purpose = models.CharField(max_length=32, choices=PatientEnrollmentPurpose.choices)
+    otp_hash = models.CharField(max_length=255)
+    hospital = models.ForeignKey(
+        "administration.HospitalProfile", on_delete=models.PROTECT,
+        related_name="patient_enrollment_challenges", null=True, blank=True,
+    )
+    expires_at = models.DateTimeField(db_index=True)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    resend_count = models.PositiveSmallIntegerField(default=0)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    invalidated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "iam_patient_enrollment_challenges"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(max_attempts__gt=0), name="ck_iam_enroll_max_attempts_pos"),
+            models.CheckConstraint(condition=models.Q(attempt_count__lte=models.F("max_attempts")), name="ck_iam_enroll_attempts_lte_max"),
+            models.UniqueConstraint(
+                fields=["enrollment_identifier", "purpose"],
+                condition=models.Q(consumed_at__isnull=True, invalidated_at__isnull=True),
+                name="uq_iam_enroll_active_identifier_purpose",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["enrollment_identifier", "purpose", "created_at"], name="idx_iam_enroll_ident_created"),
+            models.Index(fields=["expires_at", "consumed_at", "invalidated_at"], name="idx_iam_enroll_lifecycle"),
+        ]
+
+
 class BreakGlassEligibility(models.Model):
     """An explicit, individually approved emergency-access eligibility grant."""
 

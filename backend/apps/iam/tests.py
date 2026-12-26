@@ -18,3 +18,24 @@ class IamConstantsTests(SimpleTestCase):
         for portal in V4_PORTALS:
             if portal["audience"] != "public":
                 self.assertTrue(portal["requires_grant"])
+from django.db import IntegrityError
+from django.test import TestCase
+
+from .models import PatientEnrollmentChallenge, PatientEnrollmentPurpose
+
+
+class PatientEnrollmentChallengeModelTests(TestCase):
+    def test_otp_is_stored_as_hash_field_and_purpose_is_explicit(self):
+        challenge = PatientEnrollmentChallenge.objects.create(
+            enrollment_identifier="9876543210",
+            purpose=PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT,
+            otp_hash="hashed-value",
+        )
+        self.assertEqual(challenge.otp_hash, "hashed-value")
+        self.assertEqual(challenge.purpose, PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT)
+
+    def test_only_one_active_challenge_per_identifier_and_purpose(self):
+        values = dict(enrollment_identifier="9876543210", purpose=PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT, otp_hash="hash")
+        PatientEnrollmentChallenge.objects.create(**values)
+        with self.assertRaises(IntegrityError):
+            PatientEnrollmentChallenge.objects.create(**values)
