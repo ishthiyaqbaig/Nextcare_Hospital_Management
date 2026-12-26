@@ -1086,6 +1086,21 @@ def get_appointment_detail_or_404(request, appointment_id_raw: str) -> Appointme
     return appt
 
 
+def _validate_appointment_booking_resources(*, doctor_id, department_id, start_at, end_at=None, service_code="", booking_source="counter"):
+    """Validate scheduling resources without requiring a clinical Patient identity."""
+    doctor = DoctorProfile.objects.select_related("department", "default_service").filter(id=doctor_id).first()
+    if doctor is None:
+        raise NextCareApiError(code="RESOURCE_NOT_FOUND", message="Doctor profile was not found.", status_code=404)
+    department = Department.objects.filter(id=department_id, is_active=True).first()
+    if department is None or doctor.department_id != department.id:
+        raise NextCareApiError(code="VALIDATION_ERROR", message="Doctor and department do not match.", status_code=400)
+    service, resolved_service_code = _validate_configured_service(raw_service_code=service_code, department=department, doctor=doctor)
+    schedule, resolved_start, resolved_end, ist_date = _resolve_schedule_and_slot_window(
+        doctor=doctor, department=department, start_at=start_at, end_at=end_at, booking_source=booking_source
+    )
+    return {"doctor": doctor, "department": department, "service": service, "service_code": resolved_service_code, "schedule": schedule, "start_at": resolved_start, "end_at": resolved_end, "appointment_date": ist_date}
+
+
 def book_appointment(
     request, validated_data: dict[str, Any], *, raw_idempotency_key: str | None
 ) -> AppointmentMutationResult:
