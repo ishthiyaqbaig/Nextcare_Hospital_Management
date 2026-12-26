@@ -324,6 +324,7 @@ html[data-theme="dark"] .system .hub p {
   margin-top: 0;
 }
 .public-care { margin: 0; padding: 0; }
+html.dark { margin-top: 0; }
 .public-care > .hospital-strip > .hospital-strip__track {
   display: flex;
   width: max-content;
