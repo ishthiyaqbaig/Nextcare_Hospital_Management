@@ -6,7 +6,7 @@ import uuid
 class Migration(migrations.Migration):
     dependencies = [
         ("iam", "0008_merge_20261224_1155"),
-        ("administration", "0001_initial"),
+        ("administration", "0002_service_catalog_departments"),
     ]
 
     operations = [
