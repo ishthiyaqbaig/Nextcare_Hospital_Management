@@ -787,6 +787,19 @@ class MeView(APIView):
                 "username": request.user.username,
                 "full_name": request.user.full_name,
                 "identity_type": request.user.identity_type,
+                "account_profile": (
+                    {
+                        "id": str(request.user.id),
+                        "full_name": request.user.full_name,
+                        "mobile": request.user.phone,
+                        "email": request.user.email,
+                        "account_state": request.user.account_state,
+                        "access_class": active_grant.access_class if active_grant else None,
+                        "clinical_linked": hasattr(request.user, "patient_profile"),
+                    }
+                    if request.user.identity_type == "patient"
+                    else None
+                ),
                 "last_login_at": request.user.last_login_at,
                 "roles": list(
                     active_grants_for_user(request.user)
