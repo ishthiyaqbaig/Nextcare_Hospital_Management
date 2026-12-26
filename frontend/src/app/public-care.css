@@ -325,6 +325,17 @@ html[data-theme="dark"] .system .hub p {
 }
 .public-care { margin: 0; padding: 0; }
 html.dark { margin-top: 0; }
+.contact-hours {
+  display: grid;
+  gap: 5px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.contact-hours strong { color: var(--navy); font-size: 14px; }
 .public-care > .hospital-strip > .hospital-strip__track {
   display: flex;
   width: max-content;

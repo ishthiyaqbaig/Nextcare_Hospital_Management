@@ -589,6 +589,11 @@ export function PublicCare() {
               {t("Sign in ")}
               <i>→</i>
             </button>
+            <div className="contact-hours">
+              <strong>{t("Hospital timings")}</strong>
+              <span>{t("Outpatient clinic · Monday–Saturday · 8:00–20:00")}</span>
+              <span>{t("Emergency care · 24 hours · Every day")}</span>
+            </div>
           </aside>
         </section>
       </main>
