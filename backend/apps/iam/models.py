@@ -288,6 +288,7 @@ class WorkspaceGrant(models.Model):
         User, on_delete=models.PROTECT, related_name="approved_workspace_grants"
     )
     revoked_at = models.DateTimeField(null=True, blank=True)
+    access_class = models.CharField(max_length=16, default="clinical")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -301,6 +302,10 @@ class WorkspaceGrant(models.Model):
             models.CheckConstraint(
                 condition=Q(valid_until__isnull=True) | Q(valid_until__gt=F("valid_from")),
                 name="ck_iam_grant_validity",
+            ),
+            models.CheckConstraint(
+                condition=Q(access_class__in=["clinical", "restricted"]),
+                name="ck_iam_grant_access_class",
             ),
         ]
 
