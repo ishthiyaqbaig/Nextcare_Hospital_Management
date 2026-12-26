@@ -659,9 +659,9 @@ def _emit_appointment_notification_outbox(
         "reminder_key": reminder_key,
         "appointment_version": appointment.version,
         "recipient_user_id": str(appointment.doctor.user_id),
-        "patient_id": str(appointment.patient_id),
+        "patient_id": str(appointment.patient_id) if appointment.patient_id else None,
         "preferred_channel": "in_app",
-        "language": appointment.patient.preferred_language or "en",
+        "language": appointment.patient.preferred_language if appointment.patient_id else "en",
         "safe_variables": {
             "appointment_number": appointment.appointment_number,
             "scheduled_date_ist": start_ist.date().isoformat(),
