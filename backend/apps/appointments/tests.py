@@ -20,7 +20,20 @@ from apps.appointments.models import (
     DoctorProfile,
     DoctorSchedule,
 )
+from apps.appointments.services import require_clinical_patient_for_appointment
 from apps.audit.models import AuditEvent, AuditOutcome
+
+
+def test_pre_registration_appointment_cannot_cross_clinical_boundary():
+    class DepartmentStub:
+        hospital_id = uuid.uuid4()
+
+    class AppointmentStub:
+        patient_id = None
+        department = DepartmentStub()
+
+    with pytest.raises(Exception, match="Clinical patient verification is required"):
+        require_clinical_patient_for_appointment(AppointmentStub())
 from apps.iam.models import (
     AccountState,
     IdentityType,
