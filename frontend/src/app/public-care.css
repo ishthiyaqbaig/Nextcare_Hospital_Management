@@ -326,12 +326,30 @@ html[data-theme="dark"] .system .hub p {
   font-size: 12px;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
+  margin-top: 0;
 }
 .public-care > .hospital-strip::-webkit-scrollbar { height: 5px; }
 .public-care > .hospital-strip::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.55); border-radius: 999px; }
-.public-care > .hospital-strip > .hospital-strip__track { display: flex; width: max-content; align-items: center; gap: clamp(28px, 4vw, 72px); }
+.public-care { margin: 0; padding: 0; }
+.public-care > .hospital-strip > .hospital-strip__track {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: clamp(28px, 4vw, 72px);
+  animation: hospital-strip-marquee 32s linear infinite;
+  will-change: transform;
+}
 .public-care > .hospital-strip > .hospital-strip__track > .hospital-strip__set { display: flex; flex: 0 0 auto; align-items: center; gap: clamp(28px, 4vw, 72px); scroll-snap-align: start; }
 .public-care > .hospital-strip span { flex: 0 0 auto; }
+.public-care > .hospital-strip:hover .hospital-strip__track,
+.public-care > .hospital-strip:focus-within .hospital-strip__track { animation-play-state: paused; }
+@keyframes hospital-strip-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-25%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-care > .hospital-strip > .hospital-strip__track { animation: none; }
+}
 
 .public-care > header {
   position: sticky;
