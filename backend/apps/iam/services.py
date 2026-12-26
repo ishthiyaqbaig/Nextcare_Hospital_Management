@@ -371,6 +371,30 @@ def consume_patient_enrollment_challenge(*, challenge_id, identifier: str, hospi
     return challenge.id
 
 
+def create_unlinked_patient_portal_account(*, challenge_id, identifier: str, otp: str, first_name: str, last_name: str = "", password: str, hospital=None, request=None):
+    """Create a restricted IAM patient identity without a clinical Patient record."""
+    if not first_name.strip() or len(password) < 15:
+        raise PatientEnrollmentError("invalid registration details")
+    normalized = "".join(ch for ch in str(identifier) if ch.isdigit())
+    with transaction.atomic():
+        verify_patient_enrollment_challenge(challenge_id=challenge_id, identifier=normalized, otp=otp, hospital=hospital)
+        challenge = PatientEnrollmentChallenge.objects.select_for_update().get(id=challenge_id)
+        if User.objects.filter(phone=normalized).exists() or User.objects.filter(username=normalized).exists():
+            raise PatientEnrollmentError("account cannot be created")
+        user = User.objects.create_user(
+            username=normalized,
+            first_name=first_name.strip(),
+            last_name=last_name.strip(),
+            phone=normalized,
+            identity_type=IdentityType.PATIENT,
+            account_state=AccountState.ACTIVE,
+            is_active=True,
+            password=password,
+        )
+        consume_patient_enrollment_challenge(challenge_id=challenge.id, identifier=normalized, hospital=hospital)
+    return user
+
+
 class BreakGlassDisabled(BreakGlassError):
     pass
 
