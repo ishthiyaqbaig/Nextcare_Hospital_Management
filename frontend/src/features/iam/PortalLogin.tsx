@@ -314,6 +314,26 @@ export function PortalLogin() {
                   {copy.login}
                 </h2>
                 <p className="mt-4 text-lg text-[#c8deef]">{copy.intro}</p>
+                {isUnifiedLogin && (
+                  <div className="mt-6 rounded-xl bg-[#6b8397] px-5 py-4 text-[#f3f8fc] shadow-sm">
+                    <p className="m-0 text-lg font-extrabold">New to NextCare?</p>
+                    <p className="mt-2 text-sm leading-6 text-[#e2edf5]">
+                      Create your patient account to book appointments and manage your care.
+                    </p>
+                    <button
+                      type="button"
+                      className="mt-3 font-extrabold text-[#9af0ea] underline underline-offset-4"
+                      onClick={() => {
+                        setAccountOpen(true);
+                        setRecoveryOpen(false);
+                        setOtpStage("details");
+                        setOtpError("");
+                      }}
+                    >
+                      {copy.create}
+                    </button>
+                  </div>
+                )}
               </div>
               <label className="block text-sm font-extrabold text-[#d4eaff]">
                 {copy.email}
