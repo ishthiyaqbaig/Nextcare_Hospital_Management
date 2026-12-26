@@ -37,6 +37,7 @@ import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHando
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { BloodRequests } from "@/features/blood-bank/BloodRequests";
 import { InsuranceWorkspace } from "@/features/insurance/InsuranceWorkspace";
+import { InventoryWorkspace } from "@/features/inventory/InventoryWorkspace";
 import { BloodBankOverview } from "@/features/blood-bank/BloodBankOverview";
 import { BloodBankUnits } from "@/features/blood-bank/BloodBankUnits";
 import { BloodBankWorkflowDependencies } from "@/features/blood-bank/BloodBankWorkflowDependencies";
@@ -319,10 +320,7 @@ export function WorkspaceView({
           onNavigateTab={setActiveTab}
         />
       ) : portal.slug === "supply-chain" ? (
-        <MockWorkspace
-          portal={portal}
-          activeTab={safeActiveTab}
-        />
+        <InventoryWorkspace activeTab={safeActiveTab} />
       ) : safeActiveTab === "Overview" ? (
         <div className="space-y-5">
           <section
