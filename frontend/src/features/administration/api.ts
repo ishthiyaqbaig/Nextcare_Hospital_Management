@@ -334,6 +334,20 @@ export async function listIamUsers(search?: string): Promise<IamUserSummary[]> {
   return asArray<IamUserSummary>(res.data);
 }
 
+export async function createIamStaff(payload: {
+  username: string;
+  email?: string;
+  phone?: string;
+  first_name: string;
+  last_name: string;
+}): Promise<IamUserSummary> {
+  const res = await apiRequest<IamUserSummary>("/iam/users/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
 export async function listIamPermissions(
   moduleCode?: string,
 ): Promise<IamPermissionCatalogItem[]> {
