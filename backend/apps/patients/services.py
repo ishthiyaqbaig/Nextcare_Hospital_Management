@@ -51,6 +51,43 @@ class PatientRegistrationResult:
     payload: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class AuthorizedPatientRegistrationContext:
+    """Validated caller context for reuse by trusted enrollment orchestration."""
+    request: Any
+    hospital: HospitalProfile
+    idempotency_key: str
+
+
+def register_patient_in_authorized_context(
+    context: AuthorizedPatientRegistrationContext,
+    validated_data: dict[str, Any],
+    *,
+    uhid_allocator: UhidAllocator | None = None,
+    idempotency_coordinator: IdempotencyCoordinator | None = None,
+) -> PatientRegistrationResult:
+    """Reuse canonical registration only after the caller proves FR-PAT authorization."""
+    if not context.idempotency_key.strip():
+        raise ValidationError({"Idempotency-Key": "This header is required."})
+    check_portal_permission(
+        context.request,
+        required_permissions=[("FR-PAT", "patients", PermissionAction.CREATE)],
+        allowed_workspaces=("reception", "administration"),
+        audit_module_code="FR-PAT",
+        audit_resource_type="Patient",
+    )
+    active_hospital = getattr(context.request, "hospital", None)
+    if active_hospital is not None and active_hospital.id != context.hospital.id:
+        raise PermissionDenied("Hospital context is not authorized.")
+    return register_patient(
+        context.request,
+        validated_data,
+        idempotency_key=context.idempotency_key,
+        uhid_allocator=uhid_allocator,
+        idempotency_coordinator=idempotency_coordinator,
+    )
+
+
 def mask_phone(phone: str | None) -> str | None:
     if not phone:
         return None
