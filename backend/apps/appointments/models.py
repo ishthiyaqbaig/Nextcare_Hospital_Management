@@ -142,8 +142,8 @@ class DoctorProfile(NonDeletableAppointmentModel):
         ordering = ["registration_number"]
         constraints = [
             models.CheckConstraint(
-                condition=(Q(patient__isnull=False, portal_user__isnull=True) | Q(patient__isnull=True, portal_user__isnull=False)),
-                name="ck_appointment_patient_or_portal_user",
+                condition=Q(patient__isnull=False) | Q(portal_user__isnull=False),
+                name="ck_appointment_booking_identity_present",
             ),
             models.CheckConstraint(
                 condition=Q(consultation_duration_minutes__gt=0),
