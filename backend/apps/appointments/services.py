@@ -40,6 +40,20 @@ from .models import (
     DoctorSchedule,
     VisitType,
 )
+
+
+def require_clinical_patient_for_appointment(appointment: Appointment) -> Patient:
+    """Clinical workflow boundary: portal ownership never substitutes for identity."""
+    if appointment.patient_id is None:
+        raise NextCareApiError(
+            code="CLINICAL_IDENTITY_REQUIRED",
+            message="Clinical patient verification is required before this operation.",
+            status_code=409,
+        )
+    patient = appointment.patient
+    if patient.hospital_id != appointment.department.hospital_id:
+        raise NextCareApiError(code="PATIENT_HOSPITAL_MISMATCH", message="Patient is outside the appointment hospital scope.", status_code=403)
+    return patient
 from .serializers import AppointmentDetailSerializer
 
 IST_ZONE = ZoneInfo("Asia/Kolkata")
