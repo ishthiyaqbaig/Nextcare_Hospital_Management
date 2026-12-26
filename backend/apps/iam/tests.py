@@ -22,6 +22,11 @@ from django.db import IntegrityError
 from django.test import TestCase
 
 from .models import PatientEnrollmentChallenge, PatientEnrollmentPurpose
+from .services import (
+    PatientEnrollmentError,
+    create_patient_enrollment_challenge,
+    verify_patient_enrollment_challenge,
+)
 
 
 class PatientEnrollmentChallengeModelTests(TestCase):
@@ -39,3 +44,14 @@ class PatientEnrollmentChallengeModelTests(TestCase):
         PatientEnrollmentChallenge.objects.create(**values)
         with self.assertRaises(IntegrityError):
             PatientEnrollmentChallenge.objects.create(**values)
+
+    def test_service_hashes_and_verifies_generated_otp(self):
+        challenge_id, otp = create_patient_enrollment_challenge(identifier="9876543210")
+        self.assertNotEqual(PatientEnrollmentChallenge.objects.get(id=challenge_id).otp_hash, otp)
+        self.assertEqual(verify_patient_enrollment_challenge(challenge_id=challenge_id, identifier="9876543210", otp=otp), challenge_id)
+
+    def test_wrong_otp_increments_attempts(self):
+        challenge_id, _ = create_patient_enrollment_challenge(identifier="9876543210")
+        with self.assertRaises(PatientEnrollmentError):
+            verify_patient_enrollment_challenge(challenge_id=challenge_id, identifier="9876543210", otp="000000")
+        self.assertEqual(PatientEnrollmentChallenge.objects.get(id=challenge_id).attempt_count, 1)

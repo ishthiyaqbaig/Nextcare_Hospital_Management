@@ -27,6 +27,8 @@ from .models import (
     IdentityType,
     PasswordRecoveryChallenge,
     PasswordRecoveryChannel,
+    PatientEnrollmentChallenge,
+    PatientEnrollmentPurpose,
     PermissionAction,
     PortalAudience,
     RolePermission,
@@ -287,6 +289,68 @@ def _record_audit(
 
 class BreakGlassError(Exception):
     pass
+
+
+class PatientEnrollmentError(Exception):
+    pass
+
+
+def create_patient_enrollment_challenge(*, identifier: str, hospital=None):
+    """Create a hashed, purpose-bound enrollment OTP; delivery is ENR-03."""
+    normalized = "".join(ch for ch in str(identifier) if ch.isdigit())
+    if len(normalized) != 10:
+        raise PatientEnrollmentError("invalid enrollment identifier")
+    now = timezone.now()
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    with transaction.atomic():
+        active = PatientEnrollmentChallenge.objects.select_for_update().filter(
+            enrollment_identifier=normalized,
+            purpose=PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT,
+            consumed_at__isnull=True,
+            invalidated_at__isnull=True,
+        ).first()
+        if active and active.expires_at > now:
+            raise PatientEnrollmentError("active enrollment challenge exists")
+        if active:
+            active.invalidated_at = now
+            active.save(update_fields=["invalidated_at"])
+        challenge = PatientEnrollmentChallenge.objects.create(
+            enrollment_identifier=normalized,
+            purpose=PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT,
+            otp_hash=make_password(code),
+            hospital=hospital,
+            expires_at=now + timedelta(minutes=5),
+        )
+    return challenge.id, code
+
+
+def verify_patient_enrollment_challenge(*, challenge_id, identifier: str, otp: str, hospital=None):
+    normalized = "".join(ch for ch in str(identifier) if ch.isdigit())
+    now = timezone.now()
+    with transaction.atomic():
+        challenge = PatientEnrollmentChallenge.objects.select_for_update().filter(id=challenge_id).first()
+        if not challenge or challenge.enrollment_identifier != normalized or challenge.purpose != PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT or challenge.hospital_id != getattr(hospital, "id", None) or challenge.consumed_at or challenge.invalidated_at or challenge.expires_at <= now or challenge.verified_at or challenge.attempt_count >= challenge.max_attempts:
+            raise PatientEnrollmentError("invalid enrollment challenge")
+        if not check_password(str(otp), challenge.otp_hash):
+            challenge.attempt_count += 1
+            if challenge.attempt_count >= challenge.max_attempts:
+                challenge.invalidated_at = now
+            challenge.save(update_fields=["attempt_count", "invalidated_at"])
+            raise PatientEnrollmentError("invalid enrollment challenge")
+        challenge.verified_at = now
+        challenge.save(update_fields=["verified_at"])
+    return challenge.id
+
+
+def consume_patient_enrollment_challenge(*, challenge_id, identifier: str, hospital=None):
+    normalized = "".join(ch for ch in str(identifier) if ch.isdigit())
+    with transaction.atomic():
+        challenge = PatientEnrollmentChallenge.objects.select_for_update().filter(id=challenge_id).first()
+        if not challenge or challenge.enrollment_identifier != normalized or challenge.purpose != PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT or challenge.hospital_id != getattr(hospital, "id", None) or not challenge.verified_at or challenge.consumed_at or challenge.invalidated_at or challenge.expires_at <= timezone.now():
+            raise PatientEnrollmentError("invalid enrollment challenge")
+        challenge.consumed_at = timezone.now()
+        challenge.save(update_fields=["consumed_at"])
+    return challenge.id
 
 
 class BreakGlassDisabled(BreakGlassError):
