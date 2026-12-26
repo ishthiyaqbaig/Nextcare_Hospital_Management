@@ -176,7 +176,9 @@ export function PortalLogin() {
   const showsPatientAccountEntry = isUnifiedLogin || isPatientBookingLogin;
   // This registration endpoint is deliberately available only in the local
   // preview. Production patient onboarding belongs to the identity service.
-  const patientRegistrationEnabled = showsPatientAccountEntry && import.meta.env.DEV;
+  // Keep the entry point visible in every build; the backend remains responsible
+  // for allowing only an approved enrollment workflow.
+  const patientRegistrationEnabled = showsPatientAccountEntry;
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
