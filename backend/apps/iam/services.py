@@ -371,6 +371,20 @@ def consume_patient_enrollment_challenge(*, challenge_id, identifier: str, hospi
     return challenge.id
 
 
+def require_verified_patient_enrollment(user: User, *, hospital=None) -> PatientEnrollmentChallenge:
+    """Resolve durable completed enrollment evidence, distinct from OTP expiry."""
+    if not user or not user.is_active or user.account_state != AccountState.ACTIVE or user.identity_type != IdentityType.PATIENT:
+        raise PatientEnrollmentError("patient enrollment is not active")
+    challenge = PatientEnrollmentChallenge.objects.filter(
+        enrolled_user=user, purpose=PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT,
+        delivery_status="submitted", verified_at__isnull=False,
+        invalidated_at__isnull=True, revoked_at__isnull=True,
+    ).order_by("-verified_at").first()
+    if challenge is None or (hospital is not None and challenge.hospital_id != hospital.id):
+        raise PatientEnrollmentError("verified patient enrollment is required")
+    return challenge
+
+
 def create_unlinked_patient_portal_account(*, challenge_id, identifier: str, otp: str, first_name: str, last_name: str = "", password: str, hospital=None, request=None):
     """Create a restricted IAM patient identity without a clinical Patient record."""
     if not first_name.strip():

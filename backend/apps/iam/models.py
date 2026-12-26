@@ -431,6 +431,7 @@ class PatientEnrollmentChallenge(models.Model):
         "User", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="created_enrollment_challenges",
     )
+    revoked_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
