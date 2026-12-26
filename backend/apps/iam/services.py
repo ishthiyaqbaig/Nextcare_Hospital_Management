@@ -392,6 +392,8 @@ def create_unlinked_patient_portal_account(*, challenge_id, identifier: str, otp
             is_active=True,
             password=password,
         )
+        challenge.enrolled_user = user
+        challenge.save(update_fields=["enrolled_user"])
         consume_patient_enrollment_challenge(challenge_id=challenge.id, identifier=normalized, hospital=hospital)
         _record_audit(request, actor_user=user, action="auth.patient_enrollment_account_created", resource_type="PatientPortalAccount", resource_id=user.id)
     return user

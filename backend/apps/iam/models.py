@@ -427,6 +427,10 @@ class PatientEnrollmentChallenge(models.Model):
     invalidated_at = models.DateTimeField(null=True, blank=True)
     delivery_status = models.CharField(max_length=16, default="pending")
     provider_reference = models.CharField(max_length=255, blank=True, default="")
+    enrolled_user = models.ForeignKey(
+        "User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="created_enrollment_challenges",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
