@@ -420,6 +420,8 @@ class PatientEnrollmentChallenge(models.Model):
     verified_at = models.DateTimeField(null=True, blank=True)
     consumed_at = models.DateTimeField(null=True, blank=True)
     invalidated_at = models.DateTimeField(null=True, blank=True)
+    delivery_status = models.CharField(max_length=16, default="pending")
+    provider_reference = models.CharField(max_length=255, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

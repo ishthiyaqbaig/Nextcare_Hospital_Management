@@ -295,6 +295,24 @@ class PatientEnrollmentError(Exception):
     pass
 
 
+def deliver_patient_enrollment_sms(*, identifier: str, hospital=None):
+    """Create and submit enrollment OTP through the approved IAM SMS sender."""
+    sender_path = getattr(settings, "NEXTCARE_PASSWORD_RECOVERY_SMS_SENDER", "").strip()
+    if not sender_path:
+        raise PatientEnrollmentError("SMS delivery is not configured")
+    challenge_id, code = create_patient_enrollment_challenge(identifier=identifier, hospital=hospital)
+    challenge = PatientEnrollmentChallenge.objects.get(id=challenge_id)
+    sender = import_string(sender_path)
+    try:
+        result = sender(recipient=challenge.enrollment_identifier, code=code, expires_in_seconds=300)
+        reference = result.get("id", "") if isinstance(result, dict) else ""
+    except Exception as exc:
+        PatientEnrollmentChallenge.objects.filter(id=challenge_id).update(delivery_status="failed", invalidated_at=timezone.now())
+        raise PatientEnrollmentError("SMS delivery failed") from exc
+    PatientEnrollmentChallenge.objects.filter(id=challenge_id).update(delivery_status="submitted", provider_reference=reference)
+    return challenge_id
+
+
 def create_patient_enrollment_challenge(*, identifier: str, hospital=None):
     """Create a hashed, purpose-bound enrollment OTP; delivery is ENR-03."""
     normalized = "".join(ch for ch in str(identifier) if ch.isdigit())
@@ -329,7 +347,7 @@ def verify_patient_enrollment_challenge(*, challenge_id, identifier: str, otp: s
     now = timezone.now()
     with transaction.atomic():
         challenge = PatientEnrollmentChallenge.objects.select_for_update().filter(id=challenge_id).first()
-        if not challenge or challenge.enrollment_identifier != normalized or challenge.purpose != PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT or challenge.hospital_id != getattr(hospital, "id", None) or challenge.consumed_at or challenge.invalidated_at or challenge.expires_at <= now or challenge.verified_at or challenge.attempt_count >= challenge.max_attempts:
+        if not challenge or challenge.delivery_status != "submitted" or challenge.enrollment_identifier != normalized or challenge.purpose != PatientEnrollmentPurpose.ACCOUNT_ENROLLMENT or challenge.hospital_id != getattr(hospital, "id", None) or challenge.consumed_at or challenge.invalidated_at or challenge.expires_at <= now or challenge.verified_at or challenge.attempt_count >= challenge.max_attempts:
             raise PatientEnrollmentError("invalid enrollment challenge")
         if not check_password(str(otp), challenge.otp_hash):
             challenge.attempt_count += 1
