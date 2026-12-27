@@ -553,7 +553,7 @@ export function PortalLogin() {
             </form>
           </section>
         </section>
-        {(recoveryOpen || accountOpen) && (
+        {(recoveryOpen || ((demoAuthFlowsEnabled || patientRegistrationEnabled) && accountOpen)) && (
           <div
             className="auth-modal"
             role="dialog"

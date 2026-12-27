@@ -93,7 +93,7 @@ export function WorkspaceView({
   if (portal?.slug === "facilities" && !portal.tabs.includes("Ambulance")) {
     portal = { ...portal, tabs: [...portal.tabs, "Ambulance"] };
   }
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "Overview");
   const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
@@ -161,7 +161,12 @@ export function WorkspaceView({
 
   const handleSelectTab = (tab: string) => {
     setActiveTab(tab);
-    navigate(`/portal/${portal.slug}`);
+    navigate(`/portal/${portal.slug}?tab=${encodeURIComponent(tab)}`);
+  };
+
+  const handleNavigateTab = (tab: string) => {
+    setActiveTab(tab);
+    navigate(`/portal/${portal.slug}?tab=${encodeURIComponent(tab)}`);
   };
 
   return (
@@ -197,7 +202,7 @@ export function WorkspaceView({
           portal={portal}
           activeTab={safeActiveTab}
           language={language}
-          onNavigateTab={setActiveTab}
+          onNavigateTab={handleNavigateTab}
         />
       ) : portal.slug === "management" ? (
         <ManagementWorkspace
@@ -286,7 +291,7 @@ export function WorkspaceView({
       ) : portal.slug === "medical-records" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "quality" ? (
-        <MockWorkspace portal={portal} activeTab={safeActiveTab} />
+        safeActiveTab === "Overview" ? <QualityOverview /> : <OperationalModuleWorkspace moduleCode="QLT" effectivePermissions={user.effective_permissions ?? []} />
       ) : portal.slug === "emergency" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "ipd" ? (

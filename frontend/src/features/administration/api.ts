@@ -24,6 +24,8 @@ export interface AdminServiceCatalogItem {
   service_category: string;
   department_id: string | null;
   department_name?: string | null;
+  department_ids?: string[];
+  department_names?: string[];
   tax_code: string;
   is_active: boolean;
 }
@@ -61,6 +63,42 @@ export interface AdminDocumentSequence {
   padding_length: number;
 }
 
+export interface HospitalProfile {
+  id: string;
+  hospital_code: string;
+  hospital_name: string;
+  registration_number: string;
+  address_line: string;
+  district: string;
+  state: string;
+  pin_code: string;
+  contact_number: string;
+  emergency_number: string;
+  email: string;
+  website: string;
+  tax_registration: string;
+  currency_code: string;
+  timezone_name: string;
+}
+
+export type HospitalProfilePatch = Partial<Pick<HospitalProfile,
+  "hospital_name" | "registration_number" | "address_line" | "district" | "state" |
+  "pin_code" | "contact_number" | "emergency_number" | "email" | "website" | "tax_registration"
+>>;
+
+export async function getHospitalProfile(): Promise<HospitalProfile> {
+  const res = await apiRequest<HospitalProfile>("/admin/hospital-profile/");
+  return res.data;
+}
+
+export async function patchHospitalProfile(payload: HospitalProfilePatch): Promise<HospitalProfile> {
+  const res = await apiRequest<HospitalProfile>("/admin/hospital-profile/", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
 export interface IamRoleCatalogItem {
   id: string;
   code: string;
@@ -89,6 +127,48 @@ export interface IamWorkspaceCatalogItem {
   name: string;
   audience: "staff" | "patient" | "public";
   requires_grant: boolean;
+}
+
+export interface IamWorkspaceCatalogItem {
+  id: string;
+  portal_index: number;
+  slug: string;
+  name: string;
+  audience: "staff" | "patient" | "public";
+  requires_grant: boolean;
+}
+
+export interface IamUserRoleAssignment {
+  id: string;
+  role: string;
+  role_code: string;
+  role_name: string;
+  department: string | null;
+  department_name: string | null;
+  valid_from: string;
+  valid_until: string | null;
+  is_active: boolean;
+  assigned_by: string | null;
+  created_at: string;
+}
+
+export interface IamWorkspaceGrant {
+  id: string;
+  workspace: string;
+  workspace_slug: string;
+  workspace_name: string;
+  valid_from: string;
+  valid_until: string | null;
+  approved_by: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface BreakGlassEligibility {
+  eligible: boolean;
+  role_code: string;
+  granted_at: string | null;
+  revoked_at?: string | null;
 }
 
 export interface AuditEventItem {
@@ -181,6 +261,7 @@ export async function patchDepartment(
     is_clinical?: boolean;
     allows_appointments?: boolean;
     is_active?: boolean;
+    specialization_ids?: string[];
   },
 ): Promise<AdminDepartment> {
   const res = await apiRequest<AdminDepartment>(`/admin/departments/${id}/`, {
@@ -235,6 +316,7 @@ export async function createServiceCatalogItem(payload: {
   name: string;
   service_category: string;
   department_id?: string | null;
+  department_ids?: string[];
   tax_code?: string;
 }): Promise<AdminServiceCatalogItem> {
   const res = await apiRequest<AdminServiceCatalogItem>("/admin/service-catalog/", {
@@ -260,6 +342,11 @@ export async function patchServiceCatalogItem(
   return res.data;
 }
 
+export async function getServiceCatalogItem(id: string): Promise<AdminServiceCatalogItem> {
+  const res = await apiRequest<AdminServiceCatalogItem>(`/admin/service-catalog/${id}/`);
+  return res.data;
+}
+
 export async function listTariffs(search?: string): Promise<AdminTariff[]> {
   const res = await apiRequest<AdminTariff[]>(
     withQuery("/admin/tariffs/", { search, page_size: "100" }),
@@ -282,13 +369,29 @@ export async function createTariff(payload: {
 
 export async function patchTariff(
   id: string,
-  payload: { unit_price?: string; is_active?: boolean },
+  payload: { unit_price?: string; effective_to?: string | null; is_active?: boolean },
 ): Promise<AdminTariff> {
   const res = await apiRequest<AdminTariff>(`/admin/tariffs/${id}/`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
   return res.data;
+}
+
+export async function createTariffRevision(
+  id: string,
+  payload: { unit_price: string; effective_from: string; effective_to?: string | null; is_active?: boolean },
+): Promise<AdminTariff> {
+  const res = await apiRequest<AdminTariff>(`/admin/tariffs/${id}/revisions/`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
+export async function listTariffHistory(id: string): Promise<AdminTariff[]> {
+  const res = await apiRequest<AdminTariff[]>(`/admin/tariffs/${id}/history/`);
+  return asArray<AdminTariff>(res.data);
 }
 
 export async function resolveTariff(
