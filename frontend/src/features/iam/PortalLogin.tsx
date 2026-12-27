@@ -213,6 +213,7 @@ export function PortalLogin() {
   const modal = modalCopy[lang];
   const registrationDemo = registrationDemoCopy[lang];
   const demoAuthFlowsEnabled = isDemoAuthFlowsEnabled();
+  const patientRegistrationEnabled = true;
   const portal = findPortalBySlug(slug);
   const isUnifiedLogin = !slug;
   const isPatientBookingLogin = location.pathname === "/login/patient";
