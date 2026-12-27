@@ -32,6 +32,7 @@ import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
 import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
+import { QualityOverview } from "@/features/quality/QualityOverview";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
