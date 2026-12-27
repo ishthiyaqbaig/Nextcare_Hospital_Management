@@ -2951,6 +2951,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
         end_utc = datetime.combine(d_to, time.max, tzinfo=IST_ZONE)
 
     grv_qs = QualityGrievance.objects.filter(hospital=actor.hospital)
+    grv_resolution_qs = QualityGrievance.objects.filter(hospital=actor.hospital)
     inc_qs = QualityIncident.objects.filter(hospital=actor.hospital)
     # Closure analytics are scoped to the same authorized hospital/department,
     # but their reporting period is based on closed_at rather than occurred_at.
@@ -2962,6 +2963,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
 
     if dept_filter_id is not None:
         grv_qs = grv_qs.filter(Q(department_id=dept_filter_id) | Q(assigned_department_id=dept_filter_id))
+        grv_resolution_qs = grv_resolution_qs.filter(Q(department_id=dept_filter_id) | Q(assigned_department_id=dept_filter_id))
         inc_qs = inc_qs.filter(department_id=dept_filter_id)
         inc_closed_qs = inc_closed_qs.filter(department_id=dept_filter_id)
         inf_qs = inf_qs.filter(department_id=dept_filter_id)
@@ -2971,6 +2973,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
 
     if start_utc is not None:
         grv_qs = grv_qs.filter(created_at__gte=start_utc)
+        grv_resolution_qs = grv_resolution_qs.filter(resolved_at__gte=start_utc)
         inc_qs = inc_qs.filter(occurred_at__gte=start_utc)
         inc_closed_qs = inc_closed_qs.filter(closed_at__gte=start_utc)
         inf_qs = inf_qs.filter(detected_at__gte=start_utc)
@@ -2979,6 +2982,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
         fb_qs = fb_qs.filter(submitted_at__gte=start_utc)
     if end_utc is not None:
         grv_qs = grv_qs.filter(created_at__lte=end_utc)
+        grv_resolution_qs = grv_resolution_qs.filter(resolved_at__lte=end_utc)
         inc_qs = inc_qs.filter(occurred_at__lte=end_utc)
         inc_closed_qs = inc_closed_qs.filter(closed_at__lte=end_utc)
         inf_qs = inf_qs.filter(detected_at__lte=end_utc)
@@ -3003,7 +3007,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 grv_qs.values("status").annotate(count=Count("id")).order_by("status")
             ),
             "trend": list(grv_qs.annotate(day=TruncDay("created_at")).values("day").annotate(received=Count("id")).order_by("day")),
-            "resolution_trend": list(grv_qs.filter(resolved_at__isnull=False).annotate(day=TruncDay("resolved_at")).values("day").annotate(resolved=Count("id")).order_by("day")),
+            "resolution_trend": list(grv_resolution_qs.filter(resolved_at__isnull=False).annotate(day=TruncDay("resolved_at")).values("day").annotate(resolved=Count("id")).order_by("day")),
         },
         "portal_feedback": {
             "total": fb_qs.count(),
