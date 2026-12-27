@@ -5,6 +5,7 @@ exercises real IAM grants, workspace scope, category policy and reporting SQL.
 """
 
 from datetime import datetime, timedelta
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.test import TestCase
@@ -17,10 +18,13 @@ from .models import (
     InfectionControlRecord,
     InfectionControlStatus,
     InfectionType,
+    CapaActionType,
+    CapaStatus,
     QualityCategoryConfig,
     QualityDomainType,
     QualityGrievance,
     QualityIncident,
+    QualityCapaAction,
     QualitySeverity,
 )
 from .tests import _setup_qlt_env
@@ -92,6 +96,28 @@ class CanonicalQualityFixtureTests(TestCase):
         )
         self.assertEqual(response.status_code, 200, response.content[:400])
         return response.json()["data"]
+
+    def _capa(self, env, incident, number, due_date, status=CapaStatus.OPEN):
+        return QualityCapaAction.objects.create(
+            capa_number=number, hospital=env["hospital"], incident=incident,
+            action_type=CapaActionType.CORRECTIVE, title=f"CAPA {number}",
+            action_plan="Synthetic corrective action for isolated analytics regression.",
+            owner_user=env["admin_user"], target_department=env["opd_dept"],
+            due_date=due_date, status=status, created_by=env["admin_user"],
+        )
+
+    def _capa_env(self):
+        env = _setup_qlt_env()
+        category = self._category(env, "FIX-CAPA", QualityDomainType.INCIDENT)
+        incident = self._incident(env, category, "INC-FIX-CAPA", self._ist(1))
+        return env, incident
+
+    def _capa_analytics(self, env):
+        # Preserve the authenticated grant's real validity instant while
+        # making all deadline classification reads use the same current date.
+        reference = timezone.now()
+        with patch("apps.quality.services.timezone.now", return_value=reference):
+            return self._all_analytics(env)["capas"]
 
     def test_authorized_actor_reports_synthetic_incident(self):
         env = _setup_qlt_env()
@@ -245,4 +271,76 @@ class CanonicalQualityFixtureTests(TestCase):
         self._infection(env, category, "INF-FIX-B-04", datetime(2027, 1, 1, 0, 0, 0, tzinfo=zone))
         trend = self._all_analytics(env)["infection_control"]["trend"]
         self.assertEqual(sum(row["reported"] for row in trend), 2)
+
+    def test_capa_lifecycle_distribution_uses_supported_states(self):
+        env, incident = self._capa_env()
+        for i, status in enumerate((CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED, CapaStatus.VERIFIED, CapaStatus.CANCELLED)):
+            self._capa(env, incident, f"CAPA-FIX-L-{i}", datetime(2026, 12, 31).date(), status)
+        distribution = {row["status"]: row["count"] for row in self._capa_analytics(env)["by_status"]}
+        self.assertEqual(distribution, {status: 1 for status in ("open", "in_progress", "implemented", "verified", "cancelled")})
+
+    def test_capa_future_deadlines_are_not_overdue(self):
+        env, incident = self._capa_env()
+        self._capa(env, incident, "CAPA-FIX-FUT-1", datetime(2026, 12, 28).date())
+        ageing = {row["age_bucket"]: row["count"] for row in self._capa_analytics(env)["ageing"]}
+        self.assertEqual(ageing, {"not_overdue": 1})
+
+    def test_capa_due_today_is_not_overdue(self):
+        env, incident = self._capa_env()
+        self._capa(env, incident, "CAPA-FIX-TODAY", datetime(2026, 12, 27).date())
+        ageing = {row["age_bucket"]: row["count"] for row in self._capa_analytics(env)["ageing"]}
+        self.assertEqual(ageing, {"not_overdue": 1})
+
+    def test_capa_first_overdue_bucket_boundaries(self):
+        env, incident = self._capa_env()
+        for i, days in enumerate((1, 7)):
+            self._capa(env, incident, f"CAPA-FIX-17-{i}", (datetime(2026, 12, 27) - timedelta(days=days)).date())
+        ageing = {row["age_bucket"]: row["count"] for row in self._capa_analytics(env)["ageing"]}
+        self.assertEqual(ageing, {"1_7_days": 2})
+
+    def test_capa_second_overdue_bucket_boundaries(self):
+        env, incident = self._capa_env()
+        for i, days in enumerate((8, 14)):
+            self._capa(env, incident, f"CAPA-FIX-814-{i}", (datetime(2026, 12, 27) - timedelta(days=days)).date())
+        ageing = {row["age_bucket"]: row["count"] for row in self._capa_analytics(env)["ageing"]}
+        self.assertEqual(ageing, {"8_14_days": 2})
+
+    def test_capa_third_overdue_bucket_boundaries(self):
+        env, incident = self._capa_env()
+        for i, days in enumerate((15, 30)):
+            self._capa(env, incident, f"CAPA-FIX-1530-{i}", (datetime(2026, 12, 27) - timedelta(days=days)).date())
+        ageing = {row["age_bucket"]: row["count"] for row in self._capa_analytics(env)["ageing"]}
+        self.assertEqual(ageing, {"15_30_days": 2})
+
+    def test_capa_extended_overdue_bucket(self):
+        env, incident = self._capa_env()
+        self._capa(env, incident, "CAPA-FIX-OVER30", datetime(2026, 11, 26).date())
+        ageing = {row["age_bucket"]: row["count"] for row in self._capa_analytics(env)["ageing"]}
+        self.assertEqual(ageing, {"over_30_days": 1})
+
+    def test_capa_missing_deadline_is_not_applicable(self):
+        self.assertFalse(QualityCapaAction._meta.get_field("due_date").null)
+
+    def test_older_outstanding_capa_remains_in_current_ageing(self):
+        env, incident = self._capa_env()
+        self._capa(env, incident, "CAPA-FIX-OLDER", datetime(2026, 12, 1).date())
+        ageing = {row["age_bucket"]: row["count"] for row in self._capa_analytics(env)["ageing"]}
+        self.assertEqual(ageing, {"15_30_days": 1})
+
+    def test_capa_ageing_reconciles_outstanding_population(self):
+        env, incident = self._capa_env()
+        for i, due in enumerate((28, 29, 30)):
+            self._capa(env, incident, f"CAPA-FIX-R-N-{i}", datetime(2026, 12, due).date())
+        for i, days in enumerate((1, 7)):
+            self._capa(env, incident, f"CAPA-FIX-R-17-{i}", (datetime(2026, 12, 27) - timedelta(days=days)).date())
+        for i, days in enumerate((8, 14)):
+            self._capa(env, incident, f"CAPA-FIX-R-814-{i}", (datetime(2026, 12, 27) - timedelta(days=days)).date())
+        for i, days in enumerate((15, 30)):
+            self._capa(env, incident, f"CAPA-FIX-R-1530-{i}", (datetime(2026, 12, 27) - timedelta(days=days)).date())
+        self._capa(env, incident, "CAPA-FIX-R-OVER", datetime(2026, 11, 26).date())
+        self._capa(env, incident, "CAPA-FIX-R-VERIFIED", datetime(2026, 11, 1).date(), CapaStatus.VERIFIED)
+        data = self._capa_analytics(env)
+        ageing = {row["age_bucket"]: row["count"] for row in data["ageing"]}
+        self.assertEqual(sum(ageing.values()), 10)
+        self.assertEqual(sum(ageing.get(bucket, 0) for bucket in ("1_7_days", "8_14_days", "15_30_days", "over_30_days")), 7)
 

@@ -2958,6 +2958,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
     inc_closed_qs = QualityIncident.objects.filter(hospital=actor.hospital)
     inf_qs = InfectionControlRecord.objects.filter(hospital=actor.hospital)
     capa_qs = QualityCapaAction.objects.filter(hospital=actor.hospital)
+    capa_ageing_qs = QualityCapaAction.objects.filter(hospital=actor.hospital)
     run_qs = QualityAuditRun.objects.filter(hospital=actor.hospital)
     fb_qs = PatientPortalFeedback.objects.filter(hospital=actor.hospital)
 
@@ -2968,6 +2969,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
         inc_closed_qs = inc_closed_qs.filter(department_id=dept_filter_id)
         inf_qs = inf_qs.filter(department_id=dept_filter_id)
         capa_qs = capa_qs.filter(target_department_id=dept_filter_id)
+        capa_ageing_qs = capa_ageing_qs.filter(target_department_id=dept_filter_id)
         run_qs = run_qs.filter(department_id=dept_filter_id)
         fb_qs = fb_qs.filter(encounter__department_id=dept_filter_id)
 
@@ -3052,11 +3054,11 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED]
             ).count(),
             "verified_count": capa_qs.filter(status=CapaStatus.VERIFIED).count(),
-            "overdue_open_count": capa_qs.filter(
+            "overdue_open_count": capa_ageing_qs.filter(
                 status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today_ist
             ).count(),
             "by_status": list(capa_qs.values("status").annotate(count=Count("id")).order_by("status")),
-            "ageing": list(capa_qs.filter(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED]).annotate(age_bucket=Case(
+            "ageing": list(capa_ageing_qs.filter(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED]).annotate(age_bucket=Case(
                 When(due_date__isnull=True, then=Value("no_deadline")),
                 When(due_date__gte=today_ist, then=Value("not_overdue")),
                 When(due_date__gte=today_ist - timedelta(days=7), then=Value("1_7_days")),
