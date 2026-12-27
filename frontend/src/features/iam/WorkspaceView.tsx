@@ -43,6 +43,7 @@ import { BloodBankWorkflowDependencies } from "@/features/blood-bank/BloodBankWo
 import { InventoryWorkspace } from "@/features/inventory/InventoryWorkspace";
 import { ProcurementWorkspace } from "@/features/procurement/ProcurementWorkspace";
 import { OperationalModuleWorkspace } from "@/features/modules/OperationalModuleWorkspace";
+import { QualityOverview } from "@/features/quality/QualityOverview";
 import { PreferencesContext } from "@/app/preferencesContext";
 import type { DashboardLanguage } from "@/lib/i18n/translations";
 import { PublicCare } from "@/app/PublicCare";
@@ -292,10 +293,7 @@ export function WorkspaceView({
       ) : portal.slug === "medical-records" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "quality" ? (
-        <OperationalModuleWorkspace
-          moduleCode="QLT"
-          effectivePermissions={user.effective_permissions ?? []}
-        />
+        safeActiveTab === "Overview" ? <QualityOverview /> : <OperationalModuleWorkspace moduleCode="QLT" effectivePermissions={user.effective_permissions ?? []} />
       ) : portal.slug === "emergency" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "ipd" ? (
