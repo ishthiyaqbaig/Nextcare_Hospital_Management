@@ -4,7 +4,7 @@ import { apiRequestLive } from "@/lib/api/client";
 type Report = Record<string, any>;
 export function QualityOverview() {
   const [report, setReport] = useState<Report | null>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(true); const [period, setPeriod] = useState("30");
-  const load = () => { setLoading(true); setError(""); apiRequestLive<Report>(`/quality/indicators/?period=${period}`).then((r) => setReport(r.data)).catch(() => setError("Quality indicators could not be loaded.")).finally(() => setLoading(false)); };
+  const load = () => { setLoading(true); setError(""); const today = new Date(); const end = today.toISOString().slice(0, 10); const start = new Date(today); if (period === "year") start.setMonth(0, 1); else start.setDate(today.getDate() - Number(period) + 1); const query = new URLSearchParams({ date_from: start.toISOString().slice(0, 10), date_to: end }); apiRequestLive<Report>(`/quality/indicators/?${query}`).then((r) => setReport(r.data)).catch(() => setError("Quality indicators could not be loaded.")).finally(() => setLoading(false)); };
   useEffect(load, [period]);
   if (loading) return <Card className="p-6">Loading live quality indicators…</Card>; if (error) return <Card className="border-red-200 p-6 text-red-700">{error}</Card>;
   const groups = ["incidents", "grievances", "infection_control", "capas"]; const severity = Array.isArray(report?.incidents?.by_severity) ? report.incidents.by_severity : [];
