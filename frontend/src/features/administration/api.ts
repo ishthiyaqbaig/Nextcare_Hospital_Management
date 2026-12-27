@@ -63,6 +63,42 @@ export interface AdminDocumentSequence {
   padding_length: number;
 }
 
+export interface HospitalProfile {
+  id: string;
+  hospital_code: string;
+  hospital_name: string;
+  registration_number: string;
+  address_line: string;
+  district: string;
+  state: string;
+  pin_code: string;
+  contact_number: string;
+  emergency_number: string;
+  email: string;
+  website: string;
+  tax_registration: string;
+  currency_code: string;
+  timezone_name: string;
+}
+
+export type HospitalProfilePatch = Partial<Pick<HospitalProfile,
+  "hospital_name" | "registration_number" | "address_line" | "district" | "state" |
+  "pin_code" | "contact_number" | "emergency_number" | "email" | "website" | "tax_registration"
+>>;
+
+export async function getHospitalProfile(): Promise<HospitalProfile> {
+  const res = await apiRequest<HospitalProfile>("/admin/hospital-profile/");
+  return res.data;
+}
+
+export async function patchHospitalProfile(payload: HospitalProfilePatch): Promise<HospitalProfile> {
+  const res = await apiRequest<HospitalProfile>("/admin/hospital-profile/", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}
+
 export interface IamRoleCatalogItem {
   id: string;
   code: string;

@@ -18,6 +18,7 @@ import {
   type DashboardLanguage,
 } from "@/lib/i18n/translations";
 import { usePreferences } from "@/app/usePreferences";
+import { HospitalProfilePage } from "./HospitalProfilePage";
 
 import {
   createDepartment,
@@ -52,6 +53,7 @@ import {
 } from "./api";
 
 type ConfigSection =
+  | "hospital-profile"
   | "departments"
   | "specializations"
   | "service-catalog"
@@ -59,6 +61,7 @@ type ConfigSection =
   ;
 
 const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string; hiLabel: string; urLabel: string }[] = [
+  { key: "hospital-profile", label: "Hospital Profile", teLabel: "ఆసుపత్రి ప్రొఫైల్", hiLabel: "अस्पताल प्रोफ़ाइल", urLabel: "ہسپتال پروفائل" },
   { key: "departments", label: "Departments", teLabel: "విభాగాలు", hiLabel: "विभाग", urLabel: "شعبے" },
   { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు", hiLabel: "विशेषज्ञताएँ", urLabel: "خصوصیات" },
   { key: "service-catalog", label: "Service Catalog", teLabel: "సేవల జాబితా", hiLabel: "सेवा सूची", urLabel: "خدمات کا کیٹلاگ" },
@@ -953,6 +956,8 @@ export function AdministrationWorkspace({
 
           {loading ? (
             <LoadingState message="Loading master configuration..." />
+          ) : configSection === "hospital-profile" ? (
+            <HospitalProfilePage />
           ) : configSection === "departments" ? (
             <div className="space-y-5">
               <Card>
