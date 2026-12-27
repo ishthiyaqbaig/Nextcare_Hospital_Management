@@ -2949,6 +2949,12 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 code="VALIDATION_ERROR", message="date_to must be YYYY-MM-DD.", status_code=400
             ) from exc
         end_utc = datetime.combine(d_to, time.max, tzinfo=IST_ZONE)
+    if start_utc is not None and end_utc is not None and start_utc > end_utc:
+        raise NextCareApiError(
+            code="VALIDATION_ERROR",
+            message="date_from must be earlier than or equal to date_to.",
+            status_code=400,
+        )
 
     grv_qs = QualityGrievance.objects.filter(hospital=actor.hospital)
     grv_resolution_qs = QualityGrievance.objects.filter(hospital=actor.hospital)
@@ -3100,4 +3106,5 @@ def get_quality_indicators(request) -> dict[str, Any]:
             "infection_reports_requiring_review": inf_qs.exclude(status=InfectionControlStatus.CLOSED).count(),
         },
         "recent_activity": list(activity_qs.order_by("-occurred_at", "-id").values("id", "entity_type", "entity_id", "action_code", "to_status", "occurred_at")[:25]),
+        "quality_measurements": {"status": "unconfigured", "measurements": []},
     }

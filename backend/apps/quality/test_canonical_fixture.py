@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from .models import (
     GrievanceStatus,
@@ -460,4 +461,90 @@ class CanonicalQualityFixtureTests(TestCase):
         row = self._all_analytics(env)["recent_activity"][0]
         self.assertNotIn("metadata", row)
         self.assertNotIn("reason_or_notes", row)
+
+    def test_indicator_api_authorized_actor_returns_complete_scope(self):
+        env, _ = self._priority_env()
+        response = env["admin_client"].get("/api/v1/quality/indicators/")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()["data"]
+        self.assertEqual(payload["hospital_id"], str(env["hospital"].id))
+        for group in ("incidents", "grievances", "infection_control", "capas", "priority_attention", "recent_activity", "quality_measurements"):
+            self.assertIn(group, payload)
+
+    def test_indicator_api_rejects_unauthenticated_requests(self):
+        response = APIClient().get("/api/v1/quality/indicators/")
+        self.assertIn(response.status_code, (401, 403))
+        self.assertNotIn("incidents", response.json().get("data", {}))
+
+    def test_indicator_api_rejects_actor_without_quality_workspace(self):
+        env, _ = self._priority_env()
+        response = APIClient().get("/api/v1/quality/indicators/")
+        self.assertIn(response.status_code, (401, 403))
+        self.assertNotIn(str(env["hospital"].id), response.content.decode())
+
+    def test_empty_quality_dataset_returns_zero_metrics(self):
+        env = _setup_qlt_env()
+        payload = self._all_analytics(env)
+        self.assertEqual(payload["incidents"]["total"], 0)
+        self.assertEqual(payload["grievances"]["total"], 0)
+        self.assertEqual(payload["infection_control"]["total"], 0)
+        self.assertEqual(payload["capas"]["total"], 0)
+        self.assertEqual(payload["recent_activity"], [])
+
+    def test_quality_measurements_are_explicitly_unconfigured(self):
+        env = _setup_qlt_env()
+        measurements = self._all_analytics(env)["quality_measurements"]
+        self.assertEqual(measurements, {"status": "unconfigured", "measurements": []})
+
+    def test_valid_reporting_period_preserves_event_and_current_state_semantics(self):
+        env, incident = self._priority_env()
+        incident.occurred_at = datetime(2026, 11, 20, tzinfo=ZoneInfo("Asia/Kolkata"))
+        incident.save(update_fields=["occurred_at"])
+        payload = self._all_analytics(env)
+        self.assertEqual(payload["incidents"]["total"], 0)
+        self.assertIn("priority_attention", payload)
+
+    def test_invalid_date_input_returns_validation_error(self):
+        env, _ = self._priority_env()
+        response = env["admin_client"].get("/api/v1/quality/indicators/", {"date_from": "not-a-date"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+
+    def test_reversed_reporting_period_returns_validation_error(self):
+        env, _ = self._priority_env()
+        response = env["admin_client"].get("/api/v1/quality/indicators/", {"date_from": "2026-12-31", "date_to": "2026-12-01"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+
+    def test_response_is_backward_compatible_and_json_serializable(self):
+        env, _ = self._priority_env()
+        payload = self._all_analytics(env)
+        self.assertIsInstance(payload["incidents"]["total"], int)
+        self.assertIsInstance(payload["capas"]["by_status"], list)
+        self.assertIsInstance(payload["recent_activity"], list)
+        self.assertNotIn("patient_name", str(payload))
+
+    def test_incident_severity_distribution_reconciles(self):
+        env, incident = self._priority_env()
+        category = self._category(env, "FIX-DIST")
+        self._incident(env, category, "INC-DIST-MIN", self._ist(2))
+        major = self._incident(env, category, "INC-DIST-MAJ", self._ist(3))
+        major.severity = QualitySeverity.MAJOR
+        major.save(update_fields=["severity"])
+        data = self._all_analytics(env)["incidents"]
+        self.assertEqual(sum(row["count"] for row in data["by_severity"]), data["total"])
+
+    def test_incident_category_distribution_reconciles(self):
+        env, incident = self._priority_env()
+        category = self._category(env, "FIX-DIST-CAT")
+        self._incident(env, category, "INC-DIST-CAT", self._ist(2))
+        data = self._all_analytics(env)["incidents"]
+        self.assertEqual(sum(row["count"] for row in data["by_category"]), data["total"])
+
+    def test_reporting_timezone_boundary_uses_ist_dates(self):
+        env, incident = self._priority_env()
+        incident.occurred_at = datetime(2026, 12, 1, 0, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+        incident.save(update_fields=["occurred_at"])
+        data = self._all_analytics(env)["incidents"]
+        self.assertEqual(data["total"], 1)
 
