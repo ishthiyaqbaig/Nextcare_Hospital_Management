@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api/client";
+import { FinanceDraftVoucherWorkflow } from "./FinanceDraftVoucherWorkflow";
 
 type ContraDraft = {
   id: string;
@@ -22,6 +23,8 @@ type ContraDraft = {
   reference_number: string;
   narration: string;
   status: "draft";
+  workflow_status?: string;
+  workflow_journal_id: string | null;
   audit_history?: Array<{
     id: string;
     event_time: string;
@@ -53,8 +56,16 @@ function idempotencyKey() {
   return crypto.randomUUID();
 }
 
-function statusLabel(status: string) {
-  return status.replaceAll("_", " ").toUpperCase();
+function workflowStatus(draft: ContraDraft) {
+  return draft.workflow_status ?? draft.status ?? "draft";
+}
+
+function statusLabel(status?: string) {
+  return (status ?? "draft").replaceAll("_", " ").toUpperCase();
+}
+
+function workflowLabel(status: string) {
+  return status === "draft" ? "DRAFT — NOT POSTED" : statusLabel(status);
 }
 
 export function FinanceContraVoucherDraftWorkspace({
@@ -62,11 +73,19 @@ export function FinanceContraVoucherDraftWorkspace({
   canCreate,
   canEdit,
   canViewBankAccounts,
+  canSubmit = false,
+  canApprove = false,
+  canReject = false,
+  canPost = false,
 }: {
   canView: boolean;
   canCreate: boolean;
   canEdit: boolean;
   canViewBankAccounts: boolean;
+  canSubmit?: boolean;
+  canApprove?: boolean;
+  canReject?: boolean;
+  canPost?: boolean;
 }) {
   const [drafts, setDrafts] = useState<ContraDraft[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
@@ -476,7 +495,7 @@ export function FinanceContraVoucherDraftWorkspace({
                         {draft.amount} {draft.currency_code}
                       </td>
                       <td className="p-2">
-                        {statusLabel(draft.status)} — NOT POSTED
+                        {workflowLabel(workflowStatus(draft))}
                       </td>
                       <td className="p-2">
                         <Button
@@ -534,7 +553,9 @@ export function FinanceContraVoucherDraftWorkspace({
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Contra draft details</h3>
-            <span className="text-sm">DRAFT — NOT POSTED · {selected.id}</span>
+            <span className="text-sm">
+              {statusLabel(workflowStatus(selected))} · {selected.id}
+            </span>
           </div>
           {editing ? (
             <form className="grid gap-3 sm:grid-cols-2" onSubmit={save}>
@@ -578,7 +599,21 @@ export function FinanceContraVoucherDraftWorkspace({
                   <dd>{selected.narration || "—"}</dd>
                 </div>
               </dl>
-              {canEdit && selected.status === "draft" && (
+              <FinanceDraftVoucherWorkflow
+                voucherType="contra"
+                voucherId={selected.id}
+                workflowStatus={workflowStatus(selected)}
+                workflowJournalId={selected.workflow_journal_id ?? null}
+                canSubmit={canSubmit}
+                canApprove={canApprove}
+                canReject={canReject}
+                canPost={canPost}
+                onChanged={async () => {
+                  await load();
+                  await openDetails(selected.id);
+                }}
+              />
+              {canEdit && workflowStatus(selected) === "draft" && (
                 <Button type="button" onClick={() => setEditing(true)}>
                   Edit draft
                 </Button>

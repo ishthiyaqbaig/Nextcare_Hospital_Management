@@ -40,14 +40,18 @@ from ...models import (
     SubledgerStatus,
 )
 from ...services import (
+    approve_journal_entry,
     create_finance_voucher,
     create_journal_entry,
     post_finance_voucher,
     post_journal_entry,
+    submit_journal_entry,
 )
 
 HOSPITAL_CODE = "LKSH-FIN-DEMO"
 USERNAME = "demo.finance.local"
+CHECKER_USERNAME = "demo.finance.checker.local"
+POSTER_USERNAME = "demo.finance.poster.local"
 ROLE_CODE = "R-FIN-LOCAL-DEMO"
 WORKSPACE_SLUG = "finance"
 DB_NAME = "nextcare_fin_demo"
@@ -210,6 +214,62 @@ class Command(BaseCommand):
                 "The local Finance demo user has no usable password. Rerun with --rotate-password."
             )
 
+        checker, checker_created = User.objects.get_or_create(
+            username=CHECKER_USERNAME,
+            defaults={
+                "first_name": "Local Finance",
+                "last_name": "Checker",
+                "identity_type": IdentityType.STAFF,
+                "account_state": AccountState.ACTIVE,
+                "is_active": True,
+                "is_staff": False,
+                "is_superuser": False,
+            },
+        )
+        if (
+            checker.is_superuser
+            or checker.is_staff
+            or checker.identity_type != IdentityType.STAFF
+        ):
+            raise CommandError(
+                "The local Finance checker username conflicts with a privileged or non-staff account."
+            )
+        generated_checker_password = None
+        if checker_created or options["rotate_password"]:
+            generated_checker_password = secrets.token_urlsafe(24)
+            checker.set_password(generated_checker_password)
+            checker.save(update_fields=["password"])
+        elif not checker.has_usable_password():
+            raise CommandError(
+                "The local Finance checker has no usable password. Rerun with --rotate-password."
+            )
+
+        poster, poster_created = User.objects.get_or_create(
+            username=POSTER_USERNAME,
+            defaults={
+                "first_name": "Local Finance",
+                "last_name": "Poster",
+                "identity_type": IdentityType.STAFF,
+                "account_state": AccountState.ACTIVE,
+                "is_active": True,
+                "is_staff": False,
+                "is_superuser": False,
+            },
+        )
+        if poster.is_superuser or poster.is_staff or poster.identity_type != IdentityType.STAFF:
+            raise CommandError(
+                "The local Finance poster username conflicts with a privileged or non-staff account."
+            )
+        generated_poster_password = None
+        if poster_created or options["rotate_password"]:
+            generated_poster_password = secrets.token_urlsafe(24)
+            poster.set_password(generated_poster_password)
+            poster.save(update_fields=["password"])
+        elif not poster.has_usable_password():
+            raise CommandError(
+                "The local Finance poster has no usable password. Rerun with --rotate-password."
+            )
+
         role, _ = Role.objects.get_or_create(
             code=ROLE_CODE,
             defaults={
@@ -219,36 +279,39 @@ class Command(BaseCommand):
                 "is_active": True,
             },
         )
-        permission_specs = (
-            ("FR-FIN", "account", PermissionAction.VIEW),
-            ("FR-FIN", "account", PermissionAction.CONFIGURE),
-            ("FR-FIN", "period", PermissionAction.VIEW),
-            ("FR-FIN", "period", PermissionAction.CONFIGURE),
-            ("FR-FIN", "journal_entry", PermissionAction.VIEW),
-            ("FR-FIN", "journal_entry", PermissionAction.CREATE),
-            ("FR-FIN", "journal_entry", PermissionAction.UPDATE),
-            ("FR-FIN", "journal_entry", PermissionAction.APPROVE),
-            ("FR-FIN", "voucher", PermissionAction.VIEW),
-            ("FR-FIN", "voucher", PermissionAction.CREATE),
-            ("FR-FIN", "report", PermissionAction.VIEW),
-            ("FR-FIN", "debtor_account", PermissionAction.VIEW),
-            ("FR-FIN", "debtor_account", PermissionAction.CREATE),
-            ("FR-FIN", "ar_invoice", PermissionAction.VIEW),
-            ("FR-FIN", "ar_invoice", PermissionAction.CREATE),
-            ("FR-FIN", "ar_invoice", PermissionAction.APPROVE),
-            ("FR-FIN", "ar_invoice", PermissionAction.RELEASE),
-            ("FR-FIN", "ar_invoice", PermissionAction.CANCEL),
-            ("FR-FIN", "ap_invoice", PermissionAction.VIEW),
-            ("FR-FIN", "ap_invoice", PermissionAction.CREATE),
-            ("FR-FIN", "ap_invoice", PermissionAction.SUBMIT),
-            ("FR-FIN", "ap_invoice", PermissionAction.APPROVE),
-            ("FR-FIN", "ap_invoice", PermissionAction.REJECT),
-            ("FR-FIN", "ap_invoice", PermissionAction.RELEASE),
-            ("FR-FIN", "ap_invoice", PermissionAction.CANCEL),
-            ("FR-FIN", "supplier_invoice", PermissionAction.VIEW),
-            ("FR-FIN", "receipt_allocation", PermissionAction.ALLOCATE),
-            ("FR-FIN", "payment_allocation", PermissionAction.ALLOCATE),
-            ("FR-FIN", "subledger_allocation", PermissionAction.REVERSE),
+        finance_resources = (
+            "account",
+            "period",
+            "journal_entry",
+            "voucher",
+            "debtor_account",
+            "ar_invoice",
+            "ap_invoice",
+            "supplier_invoice",
+            "receipt_allocation",
+            "payment_allocation",
+            "subledger_allocation",
+            "bank_account",
+            "bank_statement",
+            "cost_centre",
+            "expense_category",
+            "expense_evidence_policy",
+            "expense_approval_authority",
+            "expense_approval",
+            "expense_evidence_exception",
+            "expense_evidence",
+            "journal_attachment",
+            "petty_cash_fund",
+            "petty_cash_custodian",
+            "petty_cash_transaction",
+            "petty_cash_reconciliation",
+            "report",
+        )
+        permission_specs = tuple(
+            ("FR-FIN", resource, action)
+            for resource in finance_resources
+            for action in PermissionAction
+        ) + (
             # Existing Accountant (R-11) grants this same narrow payments/refund
             # access for the payment activity already shown in FinanceWorkspace.
             ("FR-PAY", "payment", PermissionAction.VIEW),
@@ -274,6 +337,16 @@ class Command(BaseCommand):
             role=role,
             defaults={"valid_from": now, "assigned_by": user, "is_active": True},
         )
+        checker_assignment, _ = UserRole.objects.get_or_create(
+            user=checker,
+            role=role,
+            defaults={"valid_from": now, "assigned_by": user, "is_active": True},
+        )
+        poster_assignment, _ = UserRole.objects.get_or_create(
+            user=poster,
+            role=role,
+            defaults={"valid_from": now, "assigned_by": user, "is_active": True},
+        )
         workspace, _ = Workspace.objects.get_or_create(
             slug=WORKSPACE_SLUG,
             defaults={"portal_index": 16, "name": "Finance", "is_enabled": True},
@@ -284,6 +357,18 @@ class Command(BaseCommand):
             )
         WorkspaceGrant.objects.get_or_create(
             user_role=assignment,
+            workspace=workspace,
+            revoked_at__isnull=True,
+            defaults={"valid_from": now, "approved_by": user},
+        )
+        WorkspaceGrant.objects.get_or_create(
+            user_role=poster_assignment,
+            workspace=workspace,
+            revoked_at__isnull=True,
+            defaults={"valid_from": now, "approved_by": user},
+        )
+        WorkspaceGrant.objects.get_or_create(
+            user_role=checker_assignment,
             workspace=workspace,
             revoked_at__isnull=True,
             defaults={"valid_from": now, "approved_by": user},
@@ -429,6 +514,18 @@ class Command(BaseCommand):
                             },
                         ],
                     },
+                )
+                entry = submit_journal_entry(
+                    hospital_id=hospital.id,
+                    entry_id=entry.id,
+                    actor=user,
+                    request=None,
+                )
+                entry = approve_journal_entry(
+                    hospital_id=hospital.id,
+                    entry_id=entry.id,
+                    actor=checker,
+                    request=None,
                 )
                 post_journal_entry(
                     hospital_id=hospital.id,
@@ -685,6 +782,18 @@ class Command(BaseCommand):
                             ],
                         },
                     )
+                    entry = submit_journal_entry(
+                        hospital_id=hospital.id,
+                        entry_id=entry.id,
+                        actor=user,
+                        request=None,
+                    )
+                    entry = approve_journal_entry(
+                        hospital_id=hospital.id,
+                        entry_id=entry.id,
+                        actor=checker,
+                        request=None,
+                    )
                     entry = post_journal_entry(
                         hospital_id=hospital.id,
                         entry_id=entry.id,
@@ -742,6 +851,18 @@ class Command(BaseCommand):
                                 },
                             ],
                         },
+                    )
+                    entry = submit_journal_entry(
+                        hospital_id=hospital.id,
+                        entry_id=entry.id,
+                        actor=user,
+                        request=None,
+                    )
+                    entry = approve_journal_entry(
+                        hospital_id=hospital.id,
+                        entry_id=entry.id,
+                        actor=checker,
+                        request=None,
                     )
                     entry = post_journal_entry(
                         hospital_id=hospital.id,
@@ -876,4 +997,26 @@ class Command(BaseCommand):
         else:
             self.stdout.write(
                 "Existing local Finance demo password retained; use the previously displayed credential or rerun with --rotate-password."
+            )
+        if generated_checker_password:
+            self.stdout.write(
+                self.style.WARNING(
+                    "LOCAL DEMO CHECKER LOGIN (shown once): "
+                    f"username={CHECKER_USERNAME} password={generated_checker_password}"
+                )
+            )
+        else:
+            self.stdout.write(
+                "Existing local Finance checker password retained; use the previously displayed credential or rerun with --rotate-password."
+            )
+        if generated_poster_password:
+            self.stdout.write(
+                self.style.WARNING(
+                    "LOCAL DEMO POSTER LOGIN (shown once): "
+                    f"username={POSTER_USERNAME} password={generated_poster_password}"
+                )
+            )
+        else:
+            self.stdout.write(
+                "Existing local Finance poster password retained; use the previously displayed credential or rerun with --rotate-password."
             )

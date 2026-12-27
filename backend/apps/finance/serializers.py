@@ -27,6 +27,9 @@ from .models import (
     FinancePaymentVoucher,
     FinancePettyCashCustodianAssignment,
     FinancePettyCashFund,
+    FinancePettyCashReconciliation,
+    FinancePettyCashTransaction,
+    FinancePettyCashTransactionType,
     FinancePostingMapping,
     FinanceReceiptVoucher,
     FinanceVoucher,
@@ -98,6 +101,9 @@ class FinanceJournalAttachmentSerializer(serializers.ModelSerializer):
 
 
 class FinanceReceiptVoucherSerializer(serializers.ModelSerializer):
+    workflow_status = serializers.SerializerMethodField()
+    workflow_journal_id = serializers.SerializerMethodField()
+
     class Meta:
         model = FinanceReceiptVoucher
         fields = [
@@ -113,7 +119,24 @@ class FinanceReceiptVoucherSerializer(serializers.ModelSerializer):
             "created_by_id",
             "created_at",
             "updated_at",
+            "workflow_status",
+            "workflow_journal_id",
         ]
+
+    def _workflow(self, obj):
+        return JournalEntry.objects.filter(
+            hospital_id=obj.hospital_id,
+            source_system="FR-FIN-VOUCHER",
+            source_reference=f"receipt:{obj.id}",
+        ).values("id", "status").first()
+
+    def get_workflow_status(self, obj):
+        workflow = self._workflow(obj)
+        return workflow["status"] if workflow else "draft"
+
+    def get_workflow_journal_id(self, obj):
+        workflow = self._workflow(obj)
+        return str(workflow["id"]) if workflow else None
         read_only_fields = [
             "id",
             "status",
@@ -169,6 +192,8 @@ class FinancePaymentVoucherSerializer(serializers.ModelSerializer):
         choices=PayrollPaymentMode.choices, required=False, allow_blank=True
     )
     currency_code = serializers.CharField(read_only=True)
+    workflow_status = serializers.SerializerMethodField()
+    workflow_journal_id = serializers.SerializerMethodField()
 
     class Meta:
         model = FinancePaymentVoucher
@@ -189,7 +214,24 @@ class FinancePaymentVoucherSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_by_id",
             "updated_at",
+            "workflow_status",
+            "workflow_journal_id",
         ]
+
+    def _workflow(self, obj):
+        return JournalEntry.objects.filter(
+            hospital_id=obj.hospital_id,
+            source_system="FR-FIN-VOUCHER",
+            source_reference=f"payment:{obj.id}",
+        ).values("id", "status").first()
+
+    def get_workflow_status(self, obj):
+        workflow = self._workflow(obj)
+        return workflow["status"] if workflow else "draft"
+
+    def get_workflow_journal_id(self, obj):
+        workflow = self._workflow(obj)
+        return str(workflow["id"]) if workflow else None
         read_only_fields = [
             "id",
             "currency_code",
@@ -278,6 +320,8 @@ class FinanceContraVoucherSerializer(serializers.ModelSerializer):
     destination_bank_account_code = serializers.CharField(
         source="destination_bank_account.code", read_only=True, allow_null=True
     )
+    workflow_status = serializers.SerializerMethodField()
+    workflow_journal_id = serializers.SerializerMethodField()
 
     class Meta:
         model = FinanceContraVoucher
@@ -297,7 +341,24 @@ class FinanceContraVoucherSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_by_id",
             "updated_at",
+            "workflow_status",
+            "workflow_journal_id",
         ]
+
+    def _workflow(self, obj):
+        return JournalEntry.objects.filter(
+            hospital_id=obj.hospital_id,
+            source_system="FR-FIN-VOUCHER",
+            source_reference=f"contra:{obj.id}",
+        ).values("id", "status").first()
+
+    def get_workflow_status(self, obj):
+        workflow = self._workflow(obj)
+        return workflow["status"] if workflow else "draft"
+
+    def get_workflow_journal_id(self, obj):
+        workflow = self._workflow(obj)
+        return str(workflow["id"]) if workflow else None
         read_only_fields = [
             "id",
             "source_bank_account_code",
@@ -384,6 +445,8 @@ class FinanceExpenseDraftSerializer(serializers.ModelSerializer):
     category_id = serializers.UUIDField(required=False)
     subcategory_id = serializers.UUIDField(required=False)
     currency_code = serializers.CharField(read_only=True)
+    accounting_journal_id = serializers.SerializerMethodField()
+    payment_status = serializers.SerializerMethodField()
 
     class Meta:
         model = FinanceExpenseDraft
@@ -407,16 +470,26 @@ class FinanceExpenseDraftSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_by_id",
             "updated_at",
+            "accounting_journal_id",
+            "payment_status",
         ]
         read_only_fields = [
-            "id",
-            "currency_code",
-            "status",
-            "created_by_id",
-            "created_at",
-            "updated_by_id",
-            "updated_at",
+            "id", "currency_code", "status", "created_by_id", "created_at",
+            "updated_by_id", "updated_at", "accounting_journal_id", "payment_status",
         ]
+
+    def get_accounting_journal_id(self, obj):
+        return JournalEntry.objects.filter(
+            hospital_id=obj.hospital_id, source_system="FR-FIN-EXPENSE",
+            source_reference=f"expense:{obj.id}",
+        ).values_list("id", flat=True).first()
+
+    def get_payment_status(self, obj):
+        status = JournalEntry.objects.filter(
+            hospital_id=obj.hospital_id, source_system="FR-FIN-EXPENSE",
+            source_reference=f"expense:{obj.id}",
+        ).values_list("status", flat=True).first()
+        return {"posted": "paid", "rejected": "rejected", "submitted": "approval_pending", "approved": "posting_pending", "draft": "draft"}.get(status, "not_submitted")
 
     def validate_payee_name(self, value):
         value = value.strip()
@@ -771,6 +844,116 @@ class FinancePettyCashCustodianRevokeRequestSerializer(serializers.Serializer):
             raise serializers.ValidationError("A revocation reason is required.")
         return value
 
+
+class FinancePettyCashTransactionSerializer(serializers.ModelSerializer):
+    fund_id = serializers.UUIDField()
+    debit_account_id = serializers.UUIDField()
+    credit_account_id = serializers.UUIDField()
+    journal_entry_id = serializers.UUIDField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = FinancePettyCashTransaction
+        fields = (
+            "id", "fund_id", "transaction_number", "transaction_type",
+            "transaction_date", "amount", "payee_or_source", "purpose",
+            "reference_number", "debit_account_id", "credit_account_id",
+            "status", "submitted_by_id", "submitted_at", "approved_by_id",
+            "approved_at", "rejected_by_id", "rejected_at", "rejection_reason",
+            "journal_entry_id", "posted_by_id", "posted_at", "created_at",
+        )
+        read_only_fields = (
+            "id", "status", "submitted_by_id", "submitted_at", "approved_by_id",
+            "approved_at", "rejected_by_id", "rejected_at", "rejection_reason",
+            "journal_entry_id", "posted_by_id", "posted_at", "created_at",
+        )
+
+    def validate_transaction_number(self, value):
+        value = value.strip()
+        hospital_id = self.context["hospital_id"]
+        duplicate = FinancePettyCashTransaction.objects.filter(
+            hospital_id=hospital_id, transaction_number=value
+        )
+        if self.instance:
+            duplicate = duplicate.exclude(id=self.instance.id)
+        if not value or duplicate.exists():
+            raise serializers.ValidationError("Transaction number must be non-empty and unique within this hospital.")
+        return value
+
+    def validate(self, attrs):
+        hospital_id = self.context["hospital_id"]
+        fund_id = attrs.get("fund_id", getattr(self.instance, "fund_id", None))
+        fund = FinancePettyCashFund.objects.filter(
+            id=fund_id, hospital_id=hospital_id, is_active=True
+        ).first()
+        if fund is None:
+            raise serializers.ValidationError({"fund_id": "Choose an active fund in this hospital."})
+        debit_id = attrs.get("debit_account_id", getattr(self.instance, "debit_account_id", None))
+        credit_id = attrs.get("credit_account_id", getattr(self.instance, "credit_account_id", None))
+        accounts = {
+            str(account.id): account
+            for account in FinanceAccount.objects.filter(
+                id__in=[debit_id, credit_id], hospital_id=hospital_id,
+                is_active=True, is_postable=True,
+            )
+        }
+        debit = accounts.get(str(debit_id))
+        credit = accounts.get(str(credit_id))
+        if debit is None or credit is None or debit.id == credit.id:
+            raise serializers.ValidationError({"accounts": "Choose two distinct active postable accounts in this hospital."})
+        transaction_type = attrs.get("transaction_type", getattr(self.instance, "transaction_type", None))
+        if fund.cash_account_id is None:
+            raise serializers.ValidationError({"fund_id": "Map the fund to an approved cash account before recording a movement."})
+        cash_on_debit = transaction_type != FinancePettyCashTransactionType.EXPENSE
+        if (debit.id == fund.cash_account_id) != cash_on_debit or (credit.id == fund.cash_account_id) == cash_on_debit:
+            raise serializers.ValidationError({"accounts": "The fund cash account must be debited for cash received and credited for cash spent."})
+        if transaction_type == FinancePettyCashTransactionType.EXPENSE and debit.account_type != "expense":
+            raise serializers.ValidationError({"debit_account_id": "Petty cash expenses must debit an expense account."})
+        if transaction_type in (FinancePettyCashTransactionType.FUNDING, FinancePettyCashTransactionType.REPLENISHMENT, FinancePettyCashTransactionType.RETURN) and credit.account_type != "asset":
+            raise serializers.ValidationError({"credit_account_id": "Funding and returns must credit an asset account."})
+        if self.instance and self.instance.status != "draft":
+            raise serializers.ValidationError({"status": "Only draft petty-cash transactions can be edited."})
+        return attrs
+
+
+class FinancePettyCashReconciliationCreateSerializer(serializers.Serializer):
+    fund_id = serializers.UUIDField()
+    count_date = serializers.DateField()
+    counted_amount = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=0)
+    notes = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+
+
+class FinancePettyCashReconciliationDecisionSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=("approve", "reject"))
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if attrs["decision"] == "reject" and not attrs.get("reason", "").strip():
+            raise serializers.ValidationError({"reason": "A rejection reason is required."})
+        return attrs
+
+
+class FinanceVoucherSubmitSerializer(serializers.Serializer):
+    debit_account_id = serializers.UUIDField(required=False)
+    credit_account_id = serializers.UUIDField(required=False)
+
+    def validate(self, attrs):
+        if attrs.get("debit_account_id") and attrs.get("debit_account_id") == attrs.get("credit_account_id"):
+            raise serializers.ValidationError({"accounts": "Debit and credit accounts must be different."})
+        return attrs
+
+
+class FinancePettyCashReconciliationSerializer(serializers.ModelSerializer):
+    fund_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = FinancePettyCashReconciliation
+        fields = (
+            "id", "fund_id", "count_date", "expected_amount", "counted_amount",
+            "variance_amount", "notes", "status", "submitted_by_id",
+            "submitted_at", "reviewed_by_id", "reviewed_at", "rejection_reason",
+            "created_at",
+        )
+        read_only_fields = fields
 
 class FinanceAccountSerializer(serializers.ModelSerializer):
     class Meta:
@@ -1212,6 +1395,31 @@ class JournalLineInputSerializer(serializers.Serializer):
     description = serializers.CharField(
         required=False, allow_blank=True, max_length=300
     )
+    debit = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, default="0.00", min_value=0
+    )
+    credit = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, default="0.00", min_value=0
+    )
+
+
+class FinanceOpeningBalanceSerializer(serializers.Serializer):
+    period_id = serializers.UUIDField()
+    entry_number = serializers.CharField(max_length=80)
+    description = serializers.CharField(max_length=500)
+    lines = JournalLineInputSerializer(many=True, min_length=2, max_length=500)
+
+    def validate(self, attrs):
+        debits = sum((line["debit"] for line in attrs["lines"]), Decimal("0.00"))
+        credits = sum((line["credit"] for line in attrs["lines"]), Decimal("0.00"))
+        if debits <= 0 or debits != credits:
+            raise serializers.ValidationError({"lines": "Opening balances must include positive, exactly balanced debits and credits. Select the retained earnings/opening equity account explicitly."})
+        return attrs
+
+
+class FinanceProcurementApImportSerializer(serializers.Serializer):
+    handoff_id = serializers.UUIDField()
+    due_date = serializers.DateField(required=False)
     cost_centre_id = serializers.UUIDField(required=False, allow_null=True)
     debit = serializers.DecimalField(
         max_digits=18, decimal_places=2, required=False, default="0.00", min_value=0

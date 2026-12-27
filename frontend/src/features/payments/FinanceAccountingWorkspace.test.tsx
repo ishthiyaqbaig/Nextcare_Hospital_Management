@@ -78,7 +78,6 @@ function auth(): AuthContextValue {
     refreshSession: vi.fn(),
     loginToPortal: vi.fn(),
     unifiedLogin: vi.fn(),
-    startDemoPatientSession: vi.fn(),
     switchWorkspace: vi.fn(),
     logout: vi.fn(),
   };
@@ -446,7 +445,7 @@ describe("FinanceAccountingWorkspace", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Expense drafts, evidence, and independent Department then Finance decisions are available/,
+        /Approved expenses can submit an explicit expense-to-cash\/bank journal through maker-checker/,
       ),
     ).toBeInTheDocument();
     expect(

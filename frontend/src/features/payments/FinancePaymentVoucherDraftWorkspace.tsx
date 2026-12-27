@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api/client";
+import { FinanceDraftVoucherWorkflow } from "./FinanceDraftVoucherWorkflow";
 
 type PaymentDraft = {
   id: string;
@@ -23,6 +24,8 @@ type PaymentDraft = {
   narration: string;
   cost_centre_id: string | null;
   status: "draft";
+  workflow_status?: string;
+  workflow_journal_id: string | null;
   audit_history?: Array<{
     id: string;
     event_time: string;
@@ -43,8 +46,16 @@ function query(values: Record<string, string>) {
   return encoded ? `?${encoded}` : "";
 }
 
-function statusLabel(status: string) {
-  return status.replaceAll("_", " ").toUpperCase();
+function workflowStatus(draft: PaymentDraft) {
+  return draft.workflow_status ?? draft.status ?? "draft";
+}
+
+function statusLabel(status?: string) {
+  return (status ?? "draft").replaceAll("_", " ").toUpperCase();
+}
+
+function workflowLabel(status: string) {
+  return status === "draft" ? "DRAFT — NOT POSTED" : statusLabel(status);
 }
 
 function idempotencyKey() {
@@ -55,10 +66,18 @@ export function FinancePaymentVoucherDraftWorkspace({
   canView,
   canCreate,
   canEdit,
+  canSubmit = false,
+  canApprove = false,
+  canReject = false,
+  canPost = false,
 }: {
   canView: boolean;
   canCreate: boolean;
   canEdit: boolean;
+  canSubmit?: boolean;
+  canApprove?: boolean;
+  canReject?: boolean;
+  canPost?: boolean;
 }) {
   const [drafts, setDrafts] = useState<PaymentDraft[]>([]);
   const [selected, setSelected] = useState<PaymentDraft | null>(null);
@@ -396,7 +415,7 @@ export function FinancePaymentVoucherDraftWorkspace({
                         {draft.payment_mode || "Unspecified"}
                       </td>
                       <td className="p-2">
-                        {statusLabel(draft.status)} — NOT POSTED
+                        {workflowLabel(workflowStatus(draft))}
                       </td>
                       <td className="p-2">
                         <Button
@@ -499,7 +518,21 @@ export function FinancePaymentVoucherDraftWorkspace({
                   <dd>{selected.narration || "—"}</dd>
                 </div>
               </dl>
-              {canEdit && selected.status === "draft" && (
+              <FinanceDraftVoucherWorkflow
+                voucherType="payment"
+                voucherId={selected.id}
+                workflowStatus={workflowStatus(selected)}
+                workflowJournalId={selected.workflow_journal_id ?? null}
+                canSubmit={canSubmit}
+                canApprove={canApprove}
+                canReject={canReject}
+                canPost={canPost}
+                onChanged={async () => {
+                  await load();
+                  await openDetails(selected.id);
+                }}
+              />
+              {canEdit && workflowStatus(selected) === "draft" && (
                 <Button type="button" onClick={() => setEditing(true)}>
                   Edit draft
                 </Button>

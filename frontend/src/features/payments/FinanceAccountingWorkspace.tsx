@@ -29,6 +29,7 @@ import { FinanceAdjustmentWorkspace } from "./FinanceAdjustmentWorkspace";
 import { FinanceExpenseDraftWorkspace } from "./FinanceExpenseDraftWorkspace";
 import { FinanceExpenseCategoryWorkspace } from "./FinanceExpenseCategoryWorkspace";
 import { FinancePettyCashFundWorkspace } from "./FinancePettyCashFundWorkspace";
+import { FinanceOpeningBalanceWorkspace } from "./FinanceOpeningBalanceWorkspace";
 
 type Permission = {
   module_code: string;
@@ -304,6 +305,12 @@ export function FinanceAccountingWorkspace({
     ["Chart of Accounts", allowed(permissions, "account", "view")],
     ["Posting Mappings", allowed(permissions, "account", "view")],
     ["Fiscal Years & Periods", allowed(permissions, "period", "view")],
+    [
+      "Opening Balances",
+      allowed(permissions, "journal_entry", "create") &&
+        allowed(permissions, "account", "view") &&
+        allowed(permissions, "period", "view"),
+    ],
     ["Cost Centres", allowed(permissions, "cost_centre", "view")],
     ["Expense Categories", allowed(permissions, "expense_category", "view")],
     [
@@ -720,6 +727,30 @@ export function FinanceAccountingWorkspace({
     } catch {
       setError(
         "Close was rejected. Resolve outstanding journals and check configuration permission.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reopenPeriod(period: Period) {
+    const reason = window
+      .prompt(`Reason for reopening ${period.name}:`)
+      ?.trim();
+    if (!reason) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(`/finance/periods/${period.id}/reopen/`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      setNotice("Finance period reopened and recorded in audit history.");
+      await refresh();
+    } catch {
+      setError(
+        "Reopen was rejected. Check the reason, period configuration permission, and fiscal year status.",
       );
     } finally {
       setBusy(false);
@@ -2100,34 +2131,35 @@ export function FinanceAccountingWorkspace({
           <h3 className="font-semibold">Additional Finance workflows</h3>
           <p className="text-sm text-muted">
             Implemented Finance workspaces remain available in the navigation.
-            The items below are blocked until their accounting rules and source
-            contracts are approved.
+            The remaining items identify upstream contracts or accounting
+            policies that still need owner acceptance.
           </p>
           <p className="text-sm text-amber-800">
-            Receipt, payment and contra draft capture are available. Approval
-            and posting remain unavailable until Finance policy is approved.
+            Receipt, payment and contra vouchers support maker-checker approval
+            and journal posting. External payment and bank transfer execution
+            remains with the source systems.
           </p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {[
               {
                 name: "Accounts receivable and payment allocation",
                 blocker:
-                  "Waiting for approved Billing and Payments accounting contracts.",
+                  "Finance AR posting and voucher allocations exist. Billing invoice and Payments event consumers still need durable source events, approved mappings and reconciliation acceptance.",
               },
               {
                 name: "Accounts payable and supplier accounting",
                 blocker:
-                  "Waiting for the Procurement invoice and AP handoff contract.",
+                  "Verified Procurement handoffs can now import as Finance AP drafts. Posting and Procurement acknowledgement remain gated on an approved consumer contract and account mapping.",
               },
               {
                 name: "Expense classification, approval and reporting",
                 blocker:
-                  "Expense drafts, evidence, and independent Department then Finance decisions are available. Approved expenses do not automatically trigger payout. Expense-to-ledger posting, account mappings, and complete expense reporting remain to be configured and verified.",
+                  "Approved expenses can submit an explicit expense-to-cash/bank journal through maker-checker. External payout execution and report reconciliation remain to be verified.",
               },
               {
                 name: "Petty cash register and reconciliation",
                 blocker:
-                  "A fund register is available, but no petty-cash ledger is active. Custodian roles, opening balance source, replenishment/count controls, approval rules and account mappings need Finance approval.",
+                  "Petty cash now has a journal-backed transaction lifecycle and reviewed count snapshots. Shared role grants, opening fund transactions, account mappings and live reconciliation remain to be verified.",
               },
               {
                 name: "Inventory and asset financial posting",
@@ -2157,12 +2189,12 @@ export function FinanceAccountingWorkspace({
               {
                 name: "Voucher approval and posting",
                 blocker:
-                  "Receipt, payment, and contra draft capture is available. Specialized voucher approval, posting, and reconciliation with the generic journal lifecycle remain incomplete pending approved roles and mappings.",
+                  "Receipt, payment, and contra drafts now enter the journal maker-checker workflow with explicit account selections. Runtime and role-grant verification remain pending.",
               },
               {
                 name: "Financial adjustments and closed-period corrections",
                 blocker:
-                  "A reasoned adjustment workflow with separate approval and posting controls is available. Corrections use an open period and do not reopen closed periods. Runtime and role-grant verification remain pending.",
+                  "A reasoned adjustment workflow with separate approval and posting controls is available. Period reopen now requires a reason and an open fiscal year. Runtime and role-grant verification remain pending.",
               },
             ].map(({ name, blocker }) => (
               <li key={name} className="rounded border p-3 text-sm">
@@ -2183,6 +2215,10 @@ export function FinanceAccountingWorkspace({
           canView={allowed(permissions, "journal_entry", "view")}
           canCreate={allowed(permissions, "journal_entry", "create")}
           canEdit={allowed(permissions, "journal_entry", "update")}
+          canSubmit={allowed(permissions, "journal_entry", "submit")}
+          canApprove={allowed(permissions, "journal_entry", "approve")}
+          canReject={allowed(permissions, "journal_entry", "reject")}
+          canPost={allowed(permissions, "journal_entry", "approve")}
         />
       )}
 
@@ -2191,6 +2227,10 @@ export function FinanceAccountingWorkspace({
           canView={allowed(permissions, "journal_entry", "view")}
           canCreate={allowed(permissions, "journal_entry", "create")}
           canEdit={allowed(permissions, "journal_entry", "update")}
+          canSubmit={allowed(permissions, "journal_entry", "submit")}
+          canApprove={allowed(permissions, "journal_entry", "approve")}
+          canReject={allowed(permissions, "journal_entry", "reject")}
+          canPost={allowed(permissions, "journal_entry", "approve")}
         />
       )}
 
@@ -2200,6 +2240,10 @@ export function FinanceAccountingWorkspace({
           canCreate={allowed(permissions, "journal_entry", "create")}
           canEdit={allowed(permissions, "journal_entry", "update")}
           canViewBankAccounts={allowed(permissions, "bank_account", "view")}
+          canSubmit={allowed(permissions, "journal_entry", "submit")}
+          canApprove={allowed(permissions, "journal_entry", "approve")}
+          canReject={allowed(permissions, "journal_entry", "reject")}
+          canPost={allowed(permissions, "journal_entry", "approve")}
         />
       )}
 
@@ -2236,8 +2280,66 @@ export function FinanceAccountingWorkspace({
         <FinancePettyCashFundWorkspace
           canView={allowed(permissions, "petty_cash_fund", "view")}
           canConfigure={allowed(permissions, "petty_cash_fund", "configure")}
-          canViewCustodian={allowed(permissions, "petty_cash_custodian", "view")}
-          canConfigureCustodian={allowed(permissions, "petty_cash_custodian", "configure")}
+          canViewCustodian={allowed(
+            permissions,
+            "petty_cash_custodian",
+            "view",
+          )}
+          canConfigureCustodian={allowed(
+            permissions,
+            "petty_cash_custodian",
+            "configure",
+          )}
+          canViewTransactions={allowed(
+            permissions,
+            "petty_cash_transaction",
+            "view",
+          )}
+          canCreateTransactions={allowed(
+            permissions,
+            "petty_cash_transaction",
+            "create",
+          )}
+          canSubmitTransactions={allowed(
+            permissions,
+            "petty_cash_transaction",
+            "submit",
+          )}
+          canApproveTransactions={allowed(
+            permissions,
+            "petty_cash_transaction",
+            "approve",
+          )}
+          canRejectTransactions={allowed(
+            permissions,
+            "petty_cash_transaction",
+            "reject",
+          )}
+          canPostTransactions={allowed(
+            permissions,
+            "petty_cash_transaction",
+            "release",
+          )}
+          canViewReconciliations={allowed(
+            permissions,
+            "petty_cash_reconciliation",
+            "view",
+          )}
+          canCreateReconciliations={allowed(
+            permissions,
+            "petty_cash_reconciliation",
+            "create",
+          )}
+          canApproveReconciliations={allowed(
+            permissions,
+            "petty_cash_reconciliation",
+            "approve",
+          )}
+          canRejectReconciliations={allowed(
+            permissions,
+            "petty_cash_reconciliation",
+            "reject",
+          )}
         />
       )}
 
@@ -2901,6 +3003,16 @@ export function FinanceAccountingWorkspace({
                           </Button>
                         </div>
                       )}
+                    {period.status === "closed" &&
+                      allowed(permissions, "period", "configure") && (
+                        <Button
+                          disabled={busy}
+                          variant="secondary"
+                          onClick={() => void reopenPeriod(period)}
+                        >
+                          Reopen period
+                        </Button>
+                      )}
                   </div>
                   {editingPeriodId === period.id && (
                     <form
@@ -2976,6 +3088,12 @@ export function FinanceAccountingWorkspace({
             )}
           </Card>
         </div>
+      )}
+
+      {activeSection === "Opening Balances" && !loading && (
+        <FinanceOpeningBalanceWorkspace
+          canCreate={allowed(permissions, "journal_entry", "create")}
+        />
       )}
 
       {activeSection === "Journals" && !loading && (

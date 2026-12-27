@@ -64,6 +64,10 @@ from .models import (
     FinancePaymentVoucherStatus,
     FinancePettyCashCustodianAssignment,
     FinancePettyCashFund,
+    FinancePettyCashReconciliation,
+    FinancePettyCashReconciliationStatus,
+    FinancePettyCashTransaction,
+    FinancePettyCashTransactionStatus,
     FinancePostingMapping,
     FinanceReceiptVoucher,
     FinanceReceiptVoucherStatus,
@@ -99,6 +103,8 @@ from .serializers import (
     FinanceExpenseCategorySerializer,
     FinanceExpenseDecisionRequestSerializer,
     FinanceExpenseDraftSerializer,
+    FinanceOpeningBalanceSerializer,
+    FinanceProcurementApImportSerializer,
     FinanceExpenseEvidencePolicySerializer,
     FinanceExpenseEvidenceSerializer,
     FinanceExpenseEvidenceUploadSerializer,
@@ -109,10 +115,15 @@ from .serializers import (
     FinancePettyCashCustodianAssignRequestSerializer,
     FinancePettyCashCustodianRevokeRequestSerializer,
     FinancePettyCashFundSerializer,
+    FinancePettyCashReconciliationCreateSerializer,
+    FinancePettyCashReconciliationDecisionSerializer,
+    FinancePettyCashReconciliationSerializer,
+    FinancePettyCashTransactionSerializer,
     FinancePostingMappingSerializer,
     FinanceReceiptVoucherSerializer,
     FinanceVoucherInputSerializer,
     FinanceVoucherSerializer,
+    FinanceVoucherSubmitSerializer,
     FinancialPeriodPatchSerializer,
     FinancialPeriodSerializer,
     FiscalYearSerializer,
@@ -130,20 +141,31 @@ from .services import (
     create_contra_voucher_draft,
     create_expense_draft,
     create_finance_voucher,
+    create_petty_cash_reconciliation,
+    create_petty_cash_transaction,
     create_fiscal_year,
     create_journal_entry,
     create_payment_voucher_draft,
     create_receipt_voucher_draft,
     decide_expense,
+    decide_petty_cash_reconciliation,
+    decide_petty_cash_transaction,
     import_bank_statement,
     match_bank_statement_line,
     post_finance_voucher,
+    post_petty_cash_transaction,
     post_journal_entry,
     post_payroll_accounting_batch,
     reconcile_bank_statement_line,
     reject_journal_entry,
     reverse_journal_entry,
+    reopen_financial_period,
     submit_expense,
+    submit_approved_expense_for_payment,
+    submit_opening_balances,
+    import_procurement_ap_handoff,
+    submit_petty_cash_transaction,
+    submit_finance_draft_voucher,
     submit_journal_entry,
     update_contra_voucher_draft,
     update_draft_journal_entry,
@@ -1890,6 +1912,25 @@ class FinanceExpenseRejectionView(FinanceScopedView):
         return api_success(FinanceExpenseDraftSerializer(expense).data, request=request)
 
 
+class FinanceExpensePaymentSubmitView(FinanceScopedView):
+    permission_map = {"POST": [("FR-FIN", "expense_approval", PermissionAction.SUBMIT)]}
+
+    @extend_schema(request=FinanceVoucherSubmitSerializer, responses={200: JournalEntrySerializer}, tags=["Finance"])
+    def post(self, request, expense_id):
+        payload = FinanceVoucherSubmitSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        for field in ("debit_account_id", "credit_account_id"):
+            if not payload.validated_data.get(field):
+                raise ValidationError({field: "Select the expense account and settlement cash/bank account."})
+        entry = submit_approved_expense_for_payment(
+            hospital_id=self.hospital_id(request), expense_id=expense_id,
+            actor=request.user, request=request,
+            debit_account_id=payload.validated_data["debit_account_id"],
+            credit_account_id=payload.validated_data["credit_account_id"],
+        )
+        return api_success(JournalEntrySerializer(entry).data, request=request)
+
+
 class FinanceReceiptVoucherListCreateView(FinanceScopedView):
     permission_map = {
         "GET": [("FR-FIN", "journal_entry", PermissionAction.VIEW)],
@@ -2437,6 +2478,21 @@ class FinancialPeriodDetailView(FinanceScopedView):
                 },
             )
         return api_success(FinancialPeriodSerializer(period).data, request=request)
+
+
+class FinanceOpeningBalanceSubmitView(FinanceScopedView):
+    audit_resource_type = "JournalEntry"
+    permission_map = {"POST": [("FR-FIN", "journal_entry", PermissionAction.CREATE)]}
+
+    @extend_schema(request=FinanceOpeningBalanceSerializer, responses={200: JournalEntrySerializer}, tags=["Finance"])
+    def post(self, request):
+        payload = FinanceOpeningBalanceSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        entry = submit_opening_balances(
+            hospital_id=self.hospital_id(request), actor=request.user,
+            request=request, data=payload.validated_data,
+        )
+        return api_success(JournalEntrySerializer(entry).data, request=request)
 
 
 class JournalEntryListCreateView(FinanceScopedView):
@@ -3525,6 +3581,176 @@ class FinancePettyCashCustodianRevokeView(FinanceScopedView):
         return api_success(FinancePettyCashCustodianAssignmentSerializer(assignment).data, request=request)
 
 
+class FinancePettyCashTransactionListCreateView(FinanceScopedView):
+    permission_map = {
+        "GET": [("FR-FIN", "petty_cash_transaction", PermissionAction.VIEW)],
+        "POST": [("FR-FIN", "petty_cash_transaction", PermissionAction.CREATE)],
+    }
+
+    def get(self, request):
+        qs = FinancePettyCashTransaction.objects.filter(
+            hospital_id=self.hospital_id(request)
+        ).select_related("fund", "debit_account", "credit_account", "journal_entry")
+        fund_id = request.query_params.get("fund_id")
+        status_filter = request.query_params.get("status")
+        if fund_id:
+            qs = qs.filter(fund_id=fund_id)
+        if status_filter:
+            if status_filter not in FinancePettyCashTransactionStatus.values:
+                raise ValidationError({"status": "Unknown petty-cash transaction status."})
+            qs = qs.filter(status=status_filter)
+        search = request.query_params.get("search", "").strip()
+        if search:
+            qs = qs.filter(
+                Q(transaction_number__icontains=search)
+                | Q(payee_or_source__icontains=search)
+                | Q(reference_number__icontains=search)
+            )
+        page = NextCarePageNumberPagination()
+        rows = page.paginate_queryset(qs, request, view=self)
+        return page.get_paginated_response(FinancePettyCashTransactionSerializer(rows, many=True).data)
+
+    @extend_schema(request=FinancePettyCashTransactionSerializer, responses={201: FinancePettyCashTransactionSerializer})
+    def post(self, request):
+        serializer = FinancePettyCashTransactionSerializer(
+            data=request.data, context={"hospital_id": self.hospital_id(request)}
+        )
+        serializer.is_valid(raise_exception=True)
+        row = create_petty_cash_transaction(
+            hospital_id=self.hospital_id(request), actor=request.user,
+            request=request, data=serializer.validated_data,
+        )
+        return api_success(FinancePettyCashTransactionSerializer(row).data, request=request, status=status.HTTP_201_CREATED)
+
+
+class FinancePettyCashTransactionDetailView(FinanceScopedView):
+    permission_map = {
+        "GET": [("FR-FIN", "petty_cash_transaction", PermissionAction.VIEW)],
+        "PATCH": [("FR-FIN", "petty_cash_transaction", PermissionAction.UPDATE)],
+    }
+
+    def get_object(self, request, transaction_id):
+        row = FinancePettyCashTransaction.objects.select_related(
+            "fund", "debit_account", "credit_account", "journal_entry"
+        ).filter(id=transaction_id, hospital_id=self.hospital_id(request)).first()
+        if row is None:
+            raise NotFound("Petty-cash transaction was not found.")
+        return row
+
+    def get(self, request, transaction_id):
+        return api_success(FinancePettyCashTransactionSerializer(self.get_object(request, transaction_id)).data, request=request)
+
+    def patch(self, request, transaction_id):
+        row = self.get_object(request, transaction_id)
+        if row.status != FinancePettyCashTransactionStatus.DRAFT:
+            raise ValidationError({"status": "Only draft transactions can be edited."})
+        serializer = FinancePettyCashTransactionSerializer(
+            row, data=request.data, partial=True,
+            context={"hospital_id": self.hospital_id(request)},
+        )
+        serializer.is_valid(raise_exception=True)
+        before = {"transaction_number": row.transaction_number, "amount": str(row.amount), "status": row.status}
+        updated = serializer.save(updated_by_id=request.user.id)
+        record_audit_event(
+            request=request, actor_user=request.user, action="finance.petty_cash_transaction.updated",
+            module_code="FR-FIN", resource_type="FinancePettyCashTransaction", resource_id=updated.id,
+            before_snapshot=before,
+            after_snapshot={"transaction_number": updated.transaction_number, "amount": str(updated.amount), "status": updated.status},
+        )
+        return api_success(FinancePettyCashTransactionSerializer(updated).data, request=request)
+
+
+class FinancePettyCashTransactionActionView(FinanceScopedView):
+    permission_map = {"POST": []}
+
+    def post(self, request, transaction_id, action):
+        permission_action = {
+            "submit": PermissionAction.SUBMIT,
+            "approve": PermissionAction.APPROVE,
+            "reject": PermissionAction.REJECT,
+            "post": PermissionAction.RELEASE,
+        }.get(action)
+        if permission_action is None:
+            raise NotFound("Petty-cash action was not found.")
+        from apps.iam.permissions import check_portal_permission
+
+        check_portal_permission(
+            request,
+            required_permissions=[("FR-FIN", "petty_cash_transaction", permission_action)],
+            allowed_workspaces=["finance"], audit_module_code="FR-FIN",
+            audit_resource_type="FinancePettyCashTransaction",
+        )
+        hospital_id = self.hospital_id(request)
+        if action == "submit":
+            row = submit_petty_cash_transaction(hospital_id=hospital_id, transaction_id=transaction_id, actor=request.user, request=request)
+        elif action in ("approve", "reject"):
+            payload = FinancePettyCashReconciliationDecisionSerializer(data=request.data)
+            payload.is_valid(raise_exception=True)
+            if payload.validated_data["decision"] != action:
+                raise ValidationError({"decision": "Decision must match the requested action."})
+            row = decide_petty_cash_transaction(
+                hospital_id=hospital_id, transaction_id=transaction_id, actor=request.user,
+                request=request, decision=action, reason=payload.validated_data.get("reason", ""),
+            )
+        else:
+            row = post_petty_cash_transaction(hospital_id=hospital_id, transaction_id=transaction_id, actor=request.user, request=request)
+        return api_success(FinancePettyCashTransactionSerializer(row).data, request=request)
+
+
+class FinancePettyCashReconciliationListCreateView(FinanceScopedView):
+    permission_map = {
+        "GET": [("FR-FIN", "petty_cash_reconciliation", PermissionAction.VIEW)],
+        "POST": [("FR-FIN", "petty_cash_reconciliation", PermissionAction.CREATE)],
+    }
+
+    def get(self, request):
+        qs = FinancePettyCashReconciliation.objects.filter(
+            hospital_id=self.hospital_id(request)
+        ).select_related("fund")
+        fund_id = request.query_params.get("fund_id")
+        if fund_id:
+            qs = qs.filter(fund_id=fund_id)
+        page = NextCarePageNumberPagination()
+        rows = page.paginate_queryset(qs, request, view=self)
+        return page.get_paginated_response(FinancePettyCashReconciliationSerializer(rows, many=True).data)
+
+    @extend_schema(request=FinancePettyCashReconciliationCreateSerializer, responses={201: FinancePettyCashReconciliationSerializer})
+    def post(self, request):
+        payload = FinancePettyCashReconciliationCreateSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        row = create_petty_cash_reconciliation(
+            hospital_id=self.hospital_id(request), fund_id=payload.validated_data.pop("fund_id"),
+            actor=request.user, request=request, **payload.validated_data,
+        )
+        return api_success(FinancePettyCashReconciliationSerializer(row).data, request=request, status=status.HTTP_201_CREATED)
+
+
+class FinancePettyCashReconciliationDetailView(FinanceScopedView):
+    permission_map = {"POST": []}
+
+    def post(self, request, reconciliation_id, action):
+        if action not in ("approve", "reject"):
+            raise NotFound("Petty-cash reconciliation action was not found.")
+        from apps.iam.permissions import check_portal_permission
+
+        check_portal_permission(
+            request,
+            required_permissions=[("FR-FIN", "petty_cash_reconciliation", PermissionAction.APPROVE if action == "approve" else PermissionAction.REJECT)],
+            allowed_workspaces=["finance"], audit_module_code="FR-FIN",
+            audit_resource_type="FinancePettyCashReconciliation",
+        )
+        payload = FinancePettyCashReconciliationDecisionSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        if payload.validated_data["decision"] != action:
+            raise ValidationError({"decision": "Decision must match the requested action."})
+        row = decide_petty_cash_reconciliation(
+            hospital_id=self.hospital_id(request), reconciliation_id=reconciliation_id,
+            actor=request.user, request=request, decision=action,
+            reason=payload.validated_data.get("reason", ""),
+        )
+        return api_success(FinancePettyCashReconciliationSerializer(row).data, request=request)
+
+
 class FinanceCostCentreListCreateView(FinanceScopedView):
     audit_resource_type = "FinanceCostCentre"
     permission_map = {
@@ -4046,6 +4272,22 @@ class FinancialPeriodCloseView(FinanceScopedView):
         )
         return api_success(FinancialPeriodSerializer(period).data, request=request)
 
+
+class FinancialPeriodReopenView(FinanceScopedView):
+    audit_resource_type = "FinancialPeriod"
+    permission_map = {"POST": [("FR-FIN", "period", PermissionAction.CONFIGURE)]}
+
+    @extend_schema(request={"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}, responses={200: FinancialPeriodSerializer})
+    def post(self, request, period_id):
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason or len(reason) > 1000:
+            raise ValidationError({"reason": "Provide a reason of 1 to 1000 characters."})
+        period = reopen_financial_period(
+            hospital_id=self.hospital_id(request), period_id=period_id,
+            actor=request.user, request=request, reason=reason,
+        )
+        return api_success(FinancialPeriodSerializer(period).data, request=request)
+
 class FinanceVoucherListCreateView(FinanceScopedView):
     audit_resource_type = "FinanceVoucher"
     permission_map = {
@@ -4118,6 +4360,70 @@ class FinanceVoucherPostView(FinanceScopedView):
         return api_success(FinanceVoucherSerializer(voucher).data, request=request)
 
 
+class FinanceDraftVoucherActionView(FinanceScopedView):
+    """Route receipt/payment/contra drafts through the journal maker-checker lifecycle."""
+
+    permission_map = {"POST": []}
+
+    def post(self, request, voucher_type, voucher_id, action):
+        if voucher_type not in {"receipt", "payment", "contra"} or action not in {"submit", "approve", "reject", "post"}:
+            raise NotFound("Finance voucher action was not found.")
+        action_permission = {
+            "submit": PermissionAction.SUBMIT,
+            "approve": PermissionAction.APPROVE,
+            "reject": PermissionAction.REJECT,
+            "post": PermissionAction.APPROVE,
+        }[action]
+        from apps.iam.permissions import check_portal_permission
+
+        check_portal_permission(
+            request,
+            required_permissions=[("FR-FIN", "journal_entry", action_permission)],
+            allowed_workspaces=["finance"], audit_module_code="FR-FIN",
+            audit_resource_type=f"Finance{voucher_type.title()}Voucher",
+        )
+        hospital_id = self.hospital_id(request)
+        source_reference = f"{voucher_type}:{voucher_id}"
+        if action == "submit":
+            payload = FinanceVoucherSubmitSerializer(data=request.data)
+            payload.is_valid(raise_exception=True)
+            if voucher_type != "contra" and not {
+                "debit_account_id", "credit_account_id"
+            }.issubset(payload.validated_data):
+                raise ValidationError({"accounts": "Select debit and credit accounts before submitting this voucher."})
+            entry = submit_finance_draft_voucher(
+                hospital_id=hospital_id, voucher_type=voucher_type,
+                voucher_id=voucher_id, actor=request.user, request=request,
+                **payload.validated_data,
+            )
+        else:
+            entry = JournalEntry.objects.filter(
+                hospital_id=hospital_id, source_system="FR-FIN-VOUCHER",
+                source_reference=source_reference,
+            ).first()
+            if entry is None:
+                raise NotFound("Voucher must be submitted before review or posting.")
+            if action == "approve":
+                entry = approve_journal_entry(
+                    hospital_id=hospital_id, entry_id=entry.id,
+                    actor=request.user, request=request,
+                )
+            elif action == "reject":
+                payload = JournalRejectionSerializer(data=request.data)
+                payload.is_valid(raise_exception=True)
+                entry = reject_journal_entry(
+                    hospital_id=hospital_id, entry_id=entry.id,
+                    actor=request.user, reason=payload.validated_data["reason"],
+                    request=request,
+                )
+            else:
+                entry = post_journal_entry(
+                    hospital_id=hospital_id, entry_id=entry.id,
+                    actor=request.user, request=request,
+                )
+        return api_success(JournalEntrySerializer(entry).data, request=request)
+
+
 class FinanceSubledgerView(FinanceScopedView):
     """Finance-owned AR/AP API. Source modules remain read-only dependencies."""
 
@@ -4136,6 +4442,8 @@ class FinanceSubledgerView(FinanceScopedView):
                 return [("FR-FIN", "supplier_invoice", PermissionAction.VIEW)]
             if resource.startswith("ap/invoices/") or resource == "ap/invoices":
                 return [("FR-FIN", "ap_invoice", PermissionAction.VIEW)]
+            if resource == "ap/procurement-handoffs":
+                return [("FR-FIN", "ap_invoice", PermissionAction.VIEW)]
             if resource.startswith(("ar/", "ap/", "reports")):
                 return [("FR-FIN", "report", PermissionAction.VIEW)]
         if method == "POST":
@@ -4144,6 +4452,8 @@ class FinanceSubledgerView(FinanceScopedView):
             if resource == "ar/invoices":
                 return [("FR-FIN", "ar_invoice", PermissionAction.CREATE)]
             if resource == "ap/invoices":
+                return [("FR-FIN", "ap_invoice", PermissionAction.CREATE)]
+            if resource == "ap/import-procurement":
                 return [("FR-FIN", "ap_invoice", PermissionAction.CREATE)]
             if resource == "ar/approve":
                 return [("FR-FIN", "ar_invoice", PermissionAction.APPROVE)]
@@ -4187,6 +4497,39 @@ class FinanceSubledgerView(FinanceScopedView):
     def get(self, request, resource):
         self._check_route_permission(request, resource)
         hid = self.hospital_id(request)
+        if resource == "ap/procurement-handoffs":
+            from apps.procurement.models import AccountsPayableHandoff, ApHandoffStatus
+
+            pending = AccountsPayableHandoff.objects.filter(
+                status=ApHandoffStatus.PENDING_FINANCE_INTEGRATION,
+            ).filter(Q(hospital_id=hid) | Q(hospital__isnull=True)).select_related(
+                "supplier", "supplier_invoice"
+            ).order_by("created_at", "id")
+            imported_handoffs = set(
+                PayableInvoice.objects.filter(
+                    hospital_id=hid, source_system="FR-PRO"
+                ).values_list("source_reference", flat=True)
+            )
+            return api_success(
+                [
+                    {
+                        "handoff_id": str(item.id),
+                        "handoff_number": item.handoff_number,
+                        "supplier_id": str(item.supplier_id),
+                        "supplier": item.supplier.name,
+                        "payment_terms_days": item.supplier.payment_terms_days,
+                        "invoice_number": item.supplier_invoice.invoice_number,
+                        "invoice_date": item.supplier_invoice.invoice_date.isoformat(),
+                        "gross_invoice_amount": str(item.gross_invoice_amount),
+                        "return_credit_amount": str(item.return_credit_amount),
+                        "net_payable_amount": str(item.net_payable_amount),
+                        "match_status": item.supplier_invoice.match_status,
+                    }
+                    for item in pending
+                    if str(item.id) not in imported_handoffs
+                ],
+                request=request,
+            )
         if resource.startswith(("ar/invoices/", "ap/invoices/")):
             side = "receivable" if resource.startswith("ar/") else "payable"
             model = ReceivableInvoice if side == "receivable" else PayableInvoice
@@ -5091,10 +5434,24 @@ class FinanceSubledgerView(FinanceScopedView):
                 request=request,
                 status=status.HTTP_201_CREATED,
             )
+        if resource == "ap/import-procurement":
+            payload = FinanceProcurementApImportSerializer(data=data)
+            payload.is_valid(raise_exception=True)
+            payable = import_procurement_ap_handoff(
+                hospital_id=hid, actor=request.user, request=request,
+                handoff_id=payload.validated_data["handoff_id"],
+                due_date=payload.validated_data.get("due_date"),
+            )
+            return api_success(
+                self._invoice_data(payable, "payable"), request=request,
+                status=status.HTTP_201_CREATED,
+            )
         if resource == "ap/invoices":
             input_serializer = SubledgerInvoiceInputSerializer(data=data)
             input_serializer.is_valid(raise_exception=True)
             data = input_serializer.validated_data
+            if data.get("source_system") == "FR-PRO":
+                raise ValidationError({"source_system": "FR-PRO source references can only be created through the verified Procurement handoff import."})
             supplier = (
                 Supplier.objects.filter(id=data["party_id"], is_active=True)
                 .filter(Q(hospital_id=hid) | Q(hospital__isnull=True))
@@ -5381,6 +5738,18 @@ class FinanceSubledgerView(FinanceScopedView):
             )
             obj.status = SubledgerStatus.POSTED
             obj.save(update_fields=["journal_entry", "status", "updated_at"])
+            if side == "payable" and obj.source_system == "FR-PRO":
+                from apps.procurement.contracts import acknowledge_ap_posting_contract
+
+                try:
+                    handoff_id = UUID(obj.source_reference)
+                except (TypeError, ValueError) as exc:
+                    raise ValidationError({"source_reference": "Procurement AP source reference must be its handoff UUID."}) from exc
+                acknowledge_ap_posting_contract(
+                    handoff_id=handoff_id,
+                    finance_reference=obj.journal_entry.entry_number,
+                    actor_user_id=request.user.id,
+                )
             record_audit_event(
                 request=request,
                 actor_user=request.user,

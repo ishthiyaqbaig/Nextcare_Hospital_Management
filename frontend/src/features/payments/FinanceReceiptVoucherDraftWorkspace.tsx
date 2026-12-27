@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api/client";
+import { FinanceDraftVoucherWorkflow } from "./FinanceDraftVoucherWorkflow";
 
 type ReceiptVoucherDraft = {
   id: string;
@@ -20,6 +21,8 @@ type ReceiptVoucherDraft = {
   narration: string;
   status: "draft";
   journal_entry: string | null;
+  workflow_status?: string;
+  workflow_journal_id: string | null;
   created_by_id: string | null;
   created_at: string;
   updated_at: string;
@@ -48,8 +51,12 @@ function query(values: Record<string, string>) {
   return encoded ? `?${encoded}` : "";
 }
 
-function statusLabel(status: string) {
-  return status
+function workflowStatus(voucher: ReceiptVoucherDraft) {
+  return voucher.workflow_status ?? voucher.status ?? "draft";
+}
+
+function statusLabel(status?: string) {
+  return (status ?? "draft")
     .replaceAll("_", " ")
     .replace(/^./, (value) => value.toUpperCase());
 }
@@ -58,10 +65,18 @@ export function FinanceReceiptVoucherDraftWorkspace({
   canView,
   canCreate,
   canEdit,
+  canSubmit = false,
+  canApprove = false,
+  canReject = false,
+  canPost = false,
 }: {
   canView: boolean;
   canCreate: boolean;
   canEdit: boolean;
+  canSubmit?: boolean;
+  canApprove?: boolean;
+  canReject?: boolean;
+  canPost?: boolean;
 }) {
   const [vouchers, setVouchers] = useState<ReceiptVoucherDraft[]>([]);
   const [selected, setSelected] = useState<ReceiptVoucherDraft | null>(null);
@@ -381,7 +396,9 @@ export function FinanceReceiptVoucherDraftWorkspace({
                       <td className="p-2">{voucher.received_on}</td>
                       <td className="p-2">{voucher.amount}</td>
                       <td className="p-2">{voucher.payment_mode}</td>
-                      <td className="p-2">{statusLabel(voucher.status)}</td>
+                      <td className="p-2">
+                        {statusLabel(workflowStatus(voucher))}
+                      </td>
                       <td className="p-2">
                         <Button
                           type="button"
@@ -433,9 +450,24 @@ export function FinanceReceiptVoucherDraftWorkspace({
               <p className="text-sm">{selected.narration || "No narration"}</p>
               <p className="text-sm">
                 Journal:{" "}
-                {selected.journal_entry ?? "Not created; no ledger effect"}
+                {selected.workflow_journal_id ??
+                  "Not submitted; no ledger effect"}
               </p>
-              {canEdit && selected.status === "draft" && (
+              <FinanceDraftVoucherWorkflow
+                voucherType="receipt"
+                voucherId={selected.id}
+                workflowStatus={workflowStatus(selected)}
+                workflowJournalId={selected.workflow_journal_id ?? null}
+                canSubmit={canSubmit}
+                canApprove={canApprove}
+                canReject={canReject}
+                canPost={canPost}
+                onChanged={async () => {
+                  await load();
+                  await openDetails(selected.id);
+                }}
+              />
+              {canEdit && workflowStatus(selected) === "draft" && (
                 <Button type="button" onClick={() => setEditing(true)}>
                   Edit draft
                 </Button>

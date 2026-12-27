@@ -34,6 +34,18 @@ type InvoiceLineDraft = {
   quantity: string;
   unit_price: string;
 };
+type ProcurementHandoff = {
+  handoff_id: string;
+  handoff_number: string;
+  supplier: string;
+  payment_terms_days: number | null;
+  invoice_number: string;
+  invoice_date: string;
+  gross_invoice_amount: string;
+  return_credit_amount: string;
+  net_payable_amount: string;
+  match_status: string;
+};
 
 export function FinanceSubledgerPanel({
   side,
@@ -42,6 +54,9 @@ export function FinanceSubledgerPanel({
   canReport,
 }: Props) {
   const [rows, setRows] = useState<Row[]>([]);
+  const [procurementHandoffs, setProcurementHandoffs] = useState<
+    ProcurementHandoff[]
+  >([]);
   const [parties, setParties] = useState<Party[]>([]);
   const [invoicePage, setInvoicePage] = useState(1);
   const [invoicePages, setInvoicePages] = useState(1);
@@ -119,17 +134,23 @@ export function FinanceSubledgerPanel({
         if (invoiceParty) invoiceParams.set("party_id", invoiceParty);
         if (invoiceFrom) invoiceParams.set("from_date", invoiceFrom);
         if (invoiceTo) invoiceParams.set("to_date", invoiceTo);
-        const [invoiceResult, partyResult, reportResult] = await Promise.all([
-          apiRequest<Row[]>(
-            `/finance/subledger/${invoicePath}/?${invoiceParams}`,
-          ),
-          apiRequest<Party[]>(
-            `/finance/subledger/${side === "ar" ? "ar/accounts" : "ap/suppliers"}/`,
-          ),
-          apiRequest<typeof reports>(
-            `/finance/subledger/reports/?side=${side === "ar" ? "receivable" : "payable"}`,
-          ),
-        ]);
+        const [invoiceResult, partyResult, reportResult, handoffResult] =
+          await Promise.all([
+            apiRequest<Row[]>(
+              `/finance/subledger/${invoicePath}/?${invoiceParams}`,
+            ),
+            apiRequest<Party[]>(
+              `/finance/subledger/${side === "ar" ? "ar/accounts" : "ap/suppliers"}/`,
+            ),
+            apiRequest<typeof reports>(
+              `/finance/subledger/reports/?side=${side === "ar" ? "receivable" : "payable"}`,
+            ),
+            side === "ap"
+              ? apiRequest<ProcurementHandoff[]>(
+                  "/finance/subledger/ap/procurement-handoffs/",
+                )
+              : Promise.resolve({ data: [] as ProcurementHandoff[] }),
+          ]);
         setRows(invoiceResult.data);
         setInvoicePage(Number(invoiceResult.meta.pagination?.page ?? 1));
         setInvoicePages(
@@ -137,6 +158,7 @@ export function FinanceSubledgerPanel({
         );
         setParties(partyResult.data);
         setReports(reportResult.data);
+        setProcurementHandoffs(handoffResult.data);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load subledger.");
       }
@@ -162,6 +184,40 @@ export function FinanceSubledgerPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Finance operation failed.");
       return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importProcurementHandoff(handoff: ProcurementHandoff) {
+    const dueDate =
+      handoff.payment_terms_days === null
+        ? window.prompt(
+            `Supplier payment terms are unset. Enter the approved due date for ${handoff.invoice_number} (YYYY-MM-DD):`,
+          )
+        : null;
+    if (handoff.payment_terms_days === null && !dueDate?.trim()) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await apiRequest("/finance/subledger/ap/import-procurement/", {
+        method: "POST",
+        body: JSON.stringify({
+          handoff_id: handoff.handoff_id,
+          ...(dueDate ? { due_date: dueDate.trim() } : {}),
+        }),
+      });
+      await refresh();
+      setSuccess(
+        `Procurement handoff ${handoff.handoff_number} imported as a Finance AP draft. It still requires Finance approval and posting.`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Procurement AP import failed.",
+      );
     } finally {
       setBusy(false);
     }
@@ -251,6 +307,42 @@ export function FinanceSubledgerPanel({
           labelled manual_demo; receipt and payment allocations require an
           existing posted Finance voucher.
         </p>
+        {side === "ap" && canCreate && procurementHandoffs.length > 0 && (
+          <div className="space-y-2 rounded border p-3">
+            <h3 className="font-medium">Verified Procurement handoffs</h3>
+            {procurementHandoffs.map((handoff) => (
+              <div
+                key={handoff.handoff_id}
+                className="flex flex-wrap items-center justify-between gap-3 border-t py-2 text-sm"
+              >
+                <div>
+                  <strong>
+                    {handoff.handoff_number} · {handoff.supplier}
+                  </strong>
+                  <p>
+                    Invoice {handoff.invoice_number} dated{" "}
+                    {handoff.invoice_date} · gross ₹
+                    {handoff.gross_invoice_amount} · return credits ₹
+                    {handoff.return_credit_amount} · net payable ₹
+                    {handoff.net_payable_amount}
+                  </p>
+                  <p className="text-muted">
+                    {handoff.payment_terms_days === null
+                      ? "Due date required"
+                      : `${handoff.payment_terms_days} day supplier terms`}{" "}
+                    · {handoff.match_status}
+                  </p>
+                </div>
+                <Button
+                  disabled={busy || handoff.match_status !== "exact_match"}
+                  onClick={() => void importProcurementHandoff(handoff)}
+                >
+                  Import AP draft
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-sm text-red-700">
             {error}

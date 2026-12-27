@@ -3328,13 +3328,15 @@ def test_receipt_voucher_draft_is_idempotent_audited_and_listable(ledger):
     assert detail.status_code == 200
     assert detail.data["data"]["journal_entry"] is None
     assert len(detail.data["data"]["audit_history"]) == 1
+    # The action route exists, but this user lacks the maker-checker approve
+    # grant required to post it. Keep the assertion focused on authorization.
     assert (
         client.post(
             f"/api/v1/finance/receipt-vouchers/{voucher_id}/post/",
             {},
             format="json",
         ).status_code
-        == 404
+        == 403
     )
 
     updated = client.patch(
@@ -4558,8 +4560,10 @@ def test_petty_cash_account_cost_centre_and_custodian_lifecycle_is_scoped(ledger
     )
     assert created.status_code == 201
     fund_id = created.data["data"]["id"]
-    assert created.data["data"]["cash_account"] == str(ledger.cash.id)
-    assert created.data["data"]["cost_centre"] == str(centre.id)
+    # DRF's unrendered Response.data can retain UUID objects; the HTTP JSON
+    # renderer serializes these as strings.
+    assert str(created.data["data"]["cash_account"]) == str(ledger.cash.id)
+    assert str(created.data["data"]["cost_centre"]) == str(centre.id)
 
     assigned = client.post(
         f"/api/v1/finance/petty-cash-funds/{fund_id}/custodians/",

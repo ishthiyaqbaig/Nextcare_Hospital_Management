@@ -31,6 +31,8 @@ type ExpenseDraft = {
   created_at: string;
   updated_by_id: string | null;
   updated_at: string;
+  accounting_journal_id?: string | null;
+  payment_status?: string;
   audit_history?: Array<{
     id: string;
     event_time: string;
@@ -74,6 +76,14 @@ type ExpenseCostCentre = {
   department: string | null;
   department_name: string | null;
   is_active: boolean;
+};
+type ExpenseAccount = {
+  id: string;
+  code: string;
+  name: string;
+  account_type: string;
+  is_active: boolean;
+  is_postable: boolean;
 };
 type EvidencePolicy = {
   id: string;
@@ -188,6 +198,7 @@ export function FinanceExpenseDraftWorkspace({
   const [approvalLoading, setApprovalLoading] = useState(false);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [costCentres, setCostCentres] = useState<ExpenseCostCentre[]>([]);
+  const [accounts, setAccounts] = useState<ExpenseAccount[]>([]);
   const [evidencePolicies, setEvidencePolicies] = useState<EvidencePolicy[]>(
     [],
   );
@@ -196,6 +207,8 @@ export function FinanceExpenseDraftWorkspace({
   const [categoryId, setCategoryId] = useState("");
   const [subcategoryId, setSubcategoryId] = useState("");
   const [costCentreId, setCostCentreId] = useState("");
+  const [expenseAccountId, setExpenseAccountId] = useState("");
+  const [settlementAccountId, setSettlementAccountId] = useState("");
   const [settlementMethod, setSettlementMethod] = useState("");
   const [expenseType, setExpenseType] = useState("");
   const [evidence, setEvidence] = useState<ExpenseEvidence[]>([]);
@@ -285,6 +298,30 @@ export function FinanceExpenseDraftWorkspace({
       active = false;
     };
   }, [canViewCostCentres]);
+
+  useEffect(() => {
+    if (!canSubmit) return;
+    let active = true;
+    void apiRequest<ExpenseAccount[] | { results: ExpenseAccount[] }>(
+      "/finance/accounts/?is_active=true&page_size=500",
+    )
+      .then((response) => {
+        const resultRows = Array.isArray(response.data)
+          ? response.data
+          : response.data.results;
+        if (active)
+          setAccounts(resultRows.filter((a) => a.is_active && a.is_postable));
+      })
+      .catch(() => {
+        if (active)
+          setError(
+            "Finance accounts could not be loaded for expense settlement.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [canSubmit]);
 
   useEffect(() => {
     if (!canViewEvidencePolicy || !activeCategoryId) {
@@ -562,6 +599,43 @@ export function FinanceExpenseDraftWorkspace({
       );
     } finally {
       submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function submitPaymentJournal() {
+    if (!selected || !expenseAccountId || !settlementAccountId) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiRequest<{ id: string; status: string }>(
+        `/finance/expenses/${selected.id}/payment/`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            debit_account_id: expenseAccountId,
+            credit_account_id: settlementAccountId,
+          }),
+        },
+      );
+      setSelected({
+        ...selected,
+        accounting_journal_id: response.data.id,
+        payment_status: "approval_pending",
+      });
+      setNotice(
+        "Expense payment journal submitted for independent approval. It is not paid until journal posting completes.",
+      );
+      await load();
+    } catch (requestError) {
+      setError(
+        errorMessage(
+          requestError,
+          "Expense payment journal could not be submitted.",
+        ),
+      );
+    } finally {
       setBusy(false);
     }
   }
@@ -1195,10 +1269,88 @@ export function FinanceExpenseDraftWorkspace({
             <div className="text-sm">
               <p>
                 Approval is separate from payout and accounting posting. This
-                expense is not marked as paid.
+                expense is marked paid only after its payment journal posts.
               </p>
+              {selected.payment_status && (
+                <p>
+                  Accounting settlement: {selected.payment_status}
+                  {selected.accounting_journal_id
+                    ? ` · journal ${selected.accounting_journal_id}`
+                    : ""}
+                </p>
+              )}
             </div>
           )}
+          {selected.status === "approved" &&
+            !selected.accounting_journal_id &&
+            canSubmit && (
+              <form
+                className="grid gap-2 border-t pt-3 md:grid-cols-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submitPaymentJournal();
+                }}
+              >
+                <label className="text-sm">
+                  Expense debit account
+                  <select
+                    className="mt-1 w-full rounded border p-2"
+                    value={expenseAccountId}
+                    onChange={(event) =>
+                      setExpenseAccountId(event.target.value)
+                    }
+                    required
+                  >
+                    <option value="">Select expense account</option>
+                    {accounts
+                      .filter((account) => account.account_type === "expense")
+                      .map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.code} · {account.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="text-sm">
+                  Cash/bank settlement credit account
+                  <select
+                    className="mt-1 w-full rounded border p-2"
+                    value={settlementAccountId}
+                    onChange={(event) =>
+                      setSettlementAccountId(event.target.value)
+                    }
+                    required
+                  >
+                    <option value="">Select cash/bank account</option>
+                    {accounts
+                      .filter((account) => account.account_type === "asset")
+                      .map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.code} · {account.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <div className="self-end">
+                  <Button
+                    type="submit"
+                    disabled={
+                      busy ||
+                      !expenseAccountId ||
+                      !settlementAccountId ||
+                      expenseAccountId === settlementAccountId
+                    }
+                  >
+                    Submit payment journal
+                  </Button>
+                </div>
+                <p className="text-sm text-muted md:col-span-3">
+                  Submitting creates a maker-checker journal. This records
+                  accounting settlement after approval and posting; it does not
+                  initiate a bank transfer.
+                </p>
+              </form>
+            )}
           {canViewApprovals &&
             approvalRows.some((item) => item.id === selected.id) &&
             (selected.status === "submitted" ||

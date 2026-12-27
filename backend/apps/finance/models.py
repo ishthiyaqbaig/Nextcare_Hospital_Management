@@ -1407,6 +1407,151 @@ class FinancePettyCashFund(DecoupledAuditableModel):
             "Petty cash fund history cannot be deleted; deactivate it instead."
         )
 
+
+class FinancePettyCashTransactionType(models.TextChoices):
+    FUNDING = "funding", "Fund issue"
+    EXPENSE = "expense", "Petty cash expense"
+    REPLENISHMENT = "replenishment", "Replenishment"
+    RETURN = "return", "Cash return"
+
+
+class FinancePettyCashTransactionStatus(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    SUBMITTED = "submitted", "Submitted"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+    POSTED = "posted", "Posted"
+
+
+class FinancePettyCashTransaction(DecoupledAuditableModel):
+    """Append-preserving, approved and journal-backed petty-cash movement."""
+
+    hospital = models.ForeignKey(
+        HospitalProfile, on_delete=models.PROTECT, related_name="petty_cash_transactions"
+    )
+    fund = models.ForeignKey(
+        FinancePettyCashFund, on_delete=models.PROTECT, related_name="transactions"
+    )
+    transaction_number = models.CharField(max_length=80)
+    transaction_type = models.CharField(
+        max_length=20, choices=FinancePettyCashTransactionType.choices
+    )
+    transaction_date = models.DateField()
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    payee_or_source = models.CharField(max_length=200)
+    purpose = models.CharField(max_length=500)
+    reference_number = models.CharField(max_length=120, blank=True, default="")
+    debit_account = models.ForeignKey(
+        FinanceAccount, on_delete=models.PROTECT, related_name="petty_cash_debit_transactions"
+    )
+    credit_account = models.ForeignKey(
+        FinanceAccount, on_delete=models.PROTECT, related_name="petty_cash_credit_transactions"
+    )
+    status = models.CharField(
+        max_length=16,
+        choices=FinancePettyCashTransactionStatus.choices,
+        default=FinancePettyCashTransactionStatus.DRAFT,
+    )
+    submitted_by_id = models.UUIDField(null=True, blank=True, db_index=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    approved_by_id = models.UUIDField(null=True, blank=True, db_index=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    rejected_by_id = models.UUIDField(null=True, blank=True, db_index=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    journal_entry = models.OneToOneField(
+        JournalEntry, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="petty_cash_transaction",
+    )
+    posted_by_id = models.UUIDField(null=True, blank=True, db_index=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "fin_petty_cash_transactions"
+        ordering = ["-transaction_date", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["hospital", "transaction_number"],
+                name="uq_fin_petty_tx_hospital_number",
+            ),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="ck_fin_petty_tx_amount"),
+            models.CheckConstraint(
+                condition=models.Q(status__in=FinancePettyCashTransactionStatus.values),
+                name="ck_fin_petty_tx_status",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(debit_account=models.F("credit_account")),
+                name="ck_fin_petty_tx_accounts_distinct",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["hospital", "fund", "transaction_date"], name="idx_fin_petty_tx_date"),
+            models.Index(fields=["hospital", "status", "transaction_date"], name="idx_fin_petty_tx_status"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            previous = type(self).objects.filter(pk=self.pk).values("status").first()
+            if previous and previous["status"] == FinancePettyCashTransactionStatus.POSTED:
+                raise PermissionError("Posted petty-cash transactions are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Petty-cash transaction history cannot be deleted.")
+
+
+class FinancePettyCashReconciliationStatus(models.TextChoices):
+    SUBMITTED = "submitted", "Submitted"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+
+
+class FinancePettyCashReconciliation(DecoupledAuditableModel):
+    """A physical cash count and immutable expected-balance snapshot."""
+
+    hospital = models.ForeignKey(
+        HospitalProfile, on_delete=models.PROTECT, related_name="petty_cash_reconciliations"
+    )
+    fund = models.ForeignKey(
+        FinancePettyCashFund, on_delete=models.PROTECT, related_name="reconciliations"
+    )
+    count_date = models.DateField()
+    expected_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    counted_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    variance_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    notes = models.CharField(max_length=1000, blank=True, default="")
+    status = models.CharField(
+        max_length=16, choices=FinancePettyCashReconciliationStatus.choices,
+        default=FinancePettyCashReconciliationStatus.SUBMITTED,
+    )
+    submitted_by_id = models.UUIDField(db_index=True)
+    submitted_at = models.DateTimeField()
+    reviewed_by_id = models.UUIDField(null=True, blank=True, db_index=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        db_table = "fin_petty_cash_reconciliations"
+        ordering = ["-count_date", "-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(expected_amount__gte=0), name="ck_fin_petty_rec_expected"),
+            models.CheckConstraint(condition=models.Q(counted_amount__gte=0), name="ck_fin_petty_rec_counted"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            previous = type(self).objects.filter(pk=self.pk).values(
+                "hospital_id", "fund_id", "count_date", "expected_amount",
+                "counted_amount", "variance_amount", "notes", "submitted_by_id",
+                "submitted_at",
+            ).first()
+            if previous and any(previous[field] != getattr(self, field) for field in previous):
+                raise PermissionError("Petty-cash reconciliation count snapshots are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Petty-cash reconciliation history cannot be deleted.")
+
 class FinanceVoucherType(models.TextChoices):
     RECEIPT = "receipt", "Receipt"
     PAYMENT = "payment", "Payment"
