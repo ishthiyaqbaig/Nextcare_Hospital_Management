@@ -2994,6 +2994,24 @@ def get_quality_indicators(request) -> dict[str, Any]:
 
     now = timezone.now()
     today_ist = now.astimezone(IST_ZONE).date()
+    outstanding_incidents = QualityIncident.objects.filter(hospital=actor.hospital)
+    if dept_filter_id is not None:
+        outstanding_incidents = outstanding_incidents.filter(department_id=dept_filter_id)
+    activity_qs = QualityStatusHistory.objects.filter(hospital=actor.hospital)
+    if dept_filter_id is not None:
+        activity_qs = activity_qs.filter(
+            Q(entity_type="QualityIncident", entity_id__in=inc_qs.values("id"))
+            | Q(entity_type="QualityGrievance", entity_id__in=grv_qs.values("id"))
+            | Q(entity_type="InfectionControlRecord", entity_id__in=inf_qs.values("id"))
+            | Q(entity_type="QualityCapaAction", entity_id__in=capa_ageing_qs.values("id"))
+        )
+    else:
+        activity_qs = activity_qs.filter(
+            Q(entity_type="QualityIncident", entity_id__in=QualityIncident.objects.filter(hospital=actor.hospital).values("id"))
+            | Q(entity_type="QualityGrievance", entity_id__in=QualityGrievance.objects.filter(hospital=actor.hospital).values("id"))
+            | Q(entity_type="InfectionControlRecord", entity_id__in=InfectionControlRecord.objects.filter(hospital=actor.hospital).values("id"))
+            | Q(entity_type="QualityCapaAction", entity_id__in=QualityCapaAction.objects.filter(hospital=actor.hospital).values("id"))
+        )
     return {
         "hospital_id": str(actor.hospital.id),
         "department_id": str(dept_filter_id) if dept_filter_id else None,
@@ -3074,4 +3092,12 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 float(run_qs.aggregate(avg=Avg("score_percent"))["avg"] or 0.0), 2
             ),
         },
+        "priority_attention": {
+            "critical_unresolved_incidents": outstanding_incidents.filter(severity=QualitySeverity.CRITICAL_SENTINEL).exclude(status=IncidentStatus.CLOSED).count(),
+            "overdue_capa": capa_ageing_qs.filter(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today_ist).count(),
+            "awaiting_capa_verification": capa_ageing_qs.filter(status=CapaStatus.IMPLEMENTED).count(),
+            "unresolved_grievances": grv_resolution_qs.exclude(status=GrievanceStatus.CLOSED).count(),
+            "infection_reports_requiring_review": inf_qs.exclude(status=InfectionControlStatus.CLOSED).count(),
+        },
+        "recent_activity": list(activity_qs.order_by("-occurred_at", "-id").values("id", "entity_type", "entity_id", "action_code", "to_status", "occurred_at")[:25]),
     }

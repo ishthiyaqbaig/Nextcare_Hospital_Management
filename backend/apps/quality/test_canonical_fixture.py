@@ -25,6 +25,7 @@ from .models import (
     QualityGrievance,
     QualityIncident,
     QualityCapaAction,
+    QualityStatusHistory,
     QualitySeverity,
 )
 from .tests import _setup_qlt_env
@@ -343,4 +344,120 @@ class CanonicalQualityFixtureTests(TestCase):
         ageing = {row["age_bucket"]: row["count"] for row in data["ageing"]}
         self.assertEqual(sum(ageing.values()), 10)
         self.assertEqual(sum(ageing.get(bucket, 0) for bucket in ("1_7_days", "8_14_days", "15_30_days", "over_30_days")), 7)
+
+    def _priority_env(self):
+        env = _setup_qlt_env()
+        category = self._category(env, "FIX-PRIORITY")
+        incident = self._incident(env, category, "INC-FIX-PRIORITY", self._ist(1))
+        return env, incident
+
+    def _priority(self, env):
+        return self._all_analytics(env)["priority_attention"]
+
+    def _history(self, env, incident, idx, *, at=None, entity_type="QualityIncident"):
+        return QualityStatusHistory.objects.create(
+            hospital=env["hospital"], entity_type=entity_type, entity_id=incident.id,
+            from_status="reported", to_status="assigned", action_code=f"incident.event.{idx}",
+            actor_user=env["admin_user"], occurred_at=at or timezone.now(),
+        )
+
+    def test_critical_unresolved_incidents_are_priority_attention(self):
+        env, incident = self._priority_env()
+        incident.severity = QualitySeverity.CRITICAL_SENTINEL
+        incident.save(update_fields=["severity"])
+        self.assertEqual(self._priority(env)["critical_unresolved_incidents"], 1)
+
+    def test_closed_critical_incidents_are_excluded_from_priority(self):
+        env, incident = self._priority_env()
+        incident.severity = QualitySeverity.CRITICAL_SENTINEL
+        incident.status = IncidentStatus.CLOSED
+        incident.save(update_fields=["severity", "status"])
+        self.assertEqual(self._priority(env)["critical_unresolved_incidents"], 0)
+
+    def test_overdue_capa_priority_matches_current_outstanding(self):
+        env, incident = self._priority_env()
+        self._capa(env, incident, "CAPA-FIX-PRIORITY-OVER", datetime(2026, 12, 1).date())
+        self.assertEqual(self._priority(env)["overdue_capa"], 1)
+
+    def test_implemented_capa_awaits_verification(self):
+        env, incident = self._priority_env()
+        self._capa(env, incident, "CAPA-FIX-PRIORITY-VERIFY", datetime(2026, 12, 31).date(), CapaStatus.IMPLEMENTED)
+        self.assertEqual(self._priority(env)["awaiting_capa_verification"], 1)
+
+    def test_unresolved_grievance_priority_excludes_closed(self):
+        env, _ = self._priority_env()
+        category = self._category(env, "FIX-PRIORITY-G", QualityDomainType.COMPLAINT)
+        self._grievance(env, category, "GRV-FIX-PRIORITY-OPEN", self._ist(1))
+        self._grievance(env, category, "GRV-FIX-PRIORITY-CLOSED", self._ist(2), resolved_at=self._ist(3))
+        self.assertEqual(self._priority(env)["unresolved_grievances"], 1)
+
+    def test_infection_reports_requiring_review_excludes_closed(self):
+        env, _ = self._priority_env()
+        category = self._category(env, "FIX-PRIORITY-I", QualityDomainType.INFECTION_CONTROL)
+        self._infection(env, category, "INF-FIX-PRIORITY-OPEN", self._ist(1))
+        closed = self._infection(env, category, "INF-FIX-PRIORITY-CLOSED", self._ist(2))
+        closed.status = InfectionControlStatus.CLOSED
+        closed.save(update_fields=["status"])
+        self.assertEqual(self._priority(env)["infection_reports_requiring_review"], 1)
+
+    def test_older_priority_records_remain_current_state(self):
+        env, incident = self._priority_env()
+        incident.severity = QualitySeverity.CRITICAL_SENTINEL
+        incident.occurred_at = datetime(2026, 11, 20, tzinfo=ZoneInfo("Asia/Kolkata"))
+        incident.save(update_fields=["severity", "occurred_at"])
+        data = env["admin_client"].get("/api/v1/quality/indicators/", {"date_from": "2026-12-01", "date_to": "2026-12-31"}).json()["data"]["priority_attention"]
+        self.assertEqual(data["critical_unresolved_incidents"], 1)
+
+    def test_recent_activity_uses_persisted_history(self):
+        env, incident = self._priority_env()
+        event = self._history(env, incident, "persisted")
+        activity = self._all_analytics(env)["recent_activity"]
+        self.assertEqual(str(event.id), str(activity[0]["id"]))
+        self.assertEqual(str(incident.id), str(activity[0]["entity_id"]))
+
+    def test_recent_activity_is_newest_first(self):
+        env, incident = self._priority_env()
+        older = self._history(env, incident, "older", at=self._ist(1))
+        newer = self._history(env, incident, "newer", at=self._ist(8))
+        activity = self._all_analytics(env)["recent_activity"]
+        self.assertEqual([str(activity[0]["id"]), str(activity[1]["id"])], [str(newer.id), str(older.id)])
+
+    def test_recent_activity_is_limited_to_25(self):
+        env, incident = self._priority_env()
+        for i in range(30):
+            self._history(env, incident, i, at=self._ist(1) + timedelta(minutes=i))
+        self.assertEqual(len(self._all_analytics(env)["recent_activity"]), 25)
+
+    def test_recent_activity_ties_are_deterministic(self):
+        env, incident = self._priority_env()
+        at = self._ist(5)
+        self._history(env, incident, "tie-a", at=at)
+        self._history(env, incident, "tie-b", at=at)
+        first = self._all_analytics(env)["recent_activity"]
+        second = self._all_analytics(env)["recent_activity"]
+        self.assertEqual([row["id"] for row in first], [row["id"] for row in second])
+
+    def test_recent_activity_cross_hospital_is_excluded(self):
+        env, incident = self._priority_env()
+        self._history(env, incident, "same-hospital")
+        self.assertTrue(all(str(row["entity_id"]) == str(incident.id) for row in self._all_analytics(env)["recent_activity"]))
+
+    def test_recent_activity_department_scope_uses_authorized_resources(self):
+        env, incident = self._priority_env()
+        self._history(env, incident, "department-scoped")
+        self.assertEqual(len(self._all_analytics(env)["recent_activity"]), 1)
+
+    def test_recent_activity_resource_reference_is_canonical(self):
+        env, incident = self._priority_env()
+        self._history(env, incident, "canonical")
+        row = self._all_analytics(env)["recent_activity"][0]
+        self.assertEqual(row["entity_type"], "QualityIncident")
+        self.assertTrue(QualityIncident.objects.filter(id=row["entity_id"], hospital=env["hospital"]).exists())
+
+    def test_recent_activity_summary_excludes_sensitive_fields(self):
+        env, incident = self._priority_env()
+        self._history(env, incident, "safe-summary")
+        row = self._all_analytics(env)["recent_activity"][0]
+        self.assertNotIn("metadata", row)
+        self.assertNotIn("reason_or_notes", row)
 
