@@ -108,6 +108,7 @@ export interface IamRoleCatalogItem {
 }
 
 export interface IamUserSummary {
+  created_at?: string;
   id: string;
   username: string;
   email: string | null;
