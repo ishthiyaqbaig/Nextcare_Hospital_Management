@@ -2952,6 +2952,9 @@ def get_quality_indicators(request) -> dict[str, Any]:
 
     grv_qs = QualityGrievance.objects.filter(hospital=actor.hospital)
     inc_qs = QualityIncident.objects.filter(hospital=actor.hospital)
+    # Closure analytics are scoped to the same authorized hospital/department,
+    # but their reporting period is based on closed_at rather than occurred_at.
+    inc_closed_qs = QualityIncident.objects.filter(hospital=actor.hospital)
     inf_qs = InfectionControlRecord.objects.filter(hospital=actor.hospital)
     capa_qs = QualityCapaAction.objects.filter(hospital=actor.hospital)
     run_qs = QualityAuditRun.objects.filter(hospital=actor.hospital)
@@ -2960,6 +2963,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
     if dept_filter_id is not None:
         grv_qs = grv_qs.filter(Q(department_id=dept_filter_id) | Q(assigned_department_id=dept_filter_id))
         inc_qs = inc_qs.filter(department_id=dept_filter_id)
+        inc_closed_qs = inc_closed_qs.filter(department_id=dept_filter_id)
         inf_qs = inf_qs.filter(department_id=dept_filter_id)
         capa_qs = capa_qs.filter(target_department_id=dept_filter_id)
         run_qs = run_qs.filter(department_id=dept_filter_id)
@@ -2968,6 +2972,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
     if start_utc is not None:
         grv_qs = grv_qs.filter(created_at__gte=start_utc)
         inc_qs = inc_qs.filter(occurred_at__gte=start_utc)
+        inc_closed_qs = inc_closed_qs.filter(closed_at__gte=start_utc)
         inf_qs = inf_qs.filter(detected_at__gte=start_utc)
         capa_qs = capa_qs.filter(created_at__gte=start_utc)
         run_qs = run_qs.filter(audited_at__gte=start_utc)
@@ -2975,6 +2980,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
     if end_utc is not None:
         grv_qs = grv_qs.filter(created_at__lte=end_utc)
         inc_qs = inc_qs.filter(occurred_at__lte=end_utc)
+        inc_closed_qs = inc_closed_qs.filter(closed_at__lte=end_utc)
         inf_qs = inf_qs.filter(detected_at__lte=end_utc)
         capa_qs = capa_qs.filter(created_at__lte=end_utc)
         run_qs = run_qs.filter(audited_at__lte=end_utc)
@@ -3020,7 +3026,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 .order_by("incident_domain")
             ),
             "trend": list(inc_qs.annotate(day=TruncDay("occurred_at")).values("day").annotate(reported=Count("id")).order_by("day")),
-            "closed_trend": list(inc_qs.filter(closed_at__isnull=False).annotate(day=TruncDay("closed_at")).values("day").annotate(closed=Count("id")).order_by("day")),
+            "closed_trend": list(inc_closed_qs.filter(closed_at__isnull=False).annotate(day=TruncDay("closed_at")).values("day").annotate(closed=Count("id")).order_by("day")),
             "by_department": list(inc_qs.values("department_id", department_name=F("department__name")).annotate(count=Count("id")).order_by("department_name")),
             "by_category": list(inc_qs.values("category_config_id", category_name=F("category_config__name")).annotate(count=Count("id")).order_by("category_name")),
         },
