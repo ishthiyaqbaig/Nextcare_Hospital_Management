@@ -50,6 +50,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-nextcare_dev}
       POSTGRES_USER: ${POSTGRES_USER:-nextcare_dev}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nextcare_isolated_dev}
+      DATABASE_URL: ${DATABASE_URL:-}
+      NEXTCARE_DATABASE_ENV: ${NEXTCARE_DATABASE_ENV:-local}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
@@ -75,6 +77,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-nextcare_dev}
       POSTGRES_USER: ${POSTGRES_USER:-nextcare_dev}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nextcare_isolated_dev}
+      DATABASE_URL: ${DATABASE_URL:-}
+      NEXTCARE_DATABASE_ENV: ${NEXTCARE_DATABASE_ENV:-local}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
@@ -99,6 +103,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-nextcare_dev}
       POSTGRES_USER: ${POSTGRES_USER:-nextcare_dev}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nextcare_isolated_dev}
+      DATABASE_URL: ${DATABASE_URL:-}
+      NEXTCARE_DATABASE_ENV: ${NEXTCARE_DATABASE_ENV:-local}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
@@ -125,6 +131,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-nextcare_dev}
       POSTGRES_USER: ${POSTGRES_USER:-nextcare_dev}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nextcare_isolated_dev}
+      DATABASE_URL: ${DATABASE_URL:-}
+      NEXTCARE_DATABASE_ENV: ${NEXTCARE_DATABASE_ENV:-local}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
