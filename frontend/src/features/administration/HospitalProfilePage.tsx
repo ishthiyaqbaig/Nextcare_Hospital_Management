@@ -56,7 +56,17 @@ export function HospitalProfilePage() {
     if (!canUpdate) return;
     setSaving(true); setError(null); setNotice(null);
     try {
-      const changed = Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== profile?.[key as keyof HospitalProfile])) as HospitalProfilePatch;
+      const changed = Object.fromEntries(
+        Object.entries(draft).filter(([key, value]) => {
+          const current = profile?.[key as keyof HospitalProfile];
+          return String(value ?? "") !== String(current ?? "");
+        }),
+      ) as HospitalProfilePatch;
+      if (Object.keys(changed).length === 0) {
+        setError("Make at least one profile change before saving.");
+        setSaving(false);
+        return;
+      }
       const updated = await patchHospitalProfile(changed);
       setProfile(updated);
       setDraft(Object.fromEntries(editableFields.map(({ key }) => [key, updated[key] ?? ""])) as HospitalProfilePatch);
