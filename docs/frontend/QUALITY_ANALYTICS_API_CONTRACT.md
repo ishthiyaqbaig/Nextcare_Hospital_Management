@@ -14,7 +14,7 @@ Authentication is required. The response is hospital-scoped and, for department-
 | `capas` | `total`, `open_count`, `verified_count`, `overdue_open_count`, `by_status`, `ageing` | Ageing is current-state and applies to `open`, `in_progress`, `implemented`; deadlines are mandatory. |
 | `priority_attention` | `critical_unresolved_incidents`, `overdue_capa`, `awaiting_capa_verification`, `unresolved_grievances`, `infection_reports_requiring_review` | Canonical lifecycle states only. |
 | `recent_activity` | `id`, `entity_type`, `entity_id`, `action_code`, `to_status`, `occurred_at` | Authorized resources only; newest first; maximum 25 rows. |
-| `quality_measurements` | `status`, `measurements` | Currently `{status: "unconfigured", measurements: []}`; this is not a measured zero. |
+| `quality_measurements` | `status`, `measurements` | Currently `{status: "unavailable", measurements: []}` because measurement and target configuration is not implemented; this is not a measured zero. |
 
 Identifiers are UUID strings. `day` values are ISO-8601 timestamps in `Asia/Kolkata`; counts are integers. Empty datasets use zero counts and empty arrays. Invalid dates and reversed ranges return the canonical `VALIDATION_ERROR` envelope.
 

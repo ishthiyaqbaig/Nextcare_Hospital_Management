@@ -663,7 +663,7 @@ def _resolve_clinical_context_links(
             "infection_reports_requiring_review": inf_qs.exclude(status=InfectionControlStatus.CLOSED).count(),
         },
         "recent_activity": list(QualityStatusHistory.objects.filter(hospital=actor.hospital).order_by("-occurred_at", "-id").values("id", "entity_type", "entity_id", "action_code", "to_status", "occurred_at")[:25]),
-        "quality_measurements": {"status": "unconfigured", "measurements": []},
+        "quality_measurements": {"status": "unavailable", "measurements": []},
         "department": dept,
         "patient": patient,
         "encounter": encounter,
@@ -3122,5 +3122,5 @@ def get_quality_indicators(request) -> dict[str, Any]:
             "infection_reports_requiring_review": inf_qs.exclude(status=InfectionControlStatus.CLOSED).count(),
         },
         "recent_activity": list(activity_qs.order_by("-occurred_at", "-id").values("id", "entity_type", "entity_id", "action_code", "to_status", "occurred_at")[:25]),
-        "quality_measurements": {"status": "unconfigured", "measurements": []},
+        "quality_measurements": {"status": "unavailable", "measurements": []},
     }
