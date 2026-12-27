@@ -456,6 +456,46 @@ export async function listIamUsers(search?: string): Promise<IamUserSummary[]> {
   return asArray<IamUserSummary>(res.data);
 }
 
+export async function getIamUser(userId: string): Promise<IamUserSummary> {
+  const res = await apiRequest<IamUserSummary>(`/iam/users/${userId}/`);
+  return res.data;
+}
+
+export async function patchIamUser(userId: string, payload: Partial<IamUserSummary>): Promise<IamUserSummary> {
+  const res = await apiRequest<IamUserSummary>(`/iam/users/${userId}/`, { method: "PATCH", body: JSON.stringify(payload) });
+  return res.data;
+}
+
+export async function listIamUserRoles(userId: string): Promise<IamUserRoleAssignment[]> {
+  const res = await apiRequest<IamUserRoleAssignment[]>(`/iam/users/${userId}/roles/`);
+  return asArray<IamUserRoleAssignment>(res.data);
+}
+
+export async function assignIamUserRole(userId: string, payload: { role_id: string; department_id?: string | null; valid_from: string }): Promise<IamUserRoleAssignment> {
+  const res = await apiRequest<IamUserRoleAssignment>(`/iam/users/${userId}/roles/`, { method: "POST", body: JSON.stringify(payload) });
+  return res.data;
+}
+
+export async function revokeIamUserRole(userId: string, roleId: string): Promise<IamUserRoleAssignment> {
+  const res = await apiRequest<IamUserRoleAssignment>(`/iam/users/${userId}/roles/${roleId}/`, { method: "DELETE" });
+  return res.data;
+}
+
+export async function listIamWorkspaceGrants(userId: string, roleId: string): Promise<IamWorkspaceGrant[]> {
+  const res = await apiRequest<IamWorkspaceGrant[]>(`/iam/users/${userId}/roles/${roleId}/workspaces/`);
+  return asArray<IamWorkspaceGrant>(res.data);
+}
+
+export async function grantIamWorkspace(userId: string, roleId: string, workspaceId: string): Promise<IamWorkspaceGrant> {
+  const res = await apiRequest<IamWorkspaceGrant>(`/iam/users/${userId}/roles/${roleId}/workspaces/`, { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, valid_from: new Date().toISOString() }) });
+  return res.data;
+}
+
+export async function revokeIamWorkspace(userId: string, roleId: string, grantId: string): Promise<IamWorkspaceGrant> {
+  const res = await apiRequest<IamWorkspaceGrant>(`/iam/users/${userId}/roles/${roleId}/workspaces/${grantId}/`, { method: "DELETE" });
+  return res.data;
+}
+
 export async function listIamWorkspaces(): Promise<IamWorkspaceCatalogItem[]> {
   const res = await apiRequest<IamWorkspaceCatalogItem[]>(
     withQuery("/iam/workspaces/", { page_size: "100" }),
