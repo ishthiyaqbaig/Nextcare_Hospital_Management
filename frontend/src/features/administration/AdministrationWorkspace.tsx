@@ -946,7 +946,7 @@ export function AdministrationWorkspace({
                     rows={iamUsers}
                     rowKey={(account) => account.id}
                   />
-                ))}
+                )}
               </Card>
 
               <Card className="space-y-4">
