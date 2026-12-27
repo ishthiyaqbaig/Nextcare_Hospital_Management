@@ -33,6 +33,7 @@ import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverview
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
 import { QualityOverview } from "@/features/quality/QualityOverview";
+import { QualityOperationalPanels } from "@/features/quality/QualityOperationalPanels";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
@@ -292,7 +293,7 @@ export function WorkspaceView({
       ) : portal.slug === "medical-records" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "quality" ? (
-        safeActiveTab === "Overview" ? <QualityOverview /> : <OperationalModuleWorkspace moduleCode="QLT" effectivePermissions={user.effective_permissions ?? []} />
+        safeActiveTab === "Overview" ? <><QualityOverview /><QualityOperationalPanels /></> : <OperationalModuleWorkspace moduleCode="QLT" effectivePermissions={user.effective_permissions ?? []} />
       ) : portal.slug === "emergency" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "ipd" ? (
