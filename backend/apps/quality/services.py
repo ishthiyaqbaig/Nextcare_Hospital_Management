@@ -11,7 +11,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Avg, Count, Q, F
+from django.db import models
+from django.db.models import Avg, Count, Q, F, Case, When, Value
 from django.db.models.functions import TruncDay
 from django.utils import timezone
 from redis.exceptions import RedisError
@@ -2986,6 +2987,8 @@ def get_quality_indicators(request) -> dict[str, Any]:
             "by_status": list(
                 grv_qs.values("status").annotate(count=Count("id")).order_by("status")
             ),
+            "trend": list(grv_qs.annotate(day=TruncDay("created_at")).values("day").annotate(received=Count("id")).order_by("day")),
+            "resolution_trend": list(grv_qs.filter(resolved_at__isnull=False).annotate(day=TruncDay("resolved_at")).values("day").annotate(resolved=Count("id")).order_by("day")),
         },
         "portal_feedback": {
             "total": fb_qs.count(),
@@ -3022,6 +3025,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 .annotate(count=Count("id"))
                 .order_by("infection_type")
             ),
+            "trend": list(inf_qs.annotate(day=TruncDay("detected_at")).values("day").annotate(reported=Count("id")).order_by("day")),
         },
         "capas": {
             "total": capa_qs.count(),
@@ -3033,6 +3037,14 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today_ist
             ).count(),
             "by_status": list(capa_qs.values("status").annotate(count=Count("id")).order_by("status")),
+            "ageing": list(capa_qs.filter(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED]).annotate(age_bucket=Case(
+                When(due_date__isnull=True, then=Value("no_deadline")),
+                When(due_date__gte=today_ist, then=Value("not_overdue")),
+                When(due_date__gte=today_ist - timedelta(days=7), then=Value("1_7_days")),
+                When(due_date__gte=today_ist - timedelta(days=14), then=Value("8_14_days")),
+                When(due_date__gte=today_ist - timedelta(days=30), then=Value("15_30_days")),
+                default=Value("over_30_days"), output_field=models.CharField(),
+            )).values("age_bucket").annotate(count=Count("id")).order_by("age_bucket")),
         },
         "audit_checklists": {
             "total_runs": run_qs.count(),
