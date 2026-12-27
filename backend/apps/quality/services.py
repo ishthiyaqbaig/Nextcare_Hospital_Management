@@ -11,7 +11,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, Q, F
+from django.db.models.functions import TruncDay
 from django.utils import timezone
 from redis.exceptions import RedisError
 from rest_framework.exceptions import PermissionDenied
@@ -3006,6 +3007,10 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 .annotate(count=Count("id"))
                 .order_by("incident_domain")
             ),
+            "trend": list(inc_qs.annotate(day=TruncDay("occurred_at")).values("day").annotate(reported=Count("id")).order_by("day")),
+            "closed_trend": list(inc_qs.filter(closed_at__isnull=False).annotate(day=TruncDay("closed_at")).values("day").annotate(closed=Count("id")).order_by("day")),
+            "by_department": list(inc_qs.values("department_id", department_name=F("department__name")).annotate(count=Count("id")).order_by("department_name")),
+            "by_category": list(inc_qs.values("category_config_id", category_name=F("category_config__name")).annotate(count=Count("id")).order_by("category_name")),
         },
         "infection_control": {
             "total": inf_qs.count(),
@@ -3027,6 +3032,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
             "overdue_open_count": capa_qs.filter(
                 status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today_ist
             ).count(),
+            "by_status": list(capa_qs.values("status").annotate(count=Count("id")).order_by("status")),
         },
         "audit_checklists": {
             "total_runs": run_qs.count(),
