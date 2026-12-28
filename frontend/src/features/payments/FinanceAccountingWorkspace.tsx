@@ -522,6 +522,15 @@ export function FinanceAccountingWorkspace({
           ? list<PostingMapping>("/finance/posting-mappings/")
           : Promise.resolve([] as PostingMapping[]),
       ]);
+      const [accountsResult, yearsResult, periodsResult, journalsResult,
+        costCentresResult, bankAccountsResult, statementLinesResult] = results;
+      const a = accountsResult.status === "fulfilled" ? accountsResult.value : [];
+      const y = yearsResult.status === "fulfilled" ? yearsResult.value : [];
+      const p = periodsResult.status === "fulfilled" ? periodsResult.value : [];
+      const j = journalsResult.status === "fulfilled" ? journalsResult.value : [];
+      const c = costCentresResult.status === "fulfilled" ? costCentresResult.value : [];
+      const b = bankAccountsResult.status === "fulfilled" ? bankAccountsResult.value : [];
+      const sl = statementLinesResult.status === "fulfilled" ? statementLinesResult.value : [];
       setAccounts(a);
       setYears(y);
       setPeriods(p);
@@ -532,6 +541,15 @@ export function FinanceAccountingWorkspace({
       setPostingMappings(pm);
       if (!ledgerAccount && a.length) setLedgerAccount(a[0].id);
       if (!selectedBankAccount && b.length) setSelectedBankAccount(b[0].id);
+      if ([accountsResult, yearsResult, periodsResult, journalsResult].some(
+        (result) => result.status === "rejected",
+      )) {
+        setError("Some core finance records could not be loaded. Check this account’s Finance view access and retry.");
+      } else if ([costCentresResult, bankAccountsResult, statementLinesResult].some(
+        (result) => result.status === "rejected",
+      )) {
+        setNotice("Core finance records loaded. Some cost centre or bank sections are unavailable for this account.");
+      }
     } catch {
       setError("Finance records could not be loaded. Check access and retry.");
     } finally {

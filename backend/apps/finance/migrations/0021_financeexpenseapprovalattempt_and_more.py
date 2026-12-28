@@ -4,6 +4,7 @@ import django.db.models.deletion
 import uuid
 from django.conf import settings
 from django.db import migrations, models
+from apps.finance.migration_compat import make_compatible
 
 
 def reject_duplicate_expense_references(apps, schema_editor):
@@ -70,12 +71,15 @@ BEGIN
     RAISE EXCEPTION 'Finance expense approval history is append-only';
 END;
 $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS fin_expense_attempt_append_only ON fin_expense_approval_attempts;
 CREATE TRIGGER fin_expense_attempt_append_only
 BEFORE UPDATE OR DELETE ON fin_expense_approval_attempts
 FOR EACH ROW EXECUTE FUNCTION fin_protect_expense_approval_history();
+DROP TRIGGER IF EXISTS fin_expense_decision_append_only ON fin_expense_approval_decisions;
 CREATE TRIGGER fin_expense_decision_append_only
 BEFORE UPDATE OR DELETE ON fin_expense_approval_decisions
 FOR EACH ROW EXECUTE FUNCTION fin_protect_expense_approval_history();
+DROP TRIGGER IF EXISTS fin_expense_authority_review_append_only ON fin_expense_authority_reviews;
 CREATE TRIGGER fin_expense_authority_review_append_only
 BEFORE UPDATE OR DELETE ON fin_expense_authority_reviews
 FOR EACH ROW EXECUTE FUNCTION fin_protect_expense_approval_history();
@@ -91,6 +95,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS fin_expense_policy_scope ON fin_expense_evidence_policies;
 CREATE TRIGGER fin_expense_policy_scope
 BEFORE INSERT OR UPDATE ON fin_expense_evidence_policies
 FOR EACH ROW EXECUTE FUNCTION fin_guard_expense_policy_scope();
@@ -128,6 +133,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS fin_expense_authority_scope ON fin_expense_approval_authorities;
 CREATE TRIGGER fin_expense_authority_scope
 BEFORE INSERT OR UPDATE ON fin_expense_approval_authorities
 FOR EACH ROW EXECUTE FUNCTION fin_guard_expense_authority_scope();
@@ -168,6 +174,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS fin_expense_authority_request_guard ON fin_expense_authority_requests;
 CREATE TRIGGER fin_expense_authority_request_guard
 BEFORE UPDATE OR DELETE ON fin_expense_authority_requests
 FOR EACH ROW EXECUTE FUNCTION fin_protect_expense_authority_request();
@@ -230,6 +237,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS fin_expense_payout_guard ON fin_expense_payouts;
 CREATE TRIGGER fin_expense_payout_guard
 BEFORE INSERT OR UPDATE OR DELETE ON fin_expense_payouts
 FOR EACH ROW EXECUTE FUNCTION fin_protect_expense_payout();
@@ -621,3 +629,5 @@ class Migration(migrations.Migration):
         ),
         migrations.RunSQL(FORWARD_GUARDS_SQL, REVERSE_GUARDS_SQL),
     ]
+
+    operations = [make_compatible(operation) for operation in operations]

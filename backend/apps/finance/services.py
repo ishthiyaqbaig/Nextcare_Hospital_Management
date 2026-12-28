@@ -890,6 +890,7 @@ def post_financial_adjustment(*, hospital_id, adjustment_id, actor, request):
     if actor.id in {adjustment.created_by_id, journal.approved_by_id}:
         raise ValidationError({"poster": "Adjustment poster must be independent of preparer and approver."})
     journal = post_journal_entry(hospital_id=hospital_id, entry_id=journal.id, actor=actor, request=request)
+    adjustment.adjustment_journal = journal
     adjustment.posted_by_id = actor.id
     adjustment.posted_at = timezone.now()
     adjustment.updated_by_id = actor.id
@@ -931,7 +932,11 @@ def create_petty_cash_movement(*, hospital_id, actor, request, data):
 
 @transaction.atomic
 def transition_petty_cash_movement(*, movement, actor, request, action, reason=""):
-    movement = FinancePettyCashMovement.objects.select_for_update().select_related("fund", "custodian_assignment", "period").get(id=movement.id)
+    movement = (
+        FinancePettyCashMovement.objects.select_for_update(of=("self",))
+        .select_related("fund", "custodian_assignment", "period")
+        .get(id=movement.id)
+    )
     old_status = movement.status
     if action == "submit":
         if movement.status != FinancePettyCashMovementStatus.DRAFT:

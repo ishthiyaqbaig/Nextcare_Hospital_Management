@@ -1382,6 +1382,7 @@ class FinancePettyCashFund(DecoupledAuditableModel):
         blank=True,
         on_delete=models.PROTECT,
         related_name="petty_cash_funds",
+        db_column="cash_account_id",
     )
     cost_centre = models.ForeignKey(
         FinanceCostCentre,

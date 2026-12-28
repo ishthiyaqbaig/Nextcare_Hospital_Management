@@ -3,6 +3,7 @@ import uuid
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
+from apps.finance.migration_compat import make_compatible
 
 PETTY_CASH_GUARDS_SQL = r"""
 CREATE OR REPLACE FUNCTION fin_guard_petty_cash_fund() RETURNS trigger AS $$
@@ -22,9 +23,9 @@ BEGIN
     IF NEW.code = '' OR NEW.code <> upper(btrim(NEW.code)) OR btrim(NEW.name) = '' THEN
         RAISE EXCEPTION 'Petty cash fund code and name must be nonempty; code must be uppercase';
     END IF;
-    IF NEW.ledger_account_id IS NOT NULL AND NOT EXISTS (
+    IF NEW.cash_account_id IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM fin_accounts
-        WHERE id = NEW.ledger_account_id
+        WHERE id = NEW.cash_account_id
           AND hospital_id = NEW.hospital_id
           AND (
               NEW.is_active = FALSE
@@ -54,7 +55,7 @@ BEGIN
         IF NEW.is_active IS DISTINCT FROM TRUE
            OR NEW.revoked_at IS NOT NULL
            OR NEW.revoked_by_id IS NOT NULL
-           OR NEW.revocation_reason <> '' THEN
+           OR NEW.revoke_reason <> '' THEN
             RAISE EXCEPTION 'Petty cash custodian assignments must begin active';
         END IF;
     ELSE
@@ -70,7 +71,7 @@ BEGIN
            OR NEW.is_active IS DISTINCT FROM FALSE
            OR NEW.revoked_at IS NULL
            OR NEW.revoked_by_id IS NULL
-           OR btrim(NEW.revocation_reason) = '' THEN
+           OR btrim(NEW.revoke_reason) = '' THEN
             RAISE EXCEPTION 'Custodian history only permits one reasoned revocation';
         END IF;
     END IF;
@@ -96,7 +97,7 @@ BEGIN
     IF TG_TABLE_NAME = 'fin_accounts' THEN
         IF EXISTS (
             SELECT 1 FROM fin_petty_cash_funds
-            WHERE ledger_account_id = OLD.id AND is_active = TRUE
+            WHERE cash_account_id = OLD.id AND is_active = TRUE
         ) AND (
             NEW.hospital_id IS DISTINCT FROM OLD.hospital_id
             OR NEW.account_type <> 'asset'
@@ -179,6 +180,7 @@ class Migration(migrations.Migration):
                 on_delete=django.db.models.deletion.PROTECT,
                 related_name="petty_cash_funds",
                 to="finance.financeaccount",
+                db_column="cash_account_id",
             ),
         ),
         migrations.AddField(
@@ -222,7 +224,9 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "revocation_reason",
-                    models.CharField(blank=True, default="", max_length=500),
+                    models.CharField(
+                        blank=True, default="", max_length=500, db_column="revoke_reason"
+                    ),
                 ),
                 (
                     "custodian",
@@ -292,3 +296,5 @@ class Migration(migrations.Migration):
         ),
         migrations.RunSQL(PETTY_CASH_GUARDS_SQL, REVERSE_PETTY_CASH_GUARDS_SQL),
     ]
+
+    operations = [make_compatible(operation) for operation in operations]

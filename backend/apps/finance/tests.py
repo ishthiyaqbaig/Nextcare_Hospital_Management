@@ -5783,6 +5783,9 @@ def finance_api_client(ledger):
         ("journal_entry", "approve"),
         ("voucher", "view"),
         ("voucher", "create"),
+        ("voucher", "submit"),
+        ("voucher_approval", "approve"),
+        ("voucher_post", "approve"),
         ("report", "view"),
         ("debtor_account", "view"),
         ("debtor_account", "create"),
@@ -5977,7 +5980,7 @@ def test_finance_dashboard_aggregates_posted_journals_and_reports_subledger_zero
 
 @pytest.mark.django_db
 def test_finance_dashboard_reports_posted_ar_ap_outstanding_after_active_allocations(
-    ledger, finance_api_client
+    ledger, finance_api_client, finance_approver_client
 ):
     ar_control = FinanceAccount.objects.create(
         hospital=ledger.hospital,
@@ -6108,6 +6111,12 @@ def test_finance_dashboard_reports_posted_ar_ap_outstanding_after_active_allocat
     assert receipt_response.status_code == 201
     receipt_id = receipt_response.data["data"]["id"]
     assert finance_api_client.post(
+        f"/api/v1/finance/vouchers/{receipt_id}/submit/", {}, format="json"
+    ).status_code == 200
+    assert finance_approver_client.post(
+        f"/api/v1/finance/vouchers/{receipt_id}/approve/", {}, format="json"
+    ).status_code == 200
+    assert finance_api_client.post(
         f"/api/v1/finance/vouchers/{receipt_id}/post/", {}, format="json"
     ).status_code == 200
     receipt = FinanceVoucher.objects.get(id=receipt_id)
@@ -6146,6 +6155,12 @@ def test_finance_dashboard_reports_posted_ar_ap_outstanding_after_active_allocat
     )
     assert payment_response.status_code == 201
     payment_id = payment_response.data["data"]["id"]
+    assert finance_api_client.post(
+        f"/api/v1/finance/vouchers/{payment_id}/submit/", {}, format="json"
+    ).status_code == 200
+    assert finance_approver_client.post(
+        f"/api/v1/finance/vouchers/{payment_id}/approve/", {}, format="json"
+    ).status_code == 200
     assert finance_api_client.post(
         f"/api/v1/finance/vouchers/{payment_id}/post/", {}, format="json"
     ).status_code == 200
@@ -6576,6 +6591,7 @@ def test_finance_voucher_requires_independent_approval_before_posting(ledger):
             "voucher_date": date(2026, 7, 2),
             "period_id": ledger.period.id,
             "counterparty": "Synthetic payer",
+            "payment_mode": "synthetic bank transfer",
             "purpose": "Approval workflow regression",
             "amount": Decimal("30.00"),
             "debit_account_id": ledger.cash.id,
