@@ -4,7 +4,7 @@ import hashlib
 import logging
 import uuid
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -138,7 +138,12 @@ def resolve_quality_actor_context(
     hospital = resolve_hospital(request)
     role = grant.user_role.role
     role_code = role.code
+    from .permissions import quality_permission_department
+    permission_scope = Q()
+    for mod, res, act in required_permissions:
+        permission_scope |= Q(permission__module_code=mod, permission__resource_code=res, permission__action=act)
     is_hospital_scoped = RolePermission.objects.filter(
+        permission_scope,
         role_id=role.id,
         permission__module_code="FR-QLT",
         scope_type=ScopeType.HOSPITAL,
@@ -151,6 +156,7 @@ def resolve_quality_actor_context(
             module_code=mod,
             resource_code=res,
             action=act,
+            department_id=quality_permission_department(request),
         )
         for mod, res, act in required_permissions
     ]
@@ -655,15 +661,6 @@ def _resolve_clinical_context_links(
         dept = dept or mrd_rec.department
 
     return {
-        "priority_attention": {
-            "critical_unresolved_incidents": inc_qs.filter(severity=QualitySeverity.CRITICAL_SENTINEL).exclude(status=IncidentStatus.CLOSED).count(),
-            "overdue_capa": capa_qs.filter(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today_ist).count(),
-            "awaiting_capa_verification": capa_qs.filter(status=CapaStatus.IMPLEMENTED).count(),
-            "unresolved_grievances": grv_qs.exclude(status=GrievanceStatus.CLOSED).count(),
-            "infection_reports_requiring_review": inf_qs.exclude(status=InfectionControlStatus.CLOSED).count(),
-        },
-        "recent_activity": list(QualityStatusHistory.objects.filter(hospital=actor.hospital).order_by("-occurred_at", "-id").values("id", "entity_type", "entity_id", "action_code", "to_status", "occurred_at")[:25]),
-        "quality_measurements": {"status": "unavailable", "measurements": []},
         "department": dept,
         "patient": patient,
         "encounter": encounter,
@@ -811,12 +808,7 @@ def upsert_quality_category(
 # ---------------------------------------------------------------------------
 
 
-def list_grievances_queryset(request):
-    actor = resolve_quality_actor_context(
-        request,
-        required_permissions=[("FR-QLT", "grievance", PermissionAction.VIEW)],
-        audit_resource_type="QualityGrievance",
-    )
+def _scoped_grievances_queryset(actor):
     qs = QualityGrievance.objects.select_related(
         "category_config",
         "department",
@@ -834,11 +826,22 @@ def list_grievances_queryset(request):
                 department_id=actor.department_id, is_confidential=False
             )
         qs = qs.filter(dept_filter)
+    return qs
 
+
+def list_grievances_queryset(request):
+    from .list_filters import apply_list_filters
+    actor = resolve_quality_actor_context(
+        request,
+        required_permissions=[("FR-QLT", "grievance", PermissionAction.VIEW)],
+        audit_resource_type="QualityGrievance",
+    )
+    qs = _scoped_grievances_queryset(actor)
     if status_val := (request.query_params.get("status") or "").strip():
         qs = qs.filter(status=status_val)
     if sev := (request.query_params.get("severity") or "").strip():
         qs = qs.filter(severity=sev)
+    qs = apply_list_filters(qs, request, actor, department_fields=["department_id", "assigned_department_id"], dates={"date": "created_at", "resolved": "resolved_at"}, priorities={"unresolved": ~Q(status=GrievanceStatus.CLOSED)})
     return qs.order_by("-created_at", "id")
 
 
@@ -876,14 +879,6 @@ def register_grievance(
             raise PermissionDenied("Patients may escalate only their own portal feedback.")
 
     links = _resolve_clinical_context_links(hospital=actor.hospital, data=data)
-    dept = links["department"]
-    if not actor.is_hospital_scoped:
-        if dept is not None and dept.id != actor.department_id:
-            raise PermissionDenied("Cannot report incident for another department.")
-        if dept is None and actor.department_id is not None:
-            dept = Department.objects.filter(
-                id=actor.department_id, hospital=actor.hospital, is_active=True
-            ).first()
     patient = links["patient"]
     encounter = links["encounter"]
     admission = links["admission"]
@@ -1366,6 +1361,7 @@ def _scoped_incidents_queryset(actor: QualityActorContext):
 
 
 def list_incidents_queryset(request):
+    from .list_filters import apply_list_filters
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "incident", PermissionAction.VIEW)],
@@ -1378,6 +1374,7 @@ def list_incidents_queryset(request):
         qs = qs.filter(severity=sev)
     if dom := (request.query_params.get("incident_domain") or "").strip():
         qs = qs.filter(incident_domain=dom)
+    qs = apply_list_filters(qs, request, actor, department_fields=["department_id"], dates={"date": "occurred_at", "closed": "closed_at"}, priorities={"critical_unresolved": Q(severity=QualitySeverity.CRITICAL_SENTINEL) & ~Q(status=IncidentStatus.CLOSED)})
     return qs.order_by("-occurred_at", "-created_at", "id")
 
 
@@ -1973,12 +1970,7 @@ def get_grievance_history(request, grievance_id_raw: str):
 # ---------------------------------------------------------------------------
 
 
-def list_infections_queryset(request):
-    actor = resolve_quality_actor_context(
-        request,
-        required_permissions=[("FR-QLT", "infection_control", PermissionAction.VIEW)],
-        audit_resource_type="InfectionControlRecord",
-    )
+def _scoped_infections_queryset(actor):
     qs = InfectionControlRecord.objects.select_related(
         "category_config", "department", "reported_by", "investigator", "closed_by"
     ).filter(hospital=actor.hospital)
@@ -1987,10 +1979,22 @@ def list_infections_queryset(request):
         if actor.department_id is not None:
             scope_filter |= Q(department_id=actor.department_id)
         qs = qs.filter(scope_filter)
+    return qs
+
+
+def list_infections_queryset(request):
+    from .list_filters import apply_list_filters
+    actor = resolve_quality_actor_context(
+        request,
+        required_permissions=[("FR-QLT", "infection_control", PermissionAction.VIEW)],
+        audit_resource_type="InfectionControlRecord",
+    )
+    qs = _scoped_infections_queryset(actor)
     if status_val := (request.query_params.get("status") or "").strip():
         qs = qs.filter(status=status_val)
     if itype := (request.query_params.get("infection_type") or "").strip():
         qs = qs.filter(infection_type=itype)
+    qs = apply_list_filters(qs, request, actor, department_fields=["department_id"], dates={"date": "detected_at"}, priorities={"review": ~Q(status=InfectionControlStatus.CLOSED)})
     return qs.order_by("-detected_at", "-created_at", "id")
 
 
@@ -2265,12 +2269,7 @@ def update_infection_status(
 # ---------------------------------------------------------------------------
 
 
-def list_capas_queryset(request):
-    actor = resolve_quality_actor_context(
-        request,
-        required_permissions=[("FR-QLT", "capa", PermissionAction.VIEW)],
-        audit_resource_type="QualityCapaAction",
-    )
+def _scoped_capas_queryset(actor):
     qs = QualityCapaAction.objects.select_related(
         "owner_user", "target_department", "verified_by", "grievance", "incident", "infection_record", "audit_run"
     ).filter(hospital=actor.hospital)
@@ -2279,10 +2278,23 @@ def list_capas_queryset(request):
         if actor.department_id is not None:
             capa_filter |= Q(target_department_id=actor.department_id)
         qs = qs.filter(capa_filter)
+    return qs
+
+
+def list_capas_queryset(request):
+    from .list_filters import apply_list_filters
+    actor = resolve_quality_actor_context(
+        request,
+        required_permissions=[("FR-QLT", "capa", PermissionAction.VIEW)],
+        audit_resource_type="QualityCapaAction",
+    )
+    qs = _scoped_capas_queryset(actor)
     if status_val := (request.query_params.get("status") or "").strip():
         qs = qs.filter(status=status_val)
     if inc_id := (request.query_params.get("incident_id") or "").strip():
         qs = qs.filter(incident_id=parse_uuid_or_404(inc_id, "QualityIncident"))
+    today = timezone.now().astimezone(IST_ZONE).date()
+    qs = apply_list_filters(qs, request, actor, department_fields=["target_department_id"], dates={"date": "created_at"}, priorities={"overdue": Q(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today), "awaiting_verification": Q(status=CapaStatus.IMPLEMENTED)})
     return qs.order_by("due_date", "-created_at", "id")
 
 
@@ -2739,6 +2751,7 @@ def upsert_audit_template(
 
 
 def list_audit_runs_queryset(request):
+    from .list_filters import apply_list_filters
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "audit_checklist", PermissionAction.VIEW)],
@@ -2752,8 +2765,7 @@ def list_audit_runs_queryset(request):
         if actor.department_id is not None:
             run_filter |= Q(department_id=actor.department_id)
         qs = qs.filter(run_filter)
-    if dept_id := (request.query_params.get("department_id") or "").strip():
-        qs = qs.filter(department_id=parse_uuid_or_404(dept_id, "Department"))
+    qs = apply_list_filters(qs, request, actor, department_fields=["department_id"], dates={"date": "audited_at"}, priorities={})
     return qs.order_by("-audited_at", "id")
 
 
@@ -2928,6 +2940,21 @@ def submit_audit_run(
 # ---------------------------------------------------------------------------
 
 
+def _analytics_resource_queryset(actor, resource, factory):
+    """Use operational record visibility before aggregation, never after."""
+    scoped = replace(actor, is_hospital_scoped=RolePermission.objects.filter(
+        role=actor.grant.user_role.role, permission__module_code="FR-QLT",
+        permission__resource_code=resource, permission__action=PermissionAction.VIEW,
+        scope_type=ScopeType.HOSPITAL,
+    ).exists())
+    queryset = factory(scoped)
+    if not has_scoped_permission(actor.user, actor.grant, module_code="FR-QLT",
+                                 resource_code=resource, action=PermissionAction.VIEW,
+                                 department_id=actor.department_id):
+        return queryset.none()
+    return queryset
+
+
 def get_quality_indicators(request) -> dict[str, Any]:
     actor = resolve_quality_actor_context(
         request,
@@ -2972,15 +2999,13 @@ def get_quality_indicators(request) -> dict[str, Any]:
             status_code=400,
         )
 
-    grv_qs = QualityGrievance.objects.filter(hospital=actor.hospital)
-    grv_resolution_qs = QualityGrievance.objects.filter(hospital=actor.hospital)
-    inc_qs = QualityIncident.objects.filter(hospital=actor.hospital)
-    # Closure analytics are scoped to the same authorized hospital/department,
-    # but their reporting period is based on closed_at rather than occurred_at.
-    inc_closed_qs = QualityIncident.objects.filter(hospital=actor.hospital)
-    inf_qs = InfectionControlRecord.objects.filter(hospital=actor.hospital)
-    capa_qs = QualityCapaAction.objects.filter(hospital=actor.hospital)
-    capa_ageing_qs = QualityCapaAction.objects.filter(hospital=actor.hospital)
+    grv_qs = _analytics_resource_queryset(actor, "grievance", _scoped_grievances_queryset)
+    grv_resolution_qs = grv_qs
+    inc_qs = _analytics_resource_queryset(actor, "incident", _scoped_incidents_queryset)
+    inc_closed_qs = inc_qs
+    inf_qs = _analytics_resource_queryset(actor, "infection_control", _scoped_infections_queryset)
+    capa_qs = _analytics_resource_queryset(actor, "capa", _scoped_capas_queryset)
+    capa_ageing_qs = capa_qs
     run_qs = QualityAuditRun.objects.filter(hospital=actor.hospital)
     fb_qs = PatientPortalFeedback.objects.filter(hospital=actor.hospital)
 
@@ -2994,6 +3019,20 @@ def get_quality_indicators(request) -> dict[str, Any]:
         capa_ageing_qs = capa_ageing_qs.filter(target_department_id=dept_filter_id)
         run_qs = run_qs.filter(department_id=dept_filter_id)
         fb_qs = fb_qs.filter(encounter__department_id=dept_filter_id)
+
+    outstanding_incidents = inc_qs
+    outstanding_grievances = grv_qs
+    outstanding_infections = inf_qs
+    activity_qs = QualityStatusHistory.objects.filter(hospital=actor.hospital).filter(
+        Q(entity_type="QualityIncident", entity_id__in=inc_qs.values("id"))
+        | Q(entity_type="QualityGrievance", entity_id__in=grv_qs.values("id"))
+        | Q(entity_type="InfectionControlRecord", entity_id__in=inf_qs.values("id"))
+        | Q(entity_type="QualityCapaAction", entity_id__in=capa_qs.values("id"))
+    )
+    if start_utc is not None:
+        activity_qs = activity_qs.filter(occurred_at__gte=start_utc)
+    if end_utc is not None:
+        activity_qs = activity_qs.filter(occurred_at__lte=end_utc)
 
     if start_utc is not None:
         grv_qs = grv_qs.filter(created_at__gte=start_utc)
@@ -3016,28 +3055,16 @@ def get_quality_indicators(request) -> dict[str, Any]:
 
     now = timezone.now()
     today_ist = now.astimezone(IST_ZONE).date()
-    outstanding_incidents = QualityIncident.objects.filter(hospital=actor.hospital)
-    if dept_filter_id is not None:
-        outstanding_incidents = outstanding_incidents.filter(department_id=dept_filter_id)
-    activity_qs = QualityStatusHistory.objects.filter(hospital=actor.hospital)
-    if dept_filter_id is not None:
-        activity_qs = activity_qs.filter(
-            Q(entity_type="QualityIncident", entity_id__in=inc_qs.values("id"))
-            | Q(entity_type="QualityGrievance", entity_id__in=grv_qs.values("id"))
-            | Q(entity_type="InfectionControlRecord", entity_id__in=inf_qs.values("id"))
-            | Q(entity_type="QualityCapaAction", entity_id__in=capa_ageing_qs.values("id"))
-        )
-    else:
-        activity_qs = activity_qs.filter(
-            Q(entity_type="QualityIncident", entity_id__in=QualityIncident.objects.filter(hospital=actor.hospital).values("id"))
-            | Q(entity_type="QualityGrievance", entity_id__in=QualityGrievance.objects.filter(hospital=actor.hospital).values("id"))
-            | Q(entity_type="InfectionControlRecord", entity_id__in=InfectionControlRecord.objects.filter(hospital=actor.hospital).values("id"))
-            | Q(entity_type="QualityCapaAction", entity_id__in=QualityCapaAction.objects.filter(hospital=actor.hospital).values("id"))
-        )
     return {
         "hospital_id": str(actor.hospital.id),
         "department_id": str(dept_filter_id) if dept_filter_id else None,
         "timezone": "Asia/Kolkata",
+        "available_departments": list(Department.objects.filter(
+            hospital=actor.hospital, is_active=True,
+            **({} if actor.is_hospital_scoped else {"id": actor.department_id}),
+        ).order_by("name", "id").values("id", "name")),
+        "date_from": date_from,
+        "date_to": date_to,
         "grievances": {
             "total": grv_qs.count(),
             "open_count": grv_qs.exclude(status=GrievanceStatus.CLOSED).count(),
@@ -3048,8 +3075,8 @@ def get_quality_indicators(request) -> dict[str, Any]:
             "by_status": list(
                 grv_qs.values("status").annotate(count=Count("id")).order_by("status")
             ),
-            "trend": list(grv_qs.annotate(day=TruncDay("created_at")).values("day").annotate(received=Count("id")).order_by("day")),
-            "resolution_trend": list(grv_resolution_qs.filter(resolved_at__isnull=False).annotate(day=TruncDay("resolved_at")).values("day").annotate(resolved=Count("id")).order_by("day")),
+            "trend": list(grv_qs.annotate(day=TruncDay("created_at", tzinfo=IST_ZONE)).values("day").annotate(received=Count("id")).order_by("day")),
+            "resolution_trend": list(grv_resolution_qs.filter(resolved_at__isnull=False).annotate(day=TruncDay("resolved_at", tzinfo=IST_ZONE)).values("day").annotate(resolved=Count("id")).order_by("day")),
         },
         "portal_feedback": {
             "total": fb_qs.count(),
@@ -3071,13 +3098,15 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 .annotate(count=Count("id"))
                 .order_by("incident_domain")
             ),
-            "trend": list(inc_qs.annotate(day=TruncDay("occurred_at")).values("day").annotate(reported=Count("id")).order_by("day")),
-            "closed_trend": list(inc_closed_qs.filter(closed_at__isnull=False).annotate(day=TruncDay("closed_at")).values("day").annotate(closed=Count("id")).order_by("day")),
+            "trend": list(inc_qs.annotate(day=TruncDay("occurred_at", tzinfo=IST_ZONE)).values("day").annotate(reported=Count("id")).order_by("day")),
+            "closed_trend": list(inc_closed_qs.filter(closed_at__isnull=False).annotate(day=TruncDay("closed_at", tzinfo=IST_ZONE)).values("day").annotate(closed=Count("id")).order_by("day")),
             "by_department": list(inc_qs.values("department_id", department_name=F("department__name")).annotate(count=Count("id")).order_by("department_name")),
             "by_category": list(inc_qs.values("category_config_id", category_name=F("category_config__name")).annotate(count=Count("id")).order_by("category_name")),
         },
         "infection_control": {
             "total": inf_qs.count(),
+            "open_count": inf_qs.exclude(status=InfectionControlStatus.CLOSED).count(),
+            "closed_count": inf_qs.filter(status=InfectionControlStatus.CLOSED).count(),
             "active_outbreak_count": inf_qs.filter(outbreak_flag=True)
             .exclude(status=InfectionControlStatus.CLOSED)
             .count(),
@@ -3086,7 +3115,7 @@ def get_quality_indicators(request) -> dict[str, Any]:
                 .annotate(count=Count("id"))
                 .order_by("infection_type")
             ),
-            "trend": list(inf_qs.annotate(day=TruncDay("detected_at")).values("day").annotate(reported=Count("id")).order_by("day")),
+            "trend": list(inf_qs.annotate(day=TruncDay("detected_at", tzinfo=IST_ZONE)).values("day").annotate(reported=Count("id")).order_by("day")),
         },
         "capas": {
             "total": capa_qs.count(),
@@ -3118,8 +3147,8 @@ def get_quality_indicators(request) -> dict[str, Any]:
             "critical_unresolved_incidents": outstanding_incidents.filter(severity=QualitySeverity.CRITICAL_SENTINEL).exclude(status=IncidentStatus.CLOSED).count(),
             "overdue_capa": capa_ageing_qs.filter(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today_ist).count(),
             "awaiting_capa_verification": capa_ageing_qs.filter(status=CapaStatus.IMPLEMENTED).count(),
-            "unresolved_grievances": grv_resolution_qs.exclude(status=GrievanceStatus.CLOSED).count(),
-            "infection_reports_requiring_review": inf_qs.exclude(status=InfectionControlStatus.CLOSED).count(),
+            "unresolved_grievances": outstanding_grievances.exclude(status=GrievanceStatus.CLOSED).count(),
+            "infection_reports_requiring_review": outstanding_infections.exclude(status=InfectionControlStatus.CLOSED).count(),
         },
         "recent_activity": list(activity_qs.order_by("-occurred_at", "-id").values("id", "entity_type", "entity_id", "action_code", "to_status", "occurred_at")[:25]),
         "quality_measurements": {"status": "unavailable", "measurements": []},
