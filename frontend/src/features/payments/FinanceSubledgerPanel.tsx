@@ -742,18 +742,21 @@ export function FinanceSubledgerPanel({
                             Approve
                           </Button>
                         )}
-                        {side === "ar" && canPost && r.status === "approved" && (
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              window.confirm(
-                                `Post invoice ${r.invoice_number} to the general ledger?`,
-                              ) && void mutate("ar/post", { invoice_id: r.id })
-                            }
-                          >
-                            Post
-                          </Button>
-                        )}
+                        {side === "ar" &&
+                          canPost &&
+                          r.status === "approved" && (
+                            <Button
+                              disabled={busy}
+                              onClick={() =>
+                                window.confirm(
+                                  `Post invoice ${r.invoice_number} to the general ledger?`,
+                                ) &&
+                                void mutate("ar/post", { invoice_id: r.id })
+                              }
+                            >
+                              Post
+                            </Button>
+                          )}
                         {side === "ar" &&
                           canCancel &&
                           ["draft", "approved"].includes(r.status) && (
@@ -782,39 +785,40 @@ export function FinanceSubledgerPanel({
                         {side === "ap" &&
                           canApprove &&
                           r.status === "submitted" && (
-                          <>
-                            <Button
-                              disabled={busy}
-                              onClick={() => {
-                                const reason = window.prompt("Approval reason");
-                                if (reason?.trim())
-                                  void mutate("ap/approve", {
-                                    invoice_id: r.id,
-                                    reason: reason.trim(),
-                                  });
-                              }}
-                            >
-                              Approve
-                            </Button>
-                            {canReject && (
+                            <>
                               <Button
-                                variant="secondary"
                                 disabled={busy}
                                 onClick={() => {
                                   const reason =
-                                    window.prompt("Rejection reason");
+                                    window.prompt("Approval reason");
                                   if (reason?.trim())
-                                    void mutate("ap/reject", {
+                                    void mutate("ap/approve", {
                                       invoice_id: r.id,
                                       reason: reason.trim(),
                                     });
                                 }}
                               >
-                                Reject
+                                Approve
                               </Button>
-                            )}
-                          </>
-                        )}
+                              {canReject && (
+                                <Button
+                                  variant="secondary"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    const reason =
+                                      window.prompt("Rejection reason");
+                                    if (reason?.trim())
+                                      void mutate("ap/reject", {
+                                        invoice_id: r.id,
+                                        reason: reason.trim(),
+                                      });
+                                  }}
+                                >
+                                  Reject
+                                </Button>
+                              )}
+                            </>
+                          )}
                         {side === "ap" && canSubmit && r.status === "draft" && (
                           <Button
                             disabled={busy}
@@ -825,18 +829,21 @@ export function FinanceSubledgerPanel({
                             Submit for approval
                           </Button>
                         )}
-                        {side === "ap" && canPost && r.status === "approved" && (
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              window.confirm(
-                                `Post invoice ${r.invoice_number} to the general ledger?`,
-                              ) && void mutate("ap/post", { invoice_id: r.id })
-                            }
-                          >
-                            Post
-                          </Button>
-                        )}
+                        {side === "ap" &&
+                          canPost &&
+                          r.status === "approved" && (
+                            <Button
+                              disabled={busy}
+                              onClick={() =>
+                                window.confirm(
+                                  `Post invoice ${r.invoice_number} to the general ledger?`,
+                                ) &&
+                                void mutate("ap/post", { invoice_id: r.id })
+                              }
+                            >
+                              Post
+                            </Button>
+                          )}
                         {side === "ap" &&
                           canCancel &&
                           [

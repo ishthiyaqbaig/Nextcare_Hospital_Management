@@ -307,15 +307,27 @@ describe("FinanceAccountingWorkspace", () => {
       <AuthContext.Provider value={auth()}>
         <FinanceAccountingWorkspace
           permissions={[
-            { module_code: "FR-FIN", resource_code: "ar_invoice", action: "view" },
-            { module_code: "FR-FIN", resource_code: "ap_invoice", action: "view" },
+            {
+              module_code: "FR-FIN",
+              resource_code: "ar_invoice",
+              action: "view",
+            },
+            {
+              module_code: "FR-FIN",
+              resource_code: "ap_invoice",
+              action: "view",
+            },
           ]}
         />
       </AuthContext.Provider>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Accounts Receivable" }));
-    expect(await screen.findByRole("heading", { name: "Receivables" })).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Accounts Receivable" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Receivables" }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(api.request).toHaveBeenCalledWith(
         expect.stringContaining("/finance/subledger/ar/invoices/"),
@@ -325,9 +337,13 @@ describe("FinanceAccountingWorkspace", () => {
       expect.stringContaining("/finance/subledger/reports/"),
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Accounts Payable" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Accounts Payable" }),
+    );
     expect(
-      await screen.findByRole("heading", { name: "Payables and supplier invoices" }),
+      await screen.findByRole("heading", {
+        name: "Payables and supplier invoices",
+      }),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(api.request).toHaveBeenCalledWith(
