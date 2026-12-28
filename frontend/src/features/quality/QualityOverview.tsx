@@ -74,7 +74,7 @@ export function QualityOverview() {
   if (resources.includes(resource)) return <QualityRecords resource={resource} query={search.get("q_query") ?? ""} label={search.get("q_label") ?? readable(resource)} recordId={search.get("q_record")} page={Math.max(1, Number(search.get("q_page")) || 1)}
     setPage={page => { const params = new URLSearchParams(search); params.set("q_page", String(page)); setSearch(params); }}
     openRecord={id => detail(resource, id)}
-    back={() => { const params = new URLSearchParams(search); if (params.has("q_record") && params.has("q_query")) params.delete("q_record"); else clearRecord(params); setSearch(params); }} />;
+    back={() => { const params = new URLSearchParams(search); if (params.has("q_record") && params.has("q_query")) params.delete("q_record"); else { clearRecord(params); params.set("tab", "Overview"); } setSearch(params); }} />;
   const distribution = (rows: Distribution[] | undefined, field: "severity" | "status" | "age_bucket" | "department_id" | "category_config_id"): ChartRow[] => (rows ?? []).map(row => ({
     name: row.department_name ?? row.category_name ?? readable(String(row[field] ?? "Unassigned")),
     value: row.count, filters: { [field === "age_bucket" ? "ageing" : field === "category_config_id" ? "category_id" : field]: String(row[field] ?? "unassigned") },

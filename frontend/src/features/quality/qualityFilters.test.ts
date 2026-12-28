@@ -12,7 +12,11 @@ describe("Quality filter navigation", () => {
     expect(scopeFromSearch(next)).toEqual(scopeFromSearch(new URLSearchParams(original)));
     expect(next.get("tab")).toBe("Incidents");
     expect(next.has("q_record")).toBe(false);
-    expect(next.has("q_resource")).toBe(false);
+    expect(next.get("q_resource")).toBe("incidents");
+    expect(next.get("q_query")).toContain("department_id=dept");
+    const overview = new URLSearchParams(qualityTabSearch(next.toString(), "Overview"));
+    expect(overview.has("q_resource")).toBe(false);
+    expect(scopeFromSearch(overview)).toEqual(scopeFromSearch(next));
   });
   it("keeps current-state and closure queries independent of occurrence dates", () => {
     const scope = { period: "custom", date_from: "2026-12-01", date_to: "2026-12-20", department_id: "dept" };

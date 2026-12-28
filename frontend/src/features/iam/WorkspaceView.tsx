@@ -32,9 +32,8 @@ import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
 import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
-import { qualityTabSearch } from "@/features/quality/qualityFilters";
-import { QualityOverview } from "@/features/quality/QualityOverview";
-import { OperationalModuleWorkspace } from "@/features/modules/OperationalModuleWorkspace";
+import { qualityTabs, qualityTabSearch } from "@/features/quality/qualityFilters";
+import { QualityWorkspace } from "@/features/quality/QualityWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
@@ -150,7 +149,8 @@ export function WorkspaceView({
     return <main className="mx-auto w-full max-w-4xl p-6"><LoadingState message={getCoreText(language, "verifyingSession")} /></main>;
   }
 
-  const routeTab = isModuleRoute || isModuleDirectory ? "Overview" : activeTab;
+  if (portal.slug === "quality") portal = { ...portal, tabs: qualityTabs.map(tab => tab.label) };
+  const routeTab = isModuleRoute || isModuleDirectory ? "Overview" : portal.slug === "quality" ? (new URLSearchParams(location.search).get("tab") ?? "Overview") : activeTab;
   const safeActiveTab = portal.tabs.includes(routeTab) ? routeTab : "Overview";
 
   const handleSwitchGrant = async (grantId: string) => {
@@ -294,7 +294,7 @@ export function WorkspaceView({
       ) : portal.slug === "medical-records" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "quality" ? (
-        safeActiveTab === "Overview" ? <QualityOverview /> : <OperationalModuleWorkspace moduleCode="QLT" effectivePermissions={user.effective_permissions ?? []} />
+        <QualityWorkspace />
       ) : portal.slug === "emergency" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "ipd" ? (

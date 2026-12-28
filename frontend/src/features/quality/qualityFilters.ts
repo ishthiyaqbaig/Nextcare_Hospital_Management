@@ -42,5 +42,16 @@ export function qualityTabSearch(search: string, tab: string) {
     const value = current.get(key);
     if (value !== null) next.set(key, value);
   }
+  const resource = qualityTabs.find(item => item.label === tab)?.resource;
+  if (resource) {
+    next.set("q_resource", resource);
+    next.set("q_label", tab);
+    next.set("q_query", scopeQuery(scopeFromSearch(next)).toString());
+  }
   return next.toString();
 }
+export const qualityTabs: { label: string; resource?: QualityResource }[] = [
+  { label: "Overview" }, { label: "Incidents", resource: "incidents" },
+  { label: "Grievances", resource: "grievances" }, { label: "Infections", resource: "infections" },
+  { label: "Actions", resource: "capas" },
+];

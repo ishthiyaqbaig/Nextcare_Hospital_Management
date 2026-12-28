@@ -54,3 +54,16 @@ publication remain deferred. Local commits preserve implementation only, not acc
   responsive layout and authenticated API behavior remain unverified interactively.
 - No publication performed. Full application build remains unverified with previously recorded
   unrelated TypeScript failures. Consolidated regression remains deferred by instruction.
+
+## QLT-UI-001 change request — visible section navigation
+
+User reported the sidebar-navigation step was not present. Quality now exposes an always-visible,
+wrapping section navigation above its content: Overview, Incidents, Grievances, Infections, Actions.
+Both sidebar and section links open the authorized server-filtered collections, retaining applied
+q_period/q_from/q_to/q_department. Overview clears record context; browser history uses URL state.
+The previous generic non-overview Quality workspace is replaced by these operational lists.
+
+Focused Quality type check passed. Eight targeted frontend tests passed (QualityWorkspace,
+qualityFilters, QualityOverview), including navigation/history/remount persistence. Frontend source
+is bind-mounted into the running canonical runtime. Live browser verification is still pending;
+QLT-UI-001 is CHANGE, not approved. Retest section navigation and reload before acceptance.
