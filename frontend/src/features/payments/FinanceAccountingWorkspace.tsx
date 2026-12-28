@@ -28,6 +28,7 @@ import { FinanceContraVoucherDraftWorkspace } from "./FinanceContraVoucherDraftW
 import { FinanceAdjustmentWorkspace } from "./FinanceAdjustmentWorkspace";
 import { FinanceExpenseDraftWorkspace } from "./FinanceExpenseDraftWorkspace";
 import { FinanceExpenseCategoryWorkspace } from "./FinanceExpenseCategoryWorkspace";
+import { FinanceSubledgerPanel } from "./FinanceSubledgerPanel";
 import { FinancePettyCashFundWorkspace } from "./FinancePettyCashFundWorkspace";
 import { FinanceOpeningBalanceWorkspace } from "./FinanceOpeningBalanceWorkspace";
 
@@ -341,6 +342,16 @@ export function FinanceAccountingWorkspace({
         allowed(permissions, "journal_entry", "create"),
     ],
     ["Finance Audit History", allowed(permissions, "report", "view")],
+    [
+      "Accounts Receivable",
+      allowed(permissions, "ar_invoice", "view") ||
+        allowed(permissions, "debtor_account", "view"),
+    ],
+    [
+      "Accounts Payable",
+      allowed(permissions, "ap_invoice", "view") ||
+        allowed(permissions, "supplier_invoice", "view"),
+    ],
     [
       "Voucher Approvals",
       allowed(permissions, "voucher", "view") ||

@@ -26,8 +26,15 @@ type Party = {
 type Props = {
   side: "ar" | "ap";
   canCreate: boolean;
+  canCreateParty?: boolean;
   canApprove: boolean;
   canReport: boolean;
+  canAllocate?: boolean;
+  canSubmit?: boolean;
+  canReject?: boolean;
+  canPost?: boolean;
+  canCancel?: boolean;
+  canReverseAllocation?: boolean;
 };
 type InvoiceLineDraft = {
   description: string;
@@ -50,8 +57,15 @@ type ProcurementHandoff = {
 export function FinanceSubledgerPanel({
   side,
   canCreate,
+  canCreateParty = canCreate,
   canApprove,
   canReport,
+  canAllocate = canCreate,
+  canSubmit = canApprove,
+  canReject = canApprove,
+  canPost = canApprove,
+  canCancel = canApprove,
+  canReverseAllocation = canApprove,
 }: Props) {
   const [rows, setRows] = useState<Row[]>([]);
   const [procurementHandoffs, setProcurementHandoffs] = useState<
@@ -163,7 +177,15 @@ export function FinanceSubledgerPanel({
         setError(e instanceof Error ? e.message : "Could not load subledger.");
       }
     },
-    [invoiceFrom, invoicePath, invoiceParty, invoiceStatus, invoiceTo, side],
+    [
+      canReport,
+      invoiceFrom,
+      invoicePath,
+      invoiceParty,
+      invoiceStatus,
+      invoiceTo,
+      side,
+    ],
   );
   useEffect(() => {
     void refresh(1);
@@ -515,7 +537,7 @@ export function FinanceSubledgerPanel({
             </Button>
           </form>
         )}
-        {side === "ar" && canCreate && (
+        {side === "ar" && canCreateParty && (
           <form
             className="grid gap-2 md:grid-cols-3"
             onSubmit={(event) => {
@@ -703,7 +725,7 @@ export function FinanceSubledgerPanel({
                     >
                       Details / history
                     </Button>
-                    {canApprove && (
+                    {(canApprove || canPost || canCancel || canSubmit) && (
                       <div className="flex gap-1">
                         {side === "ar" && r.status === "draft" && (
                           <Button
@@ -720,7 +742,7 @@ export function FinanceSubledgerPanel({
                             Approve
                           </Button>
                         )}
-                        {side === "ar" && r.status === "approved" && (
+                        {side === "ar" && canPost && r.status === "approved" && (
                           <Button
                             disabled={busy}
                             onClick={() =>
@@ -733,6 +755,7 @@ export function FinanceSubledgerPanel({
                           </Button>
                         )}
                         {side === "ar" &&
+                          canCancel &&
                           ["draft", "approved"].includes(r.status) && (
                             <Button
                               variant="secondary"
@@ -756,7 +779,9 @@ export function FinanceSubledgerPanel({
                               Cancel
                             </Button>
                           )}
-                        {side === "ap" && r.status === "submitted" && (
+                        {side === "ap" &&
+                          canApprove &&
+                          r.status === "submitted" && (
                           <>
                             <Button
                               disabled={busy}
@@ -771,24 +796,26 @@ export function FinanceSubledgerPanel({
                             >
                               Approve
                             </Button>
-                            <Button
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => {
-                                const reason =
-                                  window.prompt("Rejection reason");
-                                if (reason?.trim())
-                                  void mutate("ap/reject", {
-                                    invoice_id: r.id,
-                                    reason: reason.trim(),
-                                  });
-                              }}
-                            >
-                              Reject
-                            </Button>
+                            {canReject && (
+                              <Button
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => {
+                                  const reason =
+                                    window.prompt("Rejection reason");
+                                  if (reason?.trim())
+                                    void mutate("ap/reject", {
+                                      invoice_id: r.id,
+                                      reason: reason.trim(),
+                                    });
+                                }}
+                              >
+                                Reject
+                              </Button>
+                            )}
                           </>
                         )}
-                        {side === "ap" && r.status === "draft" && (
+                        {side === "ap" && canSubmit && r.status === "draft" && (
                           <Button
                             disabled={busy}
                             onClick={() =>
@@ -798,7 +825,7 @@ export function FinanceSubledgerPanel({
                             Submit for approval
                           </Button>
                         )}
-                        {side === "ap" && r.status === "approved" && (
+                        {side === "ap" && canPost && r.status === "approved" && (
                           <Button
                             disabled={busy}
                             onClick={() =>
@@ -811,6 +838,7 @@ export function FinanceSubledgerPanel({
                           </Button>
                         )}
                         {side === "ap" &&
+                          canCancel &&
                           [
                             "draft",
                             "submitted",
@@ -874,7 +902,7 @@ export function FinanceSubledgerPanel({
           </Button>
         </div>
       </Card>
-      {canCreate && (
+      {canAllocate && (
         <Card className="space-y-3">
           <h3 className="font-semibold">
             Allocate posted {side === "ar" ? "receipt" : "payment"}
@@ -1075,7 +1103,7 @@ export function FinanceSubledgerPanel({
                     </div>
                   ))}
                   {reportMode === "allocation-history" &&
-                    canApprove &&
+                    canReverseAllocation &&
                     !row.reversed_at && (
                       <Button
                         variant="secondary"
