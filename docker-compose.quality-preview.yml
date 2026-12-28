@@ -22,7 +22,7 @@ services:
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.quality_preview
       NEXTCARE_QUALITY_PREVIEW: isolated
-    secrets: [db_password, django_secret, admin_password, department_password]
+    secrets: [db_password, django_secret, admin_password, department_password, verifier_password]
     volumes: [./docs/quality-preview:/preview-output]
     networks: [preview]
     depends_on:
@@ -57,3 +57,5 @@ secrets:
     file: ./private_data/quality-preview/admin_password.txt
   department_password:
     file: ./private_data/quality-preview/department_password.txt
+  verifier_password:
+    file: ./private_data/quality-preview/verifier_password.txt

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T15:01:01.915005+00:00",
+  "generated_at": "2026-12-28T17:04:10.097029+00:00",
   "today_ist": "2026-12-28",
   "database": {
     "host": "preview-db",
@@ -284,8 +284,8 @@
           ]
         },
         "portal_feedback": {
-          "total": 0,
-          "average_rating": 0.0
+          "total": 1,
+          "average_rating": 1.0
         },
         "incidents": {
           "total": 9,
@@ -474,9 +474,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 1,
+          "capa_required_runs": 1,
+          "average_score_percent": 50.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 5,
@@ -801,8 +801,8 @@
           ]
         },
         "portal_feedback": {
-          "total": 0,
-          "average_rating": 0.0
+          "total": 4,
+          "average_rating": 2.5
         },
         "incidents": {
           "total": 15,
@@ -1041,9 +1041,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 3,
+          "capa_required_runs": 2,
+          "average_score_percent": 66.67
         },
         "priority_attention": {
           "critical_unresolved_incidents": 5,
@@ -1380,8 +1380,8 @@
           ]
         },
         "portal_feedback": {
-          "total": 0,
-          "average_rating": 0.0
+          "total": 6,
+          "average_rating": 2.67
         },
         "incidents": {
           "total": 24,
@@ -1644,9 +1644,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 5,
+          "capa_required_runs": 3,
+          "average_score_percent": 70.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 5,
@@ -2020,9 +2020,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 1,
+          "capa_required_runs": 1,
+          "average_score_percent": 50.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -2397,9 +2397,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 1,
+          "capa_required_runs": 1,
+          "average_score_percent": 50.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -2816,9 +2816,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 1,
+          "capa_required_runs": 1,
+          "average_score_percent": 50.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -3578,9 +3578,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
+          "total_runs": 1,
           "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "average_score_percent": 100.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -4001,9 +4001,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
+          "total_runs": 1,
           "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "average_score_percent": 100.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -4771,9 +4771,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 1,
+          "capa_required_runs": 1,
+          "average_score_percent": 50.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -5198,9 +5198,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 1,
+          "capa_required_runs": 1,
+          "average_score_percent": 50.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -6198,9 +6198,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
+          "total_runs": 1,
           "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "average_score_percent": 100.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -7214,9 +7214,9 @@
           ]
         },
         "audit_checklists": {
-          "total_runs": 0,
-          "capa_required_runs": 0,
-          "average_score_percent": 0.0
+          "total_runs": 1,
+          "capa_required_runs": 1,
+          "average_score_percent": 50.0
         },
         "priority_attention": {
           "critical_unresolved_incidents": 1,
@@ -8074,9 +8074,9 @@
         ]
       },
       "audit_checklists": {
-        "total_runs": 0,
-        "capa_required_runs": 0,
-        "average_score_percent": 0.0
+        "total_runs": 1,
+        "capa_required_runs": 1,
+        "average_score_percent": 50.0
       },
       "priority_attention": {
         "critical_unresolved_incidents": 1,
