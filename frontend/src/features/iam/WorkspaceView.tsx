@@ -32,8 +32,9 @@ import { FinanceWorkspace } from "@/features/payments/FinanceWorkspace";
 import { PharmacyOverviewPanel } from "@/features/prescriptions/PharmacyOverviewPanel";
 import { PrescriptionPanel } from "@/features/prescriptions/PrescriptionPanel";
 import { QueueWorkspace } from "@/features/queue/QueueWorkspace";
+import { qualityTabSearch } from "@/features/quality/qualityFilters";
 import { QualityOverview } from "@/features/quality/QualityOverview";
-import { QualityOperationalPanels } from "@/features/quality/QualityOperationalPanels";
+import { OperationalModuleWorkspace } from "@/features/modules/OperationalModuleWorkspace";
 import { PharmacyQueue } from "@/features/pharmacy/PharmacyQueue";
 import { PharmacyBillingHandoff } from "@/features/pharmacy/PharmacyBillingHandoff";
 import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
@@ -163,12 +164,12 @@ export function WorkspaceView({
 
   const handleSelectTab = (tab: string) => {
     setActiveTab(tab);
-    navigate(`/portal/${portal.slug}?tab=${encodeURIComponent(tab)}`);
+    navigate(`/portal/${portal.slug}?${portal.slug === "quality" ? qualityTabSearch(location.search, tab) : `tab=${encodeURIComponent(tab)}`}`);
   };
 
   const handleNavigateTab = (tab: string) => {
     setActiveTab(tab);
-    navigate(`/portal/${portal.slug}?tab=${encodeURIComponent(tab)}`);
+    navigate(`/portal/${portal.slug}?${portal.slug === "quality" ? qualityTabSearch(location.search, tab) : `tab=${encodeURIComponent(tab)}`}`);
   };
 
   return (
@@ -293,7 +294,7 @@ export function WorkspaceView({
       ) : portal.slug === "medical-records" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "quality" ? (
-        safeActiveTab === "Overview" ? <><QualityOverview /><QualityOperationalPanels /></> : <OperationalModuleWorkspace moduleCode="QLT" effectivePermissions={user.effective_permissions ?? []} />
+        safeActiveTab === "Overview" ? <QualityOverview /> : <OperationalModuleWorkspace moduleCode="QLT" effectivePermissions={user.effective_permissions ?? []} />
       ) : portal.slug === "emergency" ? (
         <MockWorkspace portal={portal} activeTab={safeActiveTab} />
       ) : portal.slug === "ipd" ? (
