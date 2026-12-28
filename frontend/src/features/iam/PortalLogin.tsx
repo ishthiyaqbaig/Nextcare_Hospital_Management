@@ -561,15 +561,6 @@ export function PortalLogin() {
                   {copy.hint}
                 </p>
               ) : null}
-              {isPatientBookingLogin && (
-                <p className="auth-login__hint">
-                  Hospital staff account? Use the{" "}
-                  <Link className="font-semibold underline" to="/staff-login">
-                    staff login
-                  </Link>
-                  . Patient accounts need active patient workspace access.
-                </p>
-              )}
               <button
                 type="submit"
                 disabled={submitting}

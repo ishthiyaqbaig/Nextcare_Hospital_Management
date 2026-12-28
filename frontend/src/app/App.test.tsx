@@ -137,19 +137,16 @@ describe("canonical application routing", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers staff a route out of the patient-only login page", async () => {
+  it("keeps staff access guidance off the patient login page", async () => {
     history.replaceState({}, "", "/login/patient");
     unauthenticatedApi();
     render(<App />);
 
     expect(await screen.findByText("Patient login")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "staff login" })).toHaveAttribute(
-      "href",
-      "/staff-login",
-    );
+    expect(screen.queryByRole("link", { name: "staff login" })).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Patient accounts need active patient workspace access/),
-    ).toBeInTheDocument();
+      screen.queryByText(/Patient accounts need active patient workspace access/),
+    ).not.toBeInTheDocument();
   });
 
   it.each([
