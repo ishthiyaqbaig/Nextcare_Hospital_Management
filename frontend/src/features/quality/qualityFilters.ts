@@ -1,6 +1,6 @@
 export type QualityScope = { period: string; date_from: string; date_to: string; department_id: string };
-export type QualityResource = "incidents" | "grievances" | "infections" | "capas";
-export const resources: QualityResource[] = ["incidents", "grievances", "infections", "capas"];
+export type QualityResource = "incidents" | "grievances" | "infections" | "capas" | "checklists/runs";
+export const resources: QualityResource[] = ["incidents", "grievances", "infections", "capas", "checklists/runs"];
 export function periodRange(period: string, now = new Date()) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const end = new Date(today + "T12:00:00Z");
@@ -53,5 +53,6 @@ export function qualityTabSearch(search: string, tab: string) {
 export const qualityTabs: { label: string; resource?: QualityResource }[] = [
   { label: "Overview" }, { label: "Incidents", resource: "incidents" },
   { label: "Grievances", resource: "grievances" }, { label: "Infections", resource: "infections" },
-  { label: "Actions", resource: "capas" },
+  { label: "Actions", resource: "capas" }, { label: "Audits", resource: "checklists/runs" },
+  { label: "Configuration" }, { label: "Feedback" },
 ];

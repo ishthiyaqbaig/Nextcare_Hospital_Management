@@ -48,7 +48,7 @@ describe("Quality shared dashboard requests", () => {
   it("opens current priorities without reporting dates and returns to the applied dashboard", async () => {
     mount();
     await screen.findByText("Priority attention");
-    request.mockResolvedValueOnce(envelope([]));
+    request.mockResolvedValueOnce(envelope({ forms: {}, departments: [], user_id: "u1", exports: [] })).mockResolvedValueOnce(envelope([]));
     fireEvent.click(screen.getByRole("button", { name: /Critical unresolved incidents/ }));
     await screen.findByText("No records found in this authorized scope.");
     const url = String(request.mock.calls.at(-1)?.[0]);
@@ -64,7 +64,7 @@ it("opens an accessible severity value using the applied date scope", async () =
   request.mockResolvedValueOnce(envelope({ ...data, incidents: { total: 2, by_severity: [{ severity: "major", count: 2 }] } }));
   mount();
   await screen.findByText("Priority attention");
-  request.mockResolvedValueOnce(envelope([]));
+  request.mockResolvedValueOnce(envelope({ forms: {}, departments: [], user_id: "u1", exports: [] })).mockResolvedValueOnce(envelope([]));
   fireEvent.click(screen.getByRole("button", { name: "major 2" }));
   await screen.findByText("No records found in this authorized scope.");
   const url = String(request.mock.calls.at(-1)?.[0]);

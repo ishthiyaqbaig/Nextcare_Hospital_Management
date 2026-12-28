@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { QualityConfiguration } from "./QualityConfiguration";
 import { QualityOverview } from "./QualityOverview";
 import { qualityTabs, qualityTabSearch } from "./qualityFilters";
 
@@ -8,7 +9,7 @@ export function QualityWorkspace() {
   return <div className="space-y-4">
     <nav aria-label="Quality sections" className="flex flex-wrap gap-2">
       {qualityTabs.map(tab => {
-        const active = tab.resource ? resource === tab.resource : !resource;
+        const active = tab.resource ? resource === tab.resource : !resource && (search.get("tab") ?? "Overview") === tab.label;
         return <Link key={tab.label} to={`?${qualityTabSearch(search.toString(), tab.label)}`}
           aria-current={active ? "page" : undefined}
           className={`rounded-lg border px-4 py-2 text-sm font-medium focus-visible:ring-2 ${active ? "bg-teal-700 text-white" : "bg-background text-foreground hover:bg-accent"}`}>
@@ -16,6 +17,6 @@ export function QualityWorkspace() {
         </Link>;
       })}
     </nav>
-    <QualityOverview />
+    {search.get("tab") === "Configuration" ? <QualityConfiguration /> : search.get("tab") === "Feedback" ? <QualityConfiguration key="feedback" feedback /> : <QualityOverview />}
   </div>;
 }
