@@ -731,6 +731,7 @@ class QualityAuditRun(BaseUUIDModel):
         blank=True,
         related_name="quality_audit_runs",
     )
+    template_snapshot = models.JSONField(default=dict, blank=True)
     responses = models.JSONField(default=list)
     score_percent = models.DecimalField(max_digits=5, decimal_places=2)
     non_compliant_count = models.PositiveIntegerField(default=0)

@@ -93,3 +93,22 @@ def apply_list_filters(qs, request, actor, *, department_fields, dates, prioriti
             raise ValidationError({"ageing": "Unsupported ageing bucket."})
         qs = qs.filter(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED]).filter(buckets[bucket])
     return qs
+
+
+def order_quality_queryset(qs, request, *defaults):
+    """Stable allowlisted ordering and search on an authorized queryset."""
+    fields = {f.name for f in qs.model._meta.fields}
+    if term := request.query_params.get("search", "").strip():
+        if len(term) > 200:
+            raise ValidationError({"search": "Use at most 200 characters."})
+        predicate = Q()
+        for name in ("incident_number", "grievance_number", "surveillance_number", "capa_number", "audit_run_number", "title", "subject", "description", "action_plan", "organism_or_exposure"):
+            if name in fields:
+                predicate |= Q(**{name + "__icontains": term})
+        qs = qs.filter(predicate)
+    ordering = request.query_params.get("ordering")
+    if ordering:
+        if ordering.lstrip("-") not in fields.intersection({"created_at", "occurred_at", "detected_at", "audited_at", "due_date", "status", "severity", "title", "subject"}):
+            raise ValidationError({"ordering": "Unsupported sort field."})
+        return qs.order_by(ordering, "id")
+    return qs.order_by(*defaults)

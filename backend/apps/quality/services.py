@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+from django.core.serializers.json import DjangoJSONEncoder
 import logging
 import uuid
 from contextlib import suppress
@@ -109,7 +111,14 @@ def resolve_hospital(request=None, *, required_status: int = 409) -> HospitalPro
     dept = getattr(getattr(grant, "user_role", None), "department", None)
     if dept is not None and dept.hospital_id is not None and dept.hospital.is_active:
         return dept.hospital
-    hospital = HospitalProfile.objects.filter(is_active=True).order_by("created_at").first()
+    from django.conf import settings
+    hospitals = HospitalProfile.objects.filter(is_active=True)
+    configured_code = getattr(settings, "NEXTCARE_HOSPITAL_CODE", "")
+    if configured_code:
+        hospitals = hospitals.filter(hospital_code=configured_code)
+    if hospitals.count() > 1:
+        raise NextCareApiError(code="HOSPITAL_CONTEXT_AMBIGUOUS", message="Select a hospital-scoped department or configure the deployment hospital.", status_code=409)
+    hospital = hospitals.first()
     if hospital is None:
         raise NextCareApiError(
             code="HOSPITAL_NOT_CONFIGURED",
@@ -339,6 +348,7 @@ def _notify_user_isolated(
                 resource_id=resource_id,
                 module_code="FR-QLT",
                 priority=NotificationPriority.HIGH,
+                action_path="/portal/quality/?q_resource=" + {"QualityIncident":"incidents","QualityGrievance":"grievances","QualityCapaAction":"capas","InfectionControlRecord":"infections"}.get(resource_type,"incidents") + "&q_record=" + str(resource_id),
                 correlation_id=correlation_id,
                 created_by=created_by,
             )
@@ -819,10 +829,10 @@ def _scoped_grievances_queryset(actor):
 
     if actor.role_code == "R-14":
         qs = qs.filter(Q(submitted_by=actor.user) | Q(patient__portal_user=actor.user))
-    elif actor.role_code not in ("R-01", "R-02", "R-15") and not actor.is_hospital_scoped:
+    elif not actor.is_hospital_scoped:
         dept_filter = Q(submitted_by=actor.user) | Q(assigned_to_user=actor.user)
         if actor.department_id is not None:
-            dept_filter |= Q(assigned_department_id=actor.department_id) | Q(
+            dept_filter |= Q(assigned_department_id=actor.department_id, is_confidential=False) | Q(
                 department_id=actor.department_id, is_confidential=False
             )
         qs = qs.filter(dept_filter)
@@ -830,7 +840,7 @@ def _scoped_grievances_queryset(actor):
 
 
 def list_grievances_queryset(request):
-    from .list_filters import apply_list_filters
+    from .list_filters import apply_list_filters, order_quality_queryset
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "grievance", PermissionAction.VIEW)],
@@ -842,7 +852,7 @@ def list_grievances_queryset(request):
     if sev := (request.query_params.get("severity") or "").strip():
         qs = qs.filter(severity=sev)
     qs = apply_list_filters(qs, request, actor, department_fields=["department_id", "assigned_department_id"], dates={"date": "created_at", "resolved": "resolved_at"}, priorities={"unresolved": ~Q(status=GrievanceStatus.CLOSED)})
-    return qs.order_by("-created_at", "id")
+    return order_quality_queryset(qs, request, "-created_at", "id")
 
 
 def register_grievance(
@@ -932,6 +942,8 @@ def register_grievance(
         "description": data["description"].strip(),
         "severity": severity,
     }
+
+    payload_for_hash["validated_input"] = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
 
     def _work() -> tuple[int, dict[str, Any]]:
         if (
@@ -1053,7 +1065,7 @@ def assign_grievance(
 
     with transaction.atomic():
         locked = (
-            QualityGrievance.objects.select_for_update()
+            _scoped_grievances_queryset(actor).select_for_update(of=("self",))
             .filter(id=gid, hospital=actor.hospital)
             .first()
         )
@@ -1121,7 +1133,7 @@ def assign_grievance(
             resource_id=locked.id,
             module_code="FR-QLT",
             priority=NotificationPriority.HIGH,
-            action_path=f"/portal/quality/grievances/{locked.id}",
+            action_path=f"/portal/quality/?q_resource=grievances&q_record={locked.id}",
             correlation_id=corr_id,
             created_by=actor.user,
         )
@@ -1168,7 +1180,7 @@ def resolve_grievance(
     )
     with transaction.atomic():
         locked = (
-            QualityGrievance.objects.select_for_update()
+            _scoped_grievances_queryset(actor).select_for_update(of=("self",))
             .filter(id=gid, hospital=actor.hospital)
             .first()
         )
@@ -1176,10 +1188,10 @@ def resolve_grievance(
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND", message="Quality grievance was not found.", status_code=404
             )
-        if locked.status not in (GrievanceStatus.ASSIGNED, GrievanceStatus.UNDER_REVIEW):
+        if locked.status != GrievanceStatus.UNDER_REVIEW:
             raise NextCareApiError(
                 code="INVALID_GRIEVANCE_STATE",
-                message="Grievance must be assigned or under review before resolution.",
+                message="Record the grievance investigation before resolution.",
                 status_code=409,
             )
         is_approver = has_scoped_permission(
@@ -1250,7 +1262,7 @@ def close_grievance(
     )
     with transaction.atomic():
         locked = (
-            QualityGrievance.objects.select_for_update()
+            _scoped_grievances_queryset(actor).select_for_update(of=("self",))
             .select_related("category_config")
             .filter(id=gid, hospital=actor.hospital)
             .first()
@@ -1274,6 +1286,8 @@ def close_grievance(
             )
         if locked.submitted_by_id == actor.user.id and actor.role_code == "R-14":
             raise PermissionDenied("Submitters cannot self-close grievances.")
+        if locked.category_config.require_capa_before_closure and not locked.capa_actions.exists():
+            raise NextCareApiError(code="REQUIRED_CAPA_MISSING", message="This grievance requires a linked CAPA before closure.", status_code=409)
         open_capas = (
             locked.category_config.require_capa_before_closure
             and locked.capa_actions.filter(
@@ -1361,7 +1375,7 @@ def _scoped_incidents_queryset(actor: QualityActorContext):
 
 
 def list_incidents_queryset(request):
-    from .list_filters import apply_list_filters
+    from .list_filters import apply_list_filters, order_quality_queryset
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "incident", PermissionAction.VIEW)],
@@ -1375,7 +1389,7 @@ def list_incidents_queryset(request):
     if dom := (request.query_params.get("incident_domain") or "").strip():
         qs = qs.filter(incident_domain=dom)
     qs = apply_list_filters(qs, request, actor, department_fields=["department_id"], dates={"date": "occurred_at", "closed": "closed_at"}, priorities={"critical_unresolved": Q(severity=QualitySeverity.CRITICAL_SENTINEL) & ~Q(status=IncidentStatus.CLOSED)})
-    return qs.order_by("-occurred_at", "-created_at", "id")
+    return order_quality_queryset(qs, request, "-occurred_at", "-created_at", "id")
 
 
 def report_incident(
@@ -1434,6 +1448,8 @@ def report_incident(
         "pending_external_module": data.get("pending_external_module") or "",
         "external_reference_code": (data.get("external_reference_code") or "").strip(),
     }
+
+    payload_for_hash["validated_input"] = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
 
     def _work() -> tuple[int, dict[str, Any]]:
         inc_num, _, _ = allocate_sequence_number(
@@ -1522,7 +1538,7 @@ def report_incident(
                 resource_id=inc.id,
                 module_code="FR-QLT",
                 priority=NotificationPriority.URGENT,
-                action_path=f"/portal/quality/incidents/{inc.id}",
+                action_path=f"/portal/quality/?q_resource=incidents&q_record={inc.id}",
                 correlation_id=corr_id,
                 created_by=actor.user,
             )
@@ -1566,7 +1582,7 @@ def assign_incident_investigator(
     )
     with transaction.atomic():
         locked = (
-            QualityIncident.objects.select_for_update()
+            _scoped_incidents_queryset(actor).select_for_update(of=("self",))
             .filter(id=iid, hospital=actor.hospital)
             .first()
         )
@@ -1626,7 +1642,7 @@ def assign_incident_investigator(
             resource_id=locked.id,
             module_code="FR-QLT",
             priority=NotificationPriority.HIGH,
-            action_path=f"/portal/quality/incidents/{locked.id}",
+            action_path=f"/portal/quality/?q_resource=incidents&q_record={locked.id}",
             correlation_id=corr_id,
             created_by=actor.user,
         )
@@ -1673,7 +1689,7 @@ def investigate_incident(
     )
     with transaction.atomic():
         locked = (
-            QualityIncident.objects.select_for_update()
+            _scoped_incidents_queryset(actor).select_for_update(of=("self",))
             .filter(id=iid, hospital=actor.hospital)
             .first()
         )
@@ -1701,22 +1717,16 @@ def investigate_incident(
 
         prev_status = locked.status
         prev_sev = locked.severity
+        previous_findings = {"root_cause_analysis": locked.root_cause_analysis, "investigation_findings": locked.investigation_findings}
         now = timezone.now()
         corr_id = getattr(request, "request_id", None) or uuid.uuid4()
         locked.root_cause_analysis = data["root_cause_analysis"].strip()
         locked.investigation_findings = data["investigation_findings"].strip()
         if data.get("severity"):
             locked.severity = data["severity"]
-        locked.reviewed_by = actor.user
-        locked.reviewed_at = now
-        has_open_capas = locked.capa_actions.filter(
-            status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED]
-        ).exists()
-        locked.status = (
-            IncidentStatus.CAPA_PENDING
-            if has_open_capas
-            else IncidentStatus.INVESTIGATION_REVIEWED
-        )
+        locked.reviewed_by = None
+        locked.reviewed_at = None
+        locked.status = IncidentStatus.UNDER_INVESTIGATION
         locked.save()
 
         _record_status_history(
@@ -1729,7 +1739,7 @@ def investigate_incident(
             actor=actor,
             assigned_to_user_id=locked.investigator_id,
             reason_or_notes=data.get("severity_change_reason") or locked.root_cause_analysis,
-            metadata={"previous_severity": prev_sev, "new_severity": locked.severity},
+            metadata={"previous_severity": prev_sev, "new_severity": locked.severity, "previous_findings": previous_findings, "findings": {"root_cause_analysis": locked.root_cause_analysis, "investigation_findings": locked.investigation_findings}},
         )
         _emit_qlt_outbox(
             event_type="qlt.incident.investigated.v1",
@@ -1784,7 +1794,7 @@ def close_incident(
     )
     with transaction.atomic():
         locked = (
-            QualityIncident.objects.select_for_update()
+            _scoped_incidents_queryset(actor).select_for_update(of=("self",))
             .select_related("category_config")
             .filter(id=iid, hospital=actor.hospital)
             .first()
@@ -1802,6 +1812,8 @@ def close_incident(
                 message="Incident must complete investigation review before closure.",
                 status_code=409,
             )
+        if not locked.reviewed_by_id or not locked.reviewed_at:
+            raise NextCareApiError(code="REVIEW_REQUIRED", message="An authorized investigation review is required before closure.", status_code=409)
         if (
             locked.category_config.requires_director_closure
             or locked.severity in (QualitySeverity.MAJOR, QualitySeverity.CRITICAL_SENTINEL)
@@ -1895,7 +1907,7 @@ def close_incident(
             resource_id=locked.id,
             module_code="FR-QLT",
             priority=NotificationPriority.NORMAL,
-            action_path=f"/portal/quality/incidents/{locked.id}",
+            action_path=f"/portal/quality/?q_resource=incidents&q_record={locked.id}",
             correlation_id=corr_id,
             created_by=actor.user,
         )
@@ -1947,10 +1959,10 @@ def get_grievance_history(request, grievance_id_raw: str):
     qs = QualityGrievance.objects.filter(id=gid, hospital=actor.hospital)
     if actor.role_code == "R-14":
         qs = qs.filter(Q(submitted_by=actor.user) | Q(patient__portal_user=actor.user))
-    elif actor.role_code not in ("R-01", "R-02", "R-15") and not actor.is_hospital_scoped:
+    elif not actor.is_hospital_scoped:
         dept_filter = Q(submitted_by=actor.user) | Q(assigned_to_user=actor.user)
         if actor.department_id is not None:
-            dept_filter |= Q(assigned_department_id=actor.department_id) | Q(
+            dept_filter |= Q(assigned_department_id=actor.department_id, is_confidential=False) | Q(
                 department_id=actor.department_id, is_confidential=False
             )
         qs = qs.filter(dept_filter)
@@ -1983,7 +1995,7 @@ def _scoped_infections_queryset(actor):
 
 
 def list_infections_queryset(request):
-    from .list_filters import apply_list_filters
+    from .list_filters import apply_list_filters, order_quality_queryset
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "infection_control", PermissionAction.VIEW)],
@@ -1995,7 +2007,7 @@ def list_infections_queryset(request):
     if itype := (request.query_params.get("infection_type") or "").strip():
         qs = qs.filter(infection_type=itype)
     qs = apply_list_filters(qs, request, actor, department_fields=["department_id"], dates={"date": "detected_at"}, priorities={"review": ~Q(status=InfectionControlStatus.CLOSED)})
-    return qs.order_by("-detected_at", "-created_at", "id")
+    return order_quality_queryset(qs, request, "-detected_at", "-created_at", "id")
 
 
 def record_infection_control(
@@ -2042,6 +2054,8 @@ def record_infection_control(
         "detected_at": data["detected_at"].isoformat(),
         "patient_id": str(links["patient"].id) if links["patient"] else None,
     }
+
+    payload_for_hash["validated_input"] = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
 
     def _work() -> tuple[int, dict[str, Any]]:
         inf_num, _, _ = allocate_sequence_number(
@@ -2123,7 +2137,7 @@ def record_infection_control(
                 resource_id=rec.id,
                 module_code="FR-QLT",
                 priority=NotificationPriority.URGENT,
-                action_path=f"/portal/quality/infections/{rec.id}",
+                action_path=f"/portal/quality/?q_resource=infections&q_record={rec.id}",
                 correlation_id=corr_id,
                 created_by=actor.user,
             )
@@ -2170,7 +2184,7 @@ def update_infection_status(
     )
     with transaction.atomic():
         locked = (
-            InfectionControlRecord.objects.select_for_update()
+            _scoped_infections_queryset(actor).select_for_update(of=("self",))
             .select_related("category_config")
             .filter(id=iid, hospital=actor.hospital)
             .first()
@@ -2197,6 +2211,8 @@ def update_infection_status(
                 status_code=409,
             )
         if target_status == InfectionControlStatus.CLOSED:
+            if locked.category_config.require_capa_before_closure and not locked.capa_actions.exists():
+                raise NextCareApiError(code="REQUIRED_CAPA_MISSING", message="This infection record requires a linked CAPA before closure.", status_code=409)
             if locked.capa_actions.filter(
                 status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.IMPLEMENTED]
             ).exists():
@@ -2282,7 +2298,7 @@ def _scoped_capas_queryset(actor):
 
 
 def list_capas_queryset(request):
-    from .list_filters import apply_list_filters
+    from .list_filters import apply_list_filters, order_quality_queryset
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "capa", PermissionAction.VIEW)],
@@ -2295,7 +2311,7 @@ def list_capas_queryset(request):
         qs = qs.filter(incident_id=parse_uuid_or_404(inc_id, "QualityIncident"))
     today = timezone.now().astimezone(IST_ZONE).date()
     qs = apply_list_filters(qs, request, actor, department_fields=["target_department_id"], dates={"date": "created_at"}, priorities={"overdue": Q(status__in=[CapaStatus.OPEN, CapaStatus.IN_PROGRESS], due_date__lt=today), "awaiting_verification": Q(status=CapaStatus.IMPLEMENTED)})
-    return qs.order_by("due_date", "-created_at", "id")
+    return order_quality_queryset(qs, request, "due_date", "-created_at", "id")
 
 
 def create_capa_action(
@@ -2309,6 +2325,14 @@ def create_capa_action(
     owner = _resolve_hospital_staff_user(actor.hospital, data["owner_user_id"], label="CAPA owner")
     target_dept = _resolve_active_department(actor.hospital, data.get("target_department_id"))
 
+    if not actor.is_hospital_scoped and (target_dept is None or target_dept.id != actor.department_id):
+        raise PermissionDenied("CAPA target department must match your authorized department.")
+    for key, resource, factory in [("incident_id", "incident", _scoped_incidents_queryset), ("grievance_id", "grievance", _scoped_grievances_queryset), ("infection_record_id", "infection_control", _scoped_infections_queryset)]:
+        if data.get(key) and not _analytics_resource_queryset(actor, resource, factory).filter(id=data[key]).exists():
+            raise PermissionDenied("CAPA source record is outside your authorized scope.")
+    if data.get("audit_run_id") and not list_audit_runs_queryset(request).filter(id=data["audit_run_id"]).exists():
+        raise PermissionDenied("CAPA source audit is outside your authorized scope.")
+
     payload_for_hash = {
         "grievance_id": str(data["grievance_id"]) if data.get("grievance_id") else None,
         "incident_id": str(data["incident_id"]) if data.get("incident_id") else None,
@@ -2321,6 +2345,8 @@ def create_capa_action(
         "owner_user_id": str(owner.id),
         "due_date": data["due_date"].isoformat(),
     }
+
+    payload_for_hash["validated_input"] = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
 
     def _work() -> tuple[int, dict[str, Any]]:
         grievance = None
@@ -2462,7 +2488,7 @@ def create_capa_action(
             resource_id=capa.id,
             module_code="FR-QLT",
             priority=NotificationPriority.HIGH,
-            action_path=f"/portal/quality/capas/{capa.id}",
+            action_path=f"/portal/quality/?q_resource=capas&q_record={capa.id}",
             correlation_id=corr_id,
             created_by=actor.user,
         )
@@ -2520,7 +2546,7 @@ def update_capa_status(
     )
     with transaction.atomic():
         locked = (
-            QualityCapaAction.objects.select_for_update()
+            _scoped_capas_queryset(actor).select_for_update(of=("self",))
             .filter(id=cid, hospital=actor.hospital)
             .first()
         )
@@ -2751,7 +2777,7 @@ def upsert_audit_template(
 
 
 def list_audit_runs_queryset(request):
-    from .list_filters import apply_list_filters
+    from .list_filters import apply_list_filters, order_quality_queryset
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "audit_checklist", PermissionAction.VIEW)],
@@ -2766,7 +2792,7 @@ def list_audit_runs_queryset(request):
             run_filter |= Q(department_id=actor.department_id)
         qs = qs.filter(run_filter)
     qs = apply_list_filters(qs, request, actor, department_fields=["department_id"], dates={"date": "audited_at"}, priorities={})
-    return qs.order_by("-audited_at", "id")
+    return order_quality_queryset(qs, request, "-audited_at", "id")
 
 
 def submit_audit_run(
@@ -2778,7 +2804,7 @@ def submit_audit_run(
         audit_resource_type="QualityAuditRun",
     )
     tpl = QualityAuditTemplate.objects.filter(
-        id=data["template_id"], hospital=actor.hospital, is_active=True
+        id=data["template_id"], hospital=actor.hospital, is_active=True, is_hospital_approved=True
     ).first()
     if tpl is None:
         raise NextCareApiError(
@@ -2838,6 +2864,9 @@ def submit_audit_run(
                 critical_fail += 1
         normalized_responses.append(r)
 
+    if set(resp_by_code) != {str(item["item_code"]).strip().upper() for item in tpl.items}:
+        raise NextCareApiError(code="VALIDATION_ERROR", message="Responses contain unknown checklist items.", status_code=400)
+
     score_pct = (Decimal(earned_weight * 100) / Decimal(total_weight)).quantize(Decimal("0.01"))
     run_status = (
         AuditChecklistStatus.CAPA_REQUIRED
@@ -2868,6 +2897,7 @@ def submit_audit_run(
             maternity_episode=links["maternity_episode"],
             medical_record=links["medical_record"],
             responses=normalized_responses,
+            template_snapshot={"version": tpl.version, "title": tpl.title, "items": tpl.items},
             score_percent=score_pct,
             non_compliant_count=non_compliant,
             critical_failure_count=critical_fail,
@@ -3008,6 +3038,10 @@ def get_quality_indicators(request) -> dict[str, Any]:
     capa_ageing_qs = capa_qs
     run_qs = QualityAuditRun.objects.filter(hospital=actor.hospital)
     fb_qs = PatientPortalFeedback.objects.filter(hospital=actor.hospital)
+    if not has_scoped_permission(actor.user, actor.grant, module_code="FR-QLT", resource_code="audit_checklist", action=PermissionAction.VIEW, department_id=actor.department_id):
+        run_qs = run_qs.none()
+    if not has_scoped_permission(actor.user, actor.grant, module_code="FR-QLT", resource_code="grievance", action=PermissionAction.VIEW, department_id=actor.department_id):
+        fb_qs = fb_qs.none()
 
     if dept_filter_id is not None:
         grv_qs = grv_qs.filter(Q(department_id=dept_filter_id) | Q(assigned_department_id=dept_filter_id))
