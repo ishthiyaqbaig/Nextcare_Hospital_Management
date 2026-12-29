@@ -1,3 +1,5 @@
+from .unlock_views import UserUnlockView
+from .mfa_admin import AdminMfaResetView
 from django.urls import path
 
 from .views import (
@@ -62,6 +64,8 @@ urlpatterns = [
         UserWorkspaceGrantDetailView.as_view(),
         name="iam-user-workspace-grant-detail",
     ),
+    path("users/<uuid:user_id>/unlock/", UserUnlockView.as_view(), name="iam-user-unlock"),
+    path("users/<uuid:user_id>/mfa/reset/", AdminMfaResetView.as_view(), name="iam-user-mfa-reset"),
     path("users/<uuid:user_id>/sessions/", UserSessionsView.as_view(), name="iam-user-sessions"),
     path(
         "users/<uuid:user_id>/sessions/<uuid:session_id>/revoke/",

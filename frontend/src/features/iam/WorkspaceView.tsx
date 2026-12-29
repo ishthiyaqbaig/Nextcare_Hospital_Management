@@ -6,6 +6,7 @@ import { LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Card } from "@/components/ui/card";
 
+import { BreakGlassPolicyPanel } from "@/features/administration/BreakGlassPolicyPanel";
 import { CommunicationWorkspace } from "@/features/notifications/CommunicationWorkspace";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
 import { ManagementWorkspace } from "@/features/management/ManagementWorkspace";
@@ -134,6 +135,7 @@ export function WorkspaceView({
         : [];
   const additionalTabs = [
     ...contextualTabs,
+    ...(portal?.slug === "administration" && hasPermission("FR-IAM", "users", "administer_access") ? ["Emergency policy"] : []),
     ...(portal?.slug === "administration" && hasPermission("FR-COM", "dispatch", "view") ? ["Communications"] : []),
     ...(portal?.slug === "hrms" && hasPermission("FR-COM", "staff_announcement", "view") ? ["Staff Communications"] : []),
     ...(portal?.slug === "administration" && hasPermission("FR-SYS", "audit", "view") &&
@@ -270,6 +272,8 @@ export function WorkspaceView({
         />
       ) : isModuleDirectory ? (
         <ModuleDirectory portal={portal} effectivePermissions={user.effective_permissions ?? []} />
+      ) : portal.slug === "administration" && safeActiveTab === "Emergency policy" ? (
+        <BreakGlassPolicyPanel />
       ) : portal.slug === "administration" && safeActiveTab === "Communications" ? (
         <CommunicationWorkspace permissions={user.effective_permissions ?? []} allowedPages={[
           "Overview",

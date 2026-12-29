@@ -733,7 +733,9 @@ def test_local_demo_opt_in_creates_only_an_unusable_password_patient_identity(ia
 def test_email_password_reset_is_single_use_and_revokes_sessions(iam_fixture):
     user = iam_fixture["rec_user"]
     user.email = f"{user.username}@nextcare.test"
-    user.save(update_fields=["email", "updated_at"])
+    from apps.iam.security_controls import contact_digest
+    user.email_recovery_digest = contact_digest("email", user.email)
+    user.save(update_fields=["email", "email_recovery_digest", "updated_at"])
     client = APIClient()
     login_response = client.post(
         "/api/v1/auth/login/",

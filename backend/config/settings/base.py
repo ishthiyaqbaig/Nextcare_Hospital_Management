@@ -819,3 +819,11 @@ CELERY_BEAT_SCHEDULE["process-com-announcements"] = {
     "task": "apps.notifications.tasks.process_announcements", "schedule": 60.0,
     "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
 }
+
+# Enrollment is always enforced for enrolled users. Privileged enforcement requires security-owner rollout.
+NEXTCARE_MFA_ENCRYPTION_KEY = os.environ.get("NEXTCARE_MFA_ENCRYPTION_KEY", "")
+NEXTCARE_MFA_ENFORCE_PRIVILEGED = os.environ.get("NEXTCARE_MFA_ENFORCE_PRIVILEGED", "").lower() == "true"
+NEXTCARE_RECOVERY_WINDOW_MINUTES = _positive_int_env("NEXTCARE_RECOVERY_WINDOW_MINUTES", 15)
+NEXTCARE_RECOVERY_MAX_REQUESTS = _positive_int_env("NEXTCARE_RECOVERY_MAX_REQUESTS", 3)
+NEXTCARE_RECOVERY_MAX_ATTEMPTS = _positive_int_env("NEXTCARE_RECOVERY_MAX_ATTEMPTS", 5)
+NEXTCARE_RECOVERY_EXPIRY_MINUTES = _positive_int_env("NEXTCARE_RECOVERY_EXPIRY_MINUTES", 15)

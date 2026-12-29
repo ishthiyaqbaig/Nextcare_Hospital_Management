@@ -278,7 +278,8 @@ def test_activation_rejects_wrong_role_missing_grant_and_inactive_session(break_
     assert fx["client"].post("/api/v1/iam/break-glass/grants/", payload, format="json").status_code == 403
     UserRole.objects.filter(id=fx["doctor_grant"].user_role_id).update(role=fx["doctor_grant"].user_role.role)
     WorkspaceGrant.objects.filter(id=fx["doctor_grant"].id).update(revoked_at=timezone.now())
-    assert fx["client"].post("/api/v1/iam/break-glass/grants/", payload, format="json").status_code == 403
+    # Revoked grants now invalidate the session at authentication time.
+    assert fx["client"].post("/api/v1/iam/break-glass/grants/", payload, format="json").status_code == 401
 
     # A revoked or expired tracked session is rejected by authentication before grant creation.
     fx["doctor_grant"].refresh_from_db()

@@ -74,6 +74,7 @@ from .serializers import (
     WorkspaceGrantSummarySerializer,
     WorkspaceSelectSerializer,
 )
+from .services import scoped_iam_users
 from .services import (
     BreakGlassDisabled,
     BreakGlassError,
@@ -975,7 +976,8 @@ class UserListView(APIView):
         tags=["IAM"],
     )
     def get(self, request):
-        queryset = User.objects.all().order_by("-created_at", "-id")
+        from .services import scoped_iam_users
+        queryset = scoped_iam_users(getattr(request, "active_grant", None)).order_by("-created_at", "-id")
         search = (request.query_params.get("search") or "").strip()
         if search:
             queryset = queryset.filter(
@@ -1082,7 +1084,7 @@ class UserDetailView(APIView):
         tags=["IAM"],
     )
     def get(self, request, user_id):
-        target_user = get_object_or_404(User, id=user_id)
+        target_user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         return api_success(UserSummarySerializer(target_user).data, request=request)
 
     @extend_schema(
@@ -1094,7 +1096,7 @@ class UserDetailView(APIView):
     def patch(self, request, user_id):
         with transaction.atomic():
             target_user = get_object_or_404(
-                User.objects.select_for_update(), id=user_id
+                scoped_iam_users(getattr(request, "active_grant", None)).select_for_update(), id=user_id
             )
             serializer = UserProfilePatchSerializer(
                 data=request.data,
@@ -1139,7 +1141,8 @@ class UserRoleBreakGlassEligibilityView(IAMAccessAdminAPIView):
     eligible_role_codes = {"R-03", "R-04"}
 
     def _assignment(self, user_id, user_role_id):
-        return get_object_or_404(UserRole.objects.select_related("user", "role"), id=user_role_id, user_id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(self.request, "active_grant", None)), id=user_id)
+        return get_object_or_404(UserRole.objects.select_related("user", "role"), id=user_role_id, user=user)
 
     def get(self, request, user_id, user_role_id):
         assignment = self._assignment(user_id, user_role_id)
@@ -1206,7 +1209,7 @@ class UserRoleAssignmentsView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def get(self, request, user_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         queryset = UserRole.objects.filter(user=user).select_related("role", "department", "assigned_by").order_by("-created_at", "id")
         return paginate_queryset(queryset, request, UserRoleAssignmentSummarySerializer)
 
@@ -1217,7 +1220,7 @@ class UserRoleAssignmentsView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def post(self, request, user_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         serializer = UserRoleAssignmentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
@@ -1274,7 +1277,7 @@ class UserRoleAssignmentDetailView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def delete(self, request, user_id, user_role_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         assignment = get_object_or_404(
             UserRole.objects.select_related("role"), id=user_role_id, user=user
         )
@@ -1294,7 +1297,7 @@ class UserWorkspaceGrantsView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def get(self, request, user_id, user_role_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         assignment = get_object_or_404(UserRole, id=user_role_id, user=user)
         queryset = WorkspaceGrant.objects.filter(user_role=assignment).select_related("workspace", "approved_by").order_by("workspace__portal_index", "id")
         return paginate_queryset(queryset, request, AdminWorkspaceGrantSummarySerializer)
@@ -1306,7 +1309,7 @@ class UserWorkspaceGrantsView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def post(self, request, user_id, user_role_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         assignment = get_object_or_404(UserRole, id=user_role_id, user=user, is_active=True)
         serializer = WorkspaceGrantCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1359,7 +1362,7 @@ class UserWorkspaceGrantDetailView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def delete(self, request, user_id, user_role_id, grant_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         assignment = get_object_or_404(UserRole, id=user_role_id, user=user)
         grant = get_object_or_404(WorkspaceGrant, id=grant_id, user_role=assignment)
         saved = admin_save_workspace_grant(
@@ -1380,7 +1383,7 @@ class UserSessionsView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def get(self, request, user_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         queryset = UserSession.objects.filter(user=user).select_related("active_grant__workspace").order_by("-created_at", "id")
         return paginate_queryset(queryset, request, UserSessionSummarySerializer)
 
@@ -1393,7 +1396,7 @@ class UserSessionRevokeView(IAMAccessAdminAPIView):
         tags=["IAM"],
     )
     def post(self, request, user_id, session_id):
-        user = get_object_or_404(User, id=user_id)
+        user = get_object_or_404(scoped_iam_users(getattr(request, "active_grant", None)), id=user_id)
         session = get_object_or_404(UserSession, id=session_id, user=user)
         revoked = admin_revoke_user_session(
             actor_user=request.user,

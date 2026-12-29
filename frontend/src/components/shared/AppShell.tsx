@@ -4,6 +4,7 @@ import { LogOut, Moon, Sun } from "lucide-react";
 import type { WorkspaceGrantSummary } from "@/features/iam/authContextHelpers";
 import { useAuth } from "@/features/iam/authContextHelpers";
 import type { V4PortalMeta } from "@/features/iam/portals";
+import { apiRequestLive } from "@/lib/api/client";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { usePreferences } from "@/app/usePreferences";
 import {
@@ -54,6 +55,15 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const userId = user?.id;
+  useEffect(() => {
+    let cancelled = false;
+    setNotice("");
+    if (userId) void apiRequestLive<{ notice: string }>("/audit/notice/")
+      .then(r => { if (!cancelled) setNotice(r.data.notice); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [userId]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("theme", dark ? "dark" : "light");
@@ -78,6 +88,7 @@ export function AppShell({
         onToggleCollapsed={() => setCollapsed((value) => !value)}
       />
       <section className="min-w-0 p-6 space-y-5">
+        {notice && <div role="status" className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink">{notice}</div>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -116,6 +127,7 @@ export function AppShell({
               </button>
               {profileOpen && <div role="menu" className="absolute right-0 z-[100] mt-2 w-56 rounded-xl border border-line bg-surface p-2 shadow-xl" style={{ backgroundColor: "var(--nc-card)" }}>
                 <div className="border-b border-line px-3 py-2"><p className="text-sm font-semibold text-ink">{userName}</p><p className="text-xs text-muted">{portalDisplayName}</p></div>
+                <a role="menuitem" href="/account/security" className="block px-3 py-2 text-sm text-ink">Account security</a>
                 <button type="button" role="menuitem" onClick={() => { void logout(); window.location.assign("/login"); }} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-canvas"><LogOut className="h-4 w-4" />Sign out</button>
               </div>}
             </div>

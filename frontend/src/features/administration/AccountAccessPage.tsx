@@ -1,3 +1,4 @@
+import { apiRequest } from "@/lib/api/client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -37,6 +38,26 @@ type RoleAccess = {
 
 export function AccountAccessPage() {
   const { userId } = useParams();
+  async function unlockAccount() {
+    if (!userId) return;
+    const reason = window.prompt("Enter the reason for unlocking this account.");
+    if (!reason?.trim()) return;
+    setSaving(true); setError(null);
+    try {
+      await apiRequest("/iam/users/" + userId + "/unlock/", { method: "POST", body: JSON.stringify({ reason }) });
+      setNotice("Account login restriction cleared.");
+    } catch (e) { setError(extractApiErrorMessage(e)); } finally { setSaving(false); }
+  }
+  async function resetAuthenticator() {
+    if (!userId) return;
+    const reason = window.prompt("Enter the reason for resetting this authenticator.");
+    if (!reason?.trim() || !window.confirm("Revoke the authenticator and all sessions for this account?")) return;
+    setSaving(true); setError(null);
+    try {
+      await apiRequest("/iam/users/" + userId + "/mfa/reset/", { method: "POST", body: JSON.stringify({ reason }) });
+      setNotice("Authenticator and sessions revoked.");
+    } catch (e) { setError(extractApiErrorMessage(e)); } finally { setSaving(false); }
+  }
   const navigate = useNavigate();
   const [account, setAccount] = useState<IamUserSummary | null>(null);
   const [roles, setRoles] = useState<IamRoleCatalogItem[]>([]);
@@ -335,6 +356,14 @@ export function AccountAccessPage() {
         </form>
       </Card>
 
+      <Card className="space-y-4">
+        <h2 className="text-lg font-semibold">Authenticator recovery</h2>
+        <p className="text-sm text-muted">Requires a separate administrator with recent multifactor authentication.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" disabled={saving} onClick={() => void resetAuthenticator()}>Reset authenticator</Button>
+          <Button type="button" variant="secondary" disabled={saving} onClick={() => void unlockAccount()}>Unlock account</Button>
+        </div>
+      </Card>
       <Card className="space-y-4">
         <div>
           <h2 className="text-lg font-semibold">
