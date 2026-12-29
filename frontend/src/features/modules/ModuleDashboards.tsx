@@ -390,9 +390,17 @@ export function ModuleDashboard({
     case "WEB":
       content = <PublicCare />;
       break;
-    case "TEL":
+    case "TEL": {
+      const isAuthorizedDoctorTel =
+        portal.slug === "doctor" &&
+        roleCode === "R-03" &&
+        moduleRouteIsAuthorized("TEL", portal.slug, [portal.slug], effectivePermissions);
+      const isAuthorizedReceptionTel =
+        portal.slug === "reception" &&
+        roleCode === "R-05" &&
+        moduleRouteIsAuthorized("TEL", portal.slug, [portal.slug], effectivePermissions);
       content =
-        portal.slug === "doctor" && roleCode === "R-03" ? (
+        isAuthorizedDoctorTel || isAuthorizedReceptionTel ? (
           <TelemedicineWorkspace
             roleCode={roleCode}
             language={language}
@@ -400,10 +408,15 @@ export function ModuleDashboard({
           />
         ) : (
           <Card>
-            <p>Doctor Telemedicine access is restricted.</p>
+            <p>
+              {portal.slug === "reception"
+                ? "Reception Telemedicine access is restricted."
+                : "Doctor Telemedicine access is restricted."}
+            </p>
           </Card>
         );
       break;
+    }
     case "ER":
     case "IPD":
     case "BED":
