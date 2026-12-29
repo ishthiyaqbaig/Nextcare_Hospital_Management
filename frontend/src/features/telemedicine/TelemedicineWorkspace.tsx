@@ -35,7 +35,7 @@ import {
 } from "./api";
 
 type Tab = "booking" | "sessions" | "history";
-type QueueFilter = "assigned" | "all" | "pending" | "waiting" | "ongoing" | "completed";
+type QueueFilter = "all" | "pending" | "waiting" | "ongoing" | "completed";
 const isLiveSessionStatus = (status: string) =>
   status === "in_session" || status === "in_progress";
 type Props = {
@@ -100,7 +100,7 @@ export function TelemedicineWorkspace({
     can("session", "view") &&
     ["R-03", "R-14", "R-04", "R-05"].includes(roleCode);
   const [tab, setTab] = useState<Tab>(isDoctor ? "sessions" : "booking");
-  const [queueFilter, setQueueFilter] = useState<QueueFilter>(isDoctor ? "assigned" : "all");
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -494,25 +494,22 @@ export function TelemedicineWorkspace({
     [sessions],
   );
   const visibleSessions = useMemo(() => {
-    if (isDoctor && queueFilter === "assigned") {
-      return sessions.filter((item) =>
-        ["confirmed", "scheduled", "ready"].includes(item.status) ||
-        isLiveSessionStatus(item.status),
-      );
-    }
+    const base = isDoctor
+      ? sessions.filter((item) => item.status !== "requested")
+      : sessions;
     if (queueFilter === "pending") {
-      return sessions.filter((item) => ["requested", "scheduled"].includes(item.status));
+      return base.filter((item) => ["requested", "scheduled"].includes(item.status));
     }
     if (queueFilter === "waiting") {
-      return sessions.filter((item) => ["confirmed", "ready"].includes(item.status));
+      return base.filter((item) => ["confirmed", "ready"].includes(item.status));
     }
     if (queueFilter === "ongoing") {
-      return sessions.filter((item) => isLiveSessionStatus(item.status));
+      return base.filter((item) => isLiveSessionStatus(item.status));
     }
     if (queueFilter === "completed") {
-      return sessions.filter((item) => item.status === "completed");
+      return base.filter((item) => item.status === "completed");
     }
-    return sessions;
+    return base;
   }, [isDoctor, queueFilter, sessions]);
 
   const saveNote = () => {
@@ -1037,9 +1034,8 @@ export function TelemedicineWorkspace({
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label="Consultations queue filter">
                   {(isDoctor
                     ? ([
-                        ["assigned", "Assigned queue"],
-                        ["completed", "Completed"],
                         ["all", "All"],
+                        ["completed", "Completed"],
                       ] as const)
                     : ([
                         ["all", "All"],

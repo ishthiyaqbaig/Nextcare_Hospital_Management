@@ -86,6 +86,21 @@ function isUrgentModuleAlert(item: NotificationItem): boolean {
   );
 }
 
+function resolveAlertActionPath(item: NotificationItem): string {
+  if (
+    item.module_code === "FR-TEL" ||
+    item.event_type.startsWith("tel.")
+  ) {
+    if (item.action_path === "/portal/doctor") {
+      return "/portal/doctor/modules/TEL";
+    }
+    if (item.action_path === "/portal/reception") {
+      return "/portal/reception/modules/TEL";
+    }
+  }
+  return item.action_path;
+}
+
 function isSafeInternalPath(path: string): boolean {
   return Boolean(path && path.startsWith("/") && !path.startsWith("//"));
 }
@@ -397,9 +412,10 @@ export function NotificationBell({
             ) : (
               <ul className="space-y-2">
                 {items.map((item) => {
+                const targetPath = resolveAlertActionPath(item);
                   const canOpen =
                     item.deep_link_allowed &&
-                    isSafeInternalPath(item.action_path) &&
+                    isSafeInternalPath(targetPath) &&
                     typeof onNavigatePath === "function";
                   return (
                     <li
@@ -430,9 +446,9 @@ export function NotificationBell({
                           {canOpen ? (
                             <button
                               type="button"
-                              onClick={() => {
+                            onClick={() => {
                                 setOpen(false);
-                                onNavigatePath(item.action_path);
+                                onNavigatePath(targetPath);
                               }}
                               className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                             >
@@ -496,9 +512,10 @@ export function NotificationBell({
             const isEmergency =
               alert.module_code === "FR-ER" ||
               alert.event_type.startsWith("er.");
+            const targetPath = resolveAlertActionPath(alert);
             const canNavigate =
               alert.deep_link_allowed &&
-              isSafeInternalPath(alert.action_path) &&
+              isSafeInternalPath(targetPath) &&
               typeof onNavigatePath === "function";
             return (
               <div
@@ -553,7 +570,7 @@ export function NotificationBell({
                           prev.filter((item) => item.id !== alert.id),
                         );
                         void handleMarkRead(alert);
-                        onNavigatePath(alert.action_path);
+                        onNavigatePath(targetPath);
                       }}
                     >
                       Open

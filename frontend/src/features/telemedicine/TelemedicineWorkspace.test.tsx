@@ -325,6 +325,9 @@ describe("TelemedicineWorkspace", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Consultations" }));
     await screen.findByText("TEL-001");
+    expect(screen.queryByRole("button", { name: "Assigned queue" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Completed" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /TEL-001/ }));
     expect(
       screen.queryByRole("button", { name: "Start consultation" }),
@@ -369,6 +372,9 @@ describe("TelemedicineWorkspace", () => {
       />,
     );
     await screen.findByText("TEL-001");
+    expect(screen.queryByRole("button", { name: "Assigned queue" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Completed" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /TEL-001/ }));
     const phoneLinks = await screen.findAllByRole("link", { name: "+919876543210" });
     expect(phoneLinks[0]).toHaveAttribute("href", "tel:+919876543210");

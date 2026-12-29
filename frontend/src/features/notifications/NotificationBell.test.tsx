@@ -275,7 +275,7 @@ describe("NotificationBell (Shared V4 Notifications UI)", () => {
       title: "Teleconsultation Confirmed TEL-2026-001001",
       message: "Teleconsultation awaits review.",
       priority: "normal",
-      action_path: "/portal/doctor/modules/TEL",
+      action_path: "/portal/doctor",
       deep_link_allowed: true,
     };
     vi.spyOn(notifApi, "getNotificationUnreadCountApi").mockResolvedValue({
@@ -304,7 +304,10 @@ describe("NotificationBell (Shared V4 Notifications UI)", () => {
     expect(screen.getByText("ER Arrival ER-2026-001005")).toBeInTheDocument();
     expect(screen.getByText("Teleconsultation Confirmed TEL-2026-001001")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss Teleconsultation Confirmed TEL-2026-001001" }));
+    // Clicking Open on TEL popup normalizes /portal/doctor -> /portal/doctor/modules/TEL
+    const openButtons = screen.getAllByRole("button", { name: "Open" });
+    fireEvent.click(openButtons[1]);
+    expect(navigateSpy).toHaveBeenCalledWith("/portal/doctor/modules/TEL");
     expect(screen.queryByText("Teleconsultation Confirmed TEL-2026-001001")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
