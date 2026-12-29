@@ -22,7 +22,7 @@ describe("InventoryWorkspace", () => {
       if (String(input).includes("/inventory/overview/")) {
         return response({
           as_of: "2026-12-29T00:00:00Z",
-          currency: "INR",
+          currency: "INR", period_from: "2026-11-30", period_to: "2026-12-29", store_valuation: [],
           kpis: { stock_valuation_inr: "12500.00", active_items: 8, low_stock_items: 2, out_of_stock_items: 1, expiring_batches: 3, expired_batches: 1 },
           stock_movement_trend: [{ date: "2026-12-29", movement_count: 4 }],
           category_valuation: [{ category: "Consumables", value_inr: "12500.00" }],
@@ -35,7 +35,7 @@ describe("InventoryWorkspace", () => {
     });
 
     render(<InventoryWorkspace activeTab="Overview" />);
-    expect((await screen.findAllByText("₹12500.00")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("INR 12500.00")).length).toBeGreaterThan(0);
     expect(screen.getByText("Priority attention")).toBeInTheDocument();
     expect(screen.getByText("Recent stock activity")).toBeInTheDocument();
     expect(screen.getByText("Pending stock verification")).toBeInTheDocument();
@@ -43,6 +43,40 @@ describe("InventoryWorkspace", () => {
     fireEvent.change(screen.getByLabelText("Period"), { target: { value: "90d" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("period=90d"), expect.anything()));
+  });
+
+  it("shows an authorization error without synthesizing metrics", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      if (String(input).includes("/inventory/overview/")) {
+        return Promise.resolve(new Response(JSON.stringify({ error: { code: "FORBIDDEN", message: "Access denied" } }), { status: 403, headers: { "Content-Type": "application/json" } }));
+      }
+      return response([]);
+    });
+    render(<InventoryWorkspace />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Access denied");
+    expect(screen.queryByText("Priority attention")).not.toBeInTheDocument();
+  });
+
+  it("preserves scope in detail and recent requests and displays genuine zero counts", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("detail=")) return response({ count: 0, results: [] });
+      if (url.includes("/inventory/overview/")) return response({
+        as_of: "2026-12-29T00:00:00Z", period_from: "2026-12-23", period_to: "2026-12-29",
+        currency: "INR", store_valuation: [], category_valuation: [],
+        kpis: { stock_valuation_inr: null, active_items: 0, low_stock_items: 0, out_of_stock_items: 0, expiring_batches: 0, expired_batches: 0 },
+        stock_movement_trend: [{ date: "2026-12-29", movement_count: 0 }],
+        stock_health: { healthy: 0, low_stock: 0 }, expiry_distribution: { expired: 0 },
+        action_queue: { pending_stock_requests: null, pending_verifications: 0 },
+      });
+      return response([]);
+    });
+    render(<InventoryWorkspace />);
+    expect(await screen.findAllByText("Unavailable")).not.toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /Low-stock items.*View reorder alerts/ }));
+    expect(await screen.findByText("0 matching records")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("detail=health%3Alow_stock"), expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("date_from=2026-12-23"), expect.anything());
   });
 
   it("creates a store through the Stock Requests operation panel", async () => {
