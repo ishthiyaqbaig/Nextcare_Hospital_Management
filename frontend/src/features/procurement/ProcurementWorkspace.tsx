@@ -1,5 +1,5 @@
 import "../inventory/inventoryDashboard.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Card } from "@/components/ui/card";
 import { apiRequest, apiUrl } from "@/lib/api/client";

@@ -332,7 +332,7 @@ export function AdministrationWorkspace({
         current.length === 0 && workspaceList[0] ? [workspaceList[0].id] : current,
       );
       void listIamUsers()
-        .then((users) => setIamUsers([...users].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))))
+        .then((users) => setIamUsers([...users].sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? ''))))
         .catch(() => setIamUsers([]));
       setNewTariffSvcId((current) => current || svcs[0]?.id || "");
       listAuditEventsPage({ page: 1, page_size: 1 })
@@ -775,7 +775,7 @@ export function AdministrationWorkspace({
                       } },
                       { key: "identity", header: "Identity", render: (account) => account.identity_type },
                       { key: "state", header: "State", render: (account) => <StatusBadge label={account.account_state} tone={account.is_active ? "ok" : "warn"} /> },
-                      { key: "created", header: "Created (IST)", render: (account) => new Date(account.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) },
+                      { key: "created", header: "Created (IST)", render: (account) => account.created_at ? new Date(account.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Unavailable" },
                       { key: "lastLogin", header: "Last successful login (IST)", render: (account) => account.last_login_at ? new Date(account.last_login_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Never" },
                       { key: "actions", header: "Manage", render: (account) => <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={() => window.location.assign(`/portal/administration/accounts/${account.id}`)}><Pencil className="mr-1 h-3.5 w-3.5" />Manage access</Button><Button type="button" variant="secondary" onClick={() => void toggleAccountAccess(account)}>{account.is_active ? <UserX className="mr-1 h-3.5 w-3.5" /> : <UserCheck className="mr-1 h-3.5 w-3.5" />}{account.is_active ? "Deactivate" : "Restore"}</Button></div> },
                     ]}

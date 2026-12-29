@@ -347,6 +347,7 @@ def hospital_profile_snapshot(profile: HospitalProfile) -> dict:
         "email": profile.email,
         "website": profile.website,
         "tax_registration": profile.tax_registration,
+        "timezone_name": profile.timezone_name,
     }
 
 
@@ -458,7 +459,7 @@ def create_department(*, request, validated_data: dict) -> Department:
         if Department.objects.filter(code=validated_data["code"]).exists():
             raise ValidationError({"code": "Department with this code already exists."})
         dept = Department(
-            hospital=_active_hospital(),
+            hospital=active_hospital_for_grant(getattr(request, "active_grant", None)),
             created_by_id=actor.id,
             updated_by_id=actor.id,
             **validated_data,
@@ -483,6 +484,14 @@ def update_department(*, request, dept: Department, validated_data: dict) -> Dep
     specialization_ids = validated_data.pop("specialization_ids", None)
     with transaction.atomic():
         locked = Department.objects.select_for_update().get(id=dept.id)
+        if validated_data.get("is_active") is False and locked.is_active:
+            from apps.beds.models import Ward
+            from apps.appointments.models import DoctorSchedule
+            from apps.iam.models import UserRole
+            if (Ward.objects.filter(department=locked, is_active=True).exists()
+                or DoctorSchedule.objects.filter(department=locked, is_active=True).exists()
+                or UserRole.objects.filter(department=locked, is_active=True).exists()):
+                raise ValidationError({"is_active": "Deactivate or reassign active wards, schedules and role assignments first."})
         before = department_snapshot(locked)
         for field_name in ("name", "is_clinical", "allows_appointments", "is_active"):
             if field_name in validated_data:
@@ -547,6 +556,25 @@ def update_specialization(*, request, specialization_id, validated_data: dict) -
     return spec
 
 
+def scoped_service_catalog(grant):
+    from django.db.models import Exists, OuterRef
+    hospital = active_hospital_for_grant(grant)
+    links = Department.objects.filter(catalog_services__id=OuterRef("pk"))
+    other = links.exclude(hospital=hospital)
+    qs = ServiceCatalog.objects.annotate(_other=Exists(other), _linked=Exists(links)).filter(_other=False)
+    qs = qs.filter(Q(department__hospital=hospital) | Q(department__isnull=True, _linked=True))
+    if HospitalProfile.objects.filter(is_active=True).count() == 1:
+        qs = ServiceCatalog.objects.annotate(_other=Exists(other), _linked=Exists(links)).filter(_other=False).filter(
+            Q(department__hospital=hospital) | Q(department__isnull=True))
+    return qs
+
+
+def _assert_service_departments(departments, grant):
+    hospital = active_hospital_for_grant(grant)
+    if any(d.hospital_id != hospital.id or not d.is_active for d in departments):
+        raise ValidationError({"department_ids": "Use active departments in the current hospital."})
+
+
 def create_service(*, request, validated_data: dict) -> ServiceCatalog:
     actor = request.user
     department_id = validated_data.pop("department_id", None)
@@ -576,6 +604,7 @@ def create_service(*, request, validated_data: dict) -> ServiceCatalog:
             raise ValidationError({"department_ids": "One or more referenced departments do not exist."})
         if department is not None and department not in departments:
             departments.append(department)
+        _assert_service_departments(departments, getattr(request, "active_grant", None))
         svc.departments.set(departments)
         record_audit_event(
             request=request,
@@ -632,12 +661,23 @@ def update_service(*, request, svc: ServiceCatalog, validated_data: dict) -> Ser
     return locked
 
 
+def _assert_tariff_period_available(*, service, payer_category, start, end, exclude_id=None):
+    overlapping = Tariff.objects.filter(service=service, payer_category=payer_category,
+        is_active=True).filter(Q(effective_to__isnull=True) | Q(effective_to__gt=start))
+    if end is not None:
+        overlapping = overlapping.filter(effective_from__lt=end)
+    if exclude_id:
+        overlapping = overlapping.exclude(id=exclude_id)
+    if overlapping.exists():
+        raise ValidationError({"effective_from": "An active tariff already covers this period."})
+
+
 def create_tariff(*, request, validated_data: dict) -> Tariff:
     actor = request.user
     service_id = validated_data.pop("service_id")
     service = ServiceCatalog.objects.filter(id=service_id).first()
-    if service is None:
-        raise ValidationError({"service_id": "Referenced service does not exist."})
+    if service is None or not scoped_service_catalog(getattr(request, "active_grant", None)).filter(id=service.id).exists():
+        raise ValidationError({"service_id": "Referenced service is outside the active hospital or does not exist."})
 
     effective_from = validated_data["effective_from"]
     effective_to = validated_data.get("effective_to")
@@ -647,6 +687,10 @@ def create_tariff(*, request, validated_data: dict) -> Tariff:
         )
 
     with transaction.atomic():
+        service = ServiceCatalog.objects.select_for_update().get(id=service.id)
+        if validated_data.get("is_active", True):
+            _assert_tariff_period_available(service=service, payer_category=validated_data.get("payer_category", "SELF_PAY"),
+                start=effective_from, end=effective_to)
         tariff = Tariff(
             service=service,
             created_by_id=actor.id,
@@ -675,6 +719,12 @@ def update_tariff(*, request, tariff: Tariff, validated_data: dict) -> Tariff:
             .select_related("service")
             .get(id=tariff.id)
         )
+        ServiceCatalog.objects.select_for_update().get(id=locked.service_id)
+        if locked.effective_from <= timezone.now() and any(
+            field in validated_data and validated_data[field] != getattr(locked, field)
+            for field in ("unit_price", "effective_from", "effective_to", "is_active")
+        ):
+            raise ValidationError({"tariff": "Effective tariffs are immutable. Create a revision."})
         before = tariff_snapshot(locked)
         for field_name in ("unit_price", "effective_from", "effective_to", "is_active"):
             if field_name in validated_data:
@@ -683,6 +733,9 @@ def update_tariff(*, request, tariff: Tariff, validated_data: dict) -> Tariff:
             raise ValidationError(
                 {"effective_to": "effective_to must be later than effective_from."}
             )
+        if locked.is_active:
+            _assert_tariff_period_available(service=locked.service, payer_category=locked.payer_category,
+                start=locked.effective_from, end=locked.effective_to, exclude_id=locked.id)
         locked.updated_by_id = actor.id
         locked.full_clean()
         locked.save()
@@ -714,6 +767,9 @@ def create_tariff_revision(*, request, tariff: Tariff, validated_data: dict) -> 
             .select_related("service")
             .get(id=tariff.id)
         )
+        ServiceCatalog.objects.select_for_update().get(id=previous.service_id)
+        if starts_at < timezone.now():
+            raise ValidationError({"effective_from": "A revision cannot take effect in the past."})
         if starts_at <= previous.effective_from:
             raise ValidationError(
                 {"effective_from": "The new version must start after the current version begins."}
@@ -739,6 +795,9 @@ def create_tariff_revision(*, request, tariff: Tariff, validated_data: dict) -> 
             created_by_id=actor.id,
             updated_by_id=actor.id,
         )
+        if revision.is_active:
+            _assert_tariff_period_available(service=previous.service, payer_category=previous.payer_category,
+                start=starts_at, end=revision.effective_to, exclude_id=previous.id)
         revision.full_clean()
         revision.save()
         record_audit_event(

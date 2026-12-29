@@ -83,7 +83,7 @@ export interface HospitalProfile {
 
 export type HospitalProfilePatch = Partial<Pick<HospitalProfile,
   "hospital_name" | "registration_number" | "address_line" | "district" | "state" |
-  "pin_code" | "contact_number" | "emergency_number" | "email" | "website" | "tax_registration"
+  "pin_code" | "contact_number" | "emergency_number" | "email" | "website" | "tax_registration" | "timezone_name"
 >>;
 
 export async function getHospitalProfile(): Promise<HospitalProfile> {
@@ -573,4 +573,32 @@ export async function listAuditEventsPage(filters?: {
       ? pagination.count
       : asArray<AuditEventItem>(res.data).length;
   return { items: asArray<AuditEventItem>(res.data), totalCount };
+}
+
+
+export interface BreakGlassPolicy {
+  id: string;
+  hospital_id: string;
+  version: number;
+  status: "draft" | "submitted" | "approved" | "published" | "superseded";
+  enabled: boolean;
+  eligible_role_codes: string[];
+  duration_minutes: number;
+  review_deadline_hours: number;
+  allowed_record_categories: string[];
+  allowed_actions: string[];
+  reauthentication_mode: "password";
+  notification_recipient_groups: string[];
+  escalation_after_hours: number | null;
+  cross_hospital_enabled: boolean;
+}
+export type BreakGlassPolicyInput = Pick<BreakGlassPolicy, "enabled" | "eligible_role_codes" | "duration_minutes" | "review_deadline_hours" | "allowed_record_categories" | "allowed_actions" | "reauthentication_mode" | "notification_recipient_groups" | "escalation_after_hours">;
+export async function listBreakGlassPolicies(): Promise<BreakGlassPolicy[]> {
+  return (await apiRequest<BreakGlassPolicy[]>("/iam/break-glass/policies/")).data;
+}
+export async function createBreakGlassPolicy(payload: BreakGlassPolicyInput): Promise<BreakGlassPolicy> {
+  return (await apiRequest<BreakGlassPolicy>("/iam/break-glass/policies/", { method: "POST", body: JSON.stringify(payload) })).data;
+}
+export async function transitionBreakGlassPolicy(id: string, action: "submit" | "approve" | "publish"): Promise<BreakGlassPolicy> {
+  return (await apiRequest<BreakGlassPolicy>("/iam/break-glass/policies/" + id + "/" + action + "/", { method: "POST", body: "{}" })).data;
 }

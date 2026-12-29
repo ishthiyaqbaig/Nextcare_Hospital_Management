@@ -19,6 +19,7 @@ const editableFields: { key: keyof HospitalProfilePatch; label: string; multilin
   { key: "email", label: "Email address", type: "email" },
   { key: "website", label: "Website", type: "url" },
   { key: "tax_registration", label: "Tax registration" },
+  { key: "timezone_name", label: "IANA timezone" },
 ];
 
 export function HospitalProfilePage() {
