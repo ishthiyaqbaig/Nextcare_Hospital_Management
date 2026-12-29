@@ -69,7 +69,8 @@ from .services import (
 
 
 def _get_object_or_404(model, pk, *, resource_name: str):
-    instance = model.objects.filter(id=pk).first()
+    queryset = model.objects if hasattr(model, "objects") else model
+    instance = queryset.filter(id=pk).first()
     if instance is None:
         raise NextCareApiError(
             code="RESOURCE_NOT_FOUND",

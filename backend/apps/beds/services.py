@@ -610,6 +610,11 @@ def update_room(request, room_id_raw: str, validated_data: dict[str, Any]) -> Ro
             raise NextCareApiError(
                 code="RESOURCE_NOT_FOUND", message="Room was not found.", status_code=404
             )
+        if validated_data.get("is_active") is False and Bed.objects.filter(
+            room=room, status__in=[BedStatus.RESERVED, BedStatus.OCCUPIED]
+        ).exists():
+            raise NextCareApiError(code="ROOM_ACTIVE_OCCUPANCY",
+                message="Cannot deactivate a room with reserved or occupied beds.", status_code=409)
         if "bed_capacity" in validated_data:
             existing_active_beds = Bed.objects.filter(room=room, is_active=True).count()
             if validated_data["bed_capacity"] < existing_active_beds:

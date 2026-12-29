@@ -410,6 +410,17 @@ def _resolve_schedule_and_slot_window(
         start_at = timezone.make_aware(start_at, IST_ZONE)
     start_ist = start_at.astimezone(IST_ZONE)
     ist_date = start_ist.date()
+    from apps.administration.closure_models import OperationalClosure
+    from apps.administration.models import HospitalProfile
+    from django.db import connection
+    from django.db.models import Q
+    if connection.in_atomic_block:
+        HospitalProfile.objects.select_for_update().get(id=department.hospital_id)
+    if OperationalClosure.objects.filter(hospital_id=department.hospital_id, date=ist_date, active=True).filter(
+        Q(department__isnull=True) | Q(department=department)
+    ).exists():
+        raise NextCareApiError(code="DEPARTMENT_CLOSED", message="The department is closed on this date.",
+            status_code=409, field_errors={"start_at": ["The department is closed on this date."]})
 
     schedules = _active_schedules_for_doctor_on_date(
         doctor=doctor, department=department, ist_date=ist_date
