@@ -133,3 +133,25 @@ CAPA required and Apply filters (2 rows), open a row to inspect saved checklist 
 then return. Summary remains 3/1/2 for the date scope. GET checklists/runs uses status=capa_required;
 detail uses record_id and history uses history/checklists/runs/<id>/. No writes from this review.
 Await APPROVE or CHANGE. Configuration and Feedback are not advanced.
+
+
+## Audits accepted; Configuration redesign pending approval
+
+User explicitly approved Audits. Configuration now uses category/checklist navigation,
+persisted summary counts, search/domain/approval/availability filters, a closure-rule
+register, checklist cards with expandable item evidence, and a focused mutation dialog.
+The UI loads all authorized API pages before applying local library filters; displayed
+counts are derived from those responses. Existing permission checks and configuration
+services are retained. Feedback remains unchanged and has not advanced.
+
+TypeScript validation passed. Normal authenticated API reads against the verified isolated
+preview returned categories 13 total / 13 approved / 13 active, and checklists 4 total /
+1 approved / 4 active. Operations metadata returned 200. Approval flags are existing saved
+configuration, not new approval decisions; no records were modified in this redesign.
+Browser control remains unavailable; final visual and dialog checks are pending user review.
+
+Checkpoint: open Configuration. Confirm category totals 13/13/13. Switch to Audit checklists
+and expect 4/1/4; filter Awaiting approval and expect 3 visible cards (summary totals unchanged).
+Expand checklist items, open Edit definition, and Cancel without saving. Reads use categories,
+checklists/templates and operations endpoints; local filtering/expansion makes no writes.
+Await APPROVE or CHANGE. No automatic progression to Feedback.
