@@ -42,20 +42,6 @@ type CostCentre = {
   cost_centre_code: string | null;
   is_active: boolean;
 };
-type Account = {
-  id: string;
-  code: string;
-  name: string;
-  account_type: string;
-  is_active: boolean;
-  is_postable: boolean;
-};
-type CostCentre = {
-  id: string;
-  code: string;
-  name: string;
-  is_active: boolean;
-};
 type Assignment = {
   id: string;
   custodian_name: string;

@@ -179,3 +179,14 @@ open Register grievance, verify the linked feedback reference and comments, then
 Reads use GET quality/feedback and quality/operations. Filters are local and make no writes;
 only confirmed grievance submission uses POST quality/grievances with source_portal_feedback_id.
 Await APPROVE or CHANGE; do not advance automatically.
+
+
+## Feedback preview application blockers repaired
+
+Repaired incomplete Finance refresh result handling, an unclosed period-action JSX condition,
+duplicate Contra submit declarations/property, and duplicate petty-cash type declarations.
+The existing effective Contra submit permission is retained. Full Vite bundling passed
+(with the existing large-chunk advisory). Isolated frontend was rebuilt and relaunched.
+Browser verification now reaches the actual Quality login screen without the parser overlay.
+Preview authentication is required before Feedback visual/filter/dialog verification can resume.
+No database or authorization bypass was introduced. Feedback approval remains pending.

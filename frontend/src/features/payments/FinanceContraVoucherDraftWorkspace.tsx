@@ -74,7 +74,6 @@ export function FinanceContraVoucherDraftWorkspace({
   canView,
   canCreate,
   canEdit,
-  canSubmit,
   canViewBankAccounts,
   canSubmit = false,
   canApprove = false,
@@ -84,7 +83,6 @@ export function FinanceContraVoucherDraftWorkspace({
   canView: boolean;
   canCreate: boolean;
   canEdit: boolean;
-  canSubmit?: boolean;
   canViewBankAccounts: boolean;
   canSubmit?: boolean;
   canApprove?: boolean;
