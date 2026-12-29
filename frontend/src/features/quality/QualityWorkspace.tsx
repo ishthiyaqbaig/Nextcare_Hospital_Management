@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { QualityMeasurements } from "./QualityMeasurements";
 import { QualityConfiguration } from "./QualityConfiguration";
 import { QualityOverview } from "./QualityOverview";
 import { qualityTabs, qualityTabSearch } from "./qualityFilters";
@@ -17,6 +18,6 @@ export function QualityWorkspace() {
         </Link>;
       })}
     </nav>
-    {search.get("tab") === "Configuration" ? <QualityConfiguration /> : search.get("tab") === "Feedback" ? <QualityConfiguration key="feedback" feedback /> : <QualityOverview />}
+    {search.get("tab") === "Measurements" ? <QualityMeasurements /> : search.get("tab") === "Configuration" ? <QualityConfiguration /> : search.get("tab") === "Feedback" ? <QualityConfiguration key="feedback" feedback /> : <QualityOverview />}
   </div>;
 }

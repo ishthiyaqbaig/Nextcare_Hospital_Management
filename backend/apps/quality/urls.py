@@ -25,7 +25,10 @@ from .operations import QualityOperationalMetadataView, QualityEntityHistoryView
 
 from .workflows import QualityWorkflowView
 
+from .measurements import QualityMeasurementView
+
 urlpatterns = [
+    path("measurements/", QualityMeasurementView.as_view(), name="qlt-measurements"),
     path("feedback/", QualityFeedbackView.as_view(), name="qlt-feedback"),
     path("workflow/<path:resource>/<uuid:record_id>/<str:operation>/", QualityWorkflowView.as_view(), name="qlt-workflow"),
     path("operations/", QualityOperationalMetadataView.as_view(), name="qlt-operations"),

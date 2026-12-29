@@ -1,0 +1,75 @@
+# FR-QLT interactive acceptance register
+
+Baseline: f0debda on reconcile-latest; preserved commits 69c7ffd, cc1da8d, f0debda.
+At acceptance start the working tree was clean. Local tracking comparison against
+lakshmi/integration/full-stack-44-modules: ahead 9, behind 16. No fetch, merge,
+rebase, reset or push performed; these counts describe the local tracking ref.
+
+Preview: http://127.0.0.1:8088/portal/quality, project nextcare-quality-preview.
+Browser access restored through the in-app browser. Actual unauthenticated dashboard
+navigation redirected to the functioning Quality login form. Username prepared;
+normal password sign-in awaits user action. No credential copied into this report.
+
+## Current checkpoint: QLT-UI-001 — dashboard access and initial layout
+
+Status: PENDING AUTHENTICATION, not accepted.
+Reopened because the new acceptance sequence changes checkpoint semantics and the
+implementation baseline changed after the earlier filter/navigation approval.
+
+Requirement: Section 49 FR-QLT authorized Quality workspace; frontend UX dashboard shell.
+Screen: actual Quality login, retained in the in-app browser for sign-in.
+Action: sign in as quality.preview with the private local preview password, then READY.
+Expected: authorized Quality overview, navigation, filters and populated KPI/chart panels;
+no blank page, unauthorized redirect or permanent loading indicator.
+Expected API: normal CSRF/password login, authenticated me/workspaces, then indicators GET.
+Expected database: session/authentication bookkeeping only; no Quality record mutation.
+Expected audit: canonical login outcome where the existing IAM contract records it;
+no Quality workflow mutation/export audit expected.
+Downstream changes: none to dataset or dashboard source totals.
+Observed: real login form rendered; authenticated dashboard not yet observed this turn.
+Decision: await READY for authentication, then APPROVE/CHANGE/BLOCKED for this checkpoint.
+
+No later checkpoint executed. Consolidated regression remains deferred, including the
+five historical backend verification obligations. No shared Neon mutation or publication.
+
+## QLT-UI-001 observed dashboard — awaiting decision
+
+Normal user sign-in completed. Actual in-app browser observed Quality Overview as
+SYNTHETIC quality.preview / R-01. Sidebar and section links show Overview, Incidents,
+Grievances, Infections, Actions, Audits, Configuration and Feedback. Filters show all
+authorized departments and 2026-11-29 through 2026-12-28. Rendered KPI totals are
+15 incidents, 10 grievances, 10 infections, 12 corrective actions. Charts, current
+priorities and recent activity are present. No blank screen or permanent spinner on Overview.
+Live overview left open. No registration or workflow mutation performed.
+
+Expected indicators GET: /api/v1/quality/indicators/?date_from=2026-11-29&date_to=2026-12-28;
+HTTP 200 with authorized analytics. Browser network traffic and database/audit rows were not
+independently inspected in this layout-only checkpoint. No Quality data writes are expected.
+
+Incidental defect recorded while the user navigated: Configuration displayed
+'An unexpected server error occurred.' It is NOT accepted and remains a separate open
+acceptance defect; no later checkpoint was executed or approved. Overview remains functional.
+
+Pending user decision: APPROVE / CHANGE / BLOCKED for dashboard access and initial layout.
+
+
+## Measurements extension - implementation delivered, acceptance pending
+
+The user explicitly expanded scope to implement configurable measurements and targets.
+The unavailable placeholder is replaced by a real, scoped capability with versioned definitions,
+entry/correction evidence, draft/approved status and synthetic-only illustrative comparisons.
+No clinical target has been invented or approved. Five synthetic definitions and 40 observations
+are persisted in the isolated preview; focused diagnostic writes are rolled back.
+
+Observed in the actual in-app browser: Measurements tab renders real charts and numeric tables.
+Preserved filter 2026-11-29 through 2026-12-28 shows five values for each of five series (25 total).
+SYNTHETIC labels, illustrative target labels and configuration/entry/revision buttons are visible.
+The live HTTP endpoint and overview capability return 200/available. The incidental Configuration
+metadata defect was fixed (custom IAM User.full_name property); operations endpoint now returns 200.
+
+Current review only: measurement availability and synthetic labelling. Select Measurements,
+retain those dates, inspect the five series and synthetic labels, then choose SYNTHETIC Department A
+and expect one series with five values. No clinical approval action should be shown for it.
+Expected API: GET /api/v1/quality/measurements/ with those dates and optional department_id, HTTP 200,
+authorized persisted definitions/entries; no Quality mutations from viewing/filtering.
+No automatic acceptance or advancement; await APPROVE or CHANGE. Full regression remains deferred.

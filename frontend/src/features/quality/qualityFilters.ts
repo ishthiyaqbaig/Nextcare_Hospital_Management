@@ -54,5 +54,5 @@ export const qualityTabs: { label: string; resource?: QualityResource }[] = [
   { label: "Overview" }, { label: "Incidents", resource: "incidents" },
   { label: "Grievances", resource: "grievances" }, { label: "Infections", resource: "infections" },
   { label: "Actions", resource: "capas" }, { label: "Audits", resource: "checklists/runs" },
-  { label: "Configuration" }, { label: "Feedback" },
+  { label: "Measurements" }, { label: "Configuration" }, { label: "Feedback" },
 ];

@@ -92,7 +92,7 @@ class QualityOperationalMetadataView(APIView):
                     svc._resolve_hospital_staff_user(actor.hospital,user.id)
                 except svc.NextCareApiError:
                     continue
-                staff.append({"id":str(user.id),"name":user.get_full_name() or user.username})
+                staff.append({"id":str(user.id),"name":user.full_name or user.username})
         return api_success({"forms": forms, "exports": exports, "staff": staff, "departments": list(departments.values("id", "name")), "user_id": actor.user.id}, request=request)
 
 

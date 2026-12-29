@@ -2986,6 +2986,7 @@ def _analytics_resource_queryset(actor, resource, factory):
 
 
 def get_quality_indicators(request) -> dict[str, Any]:
+    from .measurements import measurement_summary
     actor = resolve_quality_actor_context(
         request,
         required_permissions=[("FR-QLT", "indicator_report", PermissionAction.VIEW)],
@@ -3185,5 +3186,5 @@ def get_quality_indicators(request) -> dict[str, Any]:
             "infection_reports_requiring_review": outstanding_infections.exclude(status=InfectionControlStatus.CLOSED).count(),
         },
         "recent_activity": list(activity_qs.order_by("-occurred_at", "-id").values("id", "entity_type", "entity_id", "action_code", "to_status", "occurred_at")[:25]),
-        "quality_measurements": {"status": "unavailable", "measurements": []},
+        "quality_measurements": measurement_summary(request),
     }
