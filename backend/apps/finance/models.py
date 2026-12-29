@@ -1,6 +1,7 @@
 from decimal import Decimal
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import models
 
 from apps.administration.models import Department, HospitalProfile
@@ -863,7 +864,7 @@ class FinanceExpenseEvidence(DecoupledAuditableModel):
 
 
 class FinanceReceiptVoucher(DecoupledAuditableModel):
-    """Unposted receipt capture; account mapping and recognition stay policy-gated."""
+    """Receipt draft linked to Finance approval after explicit account mapping."""
 
     hospital = models.ForeignKey(
         HospitalProfile,
@@ -887,6 +888,10 @@ class FinanceReceiptVoucher(DecoupledAuditableModel):
         blank=True,
         on_delete=models.PROTECT,
         related_name="receipt_voucher",
+    )
+    workflow_voucher = models.OneToOneField(
+        "FinanceVoucher", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="receipt_draft_source",
     )
 
     class Meta:
@@ -951,6 +956,10 @@ class FinancePaymentVoucher(DecoupledAuditableModel):
         max_length=12,
         choices=FinancePaymentVoucherStatus.choices,
         default=FinancePaymentVoucherStatus.DRAFT,
+    )
+    workflow_voucher = models.OneToOneField(
+        "FinanceVoucher", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="payment_draft_source",
     )
 
     class Meta:
@@ -1017,6 +1026,10 @@ class FinanceContraVoucher(DecoupledAuditableModel):
         max_length=12,
         choices=FinanceContraVoucherStatus.choices,
         default=FinanceContraVoucherStatus.DRAFT,
+    )
+    workflow_voucher = models.OneToOneField(
+        "FinanceVoucher", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="contra_draft_source",
     )
 
     class Meta:
@@ -1363,6 +1376,21 @@ class FinancePettyCashFund(DecoupledAuditableModel):
         on_delete=models.PROTECT,
         related_name="finance_petty_cash_funds",
     )
+    ledger_account = models.ForeignKey(
+        FinanceAccount,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="petty_cash_funds",
+        db_column="cash_account_id",
+    )
+    cost_centre = models.ForeignKey(
+        FinanceCostCentre,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="petty_cash_funds",
+    )
     code = models.CharField(max_length=40)
     name = models.CharField(max_length=120)
     cash_account = models.ForeignKey(
@@ -1552,6 +1580,84 @@ class FinancePettyCashReconciliation(DecoupledAuditableModel):
     def delete(self, *args, **kwargs):
         raise PermissionError("Petty-cash reconciliation history cannot be deleted.")
 
+
+class FinancePettyCashMovementType(models.TextChoices):
+    OPENING = "opening_balance", "Opening balance"
+    ISSUE = "issue", "Cash issue or advance"
+    SETTLEMENT = "settlement", "Expense claim settlement"
+    RETURN = "return", "Cash return"
+    REPLENISHMENT = "replenishment", "Replenishment"
+    COUNT = "cash_count", "Physical cash count"
+    VARIANCE = "variance", "Count variance adjustment"
+
+
+class FinancePettyCashMovementStatus(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    SUBMITTED = "submitted", "Submitted"
+    DEPARTMENT_APPROVED = "department_approved", "Department approved"
+    APPROVED = "approved", "Finance approved"
+    REJECTED = "rejected", "Rejected"
+    POSTED = "posted", "Posted"
+
+
+class FinancePettyCashMovement(DecoupledAuditableModel):
+    """Controlled, auditable petty-cash activity. No movement is implicit."""
+
+    hospital = models.ForeignKey(HospitalProfile, on_delete=models.PROTECT, related_name="finance_petty_cash_movements")
+    fund = models.ForeignKey(FinancePettyCashFund, on_delete=models.PROTECT, related_name="movements")
+    movement_type = models.CharField(max_length=20, choices=FinancePettyCashMovementType.choices)
+    transaction_date = models.DateField()
+    period = models.ForeignKey(FinancialPeriod, on_delete=models.PROTECT, related_name="petty_cash_movements")
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    physical_cash = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    variance_is_excess = models.BooleanField(null=True, blank=True)
+    counterpart_account = models.ForeignKey(FinanceAccount, null=True, blank=True, on_delete=models.PROTECT, related_name="petty_cash_movements")
+    custodian_assignment = models.ForeignKey(FinancePettyCashCustodianAssignment, null=True, blank=True, on_delete=models.PROTECT, related_name="movements")
+    description = models.CharField(max_length=500)
+    source_reference = models.CharField(max_length=160, blank=True, default="")
+    status = models.CharField(max_length=20, choices=FinancePettyCashMovementStatus.choices, default=FinancePettyCashMovementStatus.DRAFT)
+    department_approved_by_id = models.UUIDField(null=True, blank=True)
+    department_approved_at = models.DateTimeField(null=True, blank=True)
+    finance_approved_by_id = models.UUIDField(null=True, blank=True)
+    finance_approved_at = models.DateTimeField(null=True, blank=True)
+    rejected_by_id = models.UUIDField(null=True, blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    journal_entry = models.OneToOneField(JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="petty_cash_movement")
+    posted_by_id = models.UUIDField(null=True, blank=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "fin_petty_cash_movements"
+        ordering = ["-transaction_date", "-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0) | models.Q(movement_type=FinancePettyCashMovementType.COUNT, amount=0), name="ck_fin_petty_move_amount_positive"),
+            models.CheckConstraint(condition=models.Q(physical_cash__isnull=True) | models.Q(physical_cash__gte=0), name="ck_fin_petty_physical_cash_nonnegative"),
+            models.UniqueConstraint(fields=["fund"], condition=models.Q(movement_type=FinancePettyCashMovementType.OPENING, status=FinancePettyCashMovementStatus.POSTED), name="uq_fin_petty_posted_opening"),
+        ]
+        indexes = [models.Index(fields=["hospital", "fund", "status", "transaction_date"], name="idx_fin_petty_move_queue")]
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Petty cash movement history cannot be deleted.")
+
+
+class FinanceFinancialAdjustment(DecoupledAuditableModel):
+    """Immutable control record linking a posted journal correction to its source."""
+
+    hospital = models.ForeignKey(HospitalProfile, on_delete=models.PROTECT, related_name="finance_adjustments")
+    original_journal = models.ForeignKey(JournalEntry, on_delete=models.PROTECT, related_name="financial_adjustments")
+    adjustment_journal = models.OneToOneField(JournalEntry, on_delete=models.PROTECT, related_name="financial_adjustment")
+    reason = models.CharField(max_length=500)
+    posted_by_id = models.UUIDField(null=True, blank=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "fin_financial_adjustments"
+        ordering = ["-created_at"]
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Financial adjustment history cannot be deleted.")
+
 class FinanceVoucherType(models.TextChoices):
     RECEIPT = "receipt", "Receipt"
     PAYMENT = "payment", "Payment"
@@ -1560,6 +1666,9 @@ class FinanceVoucherType(models.TextChoices):
 
 class FinanceVoucherStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
+    SUBMITTED = "submitted", "Submitted"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
     POSTED = "posted", "Posted"
     CANCELLED = "cancelled", "Cancelled"
 
@@ -1579,6 +1688,7 @@ class FinanceVoucher(DecoupledAuditableModel):
     reference_number = models.CharField(max_length=120, blank=True, default="")
     purpose = models.CharField(max_length=500)
     amount = models.DecimalField(max_digits=18, decimal_places=2)
+    cost_centre = models.ForeignKey(FinanceCostCentre, null=True, blank=True, on_delete=models.PROTECT, related_name="accounting_vouchers")
     debit_account = models.ForeignKey(
         FinanceAccount, on_delete=models.PROTECT, related_name="debit_vouchers"
     )
@@ -1599,6 +1709,13 @@ class FinanceVoucher(DecoupledAuditableModel):
     )
     posted_at = models.DateTimeField(null=True, blank=True)
     posted_by_id = models.UUIDField(null=True, blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by_id = models.UUIDField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by_id = models.UUIDField(null=True, blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    rejected_by_id = models.UUIDField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
 
     class Meta:
         db_table = "fin_vouchers"

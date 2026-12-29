@@ -4,6 +4,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.iam.models import AccountState, IdentityType, User
 from apps.payroll.models import PayrollPaymentMode
 from apps.procurement.models import Supplier
 
@@ -22,6 +23,8 @@ from .models import (
     FinanceExpenseEvidence,
     FinanceExpenseEvidencePolicy,
     FinanceExpenseEvidenceType,
+    FinanceExpensePayout,
+    FinanceExpensePayoutStatus,
     FinanceExpenseType,
     FinanceJournalAttachment,
     FinancePaymentVoucher,
@@ -32,6 +35,8 @@ from .models import (
     FinancePettyCashTransactionType,
     FinancePostingMapping,
     FinanceReceiptVoucher,
+    FinancePettyCashMovement,
+    FinanceFinancialAdjustment,
     FinanceVoucher,
     FinancialPeriod,
     FiscalYear,
@@ -116,6 +121,8 @@ class FinanceReceiptVoucherSerializer(serializers.ModelSerializer):
             "narration",
             "status",
             "journal_entry",
+            "workflow_voucher_id",
+            "workflow_status",
             "created_by_id",
             "created_at",
             "updated_at",
@@ -210,6 +217,8 @@ class FinancePaymentVoucherSerializer(serializers.ModelSerializer):
             "narration",
             "cost_centre_id",
             "status",
+            "workflow_voucher_id",
+            "workflow_status",
             "created_by_id",
             "created_at",
             "updated_by_id",
@@ -337,6 +346,8 @@ class FinanceContraVoucherSerializer(serializers.ModelSerializer):
             "reference_number",
             "narration",
             "status",
+            "workflow_voucher_id",
+            "workflow_status",
             "created_by_id",
             "created_at",
             "updated_by_id",
@@ -795,10 +806,41 @@ class FinancePettyCashFundSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Fund code already exists.")
         return value
 
+    @extend_schema_field(OpenApiTypes.DECIMAL)
+    def get_posted_cash_balance(self, obj):
+        from django.db.models import Sum
+
+        from .models import FinancePettyCashMovementStatus, FinancePettyCashMovementType
+
+        rows = obj.movements.filter(status=FinancePettyCashMovementStatus.POSTED)
+        plus = rows.filter(movement_type__in=[FinancePettyCashMovementType.OPENING, FinancePettyCashMovementType.RETURN, FinancePettyCashMovementType.REPLENISHMENT]).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        plus += rows.filter(movement_type=FinancePettyCashMovementType.COUNT, variance_is_excess=True).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        minus = rows.filter(movement_type__in=[FinancePettyCashMovementType.ISSUE, FinancePettyCashMovementType.SETTLEMENT]).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        minus += rows.filter(movement_type=FinancePettyCashMovementType.COUNT, variance_is_excess=False).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        return str(plus - minus)
+
     def validate_name(self, value):
         value = value.strip()
         if not value:
             raise serializers.ValidationError("Fund name is required.")
+        return value
+
+    def validate_ledger_account(self, value):
+        if value is not None and (
+            not value.is_active
+            or not value.is_postable
+            or value.account_type != "asset"
+        ):
+            raise serializers.ValidationError(
+                "Petty cash must link to an active, postable asset account."
+            )
+        return value
+
+    def validate_cost_centre(self, value):
+        if value is not None and not value.is_active:
+            raise serializers.ValidationError(
+                "Petty cash must link to an active cost centre."
+            )
         return value
 
     def validate(self, attrs):
@@ -1582,6 +1624,22 @@ class FinanceVoucherInputSerializer(serializers.Serializer):
     )
     debit_account_id = serializers.UUIDField()
     credit_account_id = serializers.UUIDField()
+    cost_centre_id = serializers.UUIDField(required=False, allow_null=True)
+
+
+class FinanceVoucherRejectSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, trim_whitespace=True)
+
+    def validate_reason(self, value):
+        if not value:
+            raise serializers.ValidationError("A rejection reason is required.")
+        return value
+
+
+class SpecializedVoucherSubmitSerializer(serializers.Serializer):
+    period_id = serializers.UUIDField()
+    debit_account_id = serializers.UUIDField(required=False)
+    credit_account_id = serializers.UUIDField(required=False)
 
 
 class FinanceVoucherSerializer(serializers.ModelSerializer):
@@ -1600,10 +1658,18 @@ class FinanceVoucherSerializer(serializers.ModelSerializer):
             "amount",
             "debit_account",
             "credit_account",
+            "cost_centre",
             "status",
             "journal_entry",
             "posted_at",
             "posted_by_id",
+            "submitted_at",
+            "submitted_by_id",
+            "approved_at",
+            "approved_by_id",
+            "rejected_at",
+            "rejected_by_id",
+            "rejection_reason",
             "created_at",
         ]
         read_only_fields = fields

@@ -4,7 +4,35 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api/client";
 
-type PettyCashFund = {
+type Fund = {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+  ledger_account: string | null;
+  ledger_account_code: string | null;
+  cost_centre: string | null;
+  cost_centre_code: string | null;
+};
+type Custodian = {
+  id: string;
+  custodian: string;
+  custodian_username: string;
+  custodian_name: string;
+  created_at: string;
+  is_active: boolean;
+  revoked_at: string | null;
+  revocation_reason: string;
+};
+type Account = {
+  id: string;
+  code: string;
+  name: string;
+  account_type: string;
+  is_active: boolean;
+  is_postable: boolean;
+};
+type CostCentre = {
   id: string;
   code: string;
   name: string;
@@ -226,7 +254,7 @@ export function FinancePettyCashFundWorkspace({
   async function createFund(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
-      await apiRequest<PettyCashFund>("/finance/petty-cash-funds/", {
+      await apiRequest<Fund>("/finance/petty-cash-funds/", {
         method: "POST",
         body: JSON.stringify({
           code,
@@ -438,6 +466,9 @@ export function FinancePettyCashFundWorkspace({
     }
   }
 
+  const postableAssets = accounts.filter(
+    (row) => row.is_active && row.is_postable && row.account_type === "asset",
+  );
   return (
     <div className="space-y-4">
       <Card className="space-y-2">
@@ -468,7 +499,7 @@ export function FinancePettyCashFundWorkspace({
                 required
                 maxLength={40}
                 value={code}
-                onChange={(event) => setCode(event.target.value)}
+                onChange={(e) => setCode(e.target.value)}
                 className="mt-1 w-full rounded border p-2"
               />
             </label>
@@ -478,7 +509,7 @@ export function FinancePettyCashFundWorkspace({
                 required
                 maxLength={120}
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(e) => setName(e.target.value)}
                 className="mt-1 w-full rounded border p-2"
               />
             </label>
@@ -640,6 +671,44 @@ export function FinancePettyCashFundWorkspace({
                     )}
                   </div>
                 )}
+                {(custodians[fund.id] ?? []).map((assignment) => (
+                  <div
+                    key={assignment.id}
+                    className="flex flex-wrap items-center gap-2 pl-3"
+                  >
+                    <span>
+                      {assignment.custodian_name} (
+                      {assignment.custodian_username}) ·{" "}
+                      {assignment.is_active
+                        ? "Active"
+                        : `Revoked ${assignment.revoked_at ?? ""}`}{" "}
+                      {assignment.revocation_reason}
+                    </span>
+                    {assignment.is_active && canRevokeCustodians && (
+                      <>
+                        <input
+                          aria-label={`Revocation reason for ${assignment.custodian_username}`}
+                          required
+                          value={revokeReasons[assignment.id] ?? ""}
+                          onChange={(e) =>
+                            setRevokeReasons((old) => ({
+                              ...old,
+                              [assignment.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Revocation reason"
+                          className="rounded border p-2"
+                        />
+                        <Button
+                          type="button"
+                          onClick={() => void revokeCustodian(fund, assignment)}
+                        >
+                          Revoke
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                ))}
               </div>
             ))
           )}
