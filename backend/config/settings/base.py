@@ -230,6 +230,14 @@ NEXTCARE_PASSWORD_RECOVERY_SMS_SENDER = os.environ.get(
     "NEXTCARE_PASSWORD_RECOVERY_SMS_SENDER", ""
 ).strip()
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "")
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "false").lower() == "true"
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))
 
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = [
@@ -754,6 +762,11 @@ FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS = _positive_int_env(
     "NEXTCARE_FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS", 60
 )
 CELERY_BEAT_SCHEDULE = {
+    "process-com-deliveries": {
+        "task": "apps.notifications.tasks.process_pending_deliveries",
+        "schedule": 30.0,
+        "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
+    },
     "recover-pending-billing-charge-outbox": {
         "task": "apps.billing.tasks.consume_pending_charge_outbox",
         "schedule": float(OUTBOX_RECOVERY_INTERVAL_SECONDS),
@@ -777,4 +790,32 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": float(FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS),
         "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
     },
+}
+
+# FR-COM provider configuration is supplied by deployment secrets. Never expose tokens.
+import json as _com_json
+NEXTCARE_COM_GATEWAYS = _com_json.loads(os.environ.get("NEXTCARE_COM_GATEWAYS_JSON", "{}"))
+if not isinstance(NEXTCARE_COM_GATEWAYS, dict):
+    raise RuntimeError("NEXTCARE_COM_GATEWAYS_JSON must be an object")
+
+# Scheduling offsets are explicitly configured by the hospital deployment.
+NEXTCARE_COM_APPOINTMENT_LEAD_MINUTES = int(os.environ.get("NEXTCARE_COM_APPOINTMENT_LEAD_MINUTES", "0"))
+# Comma-separated, hospital-approved reminder offsets. The legacy single offset remains supported.
+NEXTCARE_COM_APPOINTMENT_REMINDER_MINUTES = tuple(sorted({
+    int(value.strip()) for value in os.environ.get("NEXTCARE_COM_APPOINTMENT_REMINDER_MINUTES", "").split(",")
+    if value.strip()
+})) or ((NEXTCARE_COM_APPOINTMENT_LEAD_MINUTES,) if NEXTCARE_COM_APPOINTMENT_LEAD_MINUTES > 0 else ())
+if any(value <= 0 for value in NEXTCARE_COM_APPOINTMENT_REMINDER_MINUTES):
+    raise ValueError("Communication reminder offsets must be positive minutes.")
+
+NEXTCARE_COM_FOLLOWUP_LEAD_DAYS = int(os.environ.get("NEXTCARE_COM_FOLLOWUP_LEAD_DAYS", "-1"))
+NEXTCARE_COM_MAINTENANCE_LEAD_DAYS = int(os.environ.get("NEXTCARE_COM_MAINTENANCE_LEAD_DAYS", "-1"))
+CELERY_BEAT_SCHEDULE["process-com-reminders"] = {
+    "task": "apps.notifications.tasks.process_reminders", "schedule": 60.0,
+    "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
+}
+
+CELERY_BEAT_SCHEDULE["process-com-announcements"] = {
+    "task": "apps.notifications.tasks.process_announcements", "schedule": 60.0,
+    "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
 }

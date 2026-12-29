@@ -235,6 +235,12 @@ def release_report(report, actor):
     )
     if created:
         transaction.on_commit(lambda oid=outbox.id: schedule_outbox_dispatch(oid))
+    from apps.notifications.services import notify_patient_event
+    notify_patient_event(patient_id=report.order.patient_id, hospital_id=report.order.hospital_id,
+        department_id=report.order.ordering_department_id, event_type="rad.report_released",
+        event_key=f"rad-report-{report.id}-v{report.current_version}", title="Imaging report available",
+        message="An approved imaging report is available in the patient portal.", resource_type="ImagingReport",
+        resource_id=report.id, module_code="FR-RAD", action_path="/portal/patient", created_by=actor)
     return report
 
 

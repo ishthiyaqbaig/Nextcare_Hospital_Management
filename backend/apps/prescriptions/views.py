@@ -11,8 +11,10 @@ from apps.common.pdf import PdfBinaryRenderer
 from apps.common.queries import paginate_queryset
 from apps.common.responses import api_success
 from apps.iam.models import PermissionAction
+from apps.iam.permissions import record_permission_department
+from apps.opd.models import Encounter
 
-from .models import Medicine, PharmacyBillingServiceMapping
+from .models import Medicine, PharmacyBillingServiceMapping, Prescription
 from .pdf import render_prescription_pdf
 from .permissions import PrescriptionPortalPermission
 from .serializers import (
@@ -194,7 +196,7 @@ class PrescriptionCollectionView(APIView):
     def get_permission_department_id(self, request):
         if request.method.upper() == "GET":
             return request.query_params.get("department_id") or None
-        return None
+        return record_permission_department(request, Encounter, request.data.get("encounter_id") if hasattr(request.data, "get") else None)
 
     @extend_schema(
         summary="List prescriptions (assigned doctor own rows; pharmacist finalized/cancelled)",
@@ -240,6 +242,9 @@ class PrescriptionCollectionView(APIView):
 
 class PrescriptionDetailView(APIView):
     """Retrieve prescription detail or update draft prescription (`GET/PATCH /api/v1/prescriptions/{prescription_id}/`)."""
+
+    def get_permission_department_id(self, request):
+        return record_permission_department(request, Prescription, self.kwargs.get("prescription_id"))
 
     permission_classes = [PrescriptionPortalPermission]
     audit_module_code = "FR-RX"
@@ -295,6 +300,9 @@ class PrescriptionDetailView(APIView):
 class PrescriptionFinalizeView(APIView):
     """Finalize draft prescription (`POST /api/v1/prescriptions/{prescription_id}/finalize/`)."""
 
+    def get_permission_department_id(self, request):
+        return record_permission_department(request, Prescription, self.kwargs.get("prescription_id"))
+
     permission_classes = [PrescriptionPortalPermission]
     audit_module_code = "FR-RX"
     audit_resource_type = "Prescription"
@@ -331,6 +339,9 @@ class PrescriptionFinalizeView(APIView):
 class PrescriptionCancelView(APIView):
     """Cancel prescription with mandatory reason preserving history (`POST /api/v1/prescriptions/{prescription_id}/cancel/`)."""
 
+    def get_permission_department_id(self, request):
+        return record_permission_department(request, Prescription, self.kwargs.get("prescription_id"))
+
     permission_classes = [PrescriptionPortalPermission]
     audit_module_code = "FR-RX"
     audit_resource_type = "Prescription"
@@ -366,6 +377,9 @@ class PrescriptionCancelView(APIView):
 
 class PrescriptionPdfView(APIView):
     """Render authenticated ReportLab PDF for an authorized prescription."""
+
+    def get_permission_department_id(self, request):
+        return record_permission_department(request, Prescription, self.kwargs.get("prescription_id"))
 
     permission_classes = [PrescriptionPortalPermission]
     renderer_classes = [PdfBinaryRenderer]

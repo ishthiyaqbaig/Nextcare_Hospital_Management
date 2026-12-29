@@ -103,6 +103,7 @@ export function AppShell({
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             <NotificationBell
+              key={String(user?.id || "") + ":" + activeGrantId}
               workspaceSlug={portal.slug}
               departmentId={departmentId}
               onNavigatePath={onNavigatePath}

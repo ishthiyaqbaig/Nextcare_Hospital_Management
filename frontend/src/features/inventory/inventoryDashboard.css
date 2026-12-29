@@ -239,3 +239,11 @@
     align-items: flex-start;
   }
 }
+
+
+/* Keep dashboard headings and chart labels legible in both themes. */
+.inv-workspace .inv-heading h2,
+.inv-workspace .inv-panel h3,
+.inv-workspace .inv-chart h3 { color: var(--nc-ink); }
+.inv-workspace .recharts-cartesian-axis-tick-value { fill: var(--nc-muted); }
+.inv-workspace .recharts-legend-item-text { color: var(--nc-ink) !important; }

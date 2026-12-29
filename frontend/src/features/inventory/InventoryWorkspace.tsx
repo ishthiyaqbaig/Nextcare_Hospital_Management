@@ -18,9 +18,12 @@ import {
 
 type Overview = {
   as_of: string;
+  period_from: string;
+  period_to: string;
+  store_valuation: { store_id: string; store_code: string; store_name: string; total_value_inr: string; reserved_value_inr: string; available_value_inr: string }[] | null;
   currency: string;
   kpis: {
-    stock_valuation_inr: string;
+    stock_valuation_inr: string | null;
     active_items: number;
     low_stock_items: number;
     out_of_stock_items?: number;
@@ -28,15 +31,12 @@ type Overview = {
     expired_batches?: number;
     incomplete_cost_batches?: number;
   };
-  stock_movement_trend: { date: string; movement_count: number }[];
-  category_valuation: { category: string; value_inr: string }[];
+  stock_movement_trend: { date: string; movement_count: number }[] | null;
+  category_valuation: { category: string; value_inr: string }[] | null;
   stock_health: Record<string, number>;
   expiry_distribution: Record<string, number>;
-  action_queue: Record<string, number>;
+  action_queue: Record<string, number | null>;
 };
-type ValuationResponse = { total_stock_value_inr?: string; by_category?: Overview["category_valuation"] };
-type AlertsResponse = { low_stock_items?: unknown[]; near_expiry_batches?: unknown[]; expired_batches?: unknown[]; quarantined_batches?: unknown[] };
-type InventoryItemsResponse = { id: string }[];
 type StoreOption = { id: string; store_code: string; name: string };
 type CategoryOption = { id: string; code: string; name: string };
 type MovementPreview = { id: string; movement_number: string; movement_type: string; quantity_delta: string; occurred_at: string };
@@ -70,7 +70,16 @@ function EmptyChart({ message = "No activity recorded for this reporting scope."
   return <div className="inv-empty">{message}</div>;
 }
 
-export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: string }) {
+type InventoryPermission = { module_code: string; resource_code: string; action: string };
+
+export function InventoryWorkspace({ activeTab = "Overview", permissions = [] }: {
+  activeTab?: string; permissions?: readonly InventoryPermission[];
+}) {
+  const can = (resource: string, action: string) => permissions.some(p =>
+    p.module_code === "FR-INV" && p.resource_code === resource && p.action === action
+  );
+  const canViewRequests = can("issue_request", "view");
+  const canIssueRequests = canViewRequests && can("issue_request", "approve") && can("stock", "update");
   const mappedTab: Tab = activeTab === "Stock" ? "Stock Requests" : activeTab === "Purchase orders" ? "Reports" : "Overview";
   const [tab, setTab] = useState<Tab>(mappedTab);
   const [draftPeriod, setDraftPeriod] = useState("30d");
@@ -80,6 +89,12 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
   const [store, setStore] = useState("all");
   const [category, setCategory] = useState("all");
   const [recordFilter, setRecordFilter] = useState("");
+  const [recordPage, setRecordPage] = useState(1);
+  const [recordPages, setRecordPages] = useState(1);
+  const [alertType, setAlertType] = useState("");
+  const [detail, setDetail] = useState("");
+  const [recentError, setRecentError] = useState("");
+  const [recentLoading, setRecentLoading] = useState(false);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [recentMovements, setRecentMovements] = useState<MovementPreview[]>([]);
   const [stores, setStores] = useState<StoreOption[]>([]);
@@ -94,18 +109,23 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
     [store, period, category],
   );
 
-  useEffect(() => setTab(mappedTab), [activeTab]);
+  useEffect(() => setTab(mappedTab), [mappedTab]);
 
   useEffect(() => {
     const c = new AbortController();
-    Promise.all([
-      apiRequestLive<StoreOption[]>("/inventory/stores/?page_size=100", { signal: c.signal }).catch(() => ({ data: [] })),
-      apiRequestLive<CategoryOption[]>("/inventory/categories/?page_size=100", { signal: c.signal }).catch(() => ({ data: [] })),
-    ]).then(([s, cat]) => {
-      if (c.signal.aborted) return;
-      if (Array.isArray(s.data)) setStores(s.data);
-      if (Array.isArray(cat.data)) setCategories(cat.data);
-    });
+    async function allPages<T>(path: string): Promise<T[]> {
+      const rows: T[] = [];
+      let page = 1;
+      while (!c.signal.aborted) {
+        const response = await apiRequestLive<T[]>(`${path}?page_size=100&page=${page}`, { signal: c.signal });
+        rows.push(...response.data);
+        if (!response.meta.pagination?.next) break;
+        page += 1;
+      }
+      return rows;
+    }
+    void allPages<StoreOption>("/inventory/stores/").then(setStores).catch(() => {});
+    void allPages<CategoryOption>("/inventory/categories/").then(setCategories).catch(() => {});
     return () => c.abort();
   }, []);
 
@@ -116,76 +136,36 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
     const run = async () => {
       try {
         if (tab === "Overview") {
-          try {
-            const [overviewResult, movResult] = await Promise.all([
-              apiRequestLive<Overview>(`/inventory/overview/?${query}`, { signal: controller.signal }),
-              apiRequestLive<MovementPreview[]>("/inventory/movements/?page_size=8", { signal: controller.signal }).catch(() => ({ data: [] })),
-            ]);
-            const overviewData = overviewResult.data;
-            if (!overviewData?.kpis) throw new Error("Overview payload missing KPIs");
-            if (Array.isArray(movResult.data)) setRecentMovements(movResult.data);
-            if (!overviewData.stock_movement_trend?.length || !overviewData.category_valuation?.length) {
-              try {
-                const [movementResponse, valuationResponse] = await Promise.all([
-                  apiRequestLive<{ occurred_at?: string; date?: string }[] | { results: { occurred_at?: string; date?: string }[] }>("/inventory/movements/?page_size=100", { signal: controller.signal }),
-                  apiRequestLive<ValuationResponse>("/inventory/valuation/", { signal: controller.signal }),
-                ]);
-                const movementRows = Array.isArray(movementResponse.data) ? movementResponse.data : (movementResponse.data?.results || []);
-                const grouped = movementRows.reduce<Record<string, number>>((acc, row) => {
-                  const date = String(row.date || row.occurred_at || "").slice(0, 10);
-                  if (date) acc[date] = (acc[date] || 0) + 1;
-                  return acc;
-                }, {});
-                overviewData.stock_movement_trend = overviewData.stock_movement_trend?.length
-                  ? overviewData.stock_movement_trend
-                  : Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b)).map(([date, movement_count]) => ({ date, movement_count }));
-                overviewData.category_valuation = overviewData.category_valuation?.length
-                  ? overviewData.category_valuation
-                  : (valuationResponse.data?.by_category || []);
-              } catch { /* retain authorized overview */ }
-            }
-            setOverview(overviewData);
-          } catch {
-            const [valuation, alerts, items] = await Promise.all([
-              apiRequestLive<ValuationResponse>("/inventory/valuation/", { signal: controller.signal }),
-              apiRequestLive<AlertsResponse>("/inventory/alerts/", { signal: controller.signal }),
-              apiRequestLive<InventoryItemsResponse>("/inventory/items/?page_size=100", { signal: controller.signal }),
-            ]);
-            const alertData = alerts.data || {};
-            setOverview({
-              as_of: new Date().toISOString(),
-              currency: "INR",
-              kpis: {
-                stock_valuation_inr: valuation.data?.total_stock_value_inr || "0.00",
-                active_items: Array.isArray(items.data) ? items.data.length : 0,
-                low_stock_items: alertData.low_stock_items?.length || 0,
-                out_of_stock_items: 0,
-                expiring_batches: alertData.near_expiry_batches?.length || 0,
-                expired_batches: alertData.expired_batches?.length || 0,
-              },
-              stock_movement_trend: [],
-              category_valuation: valuation.data?.by_category || [],
-              stock_health: {},
-              expiry_distribution: { expired: alertData.expired_batches?.length || 0, "0_30_days": alertData.near_expiry_batches?.length || 0 },
-              action_queue: {
-                pending_stock_requests: 0,
-                transfers_awaiting_receipt: 0,
-                adjustments_awaiting_approval: 0,
-                quarantined_batches: alertData.quarantined_batches?.length || 0,
-              },
-            });
-          }
+          setOverview(null);
+          setRecentMovements([]);
+          setRecentError("");
+          setRecentLoading(true);
+          const response = await apiRequestLive<Overview>(`/inventory/overview/?${query}`, { signal: controller.signal });
+          if (!response.data?.kpis || !response.data.stock_health) throw new Error("Overview data is unavailable.");
+          if (controller.signal.aborted) return;
+          setOverview(response.data);
+          if (response.data.stock_movement_trend === null) { setRecentLoading(false); setRecentError("Movement access is unavailable for this account."); return; }
+          const recent = new URLSearchParams({ page_size: "8", date_from: response.data.period_from, date_to: response.data.period_to });
+          if (store !== "all") recent.set("store_id", store);
+          if (category !== "all") recent.set("category", category);
+          void apiRequestLive<MovementPreview[]>(`/inventory/movements/?${recent}`, { signal: controller.signal })
+            .then((result) => { if (!controller.signal.aborted) setRecentMovements(result.data); })
+            .catch((e: ApiErrorEnvelope) => { if (!controller.signal.aborted) setRecentError(e.error?.message || "Recent activity is unavailable."); })
+            .finally(() => { if (!controller.signal.aborted) setRecentLoading(false); });
         } else {
           const endpoint = endpointFor(tab);
           if (endpoint) {
-            const response = (await apiRequestLive<unknown>(`${endpoint}${endpoint.includes("?") ? "&" : "?"}${recordFilter}`, { signal: controller.signal })).data;
+            const params = new URLSearchParams(recordFilter);
+            if (tab === "Stock Alerts") {
+              if (alertType) params.set("alert_type", alertType);
+              if (store !== "all") params.set("store_id", store);
+              if (category !== "all") params.set("category", category);
+            } else params.set("page", String(recordPage));
+            const envelope = await apiRequestLive<unknown>(`${endpoint}${endpoint.includes("?") ? "&" : "?"}${params}`, { signal: controller.signal });
+            const response = envelope.data;
+            if (!controller.signal.aborted) setRecordPages(Number(envelope.meta.pagination?.total_pages || 1));
             const list = (value: unknown) => (Array.isArray(value) ? value : (value && typeof value === "object" && Array.isArray((value as { results?: unknown[] }).results) ? (value as { results: unknown[] }).results : value));
-            if (tab === "Stock Requests" && Array.isArray(list(response)) && list(response).length === 0) {
-              const items = (await apiRequestLive<unknown>("/inventory/items/?page_size=50", { signal: controller.signal })).data;
-              setRecords(list(items) || response);
-            } else {
-              setRecords(response);
-            }
+            setRecords(list(response && typeof response === "object" && "results" in response ? (response as { results: unknown }).results : response));
           }
         }
       } catch (e) {
@@ -198,21 +178,25 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
     };
     void run();
     return () => controller.abort();
-  }, [tab, query, refresh, recordFilter]);
+  }, [tab, query, refresh, recordFilter, store, category, recordPage, alertType]);
 
   const drill = (next: Tab, filter = "") => {
+    setDetail("");
+    setRecordPage(1);
     setRecordFilter(filter);
     setTab(next);
   };
 
   const applyOverviewFilters = (e: FormEvent) => {
     e.preventDefault();
+    setDetail("");
     setStore(draftStore);
     setCategory(draftCategory);
     setPeriod(draftPeriod);
   };
 
   const clearOverviewFilters = () => {
+    setDetail("");
     setDraftStore("all");
     setDraftCategory("all");
     setDraftPeriod("30d");
@@ -230,20 +214,20 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
     [overview],
   );
   const valuationRows = useMemo(
-    () => (overview?.category_valuation || []).map((row) => ({ name: row.category, value: Number(row.value_inr) || 0 })),
+    () => (overview?.category_valuation || []).map((row) => ({ name: row.category, value: Number(row.value_inr) })),
     [overview],
   );
 
-  const priorityRows: { label: string; count: number | undefined; target: Tab; filter?: string }[] = [
-    { label: "Out-of-stock items", count: overview?.kpis?.out_of_stock_items ?? overview?.stock_health?.out_of_stock, target: "Stock Alerts" },
-    { label: "Low-stock items", count: overview?.kpis?.low_stock_items, target: "Stock Alerts", filter: "status=low_stock" },
-    { label: "Expired batches", count: overview?.kpis?.expired_batches ?? overview?.expiry_distribution?.expired, target: "Stock Alerts" },
-    { label: "Expiring batches (0–30 days)", count: overview?.kpis?.expiring_batches, target: "Stock Alerts", filter: "expiry_window_days=30" },
-    { label: "Quarantined batches", count: overview?.action_queue?.quarantined_batches, target: "Stock Alerts" },
-    { label: "Pending departmental requests", count: overview?.action_queue?.pending_stock_requests, target: "Stock Requests" },
-    { label: "Transfers awaiting receipt", count: overview?.action_queue?.transfers_awaiting_receipt, target: "Transfers & Returns" },
-    { label: "Pending stock verification", count: overview?.action_queue?.pending_verifications, target: "Stock Verification" },
-    { label: "Adjustments awaiting approval", count: overview?.action_queue?.adjustments_awaiting_approval, target: "Stock Verification" },
+  const priorityRows: { label: string; count: number | undefined; detail: string }[] = [
+    { label: "Out-of-stock items", count: overview?.kpis.out_of_stock_items, detail: "health:out_of_stock" },
+    { label: "Low-stock items", count: overview?.kpis.low_stock_items, detail: "health:low_stock" },
+    { label: "Expired batches", count: overview?.kpis.expired_batches, detail: "expiry:expired" },
+    { label: "Expiring batches (0-30 days)", count: overview?.kpis.expiring_batches, detail: "expiry:0_30_days" },
+    { label: "Quarantined batches", count: overview?.action_queue.quarantined_batches ?? undefined, detail: "queue:quarantine" },
+    { label: "Pending departmental requests", count: overview?.action_queue.pending_stock_requests ?? undefined, detail: "queue:requests" },
+    { label: "Transfers awaiting receipt", count: overview?.action_queue.transfers_awaiting_receipt ?? undefined, detail: "queue:transfers" },
+    { label: "Pending stock verification", count: overview?.action_queue.pending_verifications ?? undefined, detail: "queue:verifications" },
+    { label: "Adjustments awaiting approval", count: overview?.action_queue.adjustments_awaiting_approval ?? undefined, detail: "queue:adjustments" },
   ];
 
   return (
@@ -256,7 +240,7 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
               key={item}
               type="button"
               aria-current={active ? "page" : undefined}
-              onClick={() => { setRecordFilter(""); setTab(item); }}
+              onClick={() => { setRecordFilter(""); setRecordPage(1); setDetail(""); setTab(item); }}
               className={`rounded-lg border px-4 py-2 text-sm font-medium focus-visible:ring-2 ${active ? "bg-teal-700 text-white" : "bg-background text-foreground hover:bg-accent"}`}
             >
               {item}
@@ -274,9 +258,12 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                 <h2>Inventory at a glance</h2>
                 <p>Monitor stock valuation, FEFO batch expiry, replenishment alerts and store workflows across your authorized scope.</p>
               </div>
-              <button type="button" className="inv-primary" onClick={() => drill("Stock Requests")}>
-                Open operational workflows
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {canViewRequests && <button type="button" className="inv-secondary" onClick={() => drill("Stock Requests")}>Department requests</button>}
+                <button type="button" className="inv-primary" onClick={() => drill("Stock Requests")}>
+                  Open operational workflows
+                </button>
+              </div>
             </div>
             <form onSubmit={applyOverviewFilters} className="flex flex-wrap items-end gap-3 pt-1">
               <label className="grid gap-1">
@@ -303,7 +290,7 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                   <option value="7d">Last 7 days</option>
                   <option value="30d">Last 30 days</option>
                   <option value="90d">Last 90 days</option>
-                  <option value="365d">Current year (365d)</option>
+                  <option value="365d">Last 365 days</option>
                 </select>
               </label>
               <button type="submit" className="inv-primary">Apply</button>
@@ -328,9 +315,9 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <Card className="inv-metric p-5">
-                  <button type="button" className="w-full text-left" onClick={() => drill("Reports")}>
+                  <button type="button" className="w-full text-left" onClick={() => setDetail("valuation")}>
                     <span className="text-sm text-muted-foreground">Stock valuation</span>
-                    <strong className="mt-2 block text-3xl">₹{overview.kpis.stock_valuation_inr}</strong>
+                    <strong className="mt-2 block text-3xl">{overview.kpis.stock_valuation_inr === null ? "Unavailable" : `INR ${overview.kpis.stock_valuation_inr}`}</strong>
                     <span className="mt-2 inline-block text-xs underline">View valuation report</span>
                   </button>
                   {Boolean(overview.kpis.incomplete_cost_batches) && (
@@ -338,34 +325,35 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                   )}
                 </Card>
                 <Card className="inv-metric p-5">
-                  <button type="button" className="w-full text-left" onClick={() => drill("Stock Requests")}>
+                  <button type="button" className="w-full text-left" onClick={() => setDetail("active_items")}>
                     <span className="text-sm text-muted-foreground">Active items</span>
                     <strong className="mt-2 block text-3xl">{overview.kpis.active_items}</strong>
                     <span className="mt-2 inline-block text-xs underline">Manage items & requests</span>
                   </button>
                 </Card>
                 <Card className="inv-metric p-5">
-                  <button type="button" className="w-full text-left" onClick={() => drill("Stock Alerts", "status=low_stock")}>
+                  <button type="button" className="w-full text-left" onClick={() => setDetail("health:low_stock")}>
                     <span className="text-sm text-muted-foreground">Low-stock items</span>
                     <strong className="mt-2 block text-3xl">{overview.kpis.low_stock_items}</strong>
                     <span className="mt-2 inline-block text-xs underline">View reorder alerts</span>
                   </button>
-                  <button type="button" className="mt-2 block text-xs underline" onClick={() => drill("Stock Alerts")}>
-                    Out-of-stock: {overview.kpis.out_of_stock_items ?? overview.stock_health?.out_of_stock ?? 0}
+                  <button type="button" className="mt-2 block text-xs underline" onClick={() => setDetail("health:out_of_stock")}>
+                    Out-of-stock: {overview.kpis.out_of_stock_items ?? "Unavailable"}
                   </button>
                 </Card>
                 <Card className="inv-metric p-5">
-                  <button type="button" className="w-full text-left" onClick={() => drill("Stock Alerts", "expiry_window_days=30")}>
+                  <button type="button" className="w-full text-left" onClick={() => setDetail("expiry:0_30_days")}>
                     <span className="text-sm text-muted-foreground">Expiring batches</span>
                     <strong className="mt-2 block text-3xl">{overview.kpis.expiring_batches}</strong>
                     <span className="mt-2 inline-block text-xs underline">Inspect FEFO batches</span>
                   </button>
-                  <button type="button" className="mt-2 block text-xs underline" onClick={() => drill("Stock Alerts")}>
-                    Expired: {overview.kpis.expired_batches ?? overview.expiry_distribution?.expired ?? 0}
+                  <button type="button" className="mt-2 block text-xs underline" onClick={() => setDetail("expiry:expired")}>
+                    Expired: {overview.kpis.expired_batches ?? "Unavailable"}
                   </button>
                 </Card>
               </div>
 
+              {detail && <DashboardDetail detail={detail} query={query} onClose={() => setDetail("")} />}
               <div className="grid gap-4 xl:grid-cols-2">
                 <Section title="Stock movement trend" note="Daily ledger movements across receipts, issues, transfers and returns.">
                   {overview.stock_movement_trend?.length ? (
@@ -384,14 +372,14 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                         <summary>View daily movement counts</summary>
                         <div className="mt-2 max-h-52 overflow-auto">
                           {overview.stock_movement_trend.map((r) => (
-                            <button key={r.date} type="button" onClick={() => drill("Reports")} className="flex w-full justify-between border-t py-1.5 text-xs hover:bg-accent">
+                            <button key={r.date} type="button" onClick={() => setDetail(`movement:${r.date}`)} className="flex w-full justify-between border-t py-1.5 text-xs hover:bg-accent">
                               <span>{r.date}</span><strong>{r.movement_count}</strong>
                             </button>
                           ))}
                         </div>
                       </details>
                     </>
-                  ) : <EmptyChart />}
+                  ) : <EmptyChart message={overview.stock_movement_trend === null ? "Movement access is unavailable for this account." : undefined} />}
                 </Section>
 
                 <Section title="Stock valuation by category (INR)" note="Canonical backend batch valuation (quantity on hand × unit cost).">
@@ -403,7 +391,9 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                           <XAxis type="number" tick={{ fontSize: 11 }} />
                           <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} />
                           <Tooltip />
-                          <Bar dataKey="value" name="Valuation (INR)" fill="#0f766e" onClick={() => drill("Reports")} />
+                          <Bar dataKey="value" name="Valuation (INR)" fill="#0f766e">
+                            {valuationRows.map((r) => <Cell key={r.name} onClick={() => setDetail(`category:${r.name}`)} style={{ cursor: "pointer" }} />)}
+                          </Bar>
                         </BarChart>
                       </ResponsiveContainer>
                       <details>
@@ -411,7 +401,7 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                         <ul className="mt-2 space-y-1">
                           {valuationRows.map((r) => (
                             <li key={r.name}>
-                              <button type="button" onClick={() => drill("Reports")} className="flex w-full justify-between rounded p-1.5 text-xs hover:bg-accent">
+                              <button type="button" onClick={() => setDetail(`category:${r.name}`)} className="flex w-full justify-between rounded p-1.5 text-xs hover:bg-accent">
                                 <span>{r.name}</span><strong>₹{r.value.toFixed(2)}</strong>
                               </button>
                             </li>
@@ -419,16 +409,16 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                         </ul>
                       </details>
                     </>
-                  ) : <EmptyChart />}
+                  ) : <EmptyChart message={overview.category_valuation === null ? "Valuation access is unavailable for this account." : undefined} />}
                 </Section>
 
                 <Section title="Stock availability distribution" note="Store-item availability compared against configured reorder levels.">
-                  {stockHealthRows.length ? (
+                  {stockHealthRows.some((r) => r.value > 0) ? (
                     <>
                       <ResponsiveContainer width="100%" height={240}>
                         <PieChart>
-                          <Pie data={stockHealthRows} dataKey="value" nameKey="name" innerRadius={52} outerRadius={82} paddingAngle={3} onClick={() => drill("Stock Alerts")}>
-                            {stockHealthRows.map((row, idx) => <Cell key={row.name} fill={COLORS[idx % COLORS.length]} />)}
+                          <Pie data={stockHealthRows} dataKey="value" nameKey="name" innerRadius={52} outerRadius={82} paddingAngle={3}>
+                            {stockHealthRows.map((row, idx) => <Cell key={row.name} fill={COLORS[idx % COLORS.length]} onClick={() => setDetail(`health:${row.name.replaceAll(" ", "_")}`)} style={{ cursor: "pointer" }} />)}
                           </Pie>
                           <Tooltip />
                           <Legend />
@@ -439,7 +429,7 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                         <ul className="mt-2 space-y-1">
                           {stockHealthRows.map((r) => (
                             <li key={r.name}>
-                              <button type="button" onClick={() => drill("Stock Alerts")} className="flex w-full justify-between rounded p-1.5 text-xs hover:bg-accent">
+                              <button type="button" onClick={() => setDetail(`health:${r.name.replaceAll(" ", "_")}`)} className="flex w-full justify-between rounded p-1.5 text-xs hover:bg-accent">
                                 <span>{r.name}</span><strong>{r.value}</strong>
                               </button>
                             </li>
@@ -450,8 +440,8 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                   ) : <EmptyChart />}
                 </Section>
 
-                <Section title="Batch expiry distribution" note="Active stock batches grouped by days remaining to expiry (IST).">
-                  {expiryRows.length ? (
+                <Section title="Batch expiry distribution" note="Positive on-hand batches grouped by expiry date (IST).">
+                  {expiryRows.some((r) => r.value > 0) ? (
                     <>
                       <ResponsiveContainer width="100%" height={240}>
                         <BarChart data={expiryRows}>
@@ -459,7 +449,9 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                           <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                           <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                           <Tooltip />
-                          <Bar dataKey="value" name="Batches" fill="#1d4ed8" onClick={() => drill("Stock Alerts")} />
+                          <Bar dataKey="value" name="Batches" fill="#1d4ed8">
+                            {expiryRows.map((r) => <Cell key={r.name} onClick={() => setDetail(`expiry:${r.name.replaceAll(" ", "_")}`)} style={{ cursor: "pointer" }} />)}
+                          </Bar>
                         </BarChart>
                       </ResponsiveContainer>
                       <details>
@@ -467,7 +459,7 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                         <ul className="mt-2 space-y-1">
                           {expiryRows.map((r) => (
                             <li key={r.name}>
-                              <button type="button" onClick={() => drill("Stock Alerts")} className="flex w-full justify-between rounded p-1.5 text-xs hover:bg-accent">
+                              <button type="button" onClick={() => setDetail(`expiry:${r.name.replaceAll(" ", "_")}`)} className="flex w-full justify-between rounded p-1.5 text-xs hover:bg-accent">
                                 <span>{r.name}</span><strong>{r.value}</strong>
                               </button>
                             </li>
@@ -479,6 +471,13 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                 </Section>
               </div>
 
+              <Section title="Stock valuation by store" note="Current batch valuation in INR across the applied scope.">
+                {overview.store_valuation === null ? <EmptyChart message="Valuation access is unavailable for this account." /> : overview.store_valuation.length ? <div className="inv-table-scroll"><table className="w-full text-left text-sm"><thead><tr><th>Store</th><th>Total</th><th>Reserved</th><th>Available</th></tr></thead><tbody>
+                  {overview.store_valuation.map((row) => <tr key={row.store_id}><td><button type="button" className="underline" onClick={() => {
+                    setStore(row.store_id); setDraftStore(row.store_id); setDetail("valuation");
+                  }}>{row.store_code} - {row.store_name}</button></td><td>INR {row.total_value_inr}</td><td>INR {row.reserved_value_inr}</td><td>INR {row.available_value_inr}</td></tr>)}
+                </tbody></table></div> : <EmptyChart message="No store valuation is available for this scope." />}
+              </Section>
               <div className="grid gap-4 xl:grid-cols-2">
                 <Card className="inv-panel p-5">
                   <h3 className="text-base font-semibold">Priority attention</h3>
@@ -488,7 +487,7 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                       <button
                         key={item.label}
                         type="button"
-                        onClick={() => drill(item.target, item.filter || "")}
+                        onClick={() => setDetail(item.detail)}
                         className="flex w-full items-center justify-between gap-3 rounded-lg border border-line p-3 text-left transition hover:bg-accent"
                       >
                         <span className="text-sm font-medium">{item.label}</span>
@@ -501,13 +500,13 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                 <Card className="inv-panel p-5">
                   <h3 className="text-base font-semibold">Recent stock activity</h3>
                   <p className="mt-1 text-xs text-muted-foreground">Latest immutable ledger postings in your authorized store scope.</p>
-                  {recentMovements.length ? (
+                  {recentLoading ? <p role="status">Loading recent activity...</p> : recentError ? <p role="alert" className="inv-error">{recentError}</p> : recentMovements.length ? (
                     <ul className="mt-3 max-h-96 space-y-2 overflow-auto">
                       {recentMovements.map((mov) => (
                         <li key={mov.id}>
                           <button
                             type="button"
-                            onClick={() => drill("Reports")}
+                            onClick={() => setDetail(`movement-id:${mov.id}`)}
                             className="w-full rounded-lg border border-line p-3 text-left transition hover:bg-accent"
                           >
                             <div className="flex items-center justify-between gap-2">
@@ -547,6 +546,12 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
               </div>
               <button type="button" className="inv-secondary" onClick={() => setRefresh((x) => x + 1)}>Refresh</button>
             </div>
+            {tab === "Stock Alerts" && <label className="grid gap-1 text-sm">Alert type
+              <select value={alertType} onChange={(e) => setAlertType(e.target.value)}>
+                <option value="">All alerts</option><option value="low_stock">Low stock</option><option value="maximum">Maximum level</option>
+                <option value="expired">Expired</option><option value="expiring">Expiring</option><option value="quarantined">Quarantined</option>
+              </select>
+            </label>}
             {tab === "Reports" ? (
               <ReportsPanel />
             ) : loading ? (
@@ -558,7 +563,13 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
                   : error}
               </p>
             ) : (
-              <Data value={records} />
+              <>{tab === "Stock Requests" && canViewRequests
+                ? <DepartmentRequestsPanel canIssue={canIssueRequests} onSuccess={() => setRefresh(x => x + 1)} />
+                : <Data value={records} />}{tab !== "Stock Alerts" && recordPages > 1 && <div className="flex items-center gap-3">
+                <button className="inv-secondary" disabled={recordPage <= 1} onClick={() => setRecordPage(recordPage - 1)}>Previous</button>
+                <span>Page {recordPage} of {recordPages}</span>
+                <button className="inv-secondary" disabled={recordPage >= recordPages} onClick={() => setRecordPage(recordPage + 1)}>Next</button>
+              </div>}</>
             )}
           </Card>
           <OperationPanel tab={tab} onSuccess={() => setRefresh((x) => x + 1)} />
@@ -566,6 +577,30 @@ export function InventoryWorkspace({ activeTab = "Overview" }: { activeTab?: str
       )}
     </section>
   );
+}
+
+function DashboardDetail({ detail, query, onClose }: { detail: string; query: string; onClose: () => void }) {
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<{ count: number; results: unknown[] } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { setPage(1); }, [detail, query]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult(null); setError("");
+    const params = new URLSearchParams(query);
+    params.set("detail", detail); params.set("page", String(page));
+    void apiRequestLive<{ count: number; results: unknown[] }>(`/inventory/overview/?${params}`, { signal: controller.signal })
+      .then((r) => { if (!controller.signal.aborted) setResult(r.data); })
+      .catch((e: ApiErrorEnvelope) => { if (!controller.signal.aborted) setError(e.error?.message || "Details unavailable."); });
+    return () => controller.abort();
+  }, [detail, query, page]);
+  return <Card className="inv-panel space-y-3 p-5">
+    <div className="inv-heading"><h3 className="font-semibold">Details - {readable(detail)}</h3><button type="button" className="inv-secondary" onClick={onClose}>Close details</button></div>
+    {error ? <p role="alert" className="inv-error">{error}</p> : !result ? <p role="status">Loading details...</p> : <>
+      <p className="text-xs text-muted-foreground">{result.count} matching records</p><Data value={result.results} />
+      <div className="flex gap-2"><button className="inv-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="inv-secondary" disabled={page * 50 >= result.count} onClick={() => setPage(page + 1)}>Next</button></div>
+    </>}
+  </Card>;
 }
 
 function Data({ value }: { value: unknown }) {
@@ -588,7 +623,7 @@ function Data({ value }: { value: unknown }) {
             <tbody>
               {value.map((record, index) => {
                 const item = record as Record<string, unknown>;
-                const title = String(item.item_name || item.request_number || item.transfer_number || item.verification_number || item.adjustment_number || item.movement_number || item.store_code || item.name || `Record ${index + 1}`);
+                const title = String(item.item_name || item.record_number || item.request_number || item.transfer_number || item.verification_number || item.adjustment_number || item.movement_number || item.store_code || item.name || `Record ${index + 1}`);
                 const subtitle = String(item.item_code || item.batch_number || item.movement_type || item.verification_type || "");
                 const status = String(item.status || item.movement_type || "active");
                 const tone = ["completed", "approved", "verified", "issued", "available"].includes(status)
@@ -642,6 +677,70 @@ function Data({ value }: { value: unknown }) {
     );
   }
   return <p className="rounded-xl border border-line bg-background p-4 text-sm">{String(value)}</p>;
+}
+
+function DepartmentRequestsPanel({ canIssue, onSuccess }: { canIssue: boolean; onSuccess: () => void }) {
+  const [rows, setRows] = useState<DepartmentIssueRequestRecord[]>([]);
+  const [selected, setSelected] = useState<DepartmentIssueRequestRecord | null>(null);
+  const [storeOptions, setStoreOptions] = useState<StoreOption[]>([]);
+  const [itemOptions, setItemOptions] = useState<{ id: string; item_code: string; item_name?: string; name?: string }[]>([]);
+  const [quantity, setQuantity] = useState("");
+  const [notes, setNotes] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    void apiRequestLive<DepartmentIssueRequestRecord[]>("/inventory/requests/?page_size=50", options)
+      .then(r => setRows(r.data)).catch(() => {});
+    void apiRequestLive<StoreOption[]>("/inventory/stores/?page_size=100", options)
+      .then(r => setStoreOptions(r.data)).catch(() => {});
+    void apiRequestLive<{ id: string; item_code: string; item_name?: string; name?: string }[]>("/inventory/items/?page_size=100", options)
+      .then(r => setItemOptions(r.data)).catch(() => {});
+    return () => controller.abort();
+  }, [message]);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selected || !canIssue) return;
+    setBusy(true);
+    try {
+      const result = await apiRequestLive<{ id: string }>("/inventory/issues/", {
+        method: "POST", headers: { "Idempotency-Key": key },
+        body: JSON.stringify({ issue_request_id: selected.id, store_id: selected.store_id,
+          inventory_item_id: selected.inventory_item_id, quantity: Number(quantity), reason: notes }),
+      });
+      setMessage(`Issue requested stock completed (${result.data.id}).`);
+      setSelected(null); setKey(crypto.randomUUID()); onSuccess();
+    } catch (e) {
+      setMessage((e as ApiErrorEnvelope)?.error?.message || "Issue could not be completed.");
+    } finally { setBusy(false); }
+  };
+  return <div className="space-y-3">
+    <h3 className="font-semibold">Department requests</h3>
+    {rows.length ? rows.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3">
+      <span><strong>{row.request_number}</strong> · {row.status}</span>
+      {canIssue && ["submitted", "approved", "partially_issued"].includes(row.status) &&
+        <button type="button" className="inv-secondary" onClick={() => {
+          setSelected(row); setQuantity(String(Number(row.requested_quantity) - Number(row.issued_quantity || 0)));
+          setNotes(""); setMessage(""); setKey(crypto.randomUUID());
+        }}>Issue requested stock</button>}
+    </div>) : <p className="inv-empty">No authorized department requests.</p>}
+    {selected && canIssue && <form onSubmit={submit} className="space-y-3 rounded-lg border border-line p-4">
+      <h3 className="font-semibold">Issue requested stock</h3>
+      <label>Store ID *<select value={selected.store_id} onChange={() => {}} aria-readonly="true">
+        <option value={selected.store_id}>{storeOptions.find(s => s.id === selected.store_id)?.store_code || selected.store_id}</option>
+      </select></label>
+      <label>Item<select value={selected.inventory_item_id} onChange={() => {}} aria-readonly="true">
+        <option value={selected.inventory_item_id}>{itemOptions.find(i => i.id === selected.inventory_item_id)?.item_code || selected.inventory_item_id}</option>
+      </select></label>
+      <label>Quantity to issue *<input type="number" required min="0.001" step="0.001" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
+      <label>Issue notes<input value={notes} onChange={e => setNotes(e.target.value)} /></label>
+      <button type="submit" className="inv-primary" disabled={busy}>Confirm Issue requested stock</button>
+      <button type="button" className="inv-secondary" onClick={() => setSelected(null)}>Cancel</button>
+    </form>}
+    {message && <p role="status">{message}</p>}
+  </div>;
 }
 
 type Operation = { label: string; endpoint: string; method?: "POST" | "PATCH"; fields: { name: string; label: string; required?: boolean }[] };
@@ -741,7 +840,7 @@ function OperationPanel({ tab, onSuccess }: { tab: Exclude<Tab, "Overview">; onS
     let live = true;
     void apiRequestLive<DepartmentIssueRequestRecord[]>("/inventory/requests/?page_size=100")
       .then((response) => {
-        if (!live) return;
+        if (!live || !Array.isArray(response.data)) return;
         setChoices((previous) => {
           const label = (key: string, id: string) => previous[key]?.find((choice) => choice.id === id)?.label || "Authorized record";
           return {
@@ -763,7 +862,7 @@ function OperationPanel({ tab, onSuccess }: { tab: Exclude<Tab, "Overview">; onS
     let live = true;
     void apiRequestLive<{ id: string; verification_number: string; status: string; store_id: string; verification_type: string }[]>("/inventory/verifications/?page_size=100")
       .then((response) => {
-        if (live) {
+        if (live && Array.isArray(response.data)) {
           setChoices((previous) => ({
             ...previous,
             verification_id: response.data
@@ -780,7 +879,7 @@ function OperationPanel({ tab, onSuccess }: { tab: Exclude<Tab, "Overview">; onS
     let live = true;
     void apiRequestLive<{ id: string; adjustment_number: string; status: string; store_id: string; quantity_delta: string }[]>("/inventory/adjustments/?page_size=100")
       .then((response) => {
-        if (live) {
+        if (live && Array.isArray(response.data)) {
           setChoices((previous) => ({
             ...previous,
             adjustment_id: response.data
@@ -937,8 +1036,7 @@ function CountLinesEditor({ batches, value, onChange }: { batches: { id: string;
   );
 }
 
-function ReportsPanel() {
-  const reports = [
+const inventoryReports = [
     { label: "Stock movements", endpoint: "/inventory/movements/?page_size=50", exportKey: "movements" },
     { label: "Stock valuation", endpoint: "/inventory/valuation/", exportKey: "valuation" },
     { label: "Stock balance reconciliation", endpoint: "/inventory/reconciliation/", exportKey: "reconciliation" },
@@ -947,6 +1045,9 @@ function ReportsPanel() {
     { label: "Verification history", endpoint: "/inventory/verifications/?page_size=50", exportKey: "" },
     { label: "Adjustment history", endpoint: "/inventory/adjustments/?page_size=50", exportKey: "" },
   ];
+
+function ReportsPanel() {
+  const reports = inventoryReports;
   const [active, setActive] = useState(0);
   const [data, setData] = useState<unknown>(null);
   const [error, setError] = useState("");
@@ -954,12 +1055,15 @@ function ReportsPanel() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
 
   useEffect(() => {
     const controller = new AbortController();
     setData(null);
     setError("");
-    let url = reports[active].endpoint;
+    let url = inventoryReports[active].endpoint;
+    if (url.includes("?")) url += `&page=${page}`;
     if (active === 0) {
       const p = new URLSearchParams();
       if (search.trim()) p.set("search", search.trim());
@@ -969,10 +1073,10 @@ function ReportsPanel() {
       if (q) url += `&${q}`;
     }
     void apiRequestLive<unknown>(url, { signal: controller.signal })
-      .then((response) => setData(response.data))
+      .then((response) => { if (!controller.signal.aborted) { setData(response.data); setPages(Number(response.meta.pagination?.total_pages || 1)); } })
       .catch((e: ApiErrorEnvelope) => { if (!controller.signal.aborted) setError(e.error?.message || "Report unavailable."); });
     return () => controller.abort();
-  }, [active, search, dateFrom, dateTo]);
+  }, [active, search, dateFrom, dateTo, page]);
 
   async function download(fileType: "pdf" | "xlsx") {
     const exportKey = reports[active].exportKey;
@@ -980,7 +1084,7 @@ function ReportsPanel() {
     setExporting(true);
     setError("");
     try {
-      const response = await fetch(apiUrl(`/inventory/reports/${exportKey}/export/?file_type=${fileType}`), { credentials: "include", headers: { Accept: "application/json" } });
+      const response = await fetch(apiUrl(`/inventory/reports/${exportKey}/export/?${new URLSearchParams({ file_type: fileType, ...(active === 0 ? { search, date_from: dateFrom, date_to: dateTo } : {}) })}`), { credentials: "include", headers: { Accept: "application/json" } });
       if (!response.ok) throw new Error("Export was rejected.");
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
@@ -1002,7 +1106,7 @@ function ReportsPanel() {
           <button
             key={report.label}
             type="button"
-            onClick={() => setActive(index)}
+            onClick={() => { setActive(index); setPage(1); }}
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${active === index ? "bg-teal-700 text-white" : "bg-background text-foreground hover:bg-accent"}`}
           >
             {report.label}
@@ -1013,15 +1117,15 @@ function ReportsPanel() {
         <div className="flex flex-wrap gap-3 text-xs">
           <label className="grid gap-1 font-semibold text-muted-foreground">
             Search
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Movement or ref #" className="rounded border border-line bg-background px-2.5 py-1.5 text-foreground" />
+            <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Movement or ref #" className="rounded border border-line bg-background px-2.5 py-1.5 text-foreground" />
           </label>
           <label className="grid gap-1 font-semibold text-muted-foreground">
             From
-            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="rounded border border-line bg-background px-2.5 py-1.5 text-foreground" />
+            <input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="rounded border border-line bg-background px-2.5 py-1.5 text-foreground" />
           </label>
           <label className="grid gap-1 font-semibold text-muted-foreground">
             To
-            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="rounded border border-line bg-background px-2.5 py-1.5 text-foreground" />
+            <input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="rounded border border-line bg-background px-2.5 py-1.5 text-foreground" />
           </label>
         </div>
       )}
@@ -1032,6 +1136,7 @@ function ReportsPanel() {
         </div>
       )}
       {error ? <p role="alert" className="inv-error">{error}</p> : <Data value={data} />}
+      {pages > 1 && <div className="flex items-center gap-3"><button className="inv-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {pages}</span><button className="inv-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></div>}
     </>
   );
 }
