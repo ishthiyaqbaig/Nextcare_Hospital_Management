@@ -9,8 +9,15 @@ from .backup_views import (
     SystemRestoreRequestListCreateView,
 )
 from .views import AuditEventListView
+from .notice import OperationalNoticeView
+from .health import SystemHealthView, SystemConfigurationView, SystemConfigurationHistoryView, SystemConfigurationRollbackView
 
 urlpatterns = [
+    path("notice/", OperationalNoticeView.as_view(), name="system-operational-notice"),
+    path("configuration/history/", SystemConfigurationHistoryView.as_view(), name="system-configuration-history"),
+    path("configuration/rollback/", SystemConfigurationRollbackView.as_view(), name="system-configuration-rollback"),
+    path("health/", SystemHealthView.as_view(), name="system-health"),
+    path("configuration/", SystemConfigurationView.as_view(), name="system-configuration"),
     path("events/", AuditEventListView.as_view(), name="audit-events-list"),
     path("backups/", SystemBackupListCreateView.as_view(), name="system-backups"),
     path("backups/schedule/", SystemBackupScheduleView.as_view(), name="system-backup-schedule"),

@@ -5,7 +5,7 @@ import { AppointmentsWorkspace } from "@/features/appointments/AppointmentsWorks
 import { PublicCare } from "@/app/PublicCare";
 import { AmbulanceWorkspace } from "@/features/ambulance/AmbulanceWorkspace";
 import { AdministrationWorkspace } from "@/features/administration/AdministrationWorkspace";
-import { SystemBackupPanel } from "@/features/administration/SystemBackupPanel";
+import { SystemOperationsPanel } from "@/features/administration/SystemOperationsPanel";
 import { AssetWorkspace } from "@/features/assets/AssetWorkspace";
 import { AttendanceWorkspace } from "@/features/attendance/AttendanceWorkspace";
 import { BillingWorkspace } from "@/features/billing/BillingWorkspace";
@@ -408,7 +408,7 @@ export function ModuleDashboard({
             activeTab="Audit"
             language={language}
           />
-          <SystemBackupPanel />
+          <SystemOperationsPanel />
         </div>
       );
       break;
