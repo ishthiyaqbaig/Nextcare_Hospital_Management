@@ -305,8 +305,11 @@ def _record_audit(
     outcome: str = AuditOutcome.SUCCESS,
     reason: str = "",
 ):
+    from apps.common.audit import audit_scope
+    hospital_id, department_id = audit_scope(request, actor_user)
     request_id = getattr(request, "request_id", None) if request is not None else None
     AuditEvent.objects.create(
+        hospital_id=hospital_id, department_id=department_id,
         actor_user=actor_user,
         actor_role_code=actor_role_code,
         action=action,
@@ -736,12 +739,8 @@ def has_scoped_permission(
     if grant is None or grant.revoked_at is not None:
         return False
 
-    bindings = RolePermission.objects.select_related("permission").filter(
-        role=grant.user_role.role,
-        permission__module_code=module_code,
-        permission__resource_code=resource_code,
-        permission__action=action,
-    )
+    from .role_policy import grant_bindings
+    bindings = grant_bindings(grant, module_code=module_code, resource_code=resource_code, action=action)
     for binding in bindings:
         if binding.scope_type == ScopeType.HOSPITAL:
             return True

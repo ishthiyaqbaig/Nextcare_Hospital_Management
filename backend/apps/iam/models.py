@@ -602,3 +602,5 @@ class RecoveryContactChallenge(models.Model):
 
     class Meta:
         db_table = "iam_recovery_contact_challenges"
+
+from .role_policy_models import HospitalRolePermission  # noqa: E402,F401

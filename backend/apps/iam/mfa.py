@@ -80,13 +80,14 @@ def verify_factor(user, code):
 def privileged(grant):
     from .models import RolePermission
     sensitive = getattr(settings, "NEXTCARE_MFA_SENSITIVE_PERMISSIONS", [
-        ("FR-IAM", "users", "administer_access"), ("FR-ADM", "master_data", "configure"),
+        ("FR-IAM", "users", "administer_access"), ("FR-IAM", "roles", "configure"), ("FR-ADM", "master_data", "configure"),
         ("FR-SYS", "backup", "configure"), ("FR-SYS", "restore", "approve"),
         ("FR-FIN", "expense", "approve"), ("FR-IAM", "break_glass", "approve"),
     ])
-    return any(RolePermission.objects.filter(role=grant.user_role.role,
-        permission__module_code=m, permission__resource_code=r, permission__action=a).exists()
-        for m, r, a in sensitive)
+    from .role_policy import grant_bindings
+    return any((b.permission.module_code, b.permission.resource_code, b.permission.action) in sensitive
+        for b in grant_bindings(grant))
+
 
 
 def needs_factor(user, grant):
