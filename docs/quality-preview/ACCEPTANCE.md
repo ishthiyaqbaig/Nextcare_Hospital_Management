@@ -112,3 +112,24 @@ Review this checkpoint: inspect Actions, select Awaiting verification and Apply 
 Expected API: authorized GET capas with status=implemented and selected dates, followed
 by record_id and history GET on opening details. No mutation from reading/filtering.
 Await APPROVE or CHANGE before continuing to another panel.
+
+
+## Actions accepted; Audits redesign pending approval
+
+User explicitly approved Actions and requested Audits next plus local repository commits.
+Audits now follows the same visual system: scoped summary counts, searchable/status-filtered
+register, checklist version, score, non-compliant/critical counts, status badges, structured
+findings and response evidence, existing workflow/history and approved-checklist selection.
+No clinical pass threshold is invented. Existing API authorization and workflow rules remain.
+
+Quality TypeScript validation passed. Authenticated API checks against the verified isolated
+PostgreSQL preview returned 3 audits, 1 completed and 2 CAPA-required for 2026-11-30 through
+2026-12-29. Status contents reconciled; detail, history and approved-template list returned 200.
+No Quality records were written. Browser access is unavailable in this chat, so final visual,
+filter-navigation and dialog acceptance remain explicitly pending.
+
+Review: open Audits in the running localhost:8088 preview. Confirm 3/1/2 summaries, select
+CAPA required and Apply filters (2 rows), open a row to inspect saved checklist responses,
+then return. Summary remains 3/1/2 for the date scope. GET checklists/runs uses status=capa_required;
+detail uses record_id and history uses history/checklists/runs/<id>/. No writes from this review.
+Await APPROVE or CHANGE. Configuration and Feedback are not advanced.

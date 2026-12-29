@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { QualityAudits } from "./QualityAudits";
 import { QualityActions } from "./QualityActions";
 import { Card } from "@/components/ui/card";
 import { apiRequestLive } from "@/lib/api/client";
@@ -47,5 +48,5 @@ function QualityRecordsLegacy({ resource, query, label, recordId, back, openReco
 }
 
 export function QualityRecords(props: Parameters<typeof QualityRecordsLegacy>[0]) {
-  return props.resource === "capas" ? <QualityActions {...props}/> : <QualityRecordsLegacy {...props}/>;
+  return props.resource === "capas" ? <QualityActions {...props}/> : props.resource === "checklists/runs" ? <QualityAudits {...props}/> : <QualityRecordsLegacy {...props}/>;
 }
