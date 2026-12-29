@@ -40,7 +40,19 @@ class AuditEventListView(APIView):
         tags=["Audit"],
     )
     def get(self, request):
+        return paginate_queryset(self.filtered_queryset(request), request, AuditEventReadSerializer)
+
+    def filtered_queryset(self, request):
+        from apps.administration.services import active_hospital_for_grant
+        from apps.administration.models import HospitalProfile
+        hospital = active_hospital_for_grant(request.active_grant)
         queryset = AuditEvent.objects.select_related("actor_user").order_by("-event_time", "id")
+        scope = Q(hospital_id=hospital.id)
+        # Legacy unscoped records are only visible when there is a single hospital.
+        if HospitalProfile.objects.count() == 1:
+            scope |= Q(hospital_id__isnull=True)
+        queryset = queryset.filter(scope)
+
 
         module_code = (request.query_params.get("module_code") or "").strip().upper()
         if module_code:
@@ -62,6 +74,14 @@ class AuditEventListView(APIView):
                 Q(actor_user__username__icontains=actor)
                 | Q(actor_role_code__icontains=actor)
             )
+        department_id = request.query_params.get("department_id")
+        if department_id:
+            from uuid import UUID
+            try:
+                department_id = UUID(department_id)
+            except ValueError:
+                raise ValidationError({"department_id": "Use a valid UUID."})
+            queryset = queryset.filter(department_id=department_id)
         resource_type = (request.query_params.get("resource_type") or "").strip()
         if resource_type:
             queryset = queryset.filter(resource_type__icontains=resource_type)
@@ -88,4 +108,34 @@ class AuditEventListView(APIView):
                 | Q(actor_user__username__icontains=search)
             )
 
-        return paginate_queryset(queryset, request, AuditEventReadSerializer)
+        return queryset
+
+
+class AuditEventExportView(AuditEventListView):
+    required_permissions = [("FR-SYS", "audit", PermissionAction.EXPORT)]
+
+    def get(self, request):
+        import csv
+        from django.http import HttpResponse
+        from apps.common.audit import record_audit_event
+        from rest_framework.exceptions import ValidationError
+        # Both read and export privileges are required.
+        from apps.iam.services import has_scoped_permission
+        if not has_scoped_permission(request.user, request.active_grant, module_code="FR-SYS",
+                resource_code="audit", action=PermissionAction.VIEW):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Audit view permission is required.")
+        rows = list(self.filtered_queryset(request)[:10001])
+        if len(rows) > 10000:
+            raise ValidationError("Narrow the filters to at most 10,000 events.")
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="audit-events.csv"'
+        writer = csv.writer(response)
+        fields = ("event_time", "actor_username", "actor_role_code", "module_code", "action", "resource_type", "outcome")
+        writer.writerow(fields)
+        for row in AuditEventReadSerializer(rows, many=True).data:
+            values = [str(row.get(field) or "") for field in fields]
+            writer.writerow(["'" + value if value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")) else value for value in values])
+        record_audit_event(request=request, action="sys.audit.exported", module_code="FR-SYS",
+            resource_type="AuditEvent", after_snapshot={"format": "csv", "count": len(rows)})
+        return response

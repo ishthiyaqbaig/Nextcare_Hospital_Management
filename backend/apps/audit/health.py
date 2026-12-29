@@ -18,7 +18,7 @@ from apps.iam.permissions import PortalPermission
 CONFIG_KEYS = {"system.operational_notice": serializers.CharField(max_length=500, allow_blank=True)}
 
 
-def probe_health():
+def probe_health(hospital_id=None):
     checks = {}
     def run(name, probe):
         try:
@@ -41,6 +41,15 @@ def probe_health():
             if not app.control.inspect(timeout=1).ping():
                 raise RuntimeError("No responding worker")
         run("worker", worker)
+    if hospital_id:
+        try:
+            from apps.notifications.adapters import get_external_channel_adapter, FailClosedExternalChannelAdapter, hospital_channel_enabled
+            for channel in ("email", "sms", "whatsapp"):
+                adapter = get_external_channel_adapter(channel)
+                checks["provider_" + channel] = ("disabled" if not hospital_channel_enabled(hospital_id, channel)
+                    else "not_configured" if isinstance(adapter, FailClosedExternalChannelAdapter) else "configured")
+        except Exception:
+            checks["providers"] = "unavailable"
     try:
         last = SystemBackupRun.objects.order_by("-created_at").first()
         checks["backup"] = ("unknown" if not last else "healthy" if last.status == "succeeded" else "degraded")
@@ -59,7 +68,9 @@ class SystemHealthView(SystemAccess):
     required_permissions = [("FR-SYS", "audit", PermissionAction.VIEW)]
 
     def get(self, request):
-        return api_success(probe_health(), request=request)
+        from apps.administration.services import active_hospital_for_grant
+        hospital = active_hospital_for_grant(request.active_grant)
+        return api_success(probe_health(hospital.id), request=request)
 
 
 class SystemConfigurationView(SystemAccess):
