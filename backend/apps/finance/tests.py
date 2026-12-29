@@ -8441,3 +8441,58 @@ def test_procurement_handoff_scope_amount_replay_and_acknowledgement(ledger, fin
     assert JournalEntry.objects.filter(source_reference=str(payable.pk)).count() == 1
     AccountsPayableHandoff.objects.filter(pk=handoff.pk).update(hospital=other, status=ApHandoffStatus.POSTED)
     assert attempt().status_code == 404
+
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("kind,component", [("consumption","stock_consumed"), ("disposal","stock_disposed")])
+def test_inventory_review_is_scoped_and_never_approves_posting(ledger, finance_api_client, kind, component):
+    from apps.inventory.models import InventoryItem, StockBatch, StockMovement, Store
+
+    now = timezone.now().replace(year=2026, month=7, day=5)
+    store = Store.objects.create(hospital=ledger.hospital, store_code="INV-TEST", name="Synthetic", store_type="general")
+    item = InventoryItem.objects.create(item_code="ITEM", item_name="Synthetic", category="Test", unit_of_measure="unit", reorder_level=0)
+    batch = StockBatch.objects.create(store=store, inventory_item=item, unit_cost=5, received_at=now, quantity_on_hand=0)
+    movement = StockMovement.objects.create(
+        store=store, hospital=ledger.hospital, stock_batch=batch, inventory_item=item,
+        movement_number="TEST-MOVE", movement_type=kind, quantity_delta=-2,
+        quantity_on_hand_after=0, reserved_quantity_after=0, unit_cost=5, total_value=-10,
+        correlation_id=uuid.uuid4(), occurred_at=now, performed_by=ledger.actor,
+    )
+    event = IntegrationOutbox.objects.create(
+        event_type=f"inventory.{component}.v1", aggregate_type="StockMovement", aggregate_id=movement.pk,
+        occurred_at=now, available_at=now, correlation_id=movement.correlation_id, payload={},
+    )
+    url = "/api/v1/finance/inventory-review/"
+
+    def review():
+        return finance_api_client.get(url).data["data"]["rows"][0]["review"]
+
+    assert review() == "INCOMPLETE_SOURCE"
+    other = HospitalProfile.objects.create(hospital_code="OUTSIDE", hospital_name="Other")
+    other_client = _finance_dashboard_api_client(user=ledger.reviewer, hospital=other)
+    assert other_client.get(url).data["data"]["rows"] == []
+    event.payload = {
+        "event_id": str(event.event_id), "hospital_id": str(ledger.hospital.pk), "store_id": str(store.pk),
+        "correlation_id": str(event.correlation_id), "total_value_inr": "10.00",
+        "default_gl_policy": {"stock_asset_account":"A","consumption_expense_account":"B",
+                              "debit_account":"C","credit_account":"D"},
+        "movement_id": str(movement.pk), "movement_ids": [str(movement.pk)],
+        "quantity": "2", "quantity_disposed": "2",
+    }
+    event.save(update_fields=["payload"])
+    assert review() == "FINANCE_CONFIGURATION_REQUIRED"
+    data = {"source_system":"FR-INV","component":component,"debit_account":str(ledger.cash.pk),
+            "credit_account":str(ledger.revenue.pk),"is_active":True}
+    path = "/api/v1/finance/posting-mappings/"
+    assert finance_api_client.put(path,data,format="json").status_code == 400
+    assert finance_api_client.put(path,{**data,"is_active":False},format="json").status_code == 200
+    assert review() == "FINANCE_CONFIGURATION_REQUIRED"
+    FinancePostingMapping.objects.filter(hospital=ledger.hospital,source_system="FR-INV").update(is_active=True)
+    assert review() == "POLICY_AND_JOURNAL_REVIEW_REQUIRED"
+    event.payload["total_value_inr"] = "11"
+    event.save(update_fields=["payload"])
+    assert review() == "VALUE_MISMATCH"
+    event.refresh_from_db()
+    assert event.status == "pending" and event.attempt_count == 0
+    assert not JournalEntry.objects.filter(source_system="FR-INV").exists()
