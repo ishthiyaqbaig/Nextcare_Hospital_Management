@@ -73,3 +73,16 @@ and expect one series with five values. No clinical approval action should be sh
 Expected API: GET /api/v1/quality/measurements/ with those dates and optional department_id, HTTP 200,
 authorized persisted definitions/entries; no Quality mutations from viewing/filtering.
 No automatic acceptance or advancement; await APPROVE or CHANGE. Full regression remains deferred.
+
+
+## Measurements visual correction - pending user review
+
+User rejected the original presentation as insufficiently professional. Replaced the long
+panel with a compact heading, synthetic notice, persisted summary counts, filter toolbar,
+responsive chart cards and expandable evidence. Configuration, recording and correction
+forms now use a native modal dialog with focus containment and cancel/close controls.
+Observed live: five definition versions, 20 observations for 2026-11-30 to 2026-12-29,
+zero approvals. Configuration dialog opens and closes without mutation. Chart labels and
+button contrast adjusted after visual inspection. Quality TypeScript check passed.
+API contracts, authorization, synthetic records and target approval logic are unchanged.
+Current checkpoint remains pending APPROVE / CHANGE; no later checkpoint advanced.
