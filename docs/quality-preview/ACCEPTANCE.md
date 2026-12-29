@@ -190,3 +190,17 @@ The existing effective Contra submit permission is retained. Full Vite bundling 
 Browser verification now reaches the actual Quality login screen without the parser overlay.
 Preview authentication is required before Feedback visual/filter/dialog verification can resume.
 No database or authorization bypass was introduced. Feedback approval remains pending.
+
+
+## Infections redesign — pending approval
+
+Added scoped summary counts, server-filtered surveillance register, containment detail panels,
+existing workflow/history controls, exports and registration dialog using canonical services.
+Quality TypeScript check passed. Verified isolated API and rendered browser both show
+10 total / 3 detected / 2 under surveillance for 2026-11-30 through 2026-12-29.
+Other statuses: 3 contained, 2 closed. No records modified.
+Review: select Detected and Apply filters; expect 3 rows with summary 10/3/2 unchanged.
+GET quality/infections retains dates and adds status=detected. Open a report to inspect
+containment and workflow evidence; no write occurs until an explicit confirmed mutation.
+Visual register verified; filter interaction and detail/dialog acceptance remain pending.
+Await APPROVE or CHANGE without advancing.
