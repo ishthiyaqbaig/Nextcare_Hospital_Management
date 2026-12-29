@@ -35,6 +35,65 @@ function errorMessage(error: unknown): string {
 const inputCls = "w-full rounded-lg border border-line bg-background px-3 py-2 text-sm text-foreground";
 const readable = (value: string) => value.replaceAll("_", " ");
 
+function formatSummaryValue(val: unknown) {
+  if (val == null) return "—";
+  if (Array.isArray(val)) return `${val.length} item${val.length === 1 ? "" : "s"}`;
+  if (typeof val === "object") {
+    const entries = Object.entries(val as Record<string, unknown>);
+    if (!entries.length) return "—";
+    return (
+      <dl className="mt-2 space-y-1 text-xs font-normal">
+        {entries.map(([k, v]) => (
+          <div key={k} className="flex items-center justify-between gap-2">
+            <dt className="capitalize text-muted-foreground">{readable(k)}</dt>
+            <dd className="font-semibold text-foreground">{v == null ? "—" : typeof v === "object" ? `${Object.keys(v as object).length} entries` : String(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+  return String(val);
+}
+
+function formatCellValue(val: unknown) {
+  if (val == null) return "—";
+  if (Array.isArray(val)) {
+    if (val.length === 0) return "0 items";
+    return (
+      <div className="space-y-1">
+        <span className="text-xs font-medium">{val.length} line{val.length === 1 ? "" : "s"}</span>
+        <ul className="space-y-0.5 text-xs text-muted-foreground">
+          {val.slice(0, 3).map((entry, i) => {
+            if (entry && typeof entry === "object") {
+              const obj = entry as Record<string, unknown>;
+              const label = obj.description || obj.item_code || obj.quotation_reference || `Line ${i + 1}`;
+              const qty = obj.quantity ?? obj.quantity_received ?? obj.invoiced_quantity;
+              const uom = obj.unit_of_measure ? ` ${obj.unit_of_measure}` : "";
+              const price = obj.unit_price ? ` @ ₹${obj.unit_price}` : "";
+              return <li key={i}>{String(label)}{qty != null ? ` · ${qty}${uom}` : ""}{price}</li>;
+            }
+            return <li key={i}>{String(entry)}</li>;
+          })}
+          {val.length > 3 && <li>+{val.length - 3} more</li>}
+        </ul>
+      </div>
+    );
+  }
+  if (typeof val === "object") {
+    return (
+      <dl className="space-y-0.5 text-xs">
+        {Object.entries(val as Record<string, unknown>).map(([k, v]) => (
+          <div key={k} className="flex gap-2">
+            <dt className="capitalize text-muted-foreground">{readable(k)}:</dt>
+            <dd>{v == null ? "—" : String(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+  return String(val);
+}
+
 export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab: string; language?: PreferredLanguage }) {
   const [tab, setTab] = useState<string>(activeTab || "Overview");
   const [rows, setRows] = useState<ResourceRow[]>([]);
@@ -222,7 +281,11 @@ export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab
                 {summaryEntries.slice(0, 8).map(([key, val]) => (
                   <Card key={key} className="inv-metric p-5">
                     <span className="text-sm capitalize text-muted-foreground">{readable(key)}</span>
-                    <strong className="mt-2 block text-2xl">{typeof val === "object" ? JSON.stringify(val) : String(val ?? "—")}</strong>
+                    {val != null && typeof val === "object" ? (
+                      formatSummaryValue(val)
+                    ) : (
+                      <strong className="mt-2 block text-2xl">{String(val ?? "—")}</strong>
+                    )}
                   </Card>
                 ))}
               </div>
@@ -310,7 +373,7 @@ export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab
                               const tone = ["approved", "completed", "posted", "matched", "active"].includes(s) ? "inv-status-ok" : s.includes("pending") || s === "submitted" ? "inv-status-warn" : "";
                               return <td key={k}><span className={`inv-status ${tone}`}>{readable(s)}</span></td>;
                             }
-                            return <td key={k}>{val == null ? "—" : typeof val === "object" ? JSON.stringify(val) : String(val)}</td>;
+                            return <td key={k}>{formatCellValue(val)}</td>;
                           })}
                           <td>
                             <button type="button" onClick={() => setTargetId(id)} className="inv-secondary">
@@ -417,7 +480,12 @@ export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab
 
               {tab === "Invoices" && <div className="space-y-2 border-t border-line pt-3"><input aria-label="Supplier invoice ID" className={inputCls} placeholder="Supplier invoice UUID" value={targetId} onChange={(e) => setTargetId(e.target.value)} /><div className="flex flex-wrap gap-2"><button type="button" className="inv-secondary" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.matchInvoice(targetId), "Invoice comparison complete.")}>Compare invoice</button><button type="button" className="inv-primary" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.handoffInvoiceToAp(targetId), "Invoice handed off to Finance AP.")}>Handoff to Finance AP</button></div></div>}
 
-              {comparison != null && <pre className="max-h-72 overflow-auto rounded-lg border border-line bg-background p-3 text-xs">{JSON.stringify(comparison, null, 2)}</pre>}
+              {comparison != null && typeof comparison === "object" && (
+                <div className="rounded-lg border border-line bg-background p-3">
+                  <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Action result</p>
+                  {formatSummaryValue(comparison)}
+                </div>
+              )}
             </>
           ) : (
             <div className="inv-empty">Select a record on the left to inspect its AP handoff details.</div>
