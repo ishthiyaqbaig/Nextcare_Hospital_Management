@@ -26,17 +26,6 @@ const CREATE_LABEL: Record<string, string> = {
   RFQs: "Create RFQ", Quotations: "Record quotation", "Purchase orders": "Create draft order",
   "Goods receipts": "Record receipt", "Purchase returns": "Create purchase return", Invoices: "Record supplier invoice",
 };
-const EMPTY_PAYLOAD: Record<string, string> = {
-  Suppliers: '{\n  "supplier_code": "SUP-001",\n  "name": "Supplier name"\n}',
-  "Approval policies": '{\n  "policy_code": "PRO-POL-01",\n  "name": "Standard procurement policy",\n  "requisition_approval_limit": "50000.00",\n  "po_approval_limit": "100000.00",\n  "require_maker_checker": true\n}',
-  Requisitions: '{\n  "department_id": "<department UUID>",\n  "justification": "Operational need",\n  "lines": [{"description":"Item","quantity":"1.000","unit_of_measure":"each"}]\n}',
-  RFQs: '{\n  "requisition_id": "<requisition UUID>",\n  "title": "RFQ for medical supplies",\n  "supplier_ids": ["<supplier UUID>"]\n}',
-  Quotations: '{\n  "requisition_id": "<requisition UUID>",\n  "supplier_id": "<supplier UUID>",\n  "quotation_reference": "QUOTE-001",\n  "quoted_at": "2026-12-29T10:00:00Z",\n  "lines": [{"requisition_line_id":"<line UUID>","quantity":"1.000","unit_price":"0.00"}]\n}',
-  "Purchase orders": '{\n  "supplier_id": "<supplier UUID>",\n  "requisition_id": "<requisition UUID>",\n  "lines": [{"requisition_line_id":"<line UUID>","description":"Item","quantity":"1.000","unit_of_measure":"each","unit_price":"0.00"}]\n}',
-  "Goods receipts": '{\n  "purchase_order_id": "<order UUID>",\n  "received_at": "2026-12-29T10:00:00Z",\n  "lines": [{"purchase_order_line_id":"<line UUID>","quantity_received":"1.000"}]\n}',
-  "Purchase returns": '{\n  "purchase_order_id": "<order UUID>",\n  "goods_receipt_id": "<receipt UUID>",\n  "reason": "Damaged or non-conforming goods",\n  "lines": [{"goods_receipt_line_id":"<receipt line UUID>","return_source":"accepted","quantity":"1.000","reason":"Damaged"}]\n}',
-  Invoices: '{\n  "purchase_order_id": "<order UUID>",\n  "invoice_number": "INV-001",\n  "invoice_date": "2026-12-29",\n  "submitted_amount": "0.00",\n  "lines": [{"purchase_order_line_id":"<line UUID>","invoiced_quantity":"1.000","unit_price":"0.00"}]\n}',
-};
 
 function errorMessage(error: unknown): string {
   if (typeof error === "object" && error && "error" in error) {
@@ -46,25 +35,26 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The procurement request could not be completed.";
 }
 
+const inputCls = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm";
+
 export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab: string; language?: PreferredLanguage }) {
   const [tab, setTab] = useState<string>(activeTab || "Overview");
   const [rows, setRows] = useState<ResourceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [payload, setPayload] = useState(EMPTY_PAYLOAD[tab] || "{}");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [targetId, setTargetId] = useState("");
   const [reason, setReason] = useState("");
-  const [inspectionPayload, setInspectionPayload] = useState('{"lines":[{"receipt_line_id":"<receipt line UUID>","result":"passed"}]}');
   const [comparison, setComparison] = useState<unknown>(null);
   const [reportData, setReportData] = useState<unknown>(null);
-  const [departmentId, setDepartmentId] = useState("");
-  const [itemDescription, setItemDescription] = useState("");
-  const [quantity, setQuantity] = useState("1");
-  const [justification, setJustification] = useState("");
+  const [form, setForm] = useState<Record<string, string>>({});
   const [departments, setDepartments] = useState<{ id: string; name?: string; code?: string }[]>([]);
-  const [catalogItems, setCatalogItems] = useState<{ id: string; item_name?: string; item_code?: string }[]>([]);
+  const [catalogItems, setCatalogItems] = useState<{ id: string; item_name?: string; item_code?: string; unit_of_measure?: string }[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [requisitions, setRequisitions] = useState<Requisition[]>([]);
+  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
+  const [receipts, setReceipts] = useState<GoodsReceipt[]>([]);
   const isTe = language === "te";
 
   useEffect(() => { setTab(activeTab || "Overview"); }, [activeTab]);
@@ -98,51 +88,64 @@ export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab
     finally { setLoading(false); }
   }, [tab]);
 
-  useEffect(() => { void refresh(); setPayload(EMPTY_PAYLOAD[tab] || "{}"); setNotice(""); setComparison(null); setTargetId(""); setReason(""); }, [tab, refresh]);
+  useEffect(() => { void refresh(); setNotice(""); setComparison(null); setTargetId(""); setReason(""); setForm({}); }, [tab, refresh]);
 
   useEffect(() => {
-    if (tab !== "Requisitions") return;
     let live = true;
     void Promise.all([
-      apiRequest<{ id: string; name?: string; code?: string }[] | { data: { id: string; name?: string; code?: string }[] }>("/admin/departments/?page_size=100"),
-      apiRequest<{ id: string; item_name?: string; item_code?: string }[] | { data: { id: string; item_name?: string; item_code?: string }[] }>("/inventory/items/?page_size=100"),
-    ]).then(([departmentResult, itemResult]) => {
+      apiRequest<{ id: string; name?: string; code?: string }[] | { data: { id: string; name?: string; code?: string }[] }>("/admin/departments/?page_size=100").catch(() => ({ data: [] })),
+      apiRequest<{ id: string; item_name?: string; item_code?: string; unit_of_measure?: string }[] | { data: { id: string; item_name?: string; item_code?: string; unit_of_measure?: string }[] }>("/inventory/items/?page_size=100").catch(() => ({ data: [] })),
+      procurementApi.suppliers().catch(() => ({ data: [] })),
+      procurementApi.requisitions().catch(() => ({ data: [] })),
+      procurementApi.orders().catch(() => ({ data: [] })),
+      procurementApi.receipts().catch(() => ({ data: [] })),
+    ]).then(([deptRes, itemRes, supRes, reqRes, ordRes, recRes]) => {
       if (!live) return;
-      setDepartments(rowsOf(departmentResult));
-      setCatalogItems(rowsOf(itemResult));
-    }).catch(() => undefined);
+      setDepartments(rowsOf(deptRes.data as { id: string; name?: string; code?: string }[]));
+      setCatalogItems(rowsOf(itemRes.data as { id: string; item_name?: string; item_code?: string; unit_of_measure?: string }[]));
+      setSuppliers(rowsOf(supRes.data as Supplier[]));
+      setRequisitions(rowsOf(reqRes.data as Requisition[]));
+      setOrders(rowsOf(ordRes.data as PurchaseOrder[]));
+      setReceipts(rowsOf(recRes.data as GoodsReceipt[]));
+    });
     return () => { live = false; };
   }, [tab]);
 
-  const create = async () => {
-    setBusy(true); setNotice(""); setError("");
-    try {
-      const parsed: unknown = JSON.parse(payload);
-      const submit = {
-        Suppliers: procurementApi.createSupplier,
-        "Approval policies": procurementApi.createApprovalPolicy,
-        Requisitions: procurementApi.createRequisition,
-        RFQs: procurementApi.createRfq,
-        Quotations: procurementApi.createQuotation,
-        "Purchase orders": procurementApi.createOrder,
-        "Goods receipts": procurementApi.createReceipt,
-        "Purchase returns": procurementApi.createReturn,
-        Invoices: procurementApi.createInvoice,
-      }[tab];
-      if (!submit) return;
-      await submit(parsed);
-      setNotice("Record saved."); await refresh();
-    } catch (cause) { setError(cause instanceof SyntaxError ? "Enter valid JSON matching the displayed request shape." : errorMessage(cause)); }
-    finally { setBusy(false); }
-  };
+  const setField = (k: string, v: string) => setForm((prev) => ({ ...prev, [k]: v }));
 
-  const createGuidedRequisition = async () => {
-    setPayload(JSON.stringify({ department_id: departmentId, justification, lines: [{ description: itemDescription, quantity, unit_of_measure: "each" }] }, null, 2));
+  const createGuided = async () => {
     setBusy(true); setNotice(""); setError("");
     try {
-      await procurementApi.createRequisition({ department_id: departmentId, justification, lines: [{ description: itemDescription, quantity, unit_of_measure: "each" }] });
-      setNotice("Requisition created and saved to the approval queue.");
-      await refresh();
+      if (tab === "Suppliers") {
+        await procurementApi.createSupplier({ supplier_code: form.supplier_code, name: form.name, contact_name: form.contact_name || "", email: form.email || "", phone: form.phone || "" });
+      } else if (tab === "Approval policies") {
+        await procurementApi.createApprovalPolicy({ policy_code: form.policy_code, name: form.name, requisition_approval_limit: form.requisition_approval_limit || "50000.00", po_approval_limit: form.po_approval_limit || "100000.00", require_maker_checker: form.require_maker_checker !== "false" });
+      } else if (tab === "Requisitions") {
+        await procurementApi.createRequisition({ department_id: form.department_id, justification: form.justification, lines: [{ description: form.description, quantity: form.quantity || "1.000", unit_of_measure: form.unit_of_measure || "each" }] });
+      } else if (tab === "RFQs") {
+        await procurementApi.createRfq({ requisition_id: form.requisition_id, title: form.title, supplier_ids: form.supplier_id ? [form.supplier_id] : [] });
+      } else if (tab === "Quotations") {
+        const req = requisitions.find((r) => r.id === form.requisition_id);
+        const lineId = form.requisition_line_id || req?.lines?.[0]?.id || "";
+        await procurementApi.createQuotation({ requisition_id: form.requisition_id, supplier_id: form.supplier_id, quotation_reference: form.quotation_reference, quoted_at: new Date().toISOString(), lines: [{ requisition_line_id: lineId, quantity: form.quantity || "1.000", unit_price: form.unit_price || "0.00" }] });
+      } else if (tab === "Purchase orders") {
+        const req = requisitions.find((r) => r.id === form.requisition_id);
+        const lineId = form.requisition_line_id || req?.lines?.[0]?.id || "";
+        await procurementApi.createOrder({ supplier_id: form.supplier_id, requisition_id: form.requisition_id || undefined, lines: [{ requisition_line_id: lineId || undefined, description: form.description || req?.lines?.[0]?.description || "Item", quantity: form.quantity || "1.000", unit_of_measure: form.unit_of_measure || "each", unit_price: form.unit_price || "0.00" }] });
+      } else if (tab === "Goods receipts") {
+        const ord = orders.find((o) => o.id === form.purchase_order_id);
+        const lineId = form.purchase_order_line_id || ord?.lines?.[0]?.id || "";
+        await procurementApi.createReceipt({ purchase_order_id: form.purchase_order_id, delivery_reference: form.delivery_reference || "", received_at: new Date().toISOString(), lines: [{ purchase_order_line_id: lineId, quantity_received: form.quantity_received || "1.000" }] });
+      } else if (tab === "Purchase returns") {
+        const rec = receipts.find((r) => r.id === form.goods_receipt_id);
+        const lineId = form.goods_receipt_line_id || rec?.lines?.[0]?.id || "";
+        await procurementApi.createReturn({ purchase_order_id: form.purchase_order_id, goods_receipt_id: form.goods_receipt_id, reason: form.reason || "Damaged or non-conforming goods", lines: [{ goods_receipt_line_id: lineId, return_source: form.return_source || "accepted", quantity: form.quantity || "1.000", reason: form.reason || "Damaged" }] });
+      } else if (tab === "Invoices") {
+        const ord = orders.find((o) => o.id === form.purchase_order_id);
+        const lineId = form.purchase_order_line_id || ord?.lines?.[0]?.id || "";
+        await procurementApi.createInvoice({ purchase_order_id: form.purchase_order_id, invoice_number: form.invoice_number, invoice_date: form.invoice_date || new Date().toISOString().slice(0, 10), submitted_amount: form.submitted_amount || "0.00", lines: [{ purchase_order_line_id: lineId, invoiced_quantity: form.invoiced_quantity || "1.000", unit_price: form.unit_price || "0.00" }] });
+      }
+      setNotice("Record saved."); setForm({}); await refresh();
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   };
@@ -234,6 +237,10 @@ export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab
     </div>
   );
 
+  const selectedRequisition = requisitions.find((r) => r.id === form.requisition_id);
+  const selectedOrder = orders.find((o) => o.id === form.purchase_order_id);
+  const selectedReceipt = receipts.find((r) => r.id === (targetId || form.goods_receipt_id));
+
   return (
     <div className="space-y-4">
       {navBar}
@@ -248,19 +255,73 @@ export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab
       </Card>
 
       {CREATE_LABEL[tab] && (
-        <Card className="space-y-3">
+        <Card className="space-y-4">
           <div><h3 className="font-semibold">{CREATE_LABEL[tab]}</h3><p className="text-sm text-muted">Submit new records to the canonical procurement service with full audit logging.</p></div>
-          {tab === "Requisitions" && <div className="grid gap-3 rounded-xl border border-line bg-canvas p-4 md:grid-cols-2">
-            <label className="space-y-1 text-sm"><span>Requesting department</span><select aria-label="Requesting department" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2"><option value="">Select department</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.code ? `${department.code} — ` : ""}{department.name || department.id}</option>)}</select></label>
-            <label className="space-y-1 text-sm"><span>Catalog item</span><select aria-label="Catalog item" value={itemDescription} onChange={(e) => { const item = catalogItems.find((entry) => entry.id === e.target.value); setItemDescription(item ? `${item.item_code ? `${item.item_code} — ` : ""}${item.item_name || item.id}` : e.target.value); }} className="w-full rounded-lg border border-line bg-surface px-3 py-2"><option value="">Select catalog item</option>{catalogItems.map((item) => <option key={item.id} value={item.id}>{item.item_code ? `${item.item_code} — ` : ""}{item.item_name || item.id}</option>)}</select></label>
-            <label className="space-y-1 text-sm"><span>Quantity</span><input aria-label="Quantity" type="number" min="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2" /></label>
-            <label className="space-y-1 text-sm md:col-span-2"><span>Justification</span><textarea aria-label="Justification" value={justification} onChange={(e) => setJustification(e.target.value)} placeholder="Explain the operational need" className="min-h-20 w-full rounded-lg border border-line bg-surface px-3 py-2" /></label>
-            <Button type="button" disabled={busy || !departmentId || !itemDescription || !justification} onClick={() => void createGuidedRequisition()}>Create requisition</Button>
-          </div>}
-          <div className="space-y-2">
-            <label className="block space-y-1 text-sm"><span>Request payload JSON</span><textarea aria-label="Request payload JSON" className="min-h-28 w-full rounded-lg border border-line bg-canvas p-3 font-mono text-xs" value={payload} onChange={(event) => setPayload(event.target.value)} /></label>
-            <Button type="button" disabled={busy} onClick={() => void create()}>{CREATE_LABEL[tab]}</Button>
-          </div>
+          <form className="grid gap-3 rounded-xl border border-line bg-canvas p-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void createGuided(); }}>
+            {tab === "Suppliers" && <>
+              <label className="space-y-1 text-sm"><span>Supplier code *</span><input required className={inputCls} value={form.supplier_code || ""} onChange={(e) => setField("supplier_code", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Supplier name *</span><input required className={inputCls} value={form.name || ""} onChange={(e) => setField("name", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Contact person</span><input className={inputCls} value={form.contact_name || ""} onChange={(e) => setField("contact_name", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Email</span><input type="email" className={inputCls} value={form.email || ""} onChange={(e) => setField("email", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Phone</span><input className={inputCls} value={form.phone || ""} onChange={(e) => setField("phone", e.target.value)} /></label>
+            </>}
+            {tab === "Approval policies" && <>
+              <label className="space-y-1 text-sm"><span>Policy code *</span><input required className={inputCls} value={form.policy_code || ""} onChange={(e) => setField("policy_code", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Policy name *</span><input required className={inputCls} value={form.name || ""} onChange={(e) => setField("name", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Requisition limit (INR)</span><input type="number" step="0.01" className={inputCls} value={form.requisition_approval_limit || "50000.00"} onChange={(e) => setField("requisition_approval_limit", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>PO limit (INR)</span><input type="number" step="0.01" className={inputCls} value={form.po_approval_limit || "100000.00"} onChange={(e) => setField("po_approval_limit", e.target.value)} /></label>
+            </>}
+            {tab === "Requisitions" && <>
+              <label className="space-y-1 text-sm"><span>Requesting department *</span><select required aria-label="Requesting department" value={form.department_id || ""} onChange={(e) => setField("department_id", e.target.value)} className={inputCls}><option value="">Select department</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.code ? `${d.code} — ` : ""}{d.name || d.id}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Catalog item *</span><select required aria-label="Catalog item" value={form.description || ""} onChange={(e) => { const item = catalogItems.find((entry) => entry.id === e.target.value); setField("description", item ? `${item.item_code ? `${item.item_code} — ` : ""}${item.item_name || item.id}` : e.target.value); }} className={inputCls}><option value="">Select catalog item</option>{catalogItems.map((item) => <option key={item.id} value={item.id}>{item.item_code ? `${item.item_code} — ` : ""}{item.item_name || item.id}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Quantity *</span><input required aria-label="Quantity" type="number" min="0.001" step="0.001" value={form.quantity || "1.000"} onChange={(e) => setField("quantity", e.target.value)} className={inputCls} /></label>
+              <label className="space-y-1 text-sm"><span>Unit of measure</span><input value={form.unit_of_measure || "each"} onChange={(e) => setField("unit_of_measure", e.target.value)} className={inputCls} /></label>
+              <label className="space-y-1 text-sm md:col-span-2"><span>Justification *</span><textarea required aria-label="Justification" value={form.justification || ""} onChange={(e) => setField("justification", e.target.value)} placeholder="Explain the operational need" className={`min-h-20 ${inputCls}`} /></label>
+            </>}
+            {tab === "RFQs" && <>
+              <label className="space-y-1 text-sm"><span>Requisition *</span><select required className={inputCls} value={form.requisition_id || ""} onChange={(e) => setField("requisition_id", e.target.value)}><option value="">Select requisition</option>{requisitions.map((r) => <option key={r.id} value={r.id}>{r.requisition_number || r.id} ({r.status})</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>RFQ title *</span><input required className={inputCls} value={form.title || ""} onChange={(e) => setField("title", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Supplier *</span><select required className={inputCls} value={form.supplier_id || ""} onChange={(e) => setField("supplier_id", e.target.value)}><option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplier_code} — {s.name}</option>)}</select></label>
+            </>}
+            {tab === "Quotations" && <>
+              <label className="space-y-1 text-sm"><span>Requisition *</span><select required className={inputCls} value={form.requisition_id || ""} onChange={(e) => setField("requisition_id", e.target.value)}><option value="">Select requisition</option>{requisitions.map((r) => <option key={r.id} value={r.id}>{r.requisition_number || r.id}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Supplier *</span><select required className={inputCls} value={form.supplier_id || ""} onChange={(e) => setField("supplier_id", e.target.value)}><option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplier_code} — {s.name}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Quotation reference *</span><input required className={inputCls} value={form.quotation_reference || ""} onChange={(e) => setField("quotation_reference", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Requisition line</span><select className={inputCls} value={form.requisition_line_id || ""} onChange={(e) => setField("requisition_line_id", e.target.value)}><option value="">First line</option>{(selectedRequisition?.lines || []).map((l) => <option key={l.id} value={l.id}>{l.description} ({l.quantity})</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Quantity *</span><input required type="number" step="0.001" className={inputCls} value={form.quantity || "1.000"} onChange={(e) => setField("quantity", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Unit price (INR) *</span><input required type="number" step="0.01" className={inputCls} value={form.unit_price || "0.00"} onChange={(e) => setField("unit_price", e.target.value)} /></label>
+            </>}
+            {tab === "Purchase orders" && <>
+              <label className="space-y-1 text-sm"><span>Supplier *</span><select required className={inputCls} value={form.supplier_id || ""} onChange={(e) => setField("supplier_id", e.target.value)}><option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplier_code} — {s.name}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Requisition</span><select className={inputCls} value={form.requisition_id || ""} onChange={(e) => setField("requisition_id", e.target.value)}><option value="">Optional requisition</option>{requisitions.map((r) => <option key={r.id} value={r.id}>{r.requisition_number || r.id}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Item description *</span><input required className={inputCls} value={form.description || ""} onChange={(e) => setField("description", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Quantity *</span><input required type="number" step="0.001" className={inputCls} value={form.quantity || "1.000"} onChange={(e) => setField("quantity", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Unit of measure</span><input className={inputCls} value={form.unit_of_measure || "each"} onChange={(e) => setField("unit_of_measure", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Unit price (INR) *</span><input required type="number" step="0.01" className={inputCls} value={form.unit_price || "0.00"} onChange={(e) => setField("unit_price", e.target.value)} /></label>
+            </>}
+            {tab === "Goods receipts" && <>
+              <label className="space-y-1 text-sm"><span>Purchase order *</span><select required className={inputCls} value={form.purchase_order_id || ""} onChange={(e) => setField("purchase_order_id", e.target.value)}><option value="">Select purchase order</option>{orders.map((o) => <option key={o.id} value={o.id}>{o.po_number || o.id} ({o.status})</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>PO line</span><select className={inputCls} value={form.purchase_order_line_id || ""} onChange={(e) => setField("purchase_order_line_id", e.target.value)}><option value="">First line</option>{(selectedOrder?.lines || []).map((l) => <option key={l.id} value={l.id}>{l.description} ({l.quantity})</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Quantity received *</span><input required type="number" step="0.001" className={inputCls} value={form.quantity_received || "1.000"} onChange={(e) => setField("quantity_received", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Delivery reference</span><input className={inputCls} value={form.delivery_reference || ""} onChange={(e) => setField("delivery_reference", e.target.value)} /></label>
+            </>}
+            {tab === "Purchase returns" && <>
+              <label className="space-y-1 text-sm"><span>Purchase order *</span><select required className={inputCls} value={form.purchase_order_id || ""} onChange={(e) => setField("purchase_order_id", e.target.value)}><option value="">Select purchase order</option>{orders.map((o) => <option key={o.id} value={o.id}>{o.po_number || o.id}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Goods receipt *</span><select required className={inputCls} value={form.goods_receipt_id || ""} onChange={(e) => setField("goods_receipt_id", e.target.value)}><option value="">Select goods receipt</option>{receipts.map((r) => <option key={r.id} value={r.id}>{r.grn_number || r.id}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Return source</span><select className={inputCls} value={form.return_source || "accepted"} onChange={(e) => setField("return_source", e.target.value)}><option value="accepted">Accepted stock</option><option value="rejected">Rejected stock</option></select></label>
+              <label className="space-y-1 text-sm"><span>Return quantity *</span><input required type="number" step="0.001" className={inputCls} value={form.quantity || "1.000"} onChange={(e) => setField("quantity", e.target.value)} /></label>
+              <label className="space-y-1 text-sm md:col-span-2"><span>Return reason *</span><input required className={inputCls} value={form.reason || ""} onChange={(e) => setField("reason", e.target.value)} /></label>
+            </>}
+            {tab === "Invoices" && <>
+              <label className="space-y-1 text-sm"><span>Purchase order *</span><select required className={inputCls} value={form.purchase_order_id || ""} onChange={(e) => setField("purchase_order_id", e.target.value)}><option value="">Select purchase order</option>{orders.map((o) => <option key={o.id} value={o.id}>{o.po_number || o.id}</option>)}</select></label>
+              <label className="space-y-1 text-sm"><span>Invoice number *</span><input required className={inputCls} value={form.invoice_number || ""} onChange={(e) => setField("invoice_number", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Invoice date *</span><input required type="date" className={inputCls} value={form.invoice_date || ""} onChange={(e) => setField("invoice_date", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Submitted amount (INR) *</span><input required type="number" step="0.01" className={inputCls} value={form.submitted_amount || ""} onChange={(e) => setField("submitted_amount", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Invoiced quantity *</span><input required type="number" step="0.001" className={inputCls} value={form.invoiced_quantity || "1.000"} onChange={(e) => setField("invoiced_quantity", e.target.value)} /></label>
+              <label className="space-y-1 text-sm"><span>Unit price (INR) *</span><input required type="number" step="0.01" className={inputCls} value={form.unit_price || "0.00"} onChange={(e) => setField("unit_price", e.target.value)} /></label>
+            </>}
+            <div className="md:col-span-2"><Button type="submit" disabled={busy}>{busy ? "Saving…" : CREATE_LABEL[tab]}</Button></div>
+          </form>
 
           {tab === "Approval policies" && <div className="flex flex-wrap gap-2 border-t border-line pt-3"><input aria-label="Policy ID" className="min-w-64 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 text-sm" placeholder="Approval policy UUID" value={targetId} onChange={(e) => setTargetId(e.target.value)} /><Button type="button" variant="secondary" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.requestPolicyApproval(targetId), "Policy submitted for approval.")}>Request approval</Button><Button type="button" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.approvePolicy(targetId), "Approval policy activated.")}>Approve policy</Button></div>}
 
@@ -272,7 +333,7 @@ export function ProcurementWorkspace({ activeTab, language = "en" }: { activeTab
 
           {tab === "Purchase orders" && <div className="space-y-2 border-t border-line pt-3"><div className="flex flex-wrap gap-2"><input aria-label="Purchase order ID" className="min-w-64 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 text-sm" placeholder="Purchase order UUID" value={targetId} onChange={(e) => setTargetId(e.target.value)} /><input aria-label="Order decision note or reason" className="min-w-48 rounded-lg border border-line bg-canvas px-3 py-2 text-sm" placeholder="Note or reason" value={reason} onChange={(e) => setReason(e.target.value)} /></div><div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.submitOrder(targetId), "Purchase order submitted.")}>Submit draft order</Button><Button type="button" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.approveOrder(targetId, reason), "Purchase order approved.")}>Approve order</Button><Button type="button" variant="secondary" disabled={!targetId || !reason.trim() || busy} onClick={() => void mutate(() => procurementApi.rejectOrder(targetId, reason), "Purchase order rejected.")}>Reject order</Button><Button type="button" variant="secondary" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.cancelOrder(targetId, reason), "Purchase order cancelled.")}>Cancel order</Button></div></div>}
 
-          {tab === "Goods receipts" && <div className="space-y-2 border-t border-line pt-3"><label className="block space-y-1 text-sm"><span>Inspection result JSON</span><textarea aria-label="Inspection result JSON" className="min-h-24 w-full rounded-lg border border-line bg-canvas p-3 font-mono text-xs" value={inspectionPayload} onChange={(e) => setInspectionPayload(e.target.value)} /></label><div className="flex flex-wrap gap-2"><input aria-label="Goods receipt ID" className="min-w-64 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 text-sm" placeholder="Goods receipt UUID" value={targetId} onChange={(e) => setTargetId(e.target.value)} /><Button type="button" variant="secondary" disabled={!targetId || busy} onClick={() => { let parsed: unknown; try { parsed = JSON.parse(inspectionPayload); } catch { setError("Enter valid inspection JSON."); return; } void mutate(() => procurementApi.inspectReceipt(targetId, parsed), "Inspection recorded and accepted lines posted to Inventory."); }}>Record inspection</Button><Button type="button" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.postReceiptToInventory(targetId), "Accepted receipt quantities posted to Inventory.")}>Post to Inventory</Button></div></div>}
+          {tab === "Goods receipts" && <div className="space-y-3 border-t border-line pt-3"><div className="grid gap-2 md:grid-cols-3"><input aria-label="Goods receipt ID" className={inputCls} placeholder="Goods receipt UUID" value={targetId} onChange={(e) => setTargetId(e.target.value)} /><select aria-label="Inspection result" className={inputCls} value={form.inspection_result || "passed"} onChange={(e) => setField("inspection_result", e.target.value)}><option value="passed">Passed</option><option value="partial">Partial</option><option value="rejected">Rejected</option></select><input aria-label="Inspection note" className={inputCls} placeholder="Inspection notes" value={form.inspection_note || ""} onChange={(e) => setField("inspection_note", e.target.value)} /></div><div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!targetId || busy} onClick={() => { const lineId = selectedReceipt?.lines?.[0]?.id || ""; void mutate(() => procurementApi.inspectReceipt(targetId, { lines: [{ receipt_line_id: lineId, result: form.inspection_result || "passed", inspection_note: form.inspection_note || "" }] }), "Inspection recorded and accepted lines posted to Inventory."); }}>Record inspection</Button><Button type="button" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.postReceiptToInventory(targetId), "Accepted receipt quantities posted to Inventory.")}>Post to Inventory</Button></div></div>}
 
           {tab === "Purchase returns" && <div className="flex flex-wrap gap-2 border-t border-line pt-3"><input aria-label="Purchase return ID" className="min-w-64 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 text-sm" placeholder="Purchase return UUID" value={targetId} onChange={(e) => setTargetId(e.target.value)} /><input aria-label="Dispatch reference" className="min-w-48 rounded-lg border border-line bg-canvas px-3 py-2 text-sm" placeholder="Dispatch reference" value={reason} onChange={(e) => setReason(e.target.value)} /><Button type="button" disabled={!targetId || busy} onClick={() => void mutate(() => procurementApi.dispatchReturn(targetId, reason), "Purchase return dispatched and Inventory reversed.")}>Dispatch return</Button></div>}
 

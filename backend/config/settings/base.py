@@ -766,6 +766,12 @@ CELERY_BEAT_SCHEDULE = {
         "kwargs": {"limit": OUTBOX_RECOVERY_BATCH_SIZE},
         "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
     },
+    "recover-pending-finance-inventory-outbox": {
+        "task": "apps.finance.tasks.consume_pending_inventory_outbox",
+        "schedule": float(OUTBOX_RECOVERY_INTERVAL_SECONDS),
+        "kwargs": {"limit": OUTBOX_RECOVERY_BATCH_SIZE},
+        "options": {"queue": CELERY_TASK_DEFAULT_QUEUE, "ignore_result": True},
+    },
     "enqueue-due-fr-sys-backup": {
         "task": "apps.audit.tasks.enqueue_due_fr_sys_backup",
         "schedule": float(FR_SYS_BACKUP_SCHEDULER_POLL_SECONDS),
