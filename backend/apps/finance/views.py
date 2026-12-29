@@ -4400,6 +4400,23 @@ class FinanceBankStatementReconcileView(FinanceScopedView):
         )
 
 
+class InventoryEventReviewView(FinanceScopedView):
+    audit_resource_type = "IntegrationOutbox"
+    required_permissions = [("FR-FIN", "report", PermissionAction.VIEW)]
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        from .inventory_review import inventory_review
+
+        try:
+            page = int(request.query_params.get("page", "1"))
+            if not 1 <= page <= 1000000:
+                raise ValueError
+        except ValueError as exc:
+            raise ValidationError({"page": "Enter a positive page number up to 1000000."}) from exc
+        return api_success(inventory_review(self.hospital_id(request), offset=(page - 1) * 25), request=request)
+
+
 class FinancePostingMappingView(FinanceScopedView):
     audit_resource_type = "FinancePostingMapping"
     permission_map = {
