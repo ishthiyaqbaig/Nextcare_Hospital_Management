@@ -491,7 +491,7 @@ export function FinanceAccountingWorkspace({
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [a, y, p, j, c, b, sl, pm] = await Promise.all([
+      const results = await Promise.allSettled([
         allowed(permissions, "account", "view")
           ? list<Account>("/finance/accounts/?page_size=100")
           : Promise.resolve([] as Account[]),
@@ -523,7 +523,7 @@ export function FinanceAccountingWorkspace({
           : Promise.resolve([] as PostingMapping[]),
       ]);
       const [accountsResult, yearsResult, periodsResult, journalsResult,
-        costCentresResult, bankAccountsResult, statementLinesResult] = results;
+        costCentresResult, bankAccountsResult, statementLinesResult, postingMappingsResult] = results;
       const a = accountsResult.status === "fulfilled" ? accountsResult.value : [];
       const y = yearsResult.status === "fulfilled" ? yearsResult.value : [];
       const p = periodsResult.status === "fulfilled" ? periodsResult.value : [];
@@ -538,17 +538,17 @@ export function FinanceAccountingWorkspace({
       setCostCentres(c);
       setBankAccounts(b);
       setBankStatementLines(sl);
-      setPostingMappings(pm);
+      setPostingMappings(postingMappingsResult.status === "fulfilled" ? postingMappingsResult.value : []);
       if (!ledgerAccount && a.length) setLedgerAccount(a[0].id);
       if (!selectedBankAccount && b.length) setSelectedBankAccount(b[0].id);
       if ([accountsResult, yearsResult, periodsResult, journalsResult].some(
         (result) => result.status === "rejected",
       )) {
         setError("Some core finance records could not be loaded. Check this account’s Finance view access and retry.");
-      } else if ([costCentresResult, bankAccountsResult, statementLinesResult].some(
+      } else if ([costCentresResult, bankAccountsResult, statementLinesResult, postingMappingsResult].some(
         (result) => result.status === "rejected",
       )) {
-        setNotice("Core finance records loaded. Some cost centre or bank sections are unavailable for this account.");
+        setNotice("Core finance records loaded. Some cost centre, bank or posting mapping sections are unavailable for this account.");
       }
     } catch {
       setError("Finance records could not be loaded. Check access and retry.");
@@ -2292,7 +2292,6 @@ export function FinanceAccountingWorkspace({
           canView={allowed(permissions, "journal_entry", "view")}
           canCreate={allowed(permissions, "journal_entry", "create")}
           canEdit={allowed(permissions, "journal_entry", "update")}
-          canSubmit={allowed(permissions, "voucher", "submit")}
           canViewBankAccounts={allowed(permissions, "bank_account", "view")}
           canSubmit={allowed(permissions, "journal_entry", "submit")}
           canApprove={allowed(permissions, "journal_entry", "approve")}
@@ -3063,6 +3062,7 @@ export function FinanceAccountingWorkspace({
                           >
                             Close period
                           </Button>
+                        )}
                         </div>
                       )}
                     {period.status === "closed" &&

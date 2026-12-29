@@ -155,3 +155,52 @@ and expect 4/1/4; filter Awaiting approval and expect 3 visible cards (summary t
 Expand checklist items, open Edit definition, and Cancel without saving. Reads use categories,
 checklists/templates and operations endpoints; local filtering/expansion makes no writes.
 Await APPROVE or CHANGE. No automatic progression to Feedback.
+
+
+## Feedback redesign — visual approval pending
+
+Feedback now uses the shared Quality design: summary metrics, persisted rating distribution,
+search/category/rating filters, a paginated register and a linked-grievance dialog.
+All authorized API pages are loaded before local filtering. No feedback statuses or clinical
+thresholds are inferred. Existing metadata permissions and grievance services are retained.
+
+Validation: Quality TypeScript check passed; frontend preview image built and launched.
+Authenticated GET feedback and operations returned 200 against verified preview-db /
+nextcare_quality_preview / quality_preview. Dataset: 6 feedback, average 2.7/5, one general
+category; rating counts 1=2, 2=1, 3=1, 4=1, 5=1. No Quality data mutations were performed.
+
+Browser opened the actual Feedback route, but an existing application-wide Vite parser error
+in payments/FinanceAccountingWorkspace.tsx:527 (duplicate variable a) prevents rendering.
+That unrelated module was not modified. Visual, filter and dialog acceptance remain pending.
+
+After the application blocker is resolved, review localhost:8088/portal/quality?tab=Feedback:
+expect summary 6 / 2.7 / 1. Select rating 1 / 5: expect 2 rows, unchanged summaries. Reset,
+open Register grievance, verify the linked feedback reference and comments, then Cancel.
+Reads use GET quality/feedback and quality/operations. Filters are local and make no writes;
+only confirmed grievance submission uses POST quality/grievances with source_portal_feedback_id.
+Await APPROVE or CHANGE; do not advance automatically.
+
+
+## Feedback preview application blockers repaired
+
+Repaired incomplete Finance refresh result handling, an unclosed period-action JSX condition,
+duplicate Contra submit declarations/property, and duplicate petty-cash type declarations.
+The existing effective Contra submit permission is retained. Full Vite bundling passed
+(with the existing large-chunk advisory). Isolated frontend was rebuilt and relaunched.
+Browser verification now reaches the actual Quality login screen without the parser overlay.
+Preview authentication is required before Feedback visual/filter/dialog verification can resume.
+No database or authorization bypass was introduced. Feedback approval remains pending.
+
+
+## Infections redesign — pending approval
+
+Added scoped summary counts, server-filtered surveillance register, containment detail panels,
+existing workflow/history controls, exports and registration dialog using canonical services.
+Quality TypeScript check passed. Verified isolated API and rendered browser both show
+10 total / 3 detected / 2 under surveillance for 2026-11-30 through 2026-12-29.
+Other statuses: 3 contained, 2 closed. No records modified.
+Review: select Detected and Apply filters; expect 3 rows with summary 10/3/2 unchanged.
+GET quality/infections retains dates and adds status=detected. Open a report to inspect
+containment and workflow evidence; no write occurs until an explicit confirmed mutation.
+Visual register verified; filter interaction and detail/dialog acceptance remain pending.
+Await APPROVE or CHANGE without advancing.
