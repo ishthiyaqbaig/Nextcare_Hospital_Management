@@ -189,7 +189,12 @@ export function WorkspaceView({
         : null;
   const routeTab = isModuleRoute || isModuleDirectory
     ? "Overview"
-    : emergencyRouteTab ?? (portal.slug === "quality" ? (query.get("tab") ?? "Overview") : activeTab);
+    : emergencyRouteTab ??
+      (portal.slug === "doctor" && encounterId
+        ? "Consultations"
+        : portal.slug === "quality"
+          ? (query.get("tab") ?? "Overview")
+          : activeTab);
   const availableTabs = [...portal.tabs, ...additionalTabs];
   const safeActiveTab = availableTabs.includes(routeTab) ? routeTab : "Overview";
 
@@ -327,9 +332,12 @@ export function WorkspaceView({
           language={language}
           defaultMode={safeActiveTab === "Overview" ? "worklist" : "all"}
           portal={portal}
-          onOpenOrders={() => setActiveTab("Orders")}
+          onOpenOrders={() => handleSelectTab("Orders")}
           consultationId={encounterId}
-          onOpenConsultation={(id) => navigate(`/portal/doctor/consultation/${id}`)}
+          onOpenConsultation={(id) => {
+            setActiveTab("Consultations");
+            navigate(`/portal/doctor/consultation/${id}`);
+          }}
         />
       ) : portal.slug === "blood-bank" && safeActiveTab === "Overview" ? (
         <BloodBankOverview language={dashboardLanguage} onNavigateTab={setActiveTab} />
