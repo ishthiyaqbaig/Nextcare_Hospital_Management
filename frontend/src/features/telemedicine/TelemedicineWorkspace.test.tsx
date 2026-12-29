@@ -337,12 +337,25 @@ describe("TelemedicineWorkspace", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps phone start unavailable without a phone contract and does not call the video start endpoint", async () => {
-    vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) =>
-      path.startsWith("/telemedicine/sessions/?")
-        ? (envelope([consultation]) as never)
-        : (envelope([]) as never),
-    );
+  it("requires phone identity verification before Start Telemedicine, then unlocks clinical actions in_session", async () => {
+    let started = false;
+    vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => {
+      if (path === `/telemedicine/sessions/${consultation.id}/`)
+        return envelope({
+          ...(started ? { ...linkedConsultation, status: "in_session" } : consultation),
+          patient_phone: "+919876543210",
+        }) as never;
+      if (path === `/telemedicine/sessions/${consultation.id}/start/`) {
+        started = true;
+        return envelope({ ...linkedConsultation, status: "in_session" }) as never;
+      }
+      if (path.startsWith("/telemedicine/sessions/?"))
+        return envelope([
+          started ? { ...linkedConsultation, status: "in_session" } : consultation,
+        ]) as never;
+      return envelope([]) as never;
+    });
+    vi.spyOn(apiClient, "apiRequest").mockResolvedValue(envelope(encounter) as never);
     render(
       <TelemedicineWorkspace
         roleCode="R-03"
@@ -350,18 +363,23 @@ describe("TelemedicineWorkspace", () => {
         effectivePermissions={[
           permission("session", "view"),
           permission("session", "create"),
+          permission("clinical_note", "create"),
+          permission("prescription", "create"),
         ]}
       />,
     );
     await screen.findByText("TEL-001");
     fireEvent.click(screen.getByRole("button", { name: /TEL-001/ }));
-    expect(screen.getByRole("button", { name: "Start Telemedicine" })).toBeDisabled();
-    expect(screen.getByText(/manual telephone start is awaiting hospital approval/i)).toBeInTheDocument();
-    expect(screen.getByText(/patient identity and current consent must be verified/i)).toBeInTheDocument();
-    expect(apiClient.apiRequestLive).not.toHaveBeenCalledWith(
-      "/telemedicine/sessions/consultation-1/start/",
-      expect.anything(),
-    );
+    const phoneLinks = await screen.findAllByRole("link", { name: "+919876543210" });
+    expect(phoneLinks[0]).toHaveAttribute("href", "tel:+919876543210");
+    const startBtn = screen.getByRole("button", { name: "Start Telemedicine" });
+    expect(startBtn).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/I verified patient identity and active telemedicine consent/i));
+    expect(startBtn).toBeEnabled();
+    fireEvent.click(startBtn);
+    expect(await screen.findByText("Telemedicine consultation started.")).toBeInTheDocument();
+    expect(await screen.findByText("Clinical documentation")).toBeInTheDocument();
+    expect(await screen.findByTestId("tel-prescription-panel")).toBeInTheDocument();
   });
 
   it("shows only assigned confirmed Doctor consultations and never shows Doctor booking controls", async () => {
@@ -397,7 +415,8 @@ describe("TelemedicineWorkspace", () => {
     expect(apiClient.apiRequestLive).not.toHaveBeenCalledWith("/appointments/doctors/?available_only=true&page_size=100");
     expect(apiClient.apiRequestLive).not.toHaveBeenCalledWith("/patients/?page_size=100");
     fireEvent.click(screen.getByRole("button", { name: /TEL-001/ }));
-    expect(await screen.findByRole("link", { name: "+919876543210" })).toHaveAttribute("href", "tel:+919876543210");
+    const phoneLinks = await screen.findAllByRole("link", { name: "+919876543210" });
+    expect(phoneLinks[0]).toHaveAttribute("href", "tel:+919876543210");
     expect(await screen.findByText(/Consent type: telemedicine · captured/)).toBeInTheDocument();
     expect(apiClient.apiRequestLive).toHaveBeenCalledWith("/telemedicine/consents/?patient_id=patient-1&page_size=100");
   });
@@ -693,5 +712,49 @@ describe("TelemedicineWorkspace", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Complete consultation" }));
     expect(await screen.findByText("Consultation completion submitted.")).toBeInTheDocument();
+  });
+
+  it("shows no registered patient found with Register patient in PAT action and renders queue filters", async () => {
+    const onRegisterPatient = vi.fn();
+    vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => {
+      if (path === "/patients/?page_size=100") return envelope([]) as never;
+      if (path.startsWith("/patients/?page_size=100&search=")) return envelope([]) as never;
+      if (path === "/appointments/doctors/?available_only=true&page_size=100")
+        return envelope([doctor]) as never;
+      if (path.startsWith("/telemedicine/sessions/"))
+        return envelope([
+          { ...consultation, id: "c-req", consultation_number: "TEL-REQ", status: "requested" },
+          { ...consultation, id: "c-conf", consultation_number: "TEL-WAIT", status: "confirmed" },
+          { ...linkedConsultation, id: "c-prog", consultation_number: "TEL-LIVE", status: "in_progress" },
+          { ...consultation, id: "c-done", consultation_number: "TEL-DONE", status: "completed" },
+        ]) as never;
+      return envelope([]) as never;
+    });
+
+    render(
+      <TelemedicineWorkspace
+        roleCode="R-05"
+        language="en"
+        effectivePermissions={[...permissions, permission("booking", "approve")]}
+        onRegisterPatient={onRegisterPatient}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Search patient by UHID"), {
+      target: { value: "UNKNOWN-99" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search patients" }));
+    expect(
+      await screen.findByText(/No registered patient found matching/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Register patient in PAT" }));
+    expect(onRegisterPatient).toHaveBeenCalledWith("UNKNOWN-99");
+
+    fireEvent.click(screen.getByRole("button", { name: "Consultations" }));
+    expect(await screen.findByText("TEL-LIVE")).toBeInTheDocument();
+    expect(screen.getByText("TEL-DONE")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ongoing" }));
+    expect(screen.getByText("TEL-LIVE")).toBeInTheDocument();
+    expect(screen.queryByText("TEL-DONE")).not.toBeInTheDocument();
   });
 });
