@@ -213,7 +213,7 @@ export function PortalLogin() {
   const { slug } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, activeWorkspace, loginToPortal, unifiedLogin } = useAuth();
+  const { loading, user, activeWorkspace, grants, loginToPortal, unifiedLogin } = useAuth();
   const { lang, dark, controls } = usePreferences();
   const copy = loginCopy[lang];
   const modal = modalCopy[lang];
@@ -274,7 +274,10 @@ export function PortalLogin() {
 
   if (slug && !portal) return <Navigate to="/login" replace />;
   if (portal && !portal.requiresGrant) return <Navigate to="/public" replace />;
-  if (portal && user && activeWorkspace?.slug === portal.slug)
+  // Session identity and grants arrive in separate requests. Wait for both
+  // before redirecting, otherwise WorkspaceView sends us straight back here.
+  if (portal && !loading && user && activeWorkspace?.slug === portal.slug
+    && grants.some(grant => grant.workspace_slug === portal.slug && grant.grant_id === activeWorkspace.grant_id))
     return <Navigate to={`/portal/${portal.slug}`} replace />;
 
   const submit = async (event: FormEvent) => {
