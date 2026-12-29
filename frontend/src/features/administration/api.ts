@@ -419,7 +419,7 @@ export async function createDocumentSequence(payload: {
   document_type: string;
   prefix: string;
   financial_year: string;
-  current_value: number;
+  current_value?: number;
   padding_length: number;
 }): Promise<AdminDocumentSequence> {
   const res = await apiRequest<AdminDocumentSequence>("/admin/document-sequences/", {

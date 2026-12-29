@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api/client";
 import { useAuth, extractApiErrorMessage } from "@/features/iam/authContextHelpers";
 
-type Backup = { id: string; status: string; created_at?: string; verification_status?: string };
+type Backup = { id: string; status: string; created_at?: string; verification_status?: string; retention_expires_at?: string | null };
 type Restore = { id: string; backup_id: string; target_key: string; status: string };
 type Schedule = { enabled: boolean; interval_seconds: number | null; retention_days: number | null };
 
@@ -18,12 +18,18 @@ export function SystemBackupPanel() {
   const [interval, setIntervalValue] = useState("86400");
   const [retention, setRetention] = useState("30");
   const [target, setTarget] = useState("");
+  const [retirementEnabled, setRetirementEnabled] = useState(false);
+  const [retirementReason, setRetirementReason] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     setError("");
     try {
+      if (can("backup", "configure")) {
+        const policy = await apiRequest<{enabled: boolean}>("/audit/backups/retirement-policy/");
+        setRetirementEnabled(policy.data.enabled);
+      }
       const results = await Promise.allSettled([
         apiRequest<Backup[]>("/audit/backups/"), apiRequest<Restore[]>("/audit/restores/"),
         apiRequest<Schedule>("/audit/backups/schedule/"),
@@ -64,6 +70,12 @@ export function SystemBackupPanel() {
     <h3 className="font-medium">Backup history</h3>
     {backups.length ? backups.map(b => <div key={b.id} className="rounded border border-line p-3">
       <p>{b.id} · {b.status} · Verification {b.verification_status ?? "unknown"}</p>
+      {b.retention_expires_at && <p className="text-sm text-muted">Retention expires {new Date(b.retention_expires_at).toLocaleString()}</p>}
+      {retirementEnabled && can("backup", "configure") && b.retention_expires_at &&
+        new Date(b.retention_expires_at) <= new Date() && ["verified", "retirement_failed", "retiring"].includes(b.verification_status ?? "") &&
+        <div className="mt-2 flex flex-wrap gap-2"><input aria-label="Retirement reason" placeholder="Retirement reason" value={retirementReason}
+          onChange={e => setRetirementReason(e.target.value)} className="border border-line bg-canvas p-2" />
+          <Button disabled={busy || !retirementReason.trim()} variant="secondary" onClick={() => void action("/audit/backups/" + b.id + "/retire/", {reason: retirementReason})}>Retire expired artifact</Button></div>}
       {can("backup", "update") && b.status === "succeeded" && <Button disabled={busy} variant="secondary" onClick={() => void action("/audit/backups/" + b.id + "/verify/", {})}>Verify artifact</Button>}
       {can("restore", "create") && b.status === "succeeded" && <div className="mt-2 flex gap-2">
         <input aria-label="Allowlisted isolated target key" placeholder="Isolated target key" value={target} onChange={e => setTarget(e.target.value)} className="border p-2" />

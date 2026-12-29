@@ -56,14 +56,18 @@ export function AppShell({
   const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
   const [profileOpen, setProfileOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [branding, setBranding] = useState<{ display_name: string; logo: string | null; accent_color: string | null } | null>(null);
   const userId = user?.id;
   useEffect(() => {
     let cancelled = false;
     setNotice("");
+    setBranding(null);
+    if (userId) void apiRequestLive<{display_name: string; logo: string | null; accent_color: string | null}>("/admin/branding/current/")
+      .then(r => { if (!cancelled) setBranding(r.data); }).catch(() => {});
     if (userId) void apiRequestLive<{ notice: string }>("/audit/notice/")
       .then(r => { if (!cancelled) setNotice(r.data.notice); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, activeGrantId]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("theme", dark ? "dark" : "light");
@@ -88,17 +92,20 @@ export function AppShell({
         onToggleCollapsed={() => setCollapsed((value) => !value)}
       />
       <section className="min-w-0 p-6 space-y-5">
+        {branding?.accent_color && <div aria-hidden="true" className="h-0.5 rounded" style={{ backgroundColor: branding.accent_color }} />}
         {notice && <div role="status" className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink">{notice}</div>}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+          <div className="flex items-center gap-3">
+            {branding?.logo && <img src={branding.logo} alt="" className="h-10 w-10 object-contain" />}
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted">
+              {branding?.display_name && <span>{branding.display_name} / </span>}
               {getCoreText(dashboardLanguage, "workspacePrefix")} / {portalDisplayName.toUpperCase()}
             </p>
             <h1 className="text-2xl font-bold text-ink">
               {activeModuleCode?.toUpperCase() === "TEL"
                 ? "Telemedicine"
                 : getTabDisplayLabel(activeTab, dashboardLanguage)}
-            </h1>
+            </h1></div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="dashboard-language-control inline-flex h-9 items-center rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink">

@@ -8,6 +8,8 @@ import { useAuth, extractApiErrorMessage } from "./authContextHelpers";
 export function AccountSecurityPage() {
   const { user, loading } = useAuth();
   const [status, setStatus] = useState<{ enabled: boolean; configured: boolean } | null>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [device, setDevice] = useState<{ device_id: string; secret: string } | null>(null);
@@ -62,11 +64,27 @@ export function AccountSecurityPage() {
       setStatus({ enabled: true, configured: true });
     } catch (e) { setError(extractApiErrorMessage(e)); } finally { setBusy(false); }
   }
+  async function changePassword(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      await apiRequest("/auth/password/change/", {method: "POST", body: JSON.stringify({current_password: currentPassword, new_password: newPassword})});
+      setCurrentPassword(""); setNewPassword(""); window.location.assign("/login");
+    } catch (e) { setError(extractApiErrorMessage(e)); } finally { setBusy(false); }
+  }
   if (loading) return <p>Loading account security...</p>;
   if (!user) return <Navigate to="/login" replace />;
   return <main className="mx-auto w-full max-w-2xl space-y-4 p-6">
     <h1 className="text-2xl font-bold">Account security</h1>
     {error && <p role="alert" className="text-danger">{error}</p>}
+    <Card className="space-y-4 p-5">
+      <h2 className="font-semibold">Change password</h2>
+      <form className="space-y-3" onSubmit={changePassword}>
+        <label>Current password<input className="block border border-line bg-canvas p-2" type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} /></label>
+        <label>New password<input className="block border border-line bg-canvas p-2" type="password" autoComplete="new-password" required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
+        <p className="text-sm text-muted">Changing your password signs out all sessions.</p>
+        <Button disabled={busy}>Change password</Button>
+      </form>
+    </Card>
     <Card className="space-y-4 p-5">
       <h2 className="font-semibold">Authenticator</h2>
       {status && !status.configured && <p>Authenticator encryption has not been configured.</p>}

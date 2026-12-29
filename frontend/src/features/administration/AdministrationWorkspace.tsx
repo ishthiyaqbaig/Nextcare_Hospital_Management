@@ -17,6 +17,12 @@ import {
   type UiLanguage,
   type DashboardLanguage,
 } from "@/lib/i18n/translations";
+import { NumberingPanel } from "./NumberingPanel";
+import { PermissionCatalogPanel } from "./PermissionCatalogPanel";
+import { RolePolicyPanel } from "./RolePolicyPanel";
+import { AuditExportButton } from "./AuditExportButton";
+import { ClosurePanel } from "./ClosurePanel";
+import { PresentationPanel } from "./PresentationPanel";
 import { HospitalProfilePage } from "./HospitalProfilePage";
 import { usePreferences } from "@/app/usePreferences";
 
@@ -53,6 +59,9 @@ import {
 } from "./api";
 
 type ConfigSection =
+  | "numbering"
+  | "closures"
+  | "presentation"
   | "hospital-profile"
   | "departments"
   | "specializations"
@@ -61,6 +70,9 @@ type ConfigSection =
   ;
 
 const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string; hiLabel: string; urLabel: string }[] = [
+  { key: "numbering", label: "Document numbering", teLabel: "Document numbering", hiLabel: "Document numbering", urLabel: "Document numbering" },
+  { key: "closures", label: "Operational closures", teLabel: "Operational closures", hiLabel: "Operational closures", urLabel: "Operational closures" },
+  { key: "presentation", label: "Branding & templates", teLabel: "Branding & templates", hiLabel: "Branding & templates", urLabel: "Branding & templates" },
   { key: "hospital-profile", label: "Hospital Profile", teLabel: "Hospital Profile", hiLabel: "Hospital Profile", urLabel: "Hospital Profile" },
   { key: "departments", label: "Departments", teLabel: "విభాగాలు", hiLabel: "विभाग", urLabel: "شعبے" },
   { key: "specializations", label: "Specializations", teLabel: "స్పెషలైజేషన్లు", hiLabel: "विशेषज्ञताएँ", urLabel: "خصوصیات" },
@@ -246,6 +258,9 @@ export function AdministrationWorkspace({
   const [auditSearch, setAuditSearch] = useState("");
   const [auditModuleFilter, setAuditModuleFilter] = useState("");
   const [auditOutcomeFilter, setAuditOutcomeFilter] = useState("");
+  const [auditActor, setAuditActor] = useState("");
+  const [auditFrom, setAuditFrom] = useState("");
+  const [auditTo, setAuditTo] = useState("");
   const [auditPage, setAuditPage] = useState(1);
   const [accountLoginWindow, setAccountLoginWindow] = useState<"all" | "1" | "7" | "14" | "30">("all");
   const [newAccountUsername, setNewAccountUsername] = useState("");
@@ -353,6 +368,7 @@ export function AdministrationWorkspace({
         search: auditSearch,
         module_code: auditModuleFilter,
         outcome: auditOutcomeFilter,
+        actor: auditActor, date_from: auditFrom, date_to: auditTo,
         page: auditPage,
         page_size: 20,
       });
@@ -363,7 +379,7 @@ export function AdministrationWorkspace({
     } finally {
       setAuditLoading(false);
     }
-  }, [auditModuleFilter, auditOutcomeFilter, auditPage, auditSearch]);
+  }, [auditModuleFilter, auditOutcomeFilter, auditPage, auditSearch, auditActor, auditFrom, auditTo]);
 
   useEffect(() => {
     void loadAll();
@@ -654,10 +670,11 @@ export function AdministrationWorkspace({
             <LoadingState message="Loading IAM role and permission catalog..." />
           ) : (
             <>
+              <RolePolicyPanel roles={roles} />
               <Card className="space-y-4">
                 <div>
                   <h2 className="text-lg font-semibold">Create staff account</h2>
-                  <p className="text-xs text-muted">Create the account, assign a role and select every dashboard it may use. The editable default password is Welcome@2026!; share it securely and ask the account holder to change it after signing in. Passwords are never displayed or stored in the dashboard.</p>
+                  <p className="text-xs text-muted">Create the account, assign a role and select every dashboard it may use. Enter a unique initial password and share it securely. Ask the account holder to change it after signing in. Passwords are never displayed or stored in the dashboard.</p>
                 </div>
                 <form onSubmit={(event) => void handleProvisionAccount(event)} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                   <FormField id="account-username" label="Username" required><input id="account-username" value={newAccountUsername} onChange={(event) => setNewAccountUsername(event.target.value)} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" /></FormField>
@@ -699,6 +716,7 @@ export function AdministrationWorkspace({
                     />
                   </div>}
                 </div>
+                {rolesExpanded && <PermissionCatalogPanel />}
                 {rolesExpanded && (filteredRoles.length === 0 ? (
                   <EmptyState title="No matching roles" description="Adjust your search filter." />
                 ) : (
@@ -798,6 +816,7 @@ export function AdministrationWorkspace({
               <p className="text-xs text-muted">{t.auditSubtitle}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <AuditExportButton search={auditSearch} module={auditModuleFilter} outcome={auditOutcomeFilter} actor={auditActor} from={auditFrom} to={auditTo} />
               <StatusBadge label="FR-SYS • Read-Only" tone="ok" />
               <Button type="button" variant="secondary" onClick={() => void loadAudit()}>
                 {t.refresh}
@@ -844,6 +863,24 @@ export function AdministrationWorkspace({
               <option value="denied" className="bg-canvas text-ink">denied</option>
               <option value="failure" className="bg-canvas text-ink">failure</option>
             </select>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label>Actor<input className="block w-full rounded-lg border border-line bg-canvas p-2" value={auditActor}
+              onChange={e => { setAuditActor(e.target.value); setAuditPage(1); }} /></label>
+            <label>From<input type="date" className="block w-full rounded-lg border border-line bg-canvas p-2" value={auditFrom}
+              onChange={e => { setAuditFrom(e.target.value); setAuditPage(1); }} /></label>
+            <label>Through<input type="date" className="block w-full rounded-lg border border-line bg-canvas p-2" value={auditTo}
+              onChange={e => { setAuditTo(e.target.value); setAuditPage(1); }} /></label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[["Login", "FR-IAM", "login"], ["Clinical access", "FR-EMR", "viewed"],
+              ["Financial", "FR-FIN", ""], ["Permission changes", "FR-IAM", "role"],
+              ["Exports", "", "export"], ["System failures", "FR-SYS", ""]].map(([label, mod, search]) =>
+              <Button key={label} type="button" variant="secondary" onClick={() => {
+                setAuditModuleFilter(mod); setAuditSearch(search); setAuditOutcomeFilter(label === "System failures" ? "failure" : "");
+                setAuditActor(""); setAuditFrom(""); setAuditTo(""); setAuditPage(1);
+              }}>{label}</Button>)}
           </div>
 
           {auditError && <ErrorState message={auditError} onRetry={() => void loadAudit()} />}
@@ -955,6 +992,12 @@ export function AdministrationWorkspace({
 
           {loading ? (
             <LoadingState message="Loading master configuration..." />
+          ) : configSection === "numbering" ? (
+            <NumberingPanel />
+          ) : configSection === "closures" ? (
+            <ClosurePanel />
+          ) : configSection === "presentation" ? (
+            <PresentationPanel />
           ) : configSection === "hospital-profile" ? (
             <HospitalProfilePage />
           ) : configSection === "departments" ? (
