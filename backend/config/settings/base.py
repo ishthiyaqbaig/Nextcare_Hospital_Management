@@ -827,3 +827,12 @@ NEXTCARE_RECOVERY_WINDOW_MINUTES = _positive_int_env("NEXTCARE_RECOVERY_WINDOW_M
 NEXTCARE_RECOVERY_MAX_REQUESTS = _positive_int_env("NEXTCARE_RECOVERY_MAX_REQUESTS", 3)
 NEXTCARE_RECOVERY_MAX_ATTEMPTS = _positive_int_env("NEXTCARE_RECOVERY_MAX_ATTEMPTS", 5)
 NEXTCARE_RECOVERY_EXPIRY_MINUTES = _positive_int_env("NEXTCARE_RECOVERY_EXPIRY_MINUTES", 15)
+
+
+# Deployment-owned Unicode TrueType fonts for localized document templates.
+NEXTCARE_DOCUMENT_FONTS = {
+    language: os.environ.get("NEXTCARE_DOCUMENT_FONT_" + language.upper(), "")
+    for language in ("te", "hi", "ur")
+}
+
+FR_SYS_BACKUP_PURGE_ENABLED = os.environ.get("NEXTCARE_FR_SYS_BACKUP_PURGE_ENABLED", "").lower() == "true"

@@ -2664,6 +2664,7 @@ def _render_export_bytes(
     end_date: date,
     payload: dict[str, Any],
     drilldown_rows: list[dict[str, Any]] | None,
+    presentation_at=None,
 ) -> tuple[bytes, int]:
     sections, notes, total_rows = _report_to_export_tables(
         report_key=report_key, payload=payload, drilldown_rows=drilldown_rows
@@ -2687,6 +2688,9 @@ def _render_export_bytes(
         f"Code: {actor.hospital.hospital_code} • Currency: {actor.hospital.currency_code} • TZ: Asia/Kolkata",
         actor.hospital.address_line or "",
     ]
+    from apps.administration.presentation import resolve_presentation
+    presentation = resolve_presentation(actor.hospital, "report", at=presentation_at,
+        title=title, number=export_number)
     if export_format == ReportFormat.PDF:
         content = build_reporting_pdf(
             hospital_name=actor.hospital.hospital_name,
@@ -2697,6 +2701,7 @@ def _render_export_bytes(
             sections=sections,
             unavailable_notes=notes,
             privacy_notice=privacy_notice,
+            presentation=presentation,
         )
     elif export_format == ReportFormat.XLSX:
         content = build_reporting_xlsx(
@@ -2707,6 +2712,7 @@ def _render_export_bytes(
             sections=sections,
             unavailable_notes=notes,
             privacy_notice=privacy_notice,
+            presentation=presentation,
         )
     else:
         raise NextCareApiError(
@@ -3107,6 +3113,7 @@ def download_existing_export_record(
         end_date=end_date,
         payload=payload,
         drilldown_rows=drilldown_rows,
+        presentation_at=rec.exported_at,
     )
     record_audit_event(
         request=request,

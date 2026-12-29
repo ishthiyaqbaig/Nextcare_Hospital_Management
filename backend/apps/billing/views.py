@@ -1009,7 +1009,7 @@ class BillingInvoicePdfView(APIView):
                 request, resource_type="Invoice", resource_id=invoice_id
             )
 
-        pdf_bytes = render_invoice_pdf(invoice)
+        pdf_bytes = render_invoice_pdf(invoice, language=request.query_params.get("language", "en"))
         record_audit_event(
             request=request,
             actor_user=request.user,
