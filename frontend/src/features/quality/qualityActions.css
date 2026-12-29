@@ -4,3 +4,5 @@
 .qa-status-completed{background:#0f766e0d;color:#0f766e}.qa-status-capa_required{background:#b7791f0f;color:#93620f}.qu-score{font-size:38px;font-weight:650;letter-spacing:-1px;margin:16px 0}.qu-score small{font-size:12px;font-weight:400;letter-spacing:0;margin-left:6px;color:var(--nc-muted)}.qu-row-score{font-size:17px;font-weight:600}.qu-template-label{display:block;font-size:12px;color:var(--nc-muted);margin-bottom:20px}.qu-template-select{display:block;width:100%;margin-top:7px}
 
 .qa-status-detected{background:#b7791f0f;color:#93620f}.qa-status-under_surveillance{background:#2563eb0c;color:#2563eb}.qa-status-contained,.qa-status-closed{background:#0f766e0d;color:#0f766e}
+
+.qa-status-registered{background:#64748b0e;color:var(--nc-muted)}.qa-status-assigned,.qa-status-under_review{background:#2563eb0c;color:#2563eb}.qa-status-resolved{background:#0f766e0d;color:#0f766e}

@@ -204,3 +204,25 @@ GET quality/infections retains dates and adds status=detected. Open a report to 
 containment and workflow evidence; no write occurs until an explicit confirmed mutation.
 Visual register verified; filter interaction and detail/dialog acceptance remain pending.
 Await APPROVE or CHANGE without advancing.
+
+
+## Grievances redesign — pending approval
+
+Added shared Quality styling, scoped summary counts, server-filtered grievance register,
+concern/ownership and resolution/closure details, registration dialog, exports and existing
+workflow/history controls. Authorization and backend redaction remain unchanged.
+Quality TypeScript validation passed; isolated frontend rebuilt and running.
+Authenticated API on verified preview-db / nextcare_quality_preview returned 10 grievances
+for 2026-11-30 through 2026-12-29: 2 each registered, assigned, under_review, resolved, closed.
+Expected summary: 10 total / 2 under review / 2 resolved. No Quality records were changed.
+Browser reload reached session verification, then browser access became unavailable;
+rendered layout, filtering and dialog acceptance remain pending (not claimed as passed).
+
+Checkpoint: open Grievances, select Under review and Apply filters. Expect 2 rows with
+summary 10/2/2 unchanged. GET quality/grievances retains dates and adds status=under_review.
+Open a row to inspect ownership, resolution evidence and authorized workflow/history, then
+return. Registration and workflow writes occur only on explicit confirmed submission.
+Await APPROVE or CHANGE; do not advance automatically.
+
+User explicitly approved the Grievances design and authorized commit, push and merge.
+This records user acceptance; it does not convert pending browser automation checks into passed tests.
