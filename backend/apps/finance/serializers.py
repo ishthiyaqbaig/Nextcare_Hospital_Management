@@ -1464,13 +1464,11 @@ class FinanceOpeningBalanceSerializer(serializers.Serializer):
 class FinanceProcurementApImportSerializer(serializers.Serializer):
     handoff_id = serializers.UUIDField()
     due_date = serializers.DateField(required=False)
-    cost_centre_id = serializers.UUIDField(required=False, allow_null=True)
-    debit = serializers.DecimalField(
-        max_digits=18, decimal_places=2, required=False, default="0.00", min_value=0
-    )
-    credit = serializers.DecimalField(
-        max_digits=18, decimal_places=2, required=False, default="0.00", min_value=0
-    )
+
+    def validate(self, attrs):
+        if set(self.initial_data) - {"handoff_id", "due_date"}:
+            raise serializers.ValidationError("Only the handoff and optional due date may be supplied.")
+        return attrs
 
 
 class JournalEntryCreateSerializer(serializers.Serializer):
