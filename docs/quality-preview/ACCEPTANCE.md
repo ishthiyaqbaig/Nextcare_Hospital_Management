@@ -86,3 +86,29 @@ zero approvals. Configuration dialog opens and closes without mutation. Chart la
 button contrast adjusted after visual inspection. Quality TypeScript check passed.
 API contracts, authorization, synthetic records and target approval logic are unchanged.
 Current checkpoint remains pending APPROVE / CHANGE; no later checkpoint advanced.
+
+
+## Actions visual redesign - pending approval
+
+Measurements visual redesign accepted by the user. Actions is the next authorized panel;
+Audits, Configuration and Feedback have not advanced.
+
+Actions now uses summary counts, a compact search/status/sort toolbar, scoped date and
+department labels, a worklist with owner/department/due date/status, export disclosure,
+a separate registration dialog and structured detail/evidence/workflow panels.
+Search/status/sort are stored in q_query for navigation/reload persistence. Other resource
+lists retain their existing implementation. No backend contracts or record data changed.
+
+Quality TypeScript check passed. Live browser screenshot confirmed Actions rendered with
+12 total actions, 1 in progress and 2 awaiting verification for 2026-11-30 to 2026-12-29.
+Browser access subsequently became unavailable, preventing completion of interactive
+filter/detail/dialog checks. These remain pending; no claim of full UI acceptance.
+Authenticated HTTP checks against the verified isolated preview reconciled 12/1/2,
+confirmed implemented status filter contents, and received 200 for detail and history.
+No Quality writes performed. Preview services remain running on loopback 8088.
+
+Review this checkpoint: inspect Actions, select Awaiting verification and Apply filters
+(expect 2 records; summaries remain 12/1/2), open an action, return to the filtered list.
+Expected API: authorized GET capas with status=implemented and selected dates, followed
+by record_id and history GET on opening details. No mutation from reading/filtering.
+Await APPROVE or CHANGE before continuing to another panel.
