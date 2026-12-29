@@ -250,7 +250,7 @@ describe("TelemedicineWorkspace", () => {
 
   it("creates a patient portal request without sending a patient identifier and shows the persisted request status", async () => {
     vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => {
-      if (path === "/appointments/doctors/?available_only=true&page_size=100")
+      if (path === "/patient/doctors/?page_size=100")
         return envelope([doctor]) as never;
       if (path.startsWith("/telemedicine/consents/"))
         return envelope([consent]) as never;
@@ -478,7 +478,7 @@ describe("TelemedicineWorkspace", () => {
 
   it("keeps patient portal context self-scoped and does not load the staff patient directory", async () => {
     vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) =>
-      path === "/appointments/doctors/?available_only=true&page_size=100"
+      path === "/patient/doctors/?page_size=100"
         ? (envelope([doctor]) as never)
         : (envelope([]) as never),
     );
@@ -498,11 +498,200 @@ describe("TelemedicineWorkspace", () => {
       expect(screen.getByLabelText("Doctor")).toBeInTheDocument(),
     );
     expect(screen.queryByLabelText("Patient")).not.toBeInTheDocument();
+    expect(apiClient.apiRequestLive).toHaveBeenCalledWith(
+      "/patient/doctors/?page_size=100",
+    );
+    expect(apiClient.apiRequestLive).not.toHaveBeenCalledWith(
+      "/appointments/doctors/?available_only=true&page_size=100",
+    );
     expect(apiClient.apiRequestLive).not.toHaveBeenCalledWith(
       "/patients/?page_size=100",
     );
     expect(apiClient.apiRequestLive).toHaveBeenCalledWith(
       "/telemedicine/consents/?page_size=100",
     );
+  });
+
+  it("verifies Reception consent record/withdraw, approval, cancellation and history buttons", async () => {
+    let sessionsList = [{ ...consultation, status: "requested" }];
+    let consentsList = [consent];
+    vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path, options) => {
+      if (path === "/patients/?page_size=100")
+        return envelope([
+          { id: "patient-1", uhid: "UHID-1", full_name: "Synthetic Patient" },
+        ]) as never;
+      if (path === "/appointments/doctors/?available_only=true&page_size=100")
+        return envelope([doctor]) as never;
+      if (path === "/telemedicine/consents/" && options?.method === "POST") {
+        const created = { ...consent, id: "consent-new" };
+        consentsList = [created, ...consentsList];
+        return envelope(created) as never;
+      }
+      if (path.startsWith("/telemedicine/consents/") && path.endsWith("/withdraw/")) {
+        throw new Error("Consent withdrawal denied");
+      }
+      if (path.startsWith("/telemedicine/consents/"))
+        return envelope(consentsList) as never;
+      if (path === "/telemedicine/sessions/?status=completed&page_size=100")
+        return envelope([{ ...consultation, status: "completed" }]) as never;
+      if (path.startsWith("/telemedicine/sessions/"))
+        return envelope(sessionsList) as never;
+      if (path === "/telemedicine/bookings/consultation-1/approve/") {
+        sessionsList = [{ ...consultation, status: "confirmed" }];
+        return envelope(sessionsList[0]) as never;
+      }
+      if (path === "/telemedicine/sessions/consultation-1/cancel/") {
+        sessionsList = [{ ...consultation, status: "cancelled" }];
+        return envelope(sessionsList[0]) as never;
+      }
+      if (path.startsWith("/telemedicine/history/"))
+        return envelope([{ ...consultation, status: "completed" }]) as never;
+      return envelope([]) as never;
+    });
+
+    render(
+      <TelemedicineWorkspace
+        roleCode="R-05"
+        language="en"
+        effectivePermissions={[
+          ...permissions,
+          permission("booking", "approve"),
+          permission("booking", "update"),
+        ]}
+      />,
+    );
+
+    await screen.findByRole("option", { name: /Synthetic Patient/ });
+    // Staff History without selected patient calls completed sessions list cleanly (avoids 400)
+    fireEvent.click(screen.getByRole("button", { name: "Telemedicine history" }));
+    await waitFor(() =>
+      expect(apiClient.apiRequestLive).toHaveBeenCalledWith(
+        "/telemedicine/sessions/?status=completed&page_size=100",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Availability & booking" }));
+    fireEvent.change(screen.getByLabelText("Patient"), { target: { value: "patient-1" } });
+
+    // Record consent button works and auto-selects newly created consent
+    fireEvent.click(screen.getByRole("button", { name: "Record consent" }));
+    expect(await screen.findByText("Consent recorded.")).toBeInTheDocument();
+
+    // Failed withdraw keeps withdrawal input open instead of swallowing state
+    fireEvent.click(screen.getAllByRole("button", { name: "Withdraw" })[0]);
+    fireEvent.change(screen.getByLabelText("Withdrawal reason"), {
+      target: { value: "Patient revoked" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
+    expect(await screen.findByText("Consent withdrawal denied")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel withdrawal" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel withdrawal" }));
+
+    // Consultations: Approve requested session, verify Request secure session access hidden for non-rural, then Cancel
+    fireEvent.click(screen.getByRole("button", { name: "Consultations" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve TEL-001" }));
+    expect(await screen.findByText("Approval submitted for TEL-001.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /TEL-001/ }));
+    expect(screen.queryByRole("button", { name: "Request secure session access" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Cancellation reason"), {
+      target: { value: "Doctor rescheduled" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel consultation" }));
+    expect(await screen.findByText("Consultation cancelled.")).toBeInTheDocument();
+
+    // History with selected patient calls longitudinal history endpoint
+    fireEvent.click(screen.getByRole("button", { name: "Telemedicine history" }));
+    await waitFor(() =>
+      expect(apiClient.apiRequestLive).toHaveBeenCalledWith(
+        "/telemedicine/history/?patient_id=patient-1&page_size=100",
+      ),
+    );
+  });
+
+  it("verifies Patient secure session access only for active sessions and Doctor clinical action buttons", async () => {
+    vi.spyOn(apiClient, "apiRequestLive").mockImplementation(async (path) => {
+      if (path === "/patient/doctors/?page_size=100") return envelope([doctor]) as never;
+      if (path === `/telemedicine/sessions/${linkedConsultation.id}/`)
+        return envelope(linkedConsultation) as never;
+      if (path.endsWith("/join-token/"))
+        return envelope({ participant_token: "ephemeral-token" }) as never;
+      if (path.endsWith("/clinical-note/")) return envelope({ id: "note-1" }) as never;
+      if (path.endsWith("/follow-up/"))
+        return envelope({ follow_up_date: "2027-01-10", status: "scheduled" }) as never;
+      if (path.endsWith("/complete/"))
+        return envelope({ ...linkedConsultation, status: "completed" }) as never;
+      if (path.startsWith("/telemedicine/sessions/"))
+        return envelope([
+          linkedConsultation,
+          { ...consultation, id: "consultation-2", consultation_number: "TEL-002" },
+        ]) as never;
+      return envelope([]) as never;
+    });
+    vi.spyOn(apiClient, "apiRequest").mockResolvedValue(envelope(encounter) as never);
+
+    // Patient (R-14) active session join button
+    const patientRender = render(
+      <TelemedicineWorkspace
+        roleCode="R-14"
+        language="en"
+        effectivePermissions={[
+          permission("availability", "view"),
+          permission("consent", "view"),
+          permission("booking", "create"),
+          permission("session", "view"),
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Consultations" }));
+    // Confirmed consultation TEL-002 hides join button; active TEL-001 enables it
+    fireEvent.click(await screen.findByRole("button", { name: /TEL-002/ }));
+    expect(screen.queryByRole("button", { name: "Request secure session access" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /TEL-001/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Request secure session access" }));
+    expect(await screen.findByText(/The provider returned a participant credential/)).toBeInTheDocument();
+    patientRender.unmount();
+
+    // Doctor (R-03) clinical note, follow-up guard and complete buttons
+    render(
+      <TelemedicineWorkspace
+        roleCode="R-03"
+        language="en"
+        effectivePermissions={[
+          permission("session", "view"),
+          permission("session", "create"),
+          permission("clinical_note", "create"),
+          permission("prescription", "create"),
+          permission("follow_up", "create"),
+        ]}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /TEL-001/ }));
+
+    fireEvent.change(screen.getByLabelText("Consultation note"), {
+      target: { value: "Stable vitals on voice review." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft note" }));
+    expect(await screen.findByText("Clinical note saved.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Follow-up date"), {
+      target: { value: "2027-01-10" },
+    });
+    // Under 3 chars instructions keeps both Save follow-up and Complete disabled
+    fireEvent.change(screen.getByLabelText("Follow-up instructions"), {
+      target: { value: "OK" },
+    });
+    expect(screen.getByRole("button", { name: "Save follow-up" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Follow-up instructions"), {
+      target: { value: "Repeat BP review in 7 days" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save follow-up" }));
+    expect(await screen.findByText("Persisted follow-up: 2027-01-10 · scheduled")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Clinical summary"), {
+      target: { value: "Teleconsultation completed with advice." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Complete consultation" }));
+    expect(await screen.findByText("Consultation completion submitted.")).toBeInTheDocument();
   });
 });

@@ -919,4 +919,28 @@ describe("module dashboard access", () => {
       screen.getByRole("button", { name: /open workspace/i }),
     ).toBeEnabled();
   });
+
+  it("renders RUR assisted telemedicine panel when FR-RUR telemedicine_assist permission exists", async () => {
+    vi.spyOn(apiClient, "apiRequestLive").mockResolvedValue({
+      data: [],
+      meta: { request_id: null, timestamp: "2026-12-29T00:00:00Z", pagination: null },
+      links: null,
+    } as never);
+    render(
+      <ModuleDashboard
+        module={MODULE_BY_CODE.get("RUR")!}
+        portal={reception}
+        roleCode="R-05"
+        departmentId={null}
+        language="en"
+        grants={[]}
+        effectivePermissions={[
+          { module_code: "FR-RUR", resource_code: "camp", action: "view", scope_type: "hospital" },
+          { module_code: "FR-RUR", resource_code: "telemedicine_assist", action: "create", scope_type: "department" },
+        ]}
+        onNavigatePath={() => {}}
+      />,
+    );
+    expect(await screen.findByText("Assisted Telemedicine Intake & Dispatch (RUR to TEL)")).toBeInTheDocument();
+  });
 });

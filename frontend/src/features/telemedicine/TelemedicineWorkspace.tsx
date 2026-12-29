@@ -179,7 +179,7 @@ export function TelemedicineWorkspace({
         const [patientResponse, doctorResponse] = await Promise.all([
           canSearchPatients ? listTelemedicinePatients() : Promise.resolve(null),
           canCreateBooking
-            ? listTelemedicineDoctors()
+            ? listTelemedicineDoctors(isPatient)
             : Promise.resolve(null),
         ]);
         if (generation !== patientGeneration.current) return;
@@ -253,6 +253,17 @@ export function TelemedicineWorkspace({
     void loadReference();
     void loadSessions();
   }, [patientId, loadReference, loadSessions]); // Patient filter changes must not retain data from the prior patient.
+
+  useEffect(() => {
+    setJoinTokenAvailable(false);
+    setFollowUpResult("");
+    setNote("");
+    setSummary("");
+    setFollowUpDate("");
+    setFollowUpInstructions("");
+    setWarningSigns("");
+    setCancelReason("");
+  }, [selectedConsultationId]);
 
   useEffect(() => {
     let active = true;
@@ -349,6 +360,29 @@ export function TelemedicineWorkspace({
         keyName === "booking" && responseData && typeof responseData === "object"
           ? (responseData as { consultation_number?: unknown; status?: unknown })
           : null;
+      const savedConsent =
+        keyName === "consent" && responseData && typeof responseData === "object"
+          ? (responseData as { id?: unknown })
+          : null;
+      if (keyName === "consent") {
+        setWitness("");
+        if (typeof savedConsent?.id === "string" && savedConsent.id) {
+          setConsentId(savedConsent.id);
+        }
+      }
+      if (keyName === "booking") {
+        setSlotIndex("");
+        setComplaint("");
+        setAvailability(null);
+      }
+      if (keyName === "complete") {
+        setNote("");
+        setSummary("");
+        setFollowUpDate("");
+        setFollowUpInstructions("");
+        setWarningSigns("");
+        setFollowUpResult("");
+      }
       const bookingNotice =
         typeof savedConsultation?.consultation_number === "string" &&
         typeof savedConsultation.status === "string"
@@ -405,9 +439,9 @@ export function TelemedicineWorkspace({
     try {
       const response = isDoctor
         ? await listTelemedicineSessions({ status: "completed" })
-        : await getTelemedicineHistory(
-            isPatient ? {} : patientId ? { patient_id: patientId } : {},
-          );
+        : isPatient || patientId
+          ? await getTelemedicineHistory(isPatient ? {} : { patient_id: patientId })
+          : await listTelemedicineSessions({ status: "completed" });
       if (generation === patientGeneration.current) setHistory(response.data);
     } catch (cause) {
       if (generation === patientGeneration.current)
@@ -417,6 +451,10 @@ export function TelemedicineWorkspace({
     }
   };
 
+  const availableSlots =
+    availability?.slots.filter(
+      (slot) => slot.status === "available" && slot.remaining_capacity > 0,
+    ) ?? [];
   const chosenSlot = availability?.slots[Number(slotIndex)];
   const chosenConsent = consents.find((item) => item.id === consentId);
   const selectedConsent = consents.find((item) => item.id === selected?.consent_record);
@@ -456,14 +494,14 @@ export function TelemedicineWorkspace({
       {!isDoctor && (can("booking", "view") ||
         can("booking", "create") ||
         can("consent", "view")) && (
-        <Card className="grid gap-3 md:grid-cols-2">
+        <Card className="grid gap-3 md:grid-cols-2 md:items-end">
           {!isPatient && can("booking", "create") && (
             <div className="grid gap-2">
               <label className="grid gap-1 text-sm">
                 Search patient by UHID
                 <input
                   aria-label="Search patient by UHID"
-                  className="rounded border p-2"
+                  className="w-full min-w-0 rounded border p-2"
                   value={patientSearch}
                   onChange={(event) => setPatientSearch(event.target.value)}
                   onKeyDown={(event) => {
@@ -486,7 +524,7 @@ export function TelemedicineWorkspace({
                 Patient
                 <select
                   aria-label="Patient"
-                  className="rounded border p-2"
+                  className="w-full min-w-0 rounded border p-2"
                   value={patientId}
                   disabled={busy}
                   onChange={(event) => setPatientId(event.target.value)}
@@ -501,28 +539,30 @@ export function TelemedicineWorkspace({
               </label>
             </div>
           )}
-          <label className="grid gap-1 text-sm">
-            Doctor
-            <select
-              aria-label="Doctor"
-              className="rounded border p-2"
-              value={doctorId}
+          <div className="grid gap-2">
+            <label className="grid gap-1 text-sm">
+              Doctor
+              <select
+                aria-label="Doctor"
+                className="w-full min-w-0 rounded border p-2"
+                value={doctorId}
                 disabled={busy}
-              onChange={(event) => {
+                onChange={(event) => {
                   availabilityGeneration.current += 1;
-                setDoctorId(event.target.value);
-                setAvailability(null);
+                  setDoctorId(event.target.value);
+                  setAvailability(null);
                   setSlotIndex("");
-              }}
-            >
-              <option value="">Select doctor</option>
-              {doctors.map((doctor) => (
-                <option key={doctor.id} value={doctor.id}>
-                  {doctor.display_name} · {doctor.department_name}
-                </option>
-              ))}
-            </select>
-          </label>
+                }}
+              >
+                <option value="">Select doctor</option>
+                {doctors.map((doctor) => (
+                  <option key={doctor.id} value={doctor.id}>
+                    {doctor.display_name} · {doctor.department_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </Card>
       )}
       <nav aria-label="Telemedicine sections" className="flex flex-wrap gap-2">
@@ -631,7 +671,7 @@ export function TelemedicineWorkspace({
                     )}
                   </select>
                 </label>
-                {availability.slots.length === 0 && (
+                {availableSlots.length === 0 && (
                   <p className="text-sm text-muted">
                     No slots are available for this date.
                   </p>
@@ -817,7 +857,8 @@ export function TelemedicineWorkspace({
                       </span>
                       {activeConsent(item) && can("consent", "create") && (
                         <button
-                          className="rounded border px-2 py-1"
+                          className="rounded border px-2 py-1 disabled:opacity-50"
+                          disabled={busy}
                           onClick={() => {
                             setWithdrawId(item.id);
                             setWithdrawReason("");
@@ -842,23 +883,36 @@ export function TelemedicineWorkspace({
                     onChange={(event) => setWithdrawReason(event.target.value)}
                   />
                 </label>
-                <button
-                  className="rounded border px-3 py-2 text-sm"
-                  disabled={busy || withdrawReason.trim().length < 3}
-                  onClick={() =>
-                    void run(
-                      () =>
-                        withdrawTelemedicineConsent(
-                          withdrawId,
-                          withdrawReason.trim(),
-                        ),
-                      "Consent withdrawn.",
-                    ).then(() => setWithdrawId(""))
-                  }
-                  type="button"
-                >
-                  Confirm withdrawal
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="rounded border px-3 py-2 text-sm disabled:opacity-50"
+                    disabled={busy || withdrawReason.trim().length < 3}
+                    onClick={() => {
+                      const targetId = withdrawId;
+                      const reason = withdrawReason.trim();
+                      void run(async () => {
+                        await withdrawTelemedicineConsent(targetId, reason);
+                        setWithdrawId("");
+                        setWithdrawReason("");
+                        if (consentId === targetId) setConsentId("");
+                      }, "Consent withdrawn.");
+                    }}
+                    type="button"
+                  >
+                    Confirm withdrawal
+                  </button>
+                  <button
+                    className="rounded border px-3 py-2 text-sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setWithdrawId("");
+                      setWithdrawReason("");
+                    }}
+                    type="button"
+                  >
+                    Cancel withdrawal
+                  </button>
+                </div>
               </div>
             )}
           </Card>
@@ -988,10 +1042,10 @@ export function TelemedicineWorkspace({
                       </p>
                     </div>
                   )}
-                {!isDoctor && canJoinSession &&
-                  ["confirmed", "scheduled", "in_progress"].includes(
-                    selected.status,
-                  ) && (
+                {!isDoctor &&
+                  canJoinSession &&
+                  ["ready", "in_progress"].includes(selected.status) &&
+                  (isPatient || Boolean(selected.rural_request)) && (
                     <button
                       className="ml-2 rounded border px-3 py-2 text-sm"
                       disabled={busy}
@@ -1023,7 +1077,7 @@ export function TelemedicineWorkspace({
                   </p>
                 )}
                 {can("booking", "update") &&
-                  ["requested", "scheduled", "confirmed"].includes(
+                  ["requested", "scheduled", "confirmed", "ready"].includes(
                     selected.status,
                   ) && (
                     <div className="flex gap-2">
@@ -1040,14 +1094,13 @@ export function TelemedicineWorkspace({
                         className="rounded border px-3 py-2 text-sm"
                         disabled={busy || cancelReason.trim().length < 3}
                         onClick={() =>
-                          void run(
-                            () =>
-                              cancelTelemedicineSession(
-                                selected.id,
-                                cancelReason.trim(),
-                              ),
-                            "Consultation cancelled.",
-                          )
+                          void run(async () => {
+                            await cancelTelemedicineSession(
+                              selected.id,
+                              cancelReason.trim(),
+                            );
+                            setCancelReason("");
+                          }, "Consultation cancelled.")
                         }
                         type="button"
                       >
@@ -1150,7 +1203,9 @@ export function TelemedicineWorkspace({
                     <button
                       className="rounded border px-3 py-2 text-sm"
                       disabled={
-                        busy || !followUpDate || !followUpInstructions.trim()
+                        busy ||
+                        !followUpDate ||
+                        followUpInstructions.trim().length < 3
                       }
                       onClick={() =>
                         void run(async () => {
@@ -1198,12 +1253,19 @@ export function TelemedicineWorkspace({
                       />
                       Issue billing charge (SELF_PAY contract only)
                     </label>
+                    {Boolean(followUpDate) && followUpInstructions.trim().length < 3 && (
+                      <p className="text-xs text-amber-800">
+                        Enter at least 3 characters of follow-up instructions when a follow-up date is set.
+                      </p>
+                    )}
                     <button
                       className="rounded border px-3 py-2 text-sm"
                       disabled={
                         busy ||
                         !summary.trim() ||
-                        selected.status !== "in_progress"
+                        selected.status !== "in_progress" ||
+                        (Boolean(followUpDate) &&
+                          followUpInstructions.trim().length < 3)
                       }
                       onClick={() =>
                         void runIdempotent(

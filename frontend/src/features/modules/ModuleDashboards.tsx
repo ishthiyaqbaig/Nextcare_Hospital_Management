@@ -35,6 +35,7 @@ import { RadiologyWorkspace } from "@/features/radiology/RadiologyWorkspace";
 import { PayrollWorkspace } from "@/features/payroll/PayrollWorkspace";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { TelemedicineWorkspace } from "@/features/telemedicine/TelemedicineWorkspace";
+import { RuralAssistedTelemedicinePanel } from "@/features/telemedicine/RuralAssistedTelemedicinePanel";
 import { Card } from "@/components/ui/card";
 import type { PreferredLanguage } from "@/features/patients/types";
 import {
@@ -417,6 +418,17 @@ export function ModuleDashboard({
         );
       break;
     }
+    case "RUR":
+      content = (
+        <div className="space-y-5">
+          <OperationalModuleWorkspace
+            moduleCode="RUR"
+            effectivePermissions={effectivePermissions}
+          />
+          <RuralAssistedTelemedicinePanel effectivePermissions={effectivePermissions} />
+        </div>
+      );
+      break;
     case "ER":
     case "IPD":
     case "BED":
@@ -425,7 +437,6 @@ export function ModuleDashboard({
     case "GOV":
     case "PRO":
     case "INV":
-    case "RUR":
     case "MRD":
     case "QLT":
       content = (
