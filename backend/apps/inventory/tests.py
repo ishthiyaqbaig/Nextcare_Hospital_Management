@@ -460,10 +460,10 @@ def _setup_inv_env():
         "keeper2": storekeeper_2,
         "auditor": auditor_user,
         "doc_user": doc_user,
-        "admin_client": _inv_client(admin_user, "R-01", "supply-chain"),
-        "keeper1_client": _inv_client(storekeeper_1, "R-13", "supply-chain"),
-        "keeper2_client": _inv_client(storekeeper_2, "R-13", "supply-chain"),
-        "auditor_client": _inv_client(auditor_user, "R-15", "supply-chain"),
+        "admin_client": _inv_client(admin_user, "R-01", "supply-chain", department=dept_opd),
+        "keeper1_client": _inv_client(storekeeper_1, "R-13", "supply-chain", department=dept_opd),
+        "keeper2_client": _inv_client(storekeeper_2, "R-13", "supply-chain", department=dept_opd),
+        "auditor_client": _inv_client(auditor_user, "R-15", "supply-chain", department=dept_opd),
         "doc_client": _inv_client(doc_user, "R-03", "doctor", department=dept_opd),
     }
 
