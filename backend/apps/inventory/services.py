@@ -2492,6 +2492,7 @@ def batch_lifecycle_action_op(
                 aggregate_id=mov.id,
                 payload={
                     "event_id": str(uuid.uuid4()),
+                    "hospital_id": str(batch.store.hospital_id) if batch.store.hospital_id else None,
                     "movement_id": str(mov.id),
                     "movement_number": mov.movement_number,
                     "store_id": str(batch.store_id),
