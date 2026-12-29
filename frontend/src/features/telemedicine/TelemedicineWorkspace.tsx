@@ -527,14 +527,6 @@ export function TelemedicineWorkspace({
   };
   return (
     <div className="space-y-5">
-      <Card className="space-y-2">
-        <h2 className="text-xl font-semibold">Telemedicine</h2>
-        <p className="text-sm text-muted">
-          Appointments, consent, consultation records and history use the
-          authorized telemedicine APIs. Provider access fails closed until a
-          real approved vendor adapter is available.
-        </p>
-      </Card>
       {!isDoctor && (can("booking", "view") ||
         can("booking", "create") ||
         can("consent", "view")) && (

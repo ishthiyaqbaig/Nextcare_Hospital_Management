@@ -504,6 +504,10 @@ export function ModuleDashboard({
       );
   }
 
+  if (module.code === "TEL") {
+    return <div className="space-y-4">{content}</div>;
+  }
+
   return (
     <div className="space-y-4">
       <Card className="flex flex-wrap items-start justify-between gap-3">
