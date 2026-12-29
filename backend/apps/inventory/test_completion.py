@@ -150,3 +150,44 @@ class InventoryCompletionTests(TestCase):
         xlsx_resp = k1_c.get("/api/v1/inventory/reports/valuation/export/?file_type=xlsx")
         self.assertEqual(xlsx_resp.status_code, 200)
         self.assertTrue(xlsx_resp.content.startswith(b"PK"))
+
+    def test_default_gl_policy_and_departmental_consumption_contract(self):
+        from decimal import Decimal
+        from .contracts import consume_stock_for_department, get_default_inventory_gl_policy
+        env = _setup_inventory_env()
+        k1_c = env["k1_client"]
+        store_a = env["store_a"]
+        sku = env["sku"]
+
+        policy = get_default_inventory_gl_policy(hospital_id=env["hospital"].id)
+        self.assertEqual(policy["source"], "default_policy")
+        self.assertIn("stock_asset_account", policy["accounts"])
+
+        k1_c.post(
+            "/api/v1/inventory/opening-stock/",
+            {
+                "store_id": store_a["id"],
+                "inventory_item_id": sku["id"],
+                "batch_number": "LOT-DIE-1",
+                "expiry_date": (timezone.now().date() + timedelta(days=90)).isoformat(),
+                "unit_cost": "12.00",
+                "quantity": "8.000",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="inv-comp-open-die",
+        )
+        result = consume_stock_for_department(
+            hospital_id=env["hospital"].id,
+            store_id=uuid.UUID(store_a["id"]),
+            item_code=sku["item_code"],
+            quantity=Decimal("3.000"),
+            source_module="FR-DIE",
+            reference_type="DietaryKitchen",
+            reference_id=None,
+            reference_number="DIE-MEAL-1",
+            reason="Kitchen meal prep",
+            actor_user_id=env["keeper1"].id,
+            correlation_id=uuid.uuid4(),
+        )
+        self.assertEqual(result["consumed_quantity"], "3.000")
+        self.assertEqual(len(result["movement_numbers"]), 1)

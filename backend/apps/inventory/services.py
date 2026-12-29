@@ -2485,6 +2485,31 @@ def batch_lifecycle_action_op(
                 "movement_number": mov.movement_number,
             },
         )
+        if action == "dispose":
+            _emit_outbox_safe_commit(
+                event_type="inventory.stock_disposed.v1",
+                aggregate_type="StockMovement",
+                aggregate_id=mov.id,
+                payload={
+                    "event_id": str(uuid.uuid4()),
+                    "movement_id": str(mov.id),
+                    "movement_number": mov.movement_number,
+                    "store_id": str(batch.store_id),
+                    "inventory_item_id": str(batch.inventory_item_id),
+                    "batch_id": str(batch.id),
+                    "quantity_disposed": format(abs(qty_delta), "f"),
+                    "total_value_inr": format(abs(mov.total_value), "f"),
+                    "reason": reason,
+                    "default_gl_policy": {
+                        "debit_account": "INVENTORY_LOSS_AND_DISPOSAL",
+                        "credit_account": "INVENTORY_STOCK_ASSET",
+                    },
+                    "occurred_at": now.isoformat(),
+                    "correlation_id": str(correlation_id),
+                },
+                correlation_id=correlation_id,
+                occurred_at=now,
+            )
         from .serializers import StockBatchSerializer, StockMovementSerializer
 
         return 200, {
