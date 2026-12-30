@@ -29,3 +29,28 @@ def test_audit_presets_are_scoped_and_export_matches(iam_fixture, iam_admin_clie
     assert iam_admin_client.get(path, {"preset": "unknown"}).status_code == 400
     export = iam_admin_client.get(path + "export/", {"preset": "login"})
     assert export.status_code == 200 and b"role_permission" not in export.content
+
+
+@pytest.mark.db
+def test_operational_presets_include_domain_producers(iam_fixture, iam_admin_client):
+    from apps.iam.models import Permission, RolePermission, PermissionAction, ScopeType
+    grant = iam_fixture["grant_admin"]
+    grant.user_role.department = iam_fixture["dept_rec"]
+    grant.user_role.save(update_fields=["department"])
+    permission, _ = Permission.objects.get_or_create(module_code="FR-SYS", resource_code="audit", action=PermissionAction.VIEW)
+    RolePermission.objects.get_or_create(role=iam_fixture["role_iam_admin"], permission=permission, scope_type=ScopeType.HOSPITAL)
+    hospital = iam_fixture["dept_rec"].hospital
+    events = [
+        ("FR-MRD", "mrd.record.viewed", "clinical"),
+        ("FR-POR", "fr_por.clinical_records.viewed", "clinical"),
+        ("FR-BIL", "billing.invoice.finalized", "financial"),
+        ("FR-PAY", "payment.recorded", "financial"),
+        ("FR-IAM", "iam.user_role_revoked", "permissions"),
+        ("FR-IAM", "iam.grant_updated", "permissions"),
+    ]
+    for module, action, _ in events:
+        AuditEvent.objects.create(hospital_id=hospital.id, module_code=module, action=action, resource_type="Test")
+    for preset in ("clinical", "financial", "permissions"):
+        response = iam_admin_client.get("/api/v1/audit/events/", {"preset": preset})
+        assert response.status_code == 200
+        assert {r["action"] for r in response.json()["data"]} == {a for _, a, k in events if k == preset}

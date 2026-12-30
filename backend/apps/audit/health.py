@@ -53,6 +53,10 @@ def probe_health(hospital_id=None):
     try:
         last = SystemBackupRun.objects.order_by("-created_at").first()
         checks["backup"] = ("unknown" if not last else "healthy" if last.status == "succeeded" else "degraded")
+        checks["backup_verification"] = (
+            "unknown" if not last else "healthy" if last.status == "succeeded"
+            and last.verification_status == "verified" and last.last_verified_at else "pending"
+        )
     except Exception:
         checks["backup"] = "unavailable"
     return {"checked_at": timezone.now(), "checks": checks}

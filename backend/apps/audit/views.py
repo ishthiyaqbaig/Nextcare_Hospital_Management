@@ -63,9 +63,20 @@ class AuditEventListView(APIView):
         preset = (request.query_params.get("preset") or "").strip()
         presets = {
             "login": Q(module_code="FR-IAM", action__in=("auth.login", "auth.login_failed", "auth.logout")),
-            "clinical": Q(module_code="FR-EMR", action__endswith=".viewed"),
-            "financial": Q(module_code="FR-FIN"),
-            "permissions": Q(module_code="FR-IAM", action="iam.role_permission.changed"),
+            "clinical": (
+                Q(module_code__in=("FR-EMR", "FR-MRD", "FR-RX"), action__endswith=".viewed")
+                | Q(module_code="FR-RX", action="prescription.pdf_viewed")
+                | Q(module_code="FR-POR", action__in=("fr_por.clinical_records.viewed",
+                    "fr_por.consultations.viewed", "fr_por.prescription.pdf_viewed",
+                    "fr_por.lab_report.pdf_viewed", "fr_por.discharge_summary_pdf.viewed",
+                    "fr_por.certificate_pdf.viewed", "fr_por.ipd_discharge_summary_pdf.viewed"))
+            ),
+            "financial": Q(module_code__in=("FR-FIN", "FR-BIL", "FR-PAY"))
+                | Q(module_code="FR-POR", action__in=("fr_por.invoice.pdf_viewed", "fr_por.payment.receipt.pdf_viewed")),
+            "permissions": Q(module_code="FR-IAM", action__in=("iam.role_permission.changed",
+                "iam.user_role_assigned", "iam.user_role_revoked", "iam.grant_granted",
+                "iam.grant_updated", "iam.grant_revoked", "iam.grant_deleted",
+                "break_glass.eligibility_granted", "break_glass.eligibility_revoked")),
             "exports": Q(action__icontains="export"),
             "system_failures": Q(module_code="FR-SYS", outcome="failure"),
         }
