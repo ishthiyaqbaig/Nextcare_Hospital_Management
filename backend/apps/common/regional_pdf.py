@@ -33,6 +33,37 @@ LABELS = {
 }
 
 
+# Fixed labels only. Patient, medication, tariff and clinician-entered values remain unchanged.
+ADDITIONAL_LABELS = {
+    "Date & Time (IST)": ("తేదీ & సమయం (IST)", "दिनांक और समय (IST)", "تاریخ اور وقت (IST)"),
+    "Encounter Reference": ("వైద్య సందర్శన సూచన", "मुलाकात संदर्भ", "ملاقات کا حوالہ"),
+    "Encounter Ref": ("వైద్య సందర్శన సూచన", "मुलाकात संदर्भ", "ملاقات کا حوالہ"),
+    "Prescribing Doctor": ("సూచించిన వైద్యుడు", "पर्चा लिखने वाले चिकित्सक", "نسخہ لکھنے والے معالج"),
+    "Doctor Registration #": ("వైద్యుని రిజిస్ట్రేషన్ సంఖ్య", "चिकित्सक पंजीकरण संख्या", "معالج کا رجسٹریشن نمبر"),
+    "Valid Until": ("చెల్లుబాటు గడువు", "वैधता तक", "تاریخِ میعاد"),
+    "Cancelled At": ("రద్దు చేసిన సమయం", "रद्द करने का समय", "منسوخی کا وقت"),
+    "Cancellation Reason": ("రద్దుకు కారణం", "रद्द करने का कारण", "منسوخی کی وجہ"),
+    "Medicine / Strength / Form": ("మందు / బలం / రూపం", "दवा / क्षमता / रूप", "دوا / طاقت / شکل"),
+    "Route / Freq": ("వాడే విధానం / తరచుదనం", "विधि / आवृत्ति", "طریقہ / تعدد"),
+    "Duration / Qty": ("వ్యవధి / పరిమాణం", "अवधि / मात्रा", "مدت / مقدار"),
+    "Non-Formulary Safety Review": ("ఫార్ములరీ వెలుపలి భద్రత సమీక్ష", "सूची से बाहर की दवा की सुरक्षा समीक्षा", "فہرست سے باہر دوا کا حفاظتی جائزہ"),
+    "Service Code": ("సేవ కోడ్", "सेवा कोड", "خدمت کا کوڈ"),
+    "Unit Price": ("యూనిట్ ధర", "प्रति इकाई मूल्य", "فی اکائی قیمت"),
+    "Discount": ("తగ్గింపు", "छूट", "رعایت"),
+    "Tax": ("పన్ను", "कर", "ٹیکس"),
+    "Amount (INR)": ("మొత్తం (INR)", "राशि (INR)", "رقم (INR)"),
+    "Subtotal (Gross)": ("ఉపమొత్తం (స్థూలం)", "उप-योग (सकल)", "ذیلی کل (مجموعی)"),
+    "Total Discount": ("మొత్తం తగ్గింపు", "कुल छूट", "کل رعایت"),
+    "Total Tax": ("మొత్తం పన్ను", "कुल कर", "کل ٹیکس"),
+    "Final Invoice Amount (Net)": ("తుది బిల్లు మొత్తం", "अंतिम बिल राशि (शुद्ध)", "حتمی بل کی رقم"),
+    "Balance Due": ("చెల్లించాల్సిన బాకీ", "बकाया राशि", "واجب الادا رقم"),
+    "Finalized": ("ఖరారు చేయబడింది", "अंतिम रूप दिया गया", "حتمی کیا گیا"),
+    "Cancelled": ("రద్దయింది", "रद्द किया गया", "منسوخ"),
+}
+for index, language in enumerate(("te", "hi", "ur")):
+    LABELS[language].update({key: values[index] for key, values in ADDITIONAL_LABELS.items()})
+
+
 def render_regional_pdf(*, hospital_name, hospital_lines, title, reference, metadata,
                         sections, summary, notes, watermark, presentation):
     language = presentation["language"]

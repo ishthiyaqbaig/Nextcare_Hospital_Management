@@ -430,7 +430,7 @@ def _sync_department_specializations(
     unique_ids = list(dict.fromkeys(specialization_ids))
     specs = {
         spec.id: spec
-        for spec in Specialization.objects.filter(id__in=unique_ids, is_active=True)
+        for spec in Specialization.objects.select_for_update().filter(id__in=unique_ids, is_active=True).order_by("id")
     }
     missing = [str(sid) for sid in unique_ids if sid not in specs]
     if missing:
@@ -490,8 +490,10 @@ def update_department(*, request, dept: Department, validated_data: dict) -> Dep
             from apps.iam.models import UserRole
             if (Ward.objects.filter(department=locked, is_active=True).exists()
                 or DoctorSchedule.objects.filter(department=locked, is_active=True).exists()
-                or UserRole.objects.filter(department=locked, is_active=True).exists()):
-                raise ValidationError({"is_active": "Deactivate or reassign active wards, schedules and role assignments first."})
+                or UserRole.objects.filter(department=locked, is_active=True).exists()
+                or locked.doctor_profiles.filter(is_available_for_booking=True).exists()
+                or ServiceCatalog.objects.filter(Q(department=locked) | Q(departments=locked), is_active=True).exists()):
+                raise ValidationError({"is_active": "Deactivate or reassign active wards, schedules, roles, booking profiles and services first."})
         before = department_snapshot(locked)
         for field_name in ("name", "is_clinical", "allows_appointments", "is_active"):
             if field_name in validated_data:
@@ -542,6 +544,10 @@ def update_specialization(*, request, specialization_id, validated_data: dict) -
     actor = request.user
     with transaction.atomic():
         spec = Specialization.objects.select_for_update().get(id=specialization_id)
+        if validated_data.get("is_active") is False and spec.is_active:
+            if (spec.department_links.filter(department__is_active=True).exists()
+                or spec.doctor_profiles.filter(is_available_for_booking=True).exists()):
+                raise ValidationError({"is_active": "Reassign active departments and booking profiles before deactivating this specialization."})
         before = specialization_snapshot(spec)
         for field, value in validated_data.items():
             setattr(spec, field, value)
@@ -571,7 +577,11 @@ def scoped_service_catalog(grant):
 
 def _assert_service_departments(departments, grant):
     hospital = active_hospital_for_grant(grant)
-    if any(d.hospital_id != hospital.id or not d.is_active for d in departments):
+    ids = {d.id for d in departments}
+    active_ids = set(Department.objects.select_for_update().filter(
+        id__in=ids, hospital=hospital, is_active=True
+    ).order_by("id").values_list("id", flat=True))
+    if active_ids != ids:
         raise ValidationError({"department_ids": "Use active departments in the current hospital."})
 
 
