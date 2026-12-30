@@ -2,7 +2,7 @@ import { useState } from "react";
 import { apiUrl } from "@/lib/api/client";
 import { useAuth } from "@/features/iam/authContextHelpers";
 import { Button } from "@/components/ui/button";
-export function AuditExportButton({ search, module, outcome, actor, from, to }: {search: string; module: string; outcome: string; actor: string; from: string; to: string}) {
+export function AuditExportButton({ preset, search, module, outcome, actor, from, to }: {preset: string; search: string; module: string; outcome: string; actor: string; from: string; to: string}) {
   const { user } = useAuth();
   const allowed = !!user?.effective_permissions?.some(p => p.module_code === "FR-SYS" && p.resource_code === "audit" && p.action === "export");
   const [error, setError] = useState("");
@@ -10,7 +10,7 @@ export function AuditExportButton({ search, module, outcome, actor, from, to }: 
   async function download() {
     setBusy(true); setError("");
     try {
-      const q = new URLSearchParams({search, module_code: module, outcome, actor, date_from: from, date_to: to});
+      const q = new URLSearchParams({preset, search, module_code: module, outcome, actor, date_from: from, date_to: to});
       const response = await fetch(apiUrl("/audit/events/export/?" + q), {credentials: "include"});
       if (!response.ok) throw new Error("Audit export rejected. Check permissions or narrow the filters.");
       const url = URL.createObjectURL(await response.blob());

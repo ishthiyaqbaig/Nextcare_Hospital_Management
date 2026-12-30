@@ -622,25 +622,34 @@ def update_service(*, request, svc: ServiceCatalog, validated_data: dict) -> Ser
     actor = request.user
     with transaction.atomic():
         locked = ServiceCatalog.objects.select_for_update().get(id=svc.id)
+        if not scoped_service_catalog(getattr(request, "active_grant", None)).filter(id=locked.id).exists():
+            raise ValidationError({"service": "Service is outside the active hospital."})
         before = service_snapshot(locked)
-        if "department_id" in validated_data:
-            dept_id = validated_data.pop("department_id")
-            if dept_id is None:
-                locked.department = None
-            else:
-                dept = Department.objects.filter(id=dept_id).first()
-                if dept is None:
-                    raise ValidationError(
-                        {"department_id": "Referenced department does not exist."}
-                    )
-                locked.department = dept
-        if "department_ids" in validated_data:
-            department_ids = validated_data.pop("department_ids")
-            departments = list(Department.objects.filter(id__in=department_ids))
-            if len(departments) != len(set(department_ids)):
-                raise ValidationError({"department_ids": "One or more referenced departments do not exist."})
+        primary_supplied = "department_id" in validated_data
+        links_supplied = "department_ids" in validated_data
+        if primary_supplied or links_supplied:
+            old_primary = locked.department
+            primary = old_primary
+            departments = list(locked.departments.all())
+            if primary_supplied:
+                dept_id = validated_data.pop("department_id")
+                primary = Department.objects.filter(id=dept_id).first() if dept_id else None
+                if dept_id and primary is None:
+                    raise ValidationError({"department_id": "Referenced department does not exist."})
+            if links_supplied:
+                department_ids = validated_data.pop("department_ids")
+                departments = list(Department.objects.filter(id__in=department_ids).order_by("id"))
+                if len(departments) != len(set(department_ids)):
+                    raise ValidationError({"department_ids": "One or more referenced departments do not exist."})
+                if not primary_supplied and primary not in departments:
+                    primary = departments[0] if departments else None
+            elif primary_supplied:
+                departments = [d for d in departments if d != old_primary]
+            if primary is not None and primary not in departments:
+                departments.append(primary)
+            _assert_service_departments(departments, getattr(request, "active_grant", None))
+            locked.department = primary
             locked.departments.set(departments)
-            locked.department = departments[0] if departments else None
         for field_name in ("name", "service_category", "tax_code", "is_active"):
             if field_name in validated_data:
                 setattr(locked, field_name, validated_data[field_name])

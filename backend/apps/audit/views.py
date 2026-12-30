@@ -27,6 +27,7 @@ class AuditEventListView(APIView):
         parameters=[
             OpenApiParameter(name="module_code", required=False, type=str),
             OpenApiParameter(name="action", required=False, type=str),
+            OpenApiParameter(name="preset", required=False, type=str),
             OpenApiParameter(name="outcome", required=False, type=str),
             OpenApiParameter(name="actor", required=False, type=str),
             OpenApiParameter(name="resource_type", required=False, type=str),
@@ -57,6 +58,21 @@ class AuditEventListView(APIView):
         module_code = (request.query_params.get("module_code") or "").strip().upper()
         if module_code:
             queryset = queryset.filter(module_code__iexact=module_code)
+
+        # Presets narrow the same authorized ledger for both list and export.
+        preset = (request.query_params.get("preset") or "").strip()
+        presets = {
+            "login": Q(module_code="FR-IAM", action__in=("auth.login", "auth.login_failed", "auth.logout")),
+            "clinical": Q(module_code="FR-EMR", action__endswith=".viewed"),
+            "financial": Q(module_code="FR-FIN"),
+            "permissions": Q(module_code="FR-IAM", action="iam.role_permission.changed"),
+            "exports": Q(action__icontains="export"),
+            "system_failures": Q(module_code="FR-SYS", outcome="failure"),
+        }
+        if preset:
+            if preset not in presets:
+                raise ValidationError({"preset": "Unsupported audit preset."})
+            queryset = queryset.filter(presets[preset])
 
         action = (request.query_params.get("action") or "").strip()
         if action:

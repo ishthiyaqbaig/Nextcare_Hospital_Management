@@ -24,7 +24,11 @@ def document_font(language):
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
     import os, hashlib
-    path = getattr(settings, "NEXTCARE_DOCUMENT_FONTS", {}).get(language)
+    from pathlib import Path
+    defaults = {"te": "NotoSansTelugu", "hi": "NotoSansDevanagari", "ur": "NotoNaskhArabic"}
+    configured = getattr(settings, "NEXTCARE_DOCUMENT_FONTS", {}).get(language)
+    path = configured or (str(Path(__file__).parent / "document_fonts" / (defaults[language] + "-Regular.ttf"))
+                          if language in defaults else None)
     if not path or not os.path.isfile(path):
         raise ValidationError({"language": "A Unicode document font must be configured for this language."})
     name = "NC-" + hashlib.sha256(path.encode()).hexdigest()[:16]
@@ -32,6 +36,20 @@ def document_font(language):
         if name not in pdfmetrics.getRegisteredFontNames():
             pdfmetrics.registerFont(TTFont(name, path))
     return name
+
+
+def regional_presentation(language):
+    if language not in LANGUAGES:
+        raise ValidationError({"language": "Unsupported document language."})
+    result = {}
+    if language != "en":
+        result["language"] = language
+        from pathlib import Path
+        defaults = {"te": "NotoSansTelugu", "hi": "NotoSansDevanagari", "ur": "NotoNaskhArabic"}
+        result["font"] = document_font(language)
+        result["font_path"] = (getattr(settings, "NEXTCARE_DOCUMENT_FONTS", {}).get(language)
+            or str(Path(__file__).parent / "document_fonts" / (defaults[language] + "-Regular.ttf")))
+    return result
 
 
 def validate_colors(values):
@@ -112,13 +130,14 @@ def resolve_presentation(hospital, kind, *, language="en", at=None, title="", nu
     template = base.filter(kind=kind, language=language).first()
     if template is None and language != "en":
         template = base.filter(kind=kind, language="en").first()
-    result = {}
+    if language not in LANGUAGES:
+        raise ValidationError({"language": "Unsupported document language."})
+    result = regional_presentation(language)
     if brand and brand.enabled:
         result.update(display_name=brand.display_name, primary_color=brand.primary_color,
             accent_color=brand.accent_color, contact_line=brand.contact_line, logo_png=bytes(brand.logo_png) if brand.logo_png else None,
             header=brand.header, footer=brand.footer)
     if template and template.enabled:
-        result["font"] = document_font(template.language)
         variables = {"hospital_name": result.get("display_name") or hospital.hospital_name,
             "document_title": title, "document_number": number}
         for field in ("header", "footer"):

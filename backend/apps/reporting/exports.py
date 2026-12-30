@@ -97,6 +97,13 @@ def build_reporting_pdf(
     presentation: dict | None = None,
 ) -> bytes:
     """Render an A4 branded management/operational ReportLab PDF with exact values."""
+    if presentation and presentation.get("language", "en") != "en":
+        from apps.common.regional_pdf import render_regional_pdf
+        return render_regional_pdf(hospital_name=hospital_name, hospital_lines=hospital_lines,
+            title=report_title, reference=export_reference, metadata=metadata_rows,
+            sections=[(s["title"], s["headers"], s["rows"], None) for s in sections],
+            summary=[], notes=[privacy_notice, *(unavailable_notes or [])], watermark=None,
+            presentation=presentation)
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,

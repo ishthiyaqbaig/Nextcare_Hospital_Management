@@ -75,20 +75,27 @@ class PresentationPreviewView(APIView):
             raise serializers.ValidationError("Only branding may contain a logo.")
         from .presentation import clean_logo
         logo = clean_logo(v["logo"]) if v.get("logo") else None
-        from .presentation import document_font
-        font = document_font(v["language"])
+        from .presentation import regional_presentation
+        regional = regional_presentation(v["language"])
         title = v["kind"].title() + " preview"
         variables = {"hospital_name": hospital.hospital_name, "document_title": title, "document_number": "PREVIEW"}
         header = validate_text(v["header"], template=v["kind"] != "branding").format_map(variables)
         footer = validate_text(v["footer"], template=v["kind"] != "branding").format_map(variables)
+        samples = {
+            "en": ("Preview", "Synthetic example"),
+            "te": ("ముందస్తు వీక్షణ", "కృత్రిమ ఉదాహరణ"),
+            "hi": ("पूर्वावलोकन", "कृत्रिम उदाहरण"),
+            "ur": ("پیش نظارہ", "مصنوعی مثال"),
+        }
+        heading, example = samples[v["language"]]
         from django.http import HttpResponse
         content = build_hospital_pdf_document(hospital_name=escape(v["display_name"] or hospital.hospital_name),
             hospital_lines=[escape(header)], document_title=title, document_number="PREVIEW",
-            metadata_rows=[], table_headers=["Preview"], table_rows=[["Synthetic example"]],
+            metadata_rows=[], table_headers=[heading], table_rows=[[example]],
             col_widths_mm=[170], summary_rows=[], notes=[],
             presentation={"header": header, "footer": footer, "logo_png": logo,
                 "primary_color": v["primary_color"], "accent_color": v["accent_color"],
-                "contact_line": v["contact_line"], "font": font})
+                "contact_line": v["contact_line"], **regional})
         return HttpResponse(content, content_type="application/pdf")
 
 

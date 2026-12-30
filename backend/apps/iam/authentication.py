@@ -76,4 +76,7 @@ class NextCareSessionAuthentication(SessionAuthentication):
 
         user_session.last_seen_at = now
         user_session.save(update_fields=["last_seen_at"])
+        request._request._nc_session_deadline = min(
+            user_session.expires_at, user_session.last_seen_at + timedelta(seconds=idle_seconds)
+        )
         return (user, user_session)

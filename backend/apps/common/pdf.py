@@ -86,6 +86,12 @@ def build_hospital_pdf_document(
     presentation: dict | None = None,
 ) -> bytes:
     """Build a print-friendly A4 ReportLab PDF document with hospital branding and INR totals."""
+    if presentation and presentation.get("language", "en") != "en":
+        from apps.common.regional_pdf import render_regional_pdf
+        return render_regional_pdf(hospital_name=hospital_name, hospital_lines=hospital_lines,
+            title=document_title, reference=document_number, metadata=metadata_rows,
+            sections=[(None, table_headers, table_rows, col_widths_mm)], summary=summary_rows,
+            notes=notes or [], watermark=watermark_text, presentation=presentation)
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,

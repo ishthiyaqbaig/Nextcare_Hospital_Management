@@ -544,6 +544,7 @@ export async function listIamPermissions(
 }
 
 export async function listAuditEventsPage(filters?: {
+  preset?: string;
   module_code?: string;
   outcome?: string;
   actor?: string;
@@ -556,6 +557,7 @@ export async function listAuditEventsPage(filters?: {
 }): Promise<AuditEventsPage> {
   const res = await apiRequest<AuditEventItem[]>(
     withQuery("/audit/events/", {
+      preset: filters?.preset,
       module_code: filters?.module_code,
       outcome: filters?.outcome,
       actor: filters?.actor,

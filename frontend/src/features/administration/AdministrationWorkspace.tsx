@@ -255,6 +255,7 @@ export function AdministrationWorkspace({
   const [auditCount, setAuditCount] = useState<number | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
+  const [auditPreset, setAuditPreset] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
   const [auditModuleFilter, setAuditModuleFilter] = useState("");
   const [auditOutcomeFilter, setAuditOutcomeFilter] = useState("");
@@ -365,6 +366,7 @@ export function AdministrationWorkspace({
     setAuditError(null);
     try {
       const res = await listAuditEventsPage({
+        preset: auditPreset,
         search: auditSearch,
         module_code: auditModuleFilter,
         outcome: auditOutcomeFilter,
@@ -379,7 +381,7 @@ export function AdministrationWorkspace({
     } finally {
       setAuditLoading(false);
     }
-  }, [auditModuleFilter, auditOutcomeFilter, auditPage, auditSearch, auditActor, auditFrom, auditTo]);
+  }, [auditPreset, auditModuleFilter, auditOutcomeFilter, auditPage, auditSearch, auditActor, auditFrom, auditTo]);
 
   useEffect(() => {
     void loadAll();
@@ -816,7 +818,7 @@ export function AdministrationWorkspace({
               <p className="text-xs text-muted">{t.auditSubtitle}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <AuditExportButton search={auditSearch} module={auditModuleFilter} outcome={auditOutcomeFilter} actor={auditActor} from={auditFrom} to={auditTo} />
+              <AuditExportButton preset={auditPreset} search={auditSearch} module={auditModuleFilter} outcome={auditOutcomeFilter} actor={auditActor} from={auditFrom} to={auditTo} />
               <StatusBadge label="FR-SYS • Read-Only" tone="ok" />
               <Button type="button" variant="secondary" onClick={() => void loadAudit()}>
                 {t.refresh}
@@ -874,11 +876,11 @@ export function AdministrationWorkspace({
               onChange={e => { setAuditTo(e.target.value); setAuditPage(1); }} /></label>
           </div>
           <div className="flex flex-wrap gap-2">
-            {[["Login", "FR-IAM", "login"], ["Clinical access", "FR-EMR", "viewed"],
-              ["Financial", "FR-FIN", ""], ["Permission changes", "FR-IAM", "role"],
-              ["Exports", "", "export"], ["System failures", "FR-SYS", ""]].map(([label, mod, search]) =>
-              <Button key={label} type="button" variant="secondary" onClick={() => {
-                setAuditModuleFilter(mod); setAuditSearch(search); setAuditOutcomeFilter(label === "System failures" ? "failure" : "");
+            {[["All events", ""], ["Login", "login"], ["Clinical record views", "clinical"],
+              ["Financial", "financial"], ["Permission changes", "permissions"],
+              ["Exports", "exports"], ["System failures", "system_failures"]].map(([label, preset]) =>
+              <Button key={label} type="button" variant={auditPreset === preset ? "default" : "secondary"} aria-pressed={auditPreset === preset} onClick={() => {
+                setAuditPreset(preset); setAuditModuleFilter(""); setAuditSearch(""); setAuditOutcomeFilter("");
                 setAuditActor(""); setAuditFrom(""); setAuditTo(""); setAuditPage(1);
               }}>{label}</Button>)}
           </div>

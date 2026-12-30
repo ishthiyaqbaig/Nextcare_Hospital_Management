@@ -2665,6 +2665,7 @@ def _render_export_bytes(
     payload: dict[str, Any],
     drilldown_rows: list[dict[str, Any]] | None,
     presentation_at=None,
+    language="en",
 ) -> tuple[bytes, int]:
     sections, notes, total_rows = _report_to_export_tables(
         report_key=report_key, payload=payload, drilldown_rows=drilldown_rows
@@ -2689,7 +2690,7 @@ def _render_export_bytes(
         actor.hospital.address_line or "",
     ]
     from apps.administration.presentation import resolve_presentation
-    presentation = resolve_presentation(actor.hospital, "report", at=presentation_at,
+    presentation = resolve_presentation(actor.hospital, "report", language=language, at=presentation_at,
         title=title, number=export_number)
     if export_format == ReportFormat.PDF:
         content = build_reporting_pdf(
@@ -2766,6 +2767,7 @@ def create_idempotent_report_export(
 ) -> tuple[ReportExportRecord, bool]:
     report_key = data["report_key"]
     export_format = data["export_format"]
+    language = data.get("language", "en")
     view_perm = REPORT_REQUIRED_VIEW_PERMISSION.get(report_key)
     if view_perm is None:
         raise NextCareApiError(
@@ -2800,6 +2802,7 @@ def create_idempotent_report_export(
         "department_id": str(department.id) if department else None,
         "report_key": report_key,
         "export_format": export_format,
+        "language": language,
         "date_from": start_date.isoformat(),
         "date_to": end_date.isoformat(),
         "search": search,
@@ -2835,6 +2838,7 @@ def create_idempotent_report_export(
             end_date=end_date,
             payload=payload,
             drilldown_rows=drilldown_rows,
+            language=language,
         )
         sha256 = hashlib.sha256(content_bytes).hexdigest()
         rec = ReportExportRecord.objects.create(
@@ -2850,6 +2854,7 @@ def create_idempotent_report_export(
             includes_patient_data=(report_key == ReportKey.PATIENT_DRILLDOWN),
             source_status=str(payload.get("source_status", ReportSourceStatus.COMPLETE)),
             filter_snapshot={
+                "language": language,
                 "date_from": start_date.isoformat(),
                 "date_to": end_date.isoformat(),
                 "department_id": str(department.id) if department else None,
@@ -2914,7 +2919,10 @@ def stream_direct_report_export(
     raw_date_to: str | None,
     raw_department_id: str | None,
     search: str = "",
+    language: str = "en",
 ) -> tuple[bytes, str, str, ReportExportRecord]:
+    if language not in ("en", "te", "hi", "ur"):
+        raise NextCareApiError(code="VALIDATION_ERROR", message="Unsupported document language.", status_code=400)
     if report_key not in REPORT_REQUIRED_VIEW_PERMISSION:
         raise NextCareApiError(
             code="VALIDATION_ERROR",
@@ -2974,6 +2982,7 @@ def stream_direct_report_export(
             end_date=end_date,
             payload=payload,
             drilldown_rows=drilldown_rows,
+            language=language,
         )
         sha256 = hashlib.sha256(content_bytes).hexdigest()
         rec = ReportExportRecord.objects.create(
@@ -2989,6 +2998,7 @@ def stream_direct_report_export(
             includes_patient_data=(report_key == ReportKey.PATIENT_DRILLDOWN),
             source_status=str(payload.get("source_status", ReportSourceStatus.COMPLETE)),
             filter_snapshot={
+                "language": language,
                 "date_from": start_date.isoformat(),
                 "date_to": end_date.isoformat(),
                 "department_id": str(department.id) if department else None,
@@ -3114,6 +3124,7 @@ def download_existing_export_record(
         payload=payload,
         drilldown_rows=drilldown_rows,
         presentation_at=rec.exported_at,
+        language=(rec.filter_snapshot or {}).get("language", "en"),
     )
     record_audit_event(
         request=request,

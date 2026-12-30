@@ -822,6 +822,13 @@ def _resolve_linked_context(
     return enc, adm_rec
 
 
+def _lock_bed_parents(hospital, bed_ids):
+    """Serialize allocation against ward/room deactivation, in a stable lock order."""
+    parents = list(Bed.objects.filter(hospital=hospital, id__in=bed_ids).values_list("ward_id", "room_id"))
+    list(Ward.objects.select_for_update().filter(hospital=hospital, id__in={w for w, _ in parents}).order_by("id"))
+    list(Room.objects.select_for_update().filter(hospital=hospital, id__in={r for _, r in parents}).order_by("id"))
+
+
 def _assert_bed_allocatable_clean(bed: Bed) -> None:
     if not bed.is_active or not bed.room.is_active or not bed.ward.is_active:
         raise NextCareApiError(
@@ -927,6 +934,7 @@ def reserve_or_allocate_bed(
     corr_id = getattr(request, "request_id", None) or uuid.uuid4()
     try:
         with transaction.atomic():
+            _lock_bed_parents(ctx.hospital, [bed_uuid])
             bed = (
                 Bed.objects.select_for_update(of=("self",))
                 .select_related("ward", "ward__department", "room", "daily_charge_service")
@@ -1358,6 +1366,7 @@ def transfer_bed(
         with transaction.atomic():
             # Deterministic UUID-ordered lock prevents AB/BA deadlocks on concurrent bidirectional transfers
             lock_ids = sorted([from_uuid, to_uuid])
+            _lock_bed_parents(ctx.hospital, lock_ids)
             locked = {
                 b.id: b
                 for b in Bed.objects.select_for_update(of=("self",))

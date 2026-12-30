@@ -750,6 +750,18 @@ class BreakGlassPolicyPublishView(BreakGlassPolicyLifecycleView):
     expected_status, next_status, action_name = "approved", "published", "published"
 
 
+def _session_deadline(request):
+    """Return the same absolute/idle boundary enforced by session authentication."""
+    from datetime import timedelta
+    session = request.auth
+    if not isinstance(session, UserSession):
+        return None
+    seconds = (settings.NEXTCARE_PATIENT_SESSION_IDLE_SECONDS
+               if request.user.identity_type == "patient"
+               else settings.NEXTCARE_STAFF_SESSION_IDLE_SECONDS)
+    return min(session.expires_at, session.last_seen_at + timedelta(seconds=seconds))
+
+
 class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -784,6 +796,7 @@ class MeView(APIView):
                     if request.user.identity_type == "patient"
                     else None
                 ),
+                "session_deadline": _session_deadline(request),
                 "last_login_at": request.user.last_login_at,
                 "roles": list(
                     active_grants_for_user(request.user)
