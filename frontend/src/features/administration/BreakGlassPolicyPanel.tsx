@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { apiRequest } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorState, LoadingState } from "@/components/shared/StateViews";
@@ -20,13 +21,72 @@ const DEFAULT_POLICY = {
   allowed_record_categories: ["demographics"],
   allowed_actions: ["read"],
   reauthentication_mode: "password" as const,
-  notification_recipient_groups: ["hospital_administrators"],
-  escalation_after_hours: 4,
+  notification_recipient_groups: [] as string[],
+  escalation_after_hours: null as number | null,
   cross_hospital_enabled: false,
 };
 
 function csv(value: string): string[] {
   return value.split(",").map((item) => item.trim()).filter(Boolean);
+}
+
+type GrantRow = { id: string; patient_id: string; doctor_id: string; expires_at: string; status: string };
+type GrantEvent = { id: string; action: string; event_time: string; outcome: string };
+
+function GrantOversightPanel() {
+  const [rows, setRows] = useState<GrantRow[]>([]);
+  const [events, setEvents] = useState<GrantEvent[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  async function load(nextPage = 1) {
+    setBusy(true); setMessage(null);
+    try {
+      const response = await apiRequest<GrantRow[]>("/iam/break-glass/grants/active/?page=" + nextPage);
+      setRows(response.data); setPage(nextPage);
+      setTotal(Number(response.meta?.pagination?.count ?? response.data.length));
+    } catch (err) { setRows([]); setMessage(extractApiErrorMessage(err)); }
+    finally { setBusy(false); }
+  }
+  async function history(id: string) {
+    setBusy(true); setEvents([]); setMessage(null);
+    try { setEvents((await apiRequest<GrantEvent[]>("/iam/break-glass/grants/" + id + "/events/")).data); }
+    catch (err) { setMessage(extractApiErrorMessage(err)); }
+    finally { setBusy(false); }
+  }
+  async function revoke(id: string, reason: string) {
+    setBusy(true); setMessage(null);
+    try {
+      await apiRequest("/iam/break-glass/grants/" + id + "/revoke/", { method: "POST", body: JSON.stringify({ reason }) });
+      setEvents([]); await load(); setMessage("Emergency grant revoked.");
+    } catch (err) { setMessage(extractApiErrorMessage(err)); }
+    finally { setBusy(false); }
+  }
+  return <Card className="space-y-3 p-5">
+    <h3 className="font-semibold text-ink">Emergency grant oversight</h3>
+    <p className="text-sm text-muted">Hospital-scoped access requires separately approved permissions and activation.</p>
+    <Button disabled={busy} variant="secondary" onClick={() => void load()}>Load active grants</Button>
+    {message && <p role="status" className="text-sm text-muted">{message}</p>}
+    {rows.map(row => <div key={row.id} className="space-y-2 rounded-xl border border-line p-3">
+      <p className="text-sm">Patient {row.patient_id} · Doctor {row.doctor_id} · Expires {row.expires_at}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} variant="secondary" onClick={() => void history(row.id)}>View events</Button>
+        <select aria-label="Revocation reason" defaultValue="" disabled={busy} className="rounded-lg border border-line bg-canvas px-2"
+          onChange={e => { if (e.target.value) void revoke(row.id, e.target.value); }}>
+          <option value="" disabled>Revoke with reason</option>
+          <option value="policy_review">Policy review</option><option value="security_concern">Security concern</option>
+          <option value="access_no_longer_needed">Access no longer needed</option>
+        </select>
+      </div>
+    </div>)}
+    {total > rows.length && <div className="flex items-center gap-2">
+      <Button disabled={busy || page === 1} variant="secondary" onClick={() => void load(page - 1)}>Previous</Button>
+      <span className="text-sm">Page {page}</span>
+      <Button disabled={busy || page * rows.length >= total} variant="secondary" onClick={() => void load(page + 1)}>Next</Button>
+    </div>}
+    {events.map(event => <p key={event.id} className="text-sm text-muted">{event.event_time} · {event.action} · {event.outcome}</p>)}
+  </Card>;
 }
 
 export function BreakGlassPolicyPanel() {
@@ -81,10 +141,11 @@ export function BreakGlassPolicyPanel() {
         <label className="text-sm font-medium">Duration (minutes)<input value={duration} onChange={(e) => setDuration(e.target.value)} type="number" min="1" required className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2" /></label>
         <label className="text-sm font-medium">Review deadline (hours)<input value={deadline} onChange={(e) => setDeadline(e.target.value)} type="number" min="1" required className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2" /></label>
         <label className="text-sm font-medium">Record categories<input value={categories} onChange={(e) => setCategories(e.target.value)} required className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2" /></label>
-        <label className="text-sm font-medium">Notification groups<input value={groups} onChange={(e) => setGroups(e.target.value)} required className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2" /></label>
+        <label className="text-sm font-medium">Notification groups<input value={groups} onChange={(e) => setGroups(e.target.value)} disabled placeholder="Unavailable until approved" className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2" /></label>
         <div className="md:col-span-2"><Button disabled={saving} type="submit">Create draft</Button></div>
       </form>
     </Card>
+    <GrantOversightPanel />
     <Card className="space-y-3 p-5"><h3 className="font-semibold text-ink">Policy lifecycle</h3>
       {loading ? <LoadingState message="Loading emergency access policies..." /> : policies.length === 0 ? <p className="text-sm text-muted">No policy has been configured for this hospital.</p> : policies.map((policy) => <div key={policy.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4"><div><div className="flex items-center gap-2"><strong>Version {policy.version}</strong><StatusBadge label={policy.status} tone={policy.status === "published" ? "ok" : policy.status === "draft" ? "neutral" : "warn"} /></div><p className="mt-1 text-sm text-muted">{policy.duration_minutes} minutes Â· Read-only Â· {policy.allowed_record_categories.join(", ")}</p></div><div className="flex gap-2">{policy.status === "draft" && <Button disabled={saving} variant="secondary" onClick={() => void advance(policy, "submit")}>Submit</Button>}{policy.status === "submitted" && <Button disabled={saving} variant="secondary" onClick={() => void advance(policy, "approve")}>Approve</Button>}{policy.status === "approved" && <Button disabled={saving} onClick={() => void advance(policy, "publish")}>Publish</Button>}</div></div>)}</Card>
   </div>;

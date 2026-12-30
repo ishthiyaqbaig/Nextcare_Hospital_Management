@@ -66,6 +66,11 @@ class AuditEventListView(APIView):
             "clinical": (
                 Q(module_code__in=("FR-EMR", "FR-MRD", "FR-RX"), action__endswith=".viewed")
                 | Q(module_code="FR-RX", action="prescription.pdf_viewed")
+                | Q(module_code="FR-EMR", action__in=("emr.radiology_pdf.downloaded",
+                    "emr.discharge_summary_pdf.downloaded", "emr.clinical_record_pdf.downloaded"))
+                | Q(module_code="FR-MRD", action__in=("mrd.document.download_requested", "mrd.record.exported"))
+                | Q(module_code="FR-OPD", action__in=("opd.certificate_pdf.downloaded", "opd.consultation_summary_pdf.downloaded"))
+                | Q(module_code="FR-IPD", action="ipd.discharge_summary_pdf.downloaded")
                 | Q(module_code="FR-POR", action__in=("fr_por.clinical_records.viewed",
                     "fr_por.consultations.viewed", "fr_por.prescription.pdf_viewed",
                     "fr_por.lab_report.pdf_viewed", "fr_por.discharge_summary_pdf.viewed",
@@ -78,6 +83,10 @@ class AuditEventListView(APIView):
                 "iam.grant_updated", "iam.grant_revoked", "iam.grant_deleted",
                 "break_glass.eligibility_granted", "break_glass.eligibility_revoked")),
             "exports": Q(action__icontains="export"),
+            "documents": Q(action__endswith="pdf_viewed") | Q(action__endswith="pdf.downloaded")
+                | Q(action__endswith="_pdf.downloaded") | Q(action__endswith="_pdf.viewed") | Q(action__in=("mrd.document.download_requested",
+                    "finance.expense.evidence_downloaded", "finance.journal_attachment.downloaded",
+                    "hr.employee_document.downloaded")),
             "system_failures": Q(module_code="FR-SYS", outcome="failure"),
         }
         if preset:

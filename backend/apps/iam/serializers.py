@@ -182,6 +182,8 @@ class BreakGlassPolicyWriteSerializer(serializers.Serializer):
         return ["read"]
 
     def validate(self, attrs):
+        if attrs.get("notification_recipient_groups") or attrs.get("escalation_after_hours") is not None:
+            raise serializers.ValidationError("Notification and escalation execution are not supported.")
         if (
             attrs.get("escalation_after_hours")
             and attrs["escalation_after_hours"] > attrs["review_deadline_hours"]

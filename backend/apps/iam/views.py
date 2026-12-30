@@ -52,6 +52,7 @@ from .serializers import (
     BreakGlassPolicyWriteSerializer,
     BreakGlassReviewResponseSerializer,
     BreakGlassReviewSerializer,
+    BreakGlassRevokeSerializer,
     DemoPatientRegistrationRequestSerializer,
     LoginRequestSerializer,
     PasswordResetConfirmResponseSerializer,
@@ -77,6 +78,7 @@ from .serializers import (
 from .services import scoped_iam_users
 from .services import (
     BreakGlassDisabled,
+    BreakGlassEligibilityRequired,
     BreakGlassError,
     LoginError,
     PasswordRecoveryError,
@@ -92,6 +94,7 @@ from .services import (
     break_glass_enabled,
     confirm_password_recovery,
     end_break_glass,
+    has_scoped_permission,
     logout_session,
     request_password_recovery,
     select_workspace_grant,
@@ -458,10 +461,31 @@ class BreakGlassActivateView(APIView):
         except BreakGlassDisabled as exc:
             record_audit_event(request=request, actor_user=request.user, actor_role_code="R-03", action="break_glass.activation_denied", module_code="FR-IAM", resource_type="BreakGlassEvent", outcome=AuditOutcome.DENIED, reason="feature_disabled")
             return api_error(code="BREAK_GLASS_DISABLED", message=str(exc), status_code=503, request=request)
+        except BreakGlassEligibilityRequired as exc:
+            record_audit_event(request=request, actor_user=request.user, actor_role_code="R-03",
+                action="break_glass.activation_denied", module_code="FR-IAM", resource_type="BreakGlassEvent",
+                outcome=AuditOutcome.DENIED, reason="eligibility_required")
+            return api_error(code="BREAK_GLASS_DENIED", message=str(exc), status_code=403, request=request)
         except BreakGlassError as exc:
             record_audit_event(request=request, actor_user=request.user, actor_role_code="R-03", action="break_glass.activation_denied", module_code="FR-IAM", resource_type="BreakGlassEvent", outcome=AuditOutcome.DENIED, reason="activation_denied")
             return api_error(code="BREAK_GLASS_DENIED", message=str(exc), status_code=403, request=request)
         return api_success(BreakGlassGrantSerializer(event).data, request=request, status=201)
+
+
+def break_glass_admin_hospital(request, *, resource, action):
+    """Require a separately enabled, hospital-wide grant-specific permission."""
+    if not getattr(settings, "NEXTCARE_ENABLE_BREAK_GLASS_ADMIN_ACCESS", False):
+        return None
+    session = getattr(request, "auth", None)
+    grant = active_grants_for_user(request.user).filter(
+        id=getattr(session, "active_grant_id", None), workspace__slug="administration"
+    ).first()
+    department = grant.user_role.department if grant else None
+    if department is None or not has_scoped_permission(
+        request.user, grant, module_code="FR-IAM", resource_code=resource, action=action
+    ):
+        return None
+    return department.hospital_id
 
 
 class BreakGlassActiveView(APIView):
@@ -489,6 +513,13 @@ class BreakGlassActiveView(APIView):
                 expires_at__gt=timezone.now(),
             ).order_by("-started_at", "id") if break_glass_enabled() else BreakGlassEvent.objects.none()
         else:
+            hospital_id = break_glass_admin_hospital(request, resource="break_glass_grant", action=PermissionAction.VIEW)
+            if hospital_id:
+                queryset = BreakGlassEvent.objects.filter(hospital_id=hospital_id,
+                    ended_at__isnull=True, revoked_at__isnull=True, expires_at__gt=timezone.now()).order_by("-started_at", "id")
+                record_audit_event(request=request, actor_user=request.user, action="break_glass.monitored",
+                    module_code="FR-IAM", resource_type="BreakGlassEvent", outcome=AuditOutcome.SUCCESS)
+                return paginate_queryset(queryset, request, BreakGlassGrantSerializer)
             record_audit_event(request=request, actor_user=request.user, action="break_glass.monitor_denied", module_code="FR-IAM", resource_type="BreakGlassEvent", outcome=AuditOutcome.DENIED, reason="grant_monitoring_permission_not_approved")
             return api_error(code="BREAK_GLASS_ADMIN_PERMISSION_NOT_APPROVED", message="Administrative grant monitoring requires an approved grant-specific IAM permission.", status_code=403, request=request)
         return paginate_queryset(queryset, request, BreakGlassGrantSerializer)
@@ -526,6 +557,15 @@ class BreakGlassGrantRevokeView(APIView):
         tags=["IAM Break-Glass"],
     )
     def post(self, request, event_id):
+        hospital_id = break_glass_admin_hospital(request, resource="break_glass_grant", action=PermissionAction.CANCEL)
+        if hospital_id:
+            event = get_object_or_404(BreakGlassEvent, id=event_id, hospital_id=hospital_id)
+            serializer = BreakGlassRevokeSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            if event.user_id == request.user.id:
+                return api_error(code="BREAK_GLASS_SELF_REVOKE_FORBIDDEN", message="Independent revocation is required.", status_code=403, request=request)
+            event = end_break_glass(request, event=event, reason=serializer.validated_data["reason"], revoked=True)
+            return api_success(BreakGlassGrantSerializer(event).data, request=request)
         record_audit_event(request=request, actor_user=request.user, action="break_glass.revocation_denied", module_code="FR-IAM", resource_type="BreakGlassEvent", outcome=AuditOutcome.DENIED, reason="grant_revocation_permission_not_approved")
         return api_error(code="BREAK_GLASS_ADMIN_PERMISSION_NOT_APPROVED", message="Administrative grant revocation requires an approved grant-specific IAM permission.", status_code=403, request=request)
 
@@ -540,7 +580,11 @@ class BreakGlassGrantEventsView(APIView):
         tags=["IAM Break-Glass"],
     )
     def get(self, request, event_id):
-        event = get_object_or_404(BreakGlassEvent, id=event_id)
+        hospital_id = break_glass_admin_hospital(request, resource="break_glass_event_history", action=PermissionAction.VIEW)
+        if hospital_id:
+            event = get_object_or_404(BreakGlassEvent, id=event_id, hospital_id=hospital_id)
+        else:
+            event = get_object_or_404(BreakGlassEvent, id=event_id, user=request.user)
         current = active_grants_for_user(request.user).filter(
             id=getattr(request.auth, "active_grant_id", None)
         ).select_related("workspace", "user_role__role", "user_role__department").first()
@@ -551,7 +595,7 @@ class BreakGlassGrantEventsView(APIView):
             and current.user_role.role.code == "R-03"
             and event.workspace_grant_id == current.id
         )
-        if not owns_as_doctor:
+        if not owns_as_doctor and not hospital_id:
             return api_error(code="BREAK_GLASS_EVENT_FORBIDDEN", message="Grant event history is not available to this account.", status_code=403, request=request)
         events = AuditEvent.objects.filter(
             module_code="FR-IAM", resource_type="BreakGlassEvent", resource_id=event.id

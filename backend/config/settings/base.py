@@ -24,6 +24,12 @@ NEXTCARE_ENABLE_BREAK_GLASS = (
     in {"1", "true", "yes", "on"}
 )
 
+# Separate, default-off gate for independently approved administrative oversight.
+NEXTCARE_ENABLE_BREAK_GLASS_ADMIN_ACCESS = (
+    os.environ.get("NEXTCARE_ENABLE_BREAK_GLASS_ADMIN_ACCESS", "false").strip().lower()
+    in {"1", "true", "yes", "on"}
+)
+
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")

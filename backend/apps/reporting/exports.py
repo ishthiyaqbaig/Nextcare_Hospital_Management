@@ -284,6 +284,11 @@ def build_reporting_xlsx(
 
     ws_meta = wb.active
     ws_meta.title = "Overview"
+    # Excel print headers use ampersand control sequences. Escape configured text.
+    if presentation.get("header"):
+        ws_meta.oddHeader.center.text = presentation["header"].replace("&", "&&")
+    if presentation.get("footer"):
+        ws_meta.oddFooter.center.text = presentation["footer"].replace("&", "&&")
     if presentation.get("logo_png"):
         from openpyxl.drawing.image import Image as WorkbookImage
         logo = WorkbookImage(BytesIO(presentation["logo_png"]))

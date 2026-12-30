@@ -40,6 +40,40 @@ type RoleAccess = {
   grants: IamWorkspaceGrant[];
 };
 
+type Eligibility = { eligible: boolean; role_code: string; granted_at: string | null };
+
+function EmergencyEligibility({ userId, roleId }: { userId: string; roleId: string }) {
+  const [value, setValue] = useState<Eligibility | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const path = "/iam/users/" + userId + "/roles/" + roleId + "/break-glass-eligibility/";
+  const load = useCallback(async () => {
+    setBusy(true); setError(null);
+    try { setValue((await apiRequest<Eligibility>(path)).data); }
+    catch (err) { setError(extractApiErrorMessage(err)); }
+    finally { setBusy(false); }
+  }, [path]);
+  useEffect(() => { void load(); }, [load]);
+  async function change() {
+    if (!value || !window.confirm(value.eligible ? "Revoke emergency eligibility and end active grants?" : "Grant this role emergency-access eligibility?")) return;
+    setBusy(true); setError(null);
+    try {
+      const result = await apiRequest<Eligibility>(path, { method: value.eligible ? "DELETE" : "POST" });
+      setValue(result.data);
+    } catch (err) { setError(extractApiErrorMessage(err)); }
+    finally { setBusy(false); }
+  }
+  return <div className="mt-3 space-y-2 rounded-lg border border-line p-3">
+    <p className="text-sm font-medium">Emergency access eligibility</p>
+    {error && <ErrorState message={error} onRetry={() => void load()} />}
+    {value && <p className="text-sm text-muted">{value.eligible ? "Eligible" : "Not eligible"}</p>}
+    {value && <Button type="button" variant="secondary" disabled={busy} onClick={() => void change()}>
+      {value.eligible ? "Revoke eligibility" : "Grant eligibility"}
+    </Button>}
+    {busy && <p role="status" className="text-sm text-muted">Loading eligibility…</p>}
+  </div>;
+}
+
 export function AccountAccessPage() {
   const { userId } = useParams();
   async function unlockAccount() {
@@ -521,6 +555,8 @@ export function AccountAccessPage() {
                       Remove role
                     </Button>
                   </div>
+                  {userId && ["R-03", "R-04"].includes(assignment.role_code) &&
+                    <EmergencyEligibility userId={userId} roleId={assignment.id} />}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {grants
                       .filter((grant) => !grant.revoked_at)

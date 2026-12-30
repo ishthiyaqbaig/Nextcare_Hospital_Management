@@ -12,6 +12,7 @@ from apps.audit.models import AuditEvent
 from apps.iam.models import (
     AccountState,
     BreakGlassEvent,
+    BreakGlassEligibility,
     BreakGlassPolicy,
     Permission,
     Role,
@@ -102,6 +103,7 @@ def break_glass_context(db):
     RolePermission.objects.get_or_create(
         role=admin_role, permission=permission, scope_type=ScopeType.HOSPITAL
     )
+    BreakGlassEligibility.objects.create(user_role=doctor_assignment, granted_by=admin)
     return {
         "client": client, "hospital": hospital, "department": department,
         "doctor": doctor, "doctor_grant": doctor_grant, "session": session,
@@ -436,3 +438,65 @@ def test_admin_revoke_stays_closed_until_grant_specific_permission_is_approved(b
         actor_user=fx["admin"], action="break_glass.revocation_denied",
         outcome="denied",
     ).exists()
+
+
+@pytest.mark.django_db
+@override_settings(NEXTCARE_ENABLE_BREAK_GLASS=True)
+def test_individual_eligibility_revocation_denies_activation_and_existing_reads(break_glass_context):
+    fx = break_glass_context
+    payload = {"patient_id": str(fx["patient"].id), "reason_code": "life_threatening_emergency",
+        "reason_text": "Synthetic emergency justification", "step_up_password": "TestDoctor!Password1",
+        "confirm_emergency_need": True}
+    response = fx["client"].post("/api/v1/iam/break-glass/grants/", payload, format="json")
+    assert response.status_code == 201
+    admin = APIClient()
+    assert admin.post("/api/v1/auth/login/", {"username": fx["admin"].username,
+        "password": "TestAdmin!Password1", "workspace_slug": "administration"}, format="json").status_code == 200
+    assignment_id = fx["doctor_grant"].user_role_id
+    url = f"/api/v1/iam/users/{fx['doctor'].id}/roles/{assignment_id}/break-glass-eligibility/"
+    assert admin.delete(url).status_code == 200
+    request = SimpleNamespace(user=fx["doctor"], auth=fx["session"], method="GET", META={})
+    assert active_break_glass_for_request(request, patient_id=fx["patient"].id,
+        hospital_id=fx["hospital"].id, record_categories=("allergies",)) is None
+    assert fx["client"].post("/api/v1/iam/break-glass/grants/", payload, format="json").status_code == 403
+    assert AuditEvent.objects.filter(action="break_glass.activation_denied", reason="eligibility_required").exists()
+
+
+@pytest.mark.django_db
+@override_settings(NEXTCARE_ENABLE_BREAK_GLASS=True, NEXTCARE_ENABLE_BREAK_GLASS_ADMIN_ACCESS=True)
+def test_oversight_requires_separate_permissions_and_hospital_scope(break_glass_context):
+    fx = break_glass_context
+    payload = {"patient_id": str(fx["patient"].id), "reason_code": "life_threatening_emergency",
+        "reason_text": "Synthetic emergency justification", "step_up_password": "TestDoctor!Password1",
+        "confirm_emergency_need": True}
+    activated = fx["client"].post("/api/v1/iam/break-glass/grants/", payload, format="json")
+    assert activated.status_code == 201
+    event_id = activated.json()["data"]["id"]
+    admin = APIClient()
+    assert admin.post("/api/v1/auth/login/", {"username": fx["admin"].username,
+        "password": "TestAdmin!Password1", "workspace_slug": "administration"}, format="json").status_code == 200
+    active = "/api/v1/iam/break-glass/grants/active/"
+    revoke = f"/api/v1/iam/break-glass/grants/{event_id}/revoke/"
+    history = f"/api/v1/iam/break-glass/grants/{event_id}/events/"
+    assert admin.get(active).status_code == 403
+    assert admin.post(revoke, {"reason": "security_concern"}, format="json").status_code == 403
+    role = fx["admin_grant"].user_role.role
+    for resource, action in (("break_glass_grant", "view"), ("break_glass_grant", "cancel"),
+                             ("break_glass_event_history", "view")):
+        permission, _ = Permission.objects.get_or_create(module_code="FR-IAM", resource_code=resource, action=action)
+        RolePermission.objects.get_or_create(role=role, permission=permission, scope_type=ScopeType.HOSPITAL)
+    assert admin.get(active).status_code == 200
+    assert event_id in {row["id"] for row in admin.get(active).json()["data"]}
+    assert admin.get(history).status_code == 200
+    foreign = HospitalProfile.objects.create(hospital_code="BG-FOREIGN-" + uuid.uuid4().hex[:8],
+        hospital_name="Synthetic foreign")
+    original = BreakGlassEvent.objects.get(id=event_id)
+    original.pk = uuid.uuid4()
+    original.hospital = foreign
+    original.save(force_insert=True)
+    assert admin.get(f"/api/v1/iam/break-glass/grants/{original.id}/events/").status_code == 404
+    assert admin.post(f"/api/v1/iam/break-glass/grants/{original.id}/revoke/",
+        {"reason": "security_concern"}, format="json").status_code == 404
+    assert admin.post(revoke, {"reason": "security_concern"}, format="json").status_code == 200
+    assert BreakGlassEvent.objects.get(id=event_id).revoked_at is not None
+    assert AuditEvent.objects.filter(action="break_glass.revoked", resource_id=event_id).exists()

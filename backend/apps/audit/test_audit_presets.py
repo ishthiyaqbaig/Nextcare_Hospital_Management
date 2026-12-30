@@ -42,15 +42,30 @@ def test_operational_presets_include_domain_producers(iam_fixture, iam_admin_cli
     hospital = iam_fixture["dept_rec"].hospital
     events = [
         ("FR-MRD", "mrd.record.viewed", "clinical"),
+        ("FR-EMR", "emr.clinical_record_pdf.downloaded", "clinical"),
+        ("FR-OPD", "opd.certificate_pdf.downloaded", "clinical"),
+        ("FR-MRD", "mrd.document.download_requested", "clinical"),
         ("FR-POR", "fr_por.clinical_records.viewed", "clinical"),
         ("FR-BIL", "billing.invoice.finalized", "financial"),
         ("FR-PAY", "payment.recorded", "financial"),
         ("FR-IAM", "iam.user_role_revoked", "permissions"),
         ("FR-IAM", "iam.grant_updated", "permissions"),
+        ("FR-RPT", "rpt.report.exported", "exports"),
+        ("FR-MRD", "mrd.record.exported", "exports"),
+        ("FR-INV", "inventory.report.exported", "exports"),
+        ("FR-QLT", "qlt.report.exported", "exports"),
     ]
     for module, action, _ in events:
         AuditEvent.objects.create(hospital_id=hospital.id, module_code=module, action=action, resource_type="Test")
-    for preset in ("clinical", "financial", "permissions"):
+    for preset in ("clinical", "financial", "permissions", "exports"):
         response = iam_admin_client.get("/api/v1/audit/events/", {"preset": preset})
         assert response.status_code == 200
-        assert {r["action"] for r in response.json()["data"]} == {a for _, a, k in events if k == preset}
+        expected = {a for _, a, k in events if k == preset}
+        if preset == "clinical":
+            expected.add("mrd.record.exported")
+        assert {r["action"] for r in response.json()["data"]} == expected
+
+    response = iam_admin_client.get("/api/v1/audit/events/", {"preset": "documents"})
+    assert response.status_code == 200
+    assert {"emr.clinical_record_pdf.downloaded", "opd.certificate_pdf.downloaded",
+        "mrd.document.download_requested"}.issubset({r["action"] for r in response.json()["data"]})

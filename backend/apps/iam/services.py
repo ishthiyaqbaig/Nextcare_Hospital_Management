@@ -23,6 +23,7 @@ from .authentication import hash_session_token
 from .models import (
     AccountState,
     BreakGlassEvent,
+    BreakGlassEligibility,
     BreakGlassPolicy,
     IdentityType,
     PasswordRecoveryChallenge,
@@ -451,6 +452,10 @@ def create_unlinked_patient_portal_account(*, challenge_id, identifier: str, otp
     return user
 
 
+class BreakGlassEligibilityRequired(BreakGlassError):
+    pass
+
+
 class BreakGlassDisabled(BreakGlassError):
     pass
 
@@ -508,6 +513,11 @@ def activate_break_glass(request, *, patient_id, reason_code: str, reason_text: 
         or not grant.user_role.department.is_clinical
     ):
         raise BreakGlassError("A valid clinical department scope is required.")
+    eligibility = BreakGlassEligibility.objects.select_for_update().filter(
+        user_role=grant.user_role, revoked_at__isnull=True
+    ).first()
+    if eligibility is None:
+        raise BreakGlassEligibilityRequired("Individual emergency-access eligibility is required.")
     policy = (
         BreakGlassPolicy.objects.select_for_update()
         .filter(hospital_id=hospital_id, status="published", enabled=True)
@@ -607,6 +617,8 @@ def active_break_glass_for_request(
     ):
         return None
     if str(grant.user_role.department.hospital_id) != str(hospital_id):
+        return None
+    if not BreakGlassEligibility.objects.filter(user_role=grant.user_role, revoked_at__isnull=True).exists():
         return None
     requested_categories = {record_categories} if isinstance(record_categories, str) else set(record_categories or [])
     if not requested_categories or not requested_categories.issubset(BREAK_GLASS_CATEGORIES):

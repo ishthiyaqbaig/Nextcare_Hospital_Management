@@ -90,7 +90,7 @@ class PresentationPreviewView(APIView):
         heading, example = samples[v["language"]]
         from django.http import HttpResponse
         content = build_hospital_pdf_document(hospital_name=escape(v["display_name"] or hospital.hospital_name),
-            hospital_lines=[escape(header)], document_title=title, document_number="PREVIEW",
+            hospital_lines=[], document_title=title, document_number="PREVIEW",
             metadata_rows=[], table_headers=[heading], table_rows=[[example]],
             col_widths_mm=[170], summary_rows=[], notes=[],
             presentation={"header": header, "footer": footer, "logo_png": logo,

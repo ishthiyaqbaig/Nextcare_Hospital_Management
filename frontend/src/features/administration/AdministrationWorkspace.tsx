@@ -878,7 +878,7 @@ export function AdministrationWorkspace({
           <div className="flex flex-wrap gap-2">
             {[["All events", ""], ["Login", "login"], ["Clinical record views", "clinical"],
               ["Financial", "financial"], ["Permission changes", "permissions"],
-              ["Exports", "exports"], ["System failures", "system_failures"]].map(([label, preset]) =>
+              ["Exports", "exports"], ["Document access", "documents"], ["System failures", "system_failures"]].map(([label, preset]) =>
               <Button key={label} type="button" variant={auditPreset === preset ? "default" : "secondary"} aria-pressed={auditPreset === preset} onClick={() => {
                 setAuditPreset(preset); setAuditModuleFilter(""); setAuditSearch(""); setAuditOutcomeFilter("");
                 setAuditActor(""); setAuditFrom(""); setAuditTo(""); setAuditPage(1);
