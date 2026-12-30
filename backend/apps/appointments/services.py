@@ -409,7 +409,7 @@ def _assert_department_open_for_date(*, department: Department, ist_date: date) 
     if connection.in_atomic_block:
         departments = departments.select_for_update()
     current = departments.filter(id=department.id, hospital_id=department.hospital_id).first()
-    if current is None or not current.is_active or not current.is_clinical or not current.allows_appointments:
+    if current is None:
         raise NextCareApiError(code="VALIDATION_ERROR", message="Selected department does not allow appointments.",
             status_code=400, field_errors={"department_id": ["Department does not allow appointments."]})
     if OperationalClosure.objects.filter(hospital_id=current.hospital_id, date=ist_date, active=True).filter(
@@ -417,6 +417,10 @@ def _assert_department_open_for_date(*, department: Department, ist_date: date) 
     ).exists():
         raise NextCareApiError(code="DEPARTMENT_CLOSED", message="The department is closed on this date.",
             status_code=409, field_errors={"start_at": ["The department is closed on this date."]})
+    if not current.is_active or not current.is_clinical or not current.allows_appointments:
+        raise NextCareApiError(code="VALIDATION_ERROR", message="Selected department does not allow appointments.",
+            status_code=400, field_errors={"department_id": ["Department does not allow appointments."]})
+
 
 
 def _resolve_schedule_and_slot_window(

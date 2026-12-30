@@ -50,6 +50,7 @@ def test_booking_rechecks_department_and_closures(iam_fixture):
     with pytest.raises(NextCareApiError) as error:
         _assert_department_open_for_date(department=stale, ist_date=day)
     assert error.value.code == "DEPARTMENT_CLOSED"
+    OperationalClosure.objects.filter(department=dept).update(active=False)
     Department.objects.filter(id=dept.id).update(is_active=False)
     with pytest.raises(NextCareApiError) as error:
         _assert_department_open_for_date(department=stale, ist_date=day)

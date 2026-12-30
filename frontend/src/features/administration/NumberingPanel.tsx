@@ -12,8 +12,10 @@ export function NumberingPanel() {
   const [editing, setEditing] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   async function load() {
-    try { setRows(await listDocumentSequences()); } catch (e) { setError(extractApiErrorMessage(e)); }
+    setLoading(true); setError("");
+    try { setRows(await listDocumentSequences()); } catch (e) { setError(extractApiErrorMessage(e)); } finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, []);
   async function save(e: FormEvent) {
@@ -26,11 +28,11 @@ export function NumberingPanel() {
   }
   return <Card className="space-y-4 p-5"><h2 className="text-xl font-semibold">Document numbering</h2>
     <p className="text-sm text-muted">Current values are allocated by the document services. Counters cannot be reset here.</p>
-    {error && <p role="alert">{error}</p>}
-    {rows.length ? rows.map(r => <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3">
+    {error && <div role="alert"><p>{error}</p><Button type="button" variant="secondary" onClick={() => void load()}>Reload sequences</Button></div>}
+    {loading ? <p role="status" className="text-muted">Loading sequences…</p> : error ? null : rows.length ? rows.map(r => <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3">
       <span>{r.document_type} · {r.prefix} · FY {r.financial_year} · Current value: {r.current_value}</span>
       {canEdit && <Button variant="secondary" onClick={() => {setEditing(r.id); setDraft(r);}}>Edit</Button>}
-    </div>) : <p className="text-muted">No sequences loaded.</p>}
+    </div>) : <p className="text-muted">No document sequences configured.</p>}
     {canEdit && <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
       <label>Document type<input disabled={!!editing} required className="block w-full border border-line bg-canvas p-2" value={draft.document_type} onChange={e => setDraft({...draft, document_type: e.target.value})}/></label>
       <label>Financial year<input disabled={!!editing} required className="block w-full border border-line bg-canvas p-2" value={draft.financial_year} onChange={e => setDraft({...draft, financial_year: e.target.value})}/></label>
