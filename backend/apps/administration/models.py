@@ -144,3 +144,4 @@ class SystemConfiguration(DecoupledAuditableModel):
 from .presentation_models import DocumentPresentationVersion  # noqa: E402,F401
 
 from .closure_models import OperationalClosure  # noqa: E402,F401
+from .approval_models import DepartmentalApprovalVersion  # noqa: E402,F401

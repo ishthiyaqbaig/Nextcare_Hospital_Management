@@ -21,6 +21,7 @@ import { NumberingPanel } from "./NumberingPanel";
 import { PermissionCatalogPanel } from "./PermissionCatalogPanel";
 import { RolePolicyPanel } from "./RolePolicyPanel";
 import { AuditExportButton } from "./AuditExportButton";
+import { ApprovalPolicyPanel } from "./ApprovalPolicyPanel";
 import { ClosurePanel } from "./ClosurePanel";
 import { PresentationPanel } from "./PresentationPanel";
 import { HospitalProfilePage } from "./HospitalProfilePage";
@@ -59,6 +60,7 @@ import {
 } from "./api";
 
 type ConfigSection =
+  | "approval-policies"
   | "numbering"
   | "closures"
   | "presentation"
@@ -70,6 +72,7 @@ type ConfigSection =
   ;
 
 const CONFIG_SUBTABS: { key: ConfigSection; label: string; teLabel: string; hiLabel: string; urLabel: string }[] = [
+  { key: "approval-policies", label: "Approval policies", teLabel: "ఆమోద విధానాలు", hiLabel: "अनुमोदन नीतियाँ", urLabel: "منظوری کی پالیسیاں" },
   { key: "numbering", label: "Document numbering", teLabel: "Document numbering", hiLabel: "Document numbering", urLabel: "Document numbering" },
   { key: "closures", label: "Operational closures", teLabel: "Operational closures", hiLabel: "Operational closures", urLabel: "Operational closures" },
   { key: "presentation", label: "Branding & templates", teLabel: "Branding & templates", hiLabel: "Branding & templates", urLabel: "Branding & templates" },
@@ -994,6 +997,8 @@ export function AdministrationWorkspace({
 
           {loading ? (
             <LoadingState message="Loading master configuration..." />
+          ) : configSection === "approval-policies" ? (
+            <ApprovalPolicyPanel language={lang} />
           ) : configSection === "numbering" ? (
             <NumberingPanel />
           ) : configSection === "closures" ? (

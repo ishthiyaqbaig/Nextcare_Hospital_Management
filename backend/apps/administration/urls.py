@@ -1,5 +1,6 @@
 from django.urls import path
 from .closure_views import ClosureView
+from .approval_views import ApprovalPolicyView, ApprovalPolicyTransitionView
 from .presentation_views import PresentationView, PresentationPreviewView, CurrentBrandingView
 
 from .views import (
@@ -19,6 +20,8 @@ from .views import (
 )
 
 urlpatterns = [
+    path("approval-policies/", ApprovalPolicyView.as_view()),
+    path("approval-policies/<uuid:version_id>/<str:action>/", ApprovalPolicyTransitionView.as_view()),
     path("closures/", ClosureView.as_view()),
     path("closures/<uuid:closure_id>/", ClosureView.as_view()),
     path("presentation/", PresentationView.as_view()),

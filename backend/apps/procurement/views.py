@@ -72,6 +72,7 @@ from .services import (
     compare_quotations,
     compare_supplier_invoice,
     create_approval_policy,
+    visible_approval_policies,
     create_goods_receipt,
     create_purchase_order,
     create_purchase_return,
@@ -286,7 +287,7 @@ class ApprovalPolicyListCreateView(APIView):
     def get(self, request):
         _require_hospital_scope(request, "approval_policies", PermissionAction.VIEW)
         return paginate_queryset(
-            ProcurementApprovalPolicy.objects.all(), request, ProcurementApprovalPolicySerializer
+            visible_approval_policies(request), request, ProcurementApprovalPolicySerializer
         )
 
     @extend_schema(
@@ -334,7 +335,7 @@ class ApprovalPolicyDetailView(APIView):
     )
     def get(self, request, policy_id):
         _require_hospital_scope(request, "approval_policies", PermissionAction.VIEW)
-        policy = get_object_or_404(ProcurementApprovalPolicy, id=policy_id)
+        policy = get_object_or_404(visible_approval_policies(request), id=policy_id)
         return api_success(ProcurementApprovalPolicySerializer(policy).data, request=request)
 
     @extend_schema(
@@ -346,7 +347,11 @@ class ApprovalPolicyDetailView(APIView):
     )
     def patch(self, request, policy_id):
         _require_hospital_scope(request, "approval_policies", PermissionAction.CONFIGURE)
-        policy = get_object_or_404(ProcurementApprovalPolicy, id=policy_id)
+        policy = get_object_or_404(visible_approval_policies(request), id=policy_id)
+        from apps.procurement.services import is_adm_managed_policy
+        if is_adm_managed_policy(policy):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Managed policies must be changed through Administration.")
         serializer = ProcurementApprovalPolicyUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         for field, value in serializer.validated_data.items():
@@ -366,7 +371,11 @@ class ApprovalPolicyDetailView(APIView):
     )
     def delete(self, request, policy_id):
         _require_hospital_scope(request, "approval_policies", PermissionAction.CONFIGURE)
-        policy = get_object_or_404(ProcurementApprovalPolicy, id=policy_id)
+        policy = get_object_or_404(visible_approval_policies(request), id=policy_id)
+        from apps.procurement.services import is_adm_managed_policy
+        if is_adm_managed_policy(policy):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Managed policies must be changed through Administration.")
         policy.is_active = False
         policy.is_approved = False
         policy.approved_by = None
@@ -392,7 +401,11 @@ class ApprovalPolicyApproveView(APIView):
     )
     def post(self, request, policy_id):
         _require_hospital_scope(request, "approval_policies", PermissionAction.APPROVE)
-        policy = get_object_or_404(ProcurementApprovalPolicy, id=policy_id)
+        policy = get_object_or_404(visible_approval_policies(request), id=policy_id)
+        from apps.procurement.services import is_adm_managed_policy
+        if is_adm_managed_policy(policy):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Activate managed policies through Administration.")
         serializer = ApprovalDecisionSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)
         code, data = _execute_optional_idempotent(
@@ -431,7 +444,7 @@ class ApprovalPolicyRequestApprovalView(APIView):
     )
     def post(self, request, policy_id):
         _require_hospital_scope(request, "approval_policies", PermissionAction.CONFIGURE)
-        policy = get_object_or_404(ProcurementApprovalPolicy, id=policy_id)
+        policy = get_object_or_404(visible_approval_policies(request), id=policy_id)
         if policy.is_approved:
             return api_error(code="POLICY_ALREADY_APPROVED", message="This policy is already approved.", status_code=409, request=request)
         created = try_notify_scoped_recipients(
