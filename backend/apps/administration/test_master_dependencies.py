@@ -32,3 +32,25 @@ def test_linked_specialization_cannot_be_deactivated(iam_fixture):
         update_specialization(request=request, specialization_id=spec.id, validated_data={"is_active": False})
     link.delete()
     assert not update_specialization(request=request, specialization_id=spec.id, validated_data={"is_active": False}).is_active
+
+
+@pytest.mark.db
+def test_booking_rechecks_department_and_closures(iam_fixture):
+    from django.utils import timezone
+    from apps.administration.closure_models import OperationalClosure
+    from apps.appointments.services import _assert_department_open_for_date
+    from apps.common.exceptions import NextCareApiError
+
+    dept = Department.objects.create(hospital=iam_fixture["dept_opd"].hospital, code="SYNTH-BOOK", name="Synthetic booking")
+    stale = Department.objects.get(id=dept.id)
+    day = timezone.localdate()
+    _assert_department_open_for_date(department=stale, ist_date=day)
+    OperationalClosure.objects.create(hospital=dept.hospital, department=dept, date=day,
+        reason="Synthetic closure", updated_by=iam_fixture["admin_user"])
+    with pytest.raises(NextCareApiError) as error:
+        _assert_department_open_for_date(department=stale, ist_date=day)
+    assert error.value.code == "DEPARTMENT_CLOSED"
+    Department.objects.filter(id=dept.id).update(is_active=False)
+    with pytest.raises(NextCareApiError) as error:
+        _assert_department_open_for_date(department=stale, ist_date=day)
+    assert error.value.code == "VALIDATION_ERROR"
