@@ -1664,3 +1664,14 @@ def test_inv_idempotency_rollback_concurrency_and_seed_demo(settings, monkeypatc
     )
     assert r03_scopes == {ScopeType.DEPARTMENT}
 
+
+@pytest.mark.django_db
+def test_inv_adjustment_low_stock_preserves_hospital_scope():
+    from apps.administration.models import HospitalProfile
+
+    HospitalProfile.objects.create(
+        hospital_code="INV-OTHER-HOSPITAL",
+        hospital_name="Synthetic second hospital",
+        is_active=True,
+    )
+    test_inv_verification_dual_control_adjustment_valuation_and_reconciliation()

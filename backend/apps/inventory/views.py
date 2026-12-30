@@ -98,6 +98,7 @@ from .services import (
     build_transfer_reconciliation,
     cancel_department_issue_request_op,
     create_category,
+    ISSUE_REQUEST_APPROVED,
     create_department_issue_request_op,
     create_inventory_item,
     create_physical_verification_op,
@@ -757,6 +758,18 @@ class StockReservationReleaseView(APIView):
 
 
 class DepartmentIssueRequestListCreateView(APIView):
+    def get_permission_department_id(self, request):
+        if request.method == "POST":
+            data = request.data
+            return data.get("requesting_department_id") if hasattr(data, "get") else None
+        from apps.iam.services import active_grants_for_user
+
+        session = getattr(request, "auth", None)
+        user = getattr(request, "user", None)
+        if session is None or user is None or not user.is_authenticated:
+            return None
+        grant = active_grants_for_user(user).filter(id=session.active_grant_id).first()
+        return grant.user_role.department_id if grant else None
     permission_classes = [PortalPermission]
     allowed_workspaces = (
         "supply-chain",
@@ -819,7 +832,7 @@ class DepartmentIssueRequestListCreateView(APIView):
             qs = qs.filter(store_id=store_id)
         st = request.query_params.get("status")
         if st:
-            if st not in IssueRequestStatus.values:
+            if st not in (*IssueRequestStatus.values, ISSUE_REQUEST_APPROVED):
                 raise ValidationError({"status": "Unsupported issue request status."})
             qs = qs.filter(status=st)
         return paginate_queryset(qs, request, DepartmentIssueRequestSerializer)

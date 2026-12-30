@@ -817,6 +817,7 @@ def deliver_low_stock_notification(event, event_type):
             resource_id=item.id,
             module_code="FR-INV",
             workspace_slug="supply-chain",
+            hospital_id=store.hospital_id,
             department_id=store.department_id,
             priority=NotificationPriority.HIGH,
             action_path="/supply-chain",
@@ -1357,10 +1358,14 @@ def release_stock_reservation_op(
 # ---------------------------------------------------------------------------
 
 
+# Existing approval endpoint persists this state alongside the model choices.
+ISSUE_REQUEST_APPROVED = "approved"
+
 def create_department_issue_request_op(*, request, data: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     actor = resolve_inventory_actor(
         request,
         required_permissions=[("FR-INV", "issue_request", PermissionAction.CREATE)],
+        department_id=data["requesting_department_id"],
         allowed_workspaces=(
             "supply-chain",
             "doctor",
@@ -1537,7 +1542,7 @@ def approve_department_issue_request_op(
                 message=f"Issue request '{req_obj.request_number}' is in status '{req_obj.status}'.",
                 status_code=409,
             )
-        req_obj.status = IssueRequestStatus.APPROVED
+        req_obj.status = ISSUE_REQUEST_APPROVED
         req_obj.reviewed_by = actor.user
         req_obj.reviewed_at = timezone.now()
         req_obj.save(update_fields=["status", "reviewed_by", "reviewed_at", "updated_at"])
@@ -1613,7 +1618,7 @@ def cancel_department_issue_request_op(
 
     def _work() -> tuple[int, dict[str, Any]]:
         req_obj = DepartmentIssueRequest.objects.select_for_update().get(id=issue_request_id)
-        if req_obj.status not in (IssueRequestStatus.SUBMITTED, IssueRequestStatus.APPROVED):
+        if req_obj.status not in (IssueRequestStatus.SUBMITTED, ISSUE_REQUEST_APPROVED):
             raise NextCareApiError(
                 code="ISSUE_REQUEST_NOT_CANCELLABLE",
                 message=f"Issue request '{req_obj.request_number}' cannot be cancelled in status '{req_obj.status}'.",
@@ -1728,7 +1733,7 @@ def _execute_outbound_issue_or_consumption(
             )
         if req_obj.status not in (
             IssueRequestStatus.SUBMITTED,
-            IssueRequestStatus.APPROVED,
+            ISSUE_REQUEST_APPROVED,
             IssueRequestStatus.PARTIALLY_ISSUED,
         ):
             raise NextCareApiError(
