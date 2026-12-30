@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Palette, FileText, History } from "lucide-react";
 import { apiRequest, apiUrl } from "@/lib/api/client";
 import { useAuth, extractApiErrorMessage } from "@/features/iam/authContextHelpers";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GovernanceCard as Card } from "./GovernanceCard";
 
 type Kind = "branding" | "prescription" | "invoice" | "report";
 type Version = { id: string; kind: Kind; language: string; version: number; enabled: boolean; display_name: string;
@@ -23,9 +24,11 @@ export function PresentationPanel() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState("");
+  const [loading, setLoading] = useState(true);
   async function load() {
+    setLoading(true);
     try { setRows((await apiRequest<Version[]>("/admin/presentation/")).data); }
-    catch (e) { setError(extractApiErrorMessage(e)); }
+    catch (e) { setError(extractApiErrorMessage(e)); } finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, []);
   useEffect(() => {
@@ -34,7 +37,7 @@ export function PresentationPanel() {
   function edit(row?: Version) {
     setDraft(row ? { enabled: row.enabled, display_name: row.display_name, primary_color: row.primary_color,
       accent_color: row.accent_color, contact_line: row.contact_line, header: row.header, footer: row.footer, reason: "" } : empty);
-    setLogo(null); setRemoveLogo(false); setMessage(""); setError("");
+    setLogo(null); setRemoveLogo(false); setMessage(""); setError(""); setPreview("");
   }
   function form() {
     const body = new FormData();
@@ -58,39 +61,63 @@ export function PresentationPanel() {
       setPreview(URL.createObjectURL(await response.blob()));
     } catch (e) { setError(e instanceof Error ? e.message : "Preview failed."); } finally { setBusy(false); }
   }
-  const fields = ["display_name", "primary_color", "accent_color", "contact_line", "header", "footer", "reason"] as const;
   const versions = rows.filter(r => r.kind === kind && r.language === (kind === "branding" ? "en" : language));
-  return <Card className="space-y-4 p-5">
-    <h2 className="text-xl font-semibold">Hospital branding and document templates</h2>
-    <p className="text-sm text-muted">Changes create a new version. Finalized documents retain their earlier presentation.</p>
-    {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label>Document<select className="block w-full border border-line bg-canvas p-2" value={kind}
-        onChange={e => { setKind(e.target.value as Kind); edit(); }}>
-        {["branding","prescription","invoice","report"].map(k => <option key={k} value={k}>{k}</option>)}
-      </select></label>
-      {kind !== "branding" && <label>Language<select className="block w-full border border-line bg-canvas p-2" value={language}
-        onChange={e => { setLanguage(e.target.value); edit(); }}>
-        {[["en","English"],["te","Telugu"],["hi","Hindi"],["ur","Urdu"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}
-      </select></label>}
-    </div>
-    {versions.length ? <div className="space-y-2">{versions.map(r => <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3" key={r.id}>
-      <span>Version {r.version} · {r.enabled ? "Enabled" : "Disabled"} · {r.reason}</span>
-      {canEdit && <Button variant="secondary" onClick={() => edit(r)}>Use as draft</Button>}
-    </div>)}</div> : <p className="text-muted">No versions configured.</p>}
-    {canEdit && <form onSubmit={save} className="space-y-3">
-      {kind !== "branding" && <p className="text-sm text-muted">Approved placeholders are {"{hospital_name}, {document_title}, {document_number}"}.</p>}
-      <div className="grid gap-3 sm:grid-cols-2">{fields.filter(f => kind === "branding" || ["header","footer","reason"].includes(f)).map(f =>
-        <label key={f} className="text-sm">{f.replace(/_/g, " ")}
-          <input className="block w-full rounded-lg border border-line bg-canvas p-2" value={draft[f]} maxLength={f === "reason" ? 500 : 250}
-            required={f === "reason"} onChange={e => setDraft(d => ({ ...d, [f]: e.target.value }))} /></label>)}</div>
-      <label className="flex gap-2"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft(d => ({...d, enabled: e.target.checked}))} /> Enable this version</label>
-      {kind === "branding" && <><label>Logo (PNG or JPEG, up to 1 MB)<input type="file" accept="image/png,image/jpeg"
-        onChange={e => setLogo(e.target.files?.[0] ?? null)} /></label>
-        <label className="flex gap-2"><input type="checkbox" checked={removeLogo} onChange={e => setRemoveLogo(e.target.checked)} /> Remove current logo</label></>}
-      <div className="flex flex-wrap gap-2"><Button disabled={busy}>Publish new version</Button>
-        <Button type="button" variant="secondary" disabled={busy || !draft.reason.trim()} onClick={() => void showPreview()}>Preview PDF</Button></div>
-    </form>}
-    {preview && <iframe title="Document preview" src={preview} className="h-96 w-full rounded-lg border border-line" />}
-  </Card>;
+  const names: Record<Kind, string> = { branding: "Hospital branding", prescription: "Prescription", invoice: "Invoice", report: "Report" };
+  const update = (field: keyof typeof draft, value: string | boolean) => setDraft(d => ({ ...d, [field]: value }));
+  return <div className="admin-policy-panel">
+    <header className="governance-heading">
+      <div className="governance-heading-icon"><Palette size={22} aria-hidden="true"/></div>
+      <div className="governance-heading-copy"><p className="governance-eyebrow">Presentation settings</p>
+        <h2>Hospital branding &amp; templates</h2>
+        <p className="governance-description">Manage hospital identity and document layouts. Publishing creates a new version. Finalized documents keep their original presentation.</p>
+      </div>
+    </header>
+    {error && <div role="alert" className="governance-card"><p>{error}</p><Button variant="secondary" onClick={() => {setError(""); void load();}}>Reload versions</Button></div>}
+    {message && <p role="status" className="text-sm text-muted">{message}</p>}
+    <Card className="admin-policy-section">
+      <div className="account-section-heading"><span className="account-section-icon"><FileText size={19} aria-hidden="true"/></span>
+        <div><h2>Choose a template</h2><p>Select the presentation you want to manage.</p></div></div>
+      <div className="admin-policy-form">
+        <label>Document type<select value={kind} onChange={e => {setKind(e.target.value as Kind); edit();}}>
+          {(Object.keys(names) as Kind[]).map(k => <option key={k} value={k}>{names[k]}</option>)}</select></label>
+        {kind !== "branding" && <label>Document language<select value={language} onChange={e => {setLanguage(e.target.value); edit();}}>
+          { [["en","English"],["te","Telugu"],["hi","Hindi"],["ur","Urdu"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+      </div>
+    </Card>
+    {canEdit && <Card className="admin-policy-section">
+      <div className="account-section-heading"><div><h2>Prepare new version</h2>
+        <p>Enter the desired settings and a reason for the change.</p></div></div>
+      <form onSubmit={save} className="admin-policy-form">
+        {kind === "branding" ? <>
+          <label className="admin-policy-wide">Hospital display name<input maxLength={200} value={draft.display_name} onChange={e => update("display_name", e.target.value)}/></label>
+          {(["primary_color", "accent_color"] as const).map(field => <label key={field}>{field === "primary_color" ? "Primary color" : "Accent color"}
+            <span className="admin-color-field"><input type="color" aria-label={field === "primary_color" ? "Choose primary color" : "Choose accent color"}
+              value={/^#[0-9a-fA-F]{6}$/.test(draft[field]) ? draft[field] : "#000000"} onChange={e => update(field, e.target.value)}/>
+              <input required pattern="#[0-9a-fA-F]{6}" maxLength={7} value={draft[field]} onChange={e => update(field, e.target.value)}/></span>
+          </label>)}
+          <label className="admin-policy-wide">Contact information<input maxLength={250} value={draft.contact_line} onChange={e => update("contact_line", e.target.value)}/></label>
+        </> : <p className="admin-policy-wide text-sm text-muted">Available placeholders {"{hospital_name}, {document_title}, {document_number}"}.</p>}
+        <label className="admin-policy-wide">Document header<input maxLength={250} value={draft.header} onChange={e => update("header", e.target.value)}/></label>
+        <label className="admin-policy-wide">Document footer<input maxLength={250} value={draft.footer} onChange={e => update("footer", e.target.value)}/></label>
+        {kind === "branding" && <div className="admin-policy-wide admin-logo-controls">
+          <label>Hospital logo<input type="file" accept="image/png,image/jpeg" onChange={e => {setLogo(e.target.files?.[0] ?? null); setRemoveLogo(false);}}/></label>
+          <p className="text-xs text-muted">PNG or JPEG, up to 1 MB and 1600 × 1600 pixels. Leave empty to retain the current logo.</p>
+          <label className="admin-closure-active"><input type="checkbox" checked={removeLogo} onChange={e => setRemoveLogo(e.target.checked)}/> Remove current logo</label>
+        </div>}
+        <label className="admin-policy-wide">Reason for change<input required maxLength={500} value={draft.reason} onChange={e => update("reason", e.target.value)}/></label>
+        <label className="admin-closure-active"><input type="checkbox" checked={draft.enabled} onChange={e => update("enabled", e.target.checked)}/> Enable this version</label>
+        <div className="admin-policy-wide flex flex-wrap gap-2"><Button disabled={busy} type="submit">Publish new version</Button>
+          <Button type="button" variant="secondary" disabled={busy || !draft.reason.trim()} onClick={() => void showPreview()}>Preview PDF</Button></div>
+      </form>
+      {preview && <iframe title="Document preview" src={preview} className="h-96 w-full rounded-lg border border-line"/>}
+    </Card>}
+    <Card className="admin-policy-section">
+      <div className="account-section-heading"><span className="account-section-icon"><History size={19} aria-hidden="true"/></span>
+        <div><h2>Version history</h2><p>Review previous versions for the selected template.</p></div></div>
+      {loading ? <p role="status">Loading versions…</p> : !versions.length ? <p className="text-sm text-muted">No versions configured for this template.</p> :
+        versions.map(r => <div className="admin-policy-item" key={r.id}><div><strong>Version {r.version}</strong>
+          <p>{r.enabled ? "Enabled" : "Disabled"} · {r.reason}</p></div>
+          {canEdit && <Button type="button" variant="secondary" onClick={() => edit(r)}>Use as draft</Button>}</div>)}
+    </Card>
+  </div>;
 }

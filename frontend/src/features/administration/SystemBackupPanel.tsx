@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GovernanceCard as Card } from "./GovernanceCard";
 import { apiRequest } from "@/lib/api/client";
 import { useAuth, extractApiErrorMessage } from "@/features/iam/authContextHelpers";
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronUp, Eye, EyeOff, Pencil, UserCheck, UserX } from "lucide-react";
 
 import { DataTable } from "@/components/shared/DataTable";
@@ -6,8 +6,9 @@ import { CurrencyDisplay, FormField, SearchInput } from "@/components/shared/For
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateViews";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { PortalArt } from "@/features/iam/PortalArt";
+import { GovernanceCard as Card } from "./GovernanceCard";
+import { GovernanceHeading, GovernanceSectionHeading } from "./GovernanceCard";
+import { Building2, ArrowRight, Layers3, IndianRupee, ShieldCheck, ScrollText, UsersRound, UserRoundPlus, KeyRound, ContactRound } from "lucide-react";
 import type { V4PortalMeta } from "@/features/iam/portals";
 import {
   getCoreText,
@@ -26,6 +27,7 @@ import { ClosurePanel } from "./ClosurePanel";
 import { PresentationPanel } from "./PresentationPanel";
 import { HospitalProfilePage } from "./HospitalProfilePage";
 import { usePreferences } from "@/app/usePreferences";
+import { useAuth } from "@/features/iam/authContextHelpers";
 
 import {
   createDepartment,
@@ -36,6 +38,8 @@ import {
   listAuditEventsPage,
   listDepartments,
   listIamRoles,
+  listRoleDashboardAssignments,
+  type RoleDashboardAssignment,
   listIamUsers,
   listIamWorkspaces,
   provisionIamUser,
@@ -251,6 +255,10 @@ export function AdministrationWorkspace({
   const [specializations, setSpecializations] = useState<AdminSpecialization[]>([]);
   const [services, setServices] = useState<AdminServiceCatalogItem[]>([]);
   const [tariffs, setTariffs] = useState<AdminTariff[]>([]);
+  const { user: actor, activeWorkspace } = useAuth();
+  const canInspectAssignments = activeWorkspace?.role_code === "R-01" && !!actor?.effective_permissions?.some(
+    p => p.module_code === "FR-IAM" && p.resource_code === "users" && p.action === "administer_access");
+  const [roleDashboards, setRoleDashboards] = useState<RoleDashboardAssignment[] | null>(null);
   const [roles, setRoles] = useState<IamRoleCatalogItem[]>([]);
   const [iamUsers, setIamUsers] = useState<IamUserSummary[]>([]);
   const [workspaces, setWorkspaces] = useState<IamWorkspaceCatalogItem[]>([]);
@@ -321,6 +329,16 @@ export function AdministrationWorkspace({
   const [editingTariffId] = useState<string | null>(null);
   const [editTariffPrice, setEditTariffPrice] = useState("");
 
+  useEffect(() => {
+    let cancelled = false;
+    setRoleDashboards(null);
+    if (activeTab === "Accounts" && canInspectAssignments) {
+      void listRoleDashboardAssignments().then(rows => { if (!cancelled) setRoleDashboards(rows); })
+        .catch(() => { if (!cancelled) setRoleDashboards(null); });
+    }
+    return () => { cancelled = true; };
+  }, [activeTab, canInspectAssignments, activeWorkspace?.grant_id]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -337,14 +355,7 @@ export function AdministrationWorkspace({
       setSpecializations(specs);
       setServices(svcs);
       setTariffs(tfs);
-      const bloodBankRole: IamRoleCatalogItem = {
-        id: "demo-role-blood-bank-officer",
-        code: "R-17",
-        name: "Blood Bank Officer",
-        description: "Blood request review, traceability, and verified issue coordination",
-        is_active: true,
-      };
-      setRoles(roleList.some((role) => role.code === bloodBankRole.code) ? roleList : [...roleList, bloodBankRole]);
+      setRoles(roleList);
       setWorkspaces(workspaceList);
       setNewAccountRoleId((current) => current || roleList[0]?.id || "");
       setNewAccountWorkspaceIds((current) =>
@@ -618,7 +629,7 @@ export function AdministrationWorkspace({
     (_, index) => auditFirstVisiblePage + index,
   );
   return (
-    <div className="space-y-5">
+    <div className="governance-workspace space-y-5">
       {error && <ErrorState message={error} onRetry={() => void loadAll()} />}
       {statusNotice && (
         <Card role="status" className="border-emerald-300 bg-emerald-50 text-emerald-950 text-sm">
@@ -628,23 +639,9 @@ export function AdministrationWorkspace({
 
       {activeTab === "Overview" && (
         <>
-          <section
-            className="v4-hero flex items-center justify-between gap-6 overflow-hidden rounded-3xl p-7 text-white"
-            style={{ "--nc-accent": portal.accent } as CSSProperties}
-          >
-            <div>
-              <small className="text-xs font-semibold uppercase tracking-wider text-[#b7f2ee]">
-                {getCoreText(lang, "heroEyebrow")}
-              </small>
-              <h2 className="mt-2 text-2xl md:text-3xl font-bold">
-                {getPortalDisplayName(portal.slug, portal.name, lang)}
-              </h2>
-              <p className="mt-2 text-sm text-[#e1f6f6]">
-                {getPortalDisplayTagline(portal.slug, portal.tagline, lang)}
-              </p>
-            </div>
-            <PortalArt portal={portal} />
-          </section>
+          <GovernanceHeading icon={Building2} eyebrow={getCoreText(lang, "heroEyebrow")}
+            title={getPortalDisplayName(portal.slug, portal.name, lang)}
+            description={getPortalDisplayTagline(portal.slug, portal.tagline, lang)} />
 
           {loading ? (
             <LoadingState message="Loading administration master registers..." />
@@ -656,11 +653,14 @@ export function AdministrationWorkspace({
                 { label: t.tariffs, value: tariffs.filter((item) => item.is_active).length, tab: "Configuration", section: "tariffs" as ConfigSection },
                 { label: t.roles, value: roles.length, tab: "Accounts" },
                 { label: t.auditTotal, value: auditCount !== null ? auditCount : "—", tab: "Audit" },
-              ].map((metric) => (
-                <button key={metric.label} type="button" onClick={() => { if (metric.section) setConfigSection(metric.section); onNavigateTab?.(metric.tab); }} className="rounded-xl border border-line bg-surface p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                  <p className="text-xs uppercase tracking-wide text-muted">{metric.label}</p>
-                  <p className="mt-1 text-2xl font-bold text-ink">{metric.value}</p>
-                  <span className="mt-2 block text-xs text-primary">{t.viewDetails} →</span>
+              ].map((metric, index) => (
+                <button key={metric.label} type="button" onClick={() => { if (metric.section) setConfigSection(metric.section); onNavigateTab?.(metric.tab); }} className="governance-metric">
+                  <div className="governance-metric-top">
+                    <p className="governance-metric-label">{metric.label}</p>
+                    {(() => { const Icon = [Building2, Layers3, IndianRupee, ShieldCheck, ScrollText][index]; return <Icon size={17} aria-hidden="true" />; })()}
+                  </div>
+                  <strong>{metric.value}</strong>
+                  <span className="governance-metric-link">{t.viewDetails} <ArrowRight size={13} aria-hidden="true" /></span>
                 </button>
               ))}
             </div>
@@ -670,47 +670,65 @@ export function AdministrationWorkspace({
       )}
 
       {activeTab === "Accounts" && (
-        <div className="space-y-5">
+        <div className="account-workspace space-y-4">
+          <GovernanceHeading icon={UsersRound} eyebrow="Identity & access" title="Accounts & access"
+            description="Manage staff identities, workspace access and role permissions." />
           {loading ? (
             <LoadingState message="Loading IAM role and permission catalog..." />
           ) : (
             <>
-              <RolePolicyPanel roles={roles} />
-              <Card className="space-y-4">
-                <div>
-                  <h2 className="text-lg font-semibold">Create staff account</h2>
-                  <p className="text-xs text-muted">Create the account, assign a role and select every dashboard it may use. Enter a unique initial password and share it securely. Ask the account holder to change it after signing in. Passwords are never displayed or stored in the dashboard.</p>
-                </div>
-                <form onSubmit={(event) => void handleProvisionAccount(event)} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  <FormField id="account-username" label="Username" required><input id="account-username" value={newAccountUsername} onChange={(event) => setNewAccountUsername(event.target.value)} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" /></FormField>
+              <Card className="account-panel-card space-y-4">
+                <GovernanceSectionHeading icon={UserRoundPlus} title="Create staff account"
+                  description="Add a staff identity and assign its authorized access." />
+                <form id="create-staff-account-form" onSubmit={(event) => void handleProvisionAccount(event)} className="account-create-form">
+                  <fieldset className="account-form-section">
+                    <legend>Identity details</legend>
+                    <div className="account-fields">
+                  <FormField id="account-username" label="Username" required><input id="account-username" autoComplete="off" value={newAccountUsername} onChange={(event) => setNewAccountUsername(event.target.value)} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" /></FormField>
                   <FormField id="account-first-name" label="First name" required><input id="account-first-name" value={newAccountFirstName} onChange={(event) => setNewAccountFirstName(event.target.value)} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" /></FormField>
                   <FormField id="account-last-name" label="Last name"><input id="account-last-name" value={newAccountLastName} onChange={(event) => setNewAccountLastName(event.target.value)} className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" /></FormField>
                   <FormField id="account-email" label="Email"><input id="account-email" type="email" value={newAccountEmail} onChange={(event) => setNewAccountEmail(event.target.value)} className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" /></FormField>
                   <FormField id="account-phone" label="Phone"><input id="account-phone" value={newAccountPhone} onChange={(event) => setNewAccountPhone(event.target.value)} className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm" /></FormField>
                   <FormField id="account-password" label="Initial password" required>
                     <div className="relative">
-                      <input id="account-password" type={showNewAccountPassword ? "text" : "password"} value={newAccountPassword} onChange={(event) => setNewAccountPassword(event.target.value)} minLength={12} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 pr-10 text-sm" />
+                      <input id="account-password" autoComplete="new-password" type={showNewAccountPassword ? "text" : "password"} value={newAccountPassword} onChange={(event) => setNewAccountPassword(event.target.value)} minLength={12} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 pr-10 text-sm" />
                       <button type="button" onClick={() => setShowNewAccountPassword((shown) => !shown)} aria-label={showNewAccountPassword ? "Hide initial password" : "Show initial password"} className="absolute inset-y-0 right-0 flex items-center px-3 text-muted hover:text-ink">
                         {showNewAccountPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                       </button>
                     </div>
                   </FormField>
-                  <FormField id="account-role" label="Role" required><select id="account-role" value={newAccountRoleId} onChange={(event) => setNewAccountRoleId(event.target.value)} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm">{roles.filter((role) => role.is_active).map((role) => <option key={role.id} value={role.id}>{role.code} — {role.name}</option>)}</select></FormField>
-                  <FormField id="account-workspace" label="Authorised dashboards" required><MultiSelectDropdown id="account-workspace" items={workspaces.map((workspace) => ({ id: workspace.id, label: workspace.name }))} value={newAccountWorkspaceIds} onChange={setNewAccountWorkspaceIds} placeholder="Choose authorised dashboards" /><p className="mt-1 text-xs text-muted">Choose one or more dashboards for this account.</p></FormField>
-                  <FormField id="account-department" label="Departments"><MultiSelectDropdown id="account-department" items={departments.filter((department) => department.is_active).map((department) => ({ id: department.id, label: `${department.code} — ${department.name}` }))} value={newAccountDepartmentIds} onChange={setNewAccountDepartmentIds} placeholder="Hospital-wide (no department selected)" /><p className="mt-1 text-xs text-muted">Optional. Multiple department assignments are created with the selected role and dashboards.</p></FormField>
-                  <div className="md:col-span-2 xl:col-span-3"><Button type="submit" className="w-full" disabled={provisioningAccount || newAccountWorkspaceIds.length === 0}>{provisioningAccount ? "Creating account…" : "Create account and grant access"}</Button></div>
+                    </div>
+                  </fieldset>
                 </form>
+                <fieldset className="account-form-section">
+                    <legend>Access scope</legend>
+                    <div className="account-fields">
+                  <FormField id="account-role" label="Role" required><select form="create-staff-account-form" id="account-role" value={newAccountRoleId} onChange={(event) => { setNewAccountRoleId(event.target.value); setNewAccountWorkspaceIds([]); }} required className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm">{roles.filter((role) => role.is_active).map((role) => <option key={role.id} value={role.id}>{role.code} — {role.name}</option>)}</select></FormField>
+                  <FormField id="account-workspace" label="Authorised dashboards" required><MultiSelectDropdown id="account-workspace" items={workspaces.map((workspace) => ({ id: workspace.id, label: workspace.name }))} value={newAccountWorkspaceIds} onChange={setNewAccountWorkspaceIds} placeholder="Choose authorised dashboards" /><p className="mt-1 text-xs text-muted">Choose one or more dashboards for this account.</p>
+                    {roleDashboards?.find(row => row.role_id === newAccountRoleId)?.dashboards.length ? <>
+                      <p className="account-associated-note">{roleDashboards.find(row => row.role_id === newAccountRoleId)?.dashboards.length} dashboards currently associated with this role.</p>
+                      <button type="button" className="account-associated-action" onClick={() => {
+                        const ids = roleDashboards?.find(row => row.role_id === newAccountRoleId)?.dashboards.map(d => d.id) ?? [];
+                        setNewAccountWorkspaceIds(workspaceListIds => [...new Set([...workspaceListIds, ...ids.filter(id => workspaces.some(w => w.id === id))])]);
+                      }}>Select associated dashboards</button>
+                    </> : null}</FormField>
+                  <FormField id="account-department" label="Departments"><MultiSelectDropdown id="account-department" items={departments.filter((department) => department.is_active).map((department) => ({ id: department.id, label: `${department.code} — ${department.name}` }))} value={newAccountDepartmentIds} onChange={setNewAccountDepartmentIds} placeholder="Hospital-wide (no department selected)" /><p className="mt-1 text-xs text-muted">Optional. Multiple department assignments are created with the selected role and dashboards.</p></FormField>
+                    </div>
+                    <RolePolicyPanel roles={roles} roleId={newAccountRoleId} embedded />
+                </fieldset>
+                <div className="account-form-footer"><p>Share the initial password securely and ask the account holder to change it after signing in.</p><Button type="submit" form="create-staff-account-form" disabled={provisioningAccount || newAccountWorkspaceIds.length === 0}>{provisioningAccount ? "Creating account…" : "Create account and grant access"}</Button></div>
               </Card>
 
-              <Card className="space-y-4">
+              <Card className="account-panel-card space-y-4">
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_260px_auto] lg:items-end">
-                  <div>
-                    <button type="button" onClick={() => setRolesExpanded((expanded) => !expanded)} aria-expanded={rolesExpanded} className="inline-flex items-center gap-2 rounded-lg text-left text-lg font-semibold text-ink hover:text-primary">
+                  <div className="account-list-heading">
+                    <span className="account-section-icon"><KeyRound size={19} aria-hidden="true" /></span>
+                    <div><button type="button" onClick={() => setRolesExpanded((expanded) => !expanded)} aria-expanded={rolesExpanded} className="inline-flex items-center gap-2 rounded-lg text-left text-lg font-semibold text-ink hover:text-primary">
                       {rolesExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}{t.roleAccess}
                     </button>
                     <p className="text-xs text-muted">
                       {t.roleAccessDesc} <span className="font-medium text-primary">{rolesExpanded ? "Hide catalogue" : "View catalogue"}</span>
-                    </p>
+                    </p></div>
                   </div>
                   {rolesExpanded && <div>
                     <SearchInput
@@ -727,8 +745,10 @@ export function AdministrationWorkspace({
                 ) : (
                   <DataTable
                     columns={[
-                      { key: "code", header: "Code", render: (r) => <code>{r.code}</code> },
+                      { key: "code", header: "Role code", render: (r) => <code>{r.code}</code> },
                       { key: "name", header: "Role Name", render: (r) => r.name },
+                      { key: "dashboards", header: "Assigned dashboards", render: (r) => roleDashboards === null ? "Unavailable" :
+                        roleDashboards.find(row => row.role_id === r.id)?.dashboards.map(d => d.name).join(", ") || "No active grants" },
                       { key: "desc", header: "Description", render: (r) => r.description },
                       {
                         key: "status",
@@ -747,14 +767,16 @@ export function AdministrationWorkspace({
                 ))}
               </Card>
 
-              <Card className="space-y-4">
+              <Card className="account-panel-card space-y-4">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <button type="button" onClick={() => setAccountsExpanded((expanded) => !expanded)} aria-expanded={accountsExpanded} className="inline-flex items-center gap-2 rounded-lg text-left text-base font-semibold text-ink hover:text-primary">
+                    <div className="account-list-heading">
+                      <span className="account-section-icon"><ContactRound size={19} aria-hidden="true" /></span>
+                      <div><button type="button" onClick={() => setAccountsExpanded((expanded) => !expanded)} aria-expanded={accountsExpanded} className="inline-flex items-center gap-2 rounded-lg text-left text-base font-semibold text-ink hover:text-primary">
                         {accountsExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}{t.accountActivity}
                       </button>
                       <p className="text-xs text-muted">{t.accountActivityDesc} Live IAM records, including account creation and last successful login.</p>
+                      </div>
                     </div>
                     {accountsExpanded && <div className="flex flex-wrap items-center gap-2">
                       <label className="text-xs font-medium text-muted" htmlFor="account-login-window">Login window</label>
@@ -814,11 +836,15 @@ export function AdministrationWorkspace({
       )}
 
       {activeTab === "Audit" && (
-        <Card className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-ink">{t.auditTitle}</h2>
-              <p className="text-xs text-muted">{t.auditSubtitle}</p>
+        <Card className="admin-audit-panel">
+          <div className="admin-audit-header">
+            <div className="admin-audit-heading">
+              <span className="account-section-icon" aria-hidden="true"><ScrollText size={21} /></span>
+              <div>
+                <p className="governance-eyebrow">Security &amp; compliance</p>
+                <h2>{t.auditTitle}</h2>
+                <p className="admin-audit-subtitle">{t.auditSubtitle}</p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <AuditExportButton preset={auditPreset} search={auditSearch} module={auditModuleFilter} outcome={auditOutcomeFilter} actor={auditActor} from={auditFrom} to={auditTo} />
@@ -829,6 +855,8 @@ export function AdministrationWorkspace({
             </div>
           </div>
 
+          <section className="admin-audit-filters" aria-label="Audit filters">
+          <div className="admin-audit-section-title"><h3>Filter audit events</h3><p>Search by activity, actor or date range.</p></div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <SearchInput
               id="audit-search"
@@ -878,7 +906,7 @@ export function AdministrationWorkspace({
             <label>Through<input type="date" className="block w-full rounded-lg border border-line bg-canvas p-2" value={auditTo}
               onChange={e => { setAuditTo(e.target.value); setAuditPage(1); }} /></label>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="admin-audit-presets" aria-label="Quick audit filters">
             {[["All events", ""], ["Login", "login"], ["Clinical record views", "clinical"],
               ["Financial", "financial"], ["Permission changes", "permissions"],
               ["Exports", "exports"], ["Document access", "documents"], ["System failures", "system_failures"]].map(([label, preset]) =>
@@ -888,6 +916,12 @@ export function AdministrationWorkspace({
               }}>{label}</Button>)}
           </div>
 
+          </section>
+          <section className="admin-audit-results" aria-label="Audit event results">
+          <div className="admin-audit-results-heading">
+            <h3>Recorded events</h3>
+            {auditCount !== null && <span className="admin-audit-count">{auditCount.toLocaleString()} events</span>}
+          </div>
           {auditError && <ErrorState message={auditError} onRetry={() => void loadAudit()} />}
 
           {auditLoading ? (
@@ -966,19 +1000,20 @@ export function AdministrationWorkspace({
               </div>
             </>
           )}
+          </section>
         </Card>
       )}
 
       {activeTab === "Configuration" && (
         <div className="space-y-5">
-          <section className="rounded-xl border border-line bg-surface p-5 shadow-sm">
+          <section className="governance-card">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
               <div>
                 <p className="text-base font-semibold text-ink">{t.hospitalSetup}</p>
                 <p className="mt-1 text-sm text-muted">{t.hospitalSetupDesc}</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="Hospital setup sections">
+            <div className="admin-config-nav" role="tablist" aria-label="Hospital setup sections">
               {CONFIG_SUBTABS.map((sub) => (
                 <Button
                   key={sub.key}
@@ -986,7 +1021,7 @@ export function AdministrationWorkspace({
                   role="tab"
                   aria-selected={configSection === sub.key}
                   variant={configSection === sub.key ? "default" : "secondary"}
-                  className="w-full py-3"
+                  className="governance-tab"
                   onClick={() => setConfigSection(sub.key)}
                 >
                   {sub.key && (lang === "te" ? sub.teLabel : lang === "hi" ? sub.hiLabel : lang === "ur" ? sub.urLabel : sub.label)}

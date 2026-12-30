@@ -43,7 +43,7 @@ function RoutedApplication() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
-      {!isPublicRoute && !isWorkspaceRoute && !isLoginRoute && <Topbar
+      {!isPublicRoute && !isWorkspaceRoute && !isLoginRoute && location.pathname !== "/account/security" && <Topbar
         language={language}
         onToggleLanguage={toggleLanguage}
         dark={preference === "dark"}

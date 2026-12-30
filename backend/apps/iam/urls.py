@@ -1,7 +1,7 @@
 from django.urls import path
 
 from .password_change import PasswordChangeView
-from .role_policy import RolePolicyView
+from .role_policy import RolePolicyView, RoleDashboardCatalogView
 from .contact_views import RecoveryContactView, RecoveryContactVerifyView
 from .mfa_views import MfaLoginView, MfaDeviceView, MfaVerifyEnrollmentView, MfaRecoveryCodesView
 
@@ -22,6 +22,7 @@ from .views import (
 
 urlpatterns = [
     path("password/change/", PasswordChangeView.as_view(), name="auth-password-change"),
+    path("role-dashboards/", RoleDashboardCatalogView.as_view(), name="iam-role-dashboards"),
     path("role-policy/", RolePolicyView.as_view(), name="iam-role-policy"),
     path("recovery/contact/", RecoveryContactView.as_view(), name="recovery-contact"),
     path("recovery/contact/verify/", RecoveryContactVerifyView.as_view(), name="recovery-contact-verify"),

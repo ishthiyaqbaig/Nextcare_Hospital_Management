@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { MessagesSquare, SlidersHorizontal } from "lucide-react";
+import "./communications.css";
 
 import { apiRequestLive } from "@/lib/api/client";
 import {
@@ -31,7 +33,8 @@ type Page =
   | "Providers"
   | "Reports"
   | "Staff history"
-  | "Reminders";
+  | "Reminders"
+  | "Configuration";
 
 const pages: Page[] = [
   "Overview",
@@ -46,6 +49,7 @@ const pages: Page[] = [
 ];
 
 const paths: Record<Page, string> = {
+  Configuration: "",
   Overview: "overview/",
   Inbox: "",
   Templates: "templates/",
@@ -91,10 +95,12 @@ async function apiRequest<T>(path: string, method = "GET", body?: unknown) {
 export function CommunicationWorkspace({
   mode = "administration",
   allowedPages = pages,
+  initialPage,
   permissions,
 }: {
   mode?: "administration" | "staff" | "system";
   allowedPages?: Page[];
+  initialPage?: Page;
   permissions?: readonly {
     module_code: string;
     resource_code: string;
@@ -126,7 +132,7 @@ export function CommunicationWorkspace({
         : path;
     return apiRequest<T>(scoped, method, body);
   };
-  const [tab, setTab] = useState<Page>(availablePages[0] || "Overview");
+  const [tab, setTab] = useState<Page>(initialPage && availablePages.includes(initialPage) ? initialPage : availablePages[0] || "Overview");
 
   const [rows, setRows] = useState<Row[]>([]);
 
@@ -156,6 +162,7 @@ export function CommunicationWorkspace({
   const [revision, refresh] = useState(0);
 
   const [editing, edit] = useState(false);
+  const [templateEditing, setTemplateEditing] = useState(false);
 
   const [form, setForm] = useState<Row>({});
 
@@ -203,6 +210,10 @@ export function CommunicationWorkspace({
       });
 
     if (tab === "Scheduled") q.set("status", "scheduled");
+    if (tab === "Configuration") {
+      setLoading(false);
+      return;
+    }
     const path = paths[tab] + (q.size ? "?" + q.toString() : "");
 
     request<unknown>(path)
@@ -262,6 +273,7 @@ export function CommunicationWorkspace({
   }
 
   function openTemplate(row?: Row) {
+    setTemplateEditing(Boolean(row));
     setForm(
       row
         ? { ...row }
@@ -280,15 +292,17 @@ export function CommunicationWorkspace({
     setPreview("");
   }
 
-  const field = (key: string, value: unknown) =>
+  const field = (key: string, value: unknown) => {
     setForm((f) => ({ ...f, [key]: value }));
+    if (tab === "Templates") setPreview("");
+  };
 
-  const select = (key: string, values: string[][]) => (
+  const select = (key: string, values: string[][], disabled = false) => (
     <select
       className={input}
       value={text(form[key]) === "—" ? "" : text(form[key])}
       onChange={(e) => field(key, e.target.value)}
-      required
+      required disabled={disabled}
     >
       <option value="">Select</option>
       {values.map(([v, l]) => (
@@ -300,7 +314,7 @@ export function CommunicationWorkspace({
   );
 
   const formField = (label: string, control: ReactNode) => (
-    <label className="space-y-1 text-sm font-medium text-ink">
+    <label className="com-form-field">
       <span>{label}</span>
       {control}
     </label>
@@ -409,44 +423,18 @@ export function CommunicationWorkspace({
   }
 
   return (
-    <main className="space-y-5">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-widest text-teal">
-          Communications
-        </p>
-
-        <h1 className="mt-1 text-2xl font-bold text-ink">
-          {mode === "staff"
-            ? "Staff communications"
-            : mode === "system"
-              ? "Communication configuration"
-              : "Communications"}
-        </h1>
-
-        <p className="text-sm text-muted">
-          {mode === "staff"
-            ? "Manage staff announcements and scheduled reminders."
-            : "Manage notifications, templates and delivery monitoring."}
-        </p>
+    <main className="com-workspace">
+      <header className="com-heading">
+        <span className="com-heading-icon"><MessagesSquare size={22} aria-hidden="true"/></span>
+        <div><p className="com-eyebrow">Communication management</p>
+          <h2>{mode === "staff" ? "Staff communications" : mode === "system" ? "Communication configuration" : "Communications"}</h2>
+          <p className="com-description">{mode === "staff" ? "Manage staff announcements and scheduled reminders." :
+            "Monitor delivery performance and manage communication settings."}</p>
+        </div>
       </header>
-
-      <nav className="flex flex-wrap gap-2" aria-label="Communication sections">
-        {availablePages.length > 1 &&
-          availablePages.map((t) => (
-            <button
-              key={t}
-              onClick={() => changeTab(t)}
-
-              aria-current={tab === t ? "page" : undefined}
-              className={
-                tab === t
-                  ? button
-                  : "rounded-lg border border-line px-4 py-2 text-sm text-ink"
-              }
-            >
-              {t}
-            </button>
-          ))}
+      <nav className="com-navigation" aria-label="Communication sections">
+        {availablePages.length > 1 && availablePages.map(t => <button key={t} type="button" onClick={() => changeTab(t)}
+          aria-current={tab === t ? "page" : undefined}>{t}</button>)}
       </nav>
 
       {error && (
@@ -461,15 +449,14 @@ export function CommunicationWorkspace({
         </p>
       )}
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
-        <h2 className="text-xl font-semibold text-ink">{tab}</h2>
+      <section className={tab === "Overview" ? "com-overview" : "com-section"}>
+        {tab !== "Overview" && <div className="com-section-heading"><h2>{tab}</h2></div>}
 
         {(tab === "Overview" || tab === "Deliveries" || tab === "Reports") && (
-          <div className="space-y-3 rounded-xl border border-line bg-canvas p-4">
-            <h3 className="text-sm font-semibold text-ink">
-              Reporting filters
-            </h3>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <details className="com-filters" open={tab === "Overview" ? undefined : true} key={tab}>
+            <summary><SlidersHorizontal size={16} aria-hidden="true"/> <span>Reporting filters</span>
+              <small>{Object.values(filter).some(Boolean) ? "Filters active" : "All records"}</small></summary>
+            <div className="com-filter-fields grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {(
                 [
                   "status",
@@ -481,7 +468,7 @@ export function CommunicationWorkspace({
                 ] as const
               ).map((k) =>
                 formField(
-                  k.replace("_", " "),
+                  ({status: "Status", channel: "Channel", event_type: "Event type", from: "From date", through: "Through date", search: "Search"} as const)[k],
                   k === "status" || k === "channel" ? (
                     <select
                       className={input}
@@ -539,7 +526,7 @@ export function CommunicationWorkspace({
             >
               Clear filters
             </button>
-          </div>
+          </details>
         )}
 
         {tab === "Inbox" &&
@@ -592,7 +579,7 @@ export function CommunicationWorkspace({
             {tab === "Reminders" && (
               <CommunicationReminderSettings onError={setError} />
             )}
-            {mode === "system" && (
+            {(mode === "system" || tab === "Configuration") && (
               <CommunicationConfigurationHistory onError={setError} />
             )}
             {tab === "Overview" && (
@@ -891,65 +878,31 @@ export function CommunicationWorkspace({
                 </div>
               </form>
             )}
-            {tab === "Templates" && !editing && (
+            {tab === "Templates" && !editing && can("template", "configure") && (
               <button className={button} onClick={() => openTemplate()}>
                 Create template
               </button>
             )}
 
             {tab === "Templates" && editing && (
-              <form onSubmit={saveTemplate} className="grid gap-3">
-                {formField(
-                  "Template code",
-                  <input
-                    className={input}
-                    required
-                    value={String(form.template_code || "")}
-                    onChange={(e) => field("template_code", e.target.value)}
-                  />,
-                )}
-
-                {formField(
-                  "Event",
-                  select(
-                    "event_type",
-                    (options?.events || []).map((v) => [v, v]),
-                  ),
-                )}
-
-                {formField(
-                  "Language",
-                  select("language", options?.languages || []),
-                )}
-
-                {formField(
-                  "Channel",
-                  select("channel", options?.channels || []),
-                )}
-
-                {formField(
-                  "Subject",
-                  <input
-                    className={input}
-                    required
-                    value={String(form.subject_template || "")}
-                    onChange={(e) => field("subject_template", e.target.value)}
-                  />,
-                )}
-
-                {formField(
-                  "Body",
-                  <textarea
-                    className={input}
-                    required
-                    value={String(form.body_template || "")}
-                    onChange={(e) => field("body_template", e.target.value)}
-                  />,
-                )}
-
-                <p className="text-xs text-muted">
-                  Allowed variables: {options?.variables.join(", ")}
-                </p>
+              <form onSubmit={saveTemplate} className="com-template-form">
+                <div className="com-template-intro"><h3>{templateEditing ? "Edit template" : "Create template"}</h3>
+                  <p>{templateEditing ? "This updates the selected language and channel version. Create a separate template for another variant." :
+                    "Choose the template identity, then enter the message for the selected language."}</p></div>
+                <div className="com-template-fields">
+                  {formField("Template code", <input className={input} required disabled={templateEditing} maxLength={80}
+                    value={String(form.template_code || "")} onChange={e => field("template_code", e.target.value.toUpperCase())}/>)}
+                  {formField("Event", select("event_type", (options?.events || []).map(v => [v, v]), templateEditing))}
+                  {formField("Language", select("language", options?.languages || [], templateEditing))}
+                  {formField("Channel", select("channel", options?.channels || [], templateEditing))}
+                </div>
+                <div className="com-template-message">
+                  {formField("Subject", <input className={input} required maxLength={160}
+                    value={String(form.subject_template || "")} onChange={e => field("subject_template", e.target.value)}/>)}
+                  {formField("Body", <textarea className={input} required maxLength={1000} rows={5}
+                    value={String(form.body_template || "")} onChange={e => field("body_template", e.target.value)}/>)}
+                  <p className="text-xs text-muted">Use approved placeholders only. {options?.variables.map(v => "{" + v + "}").join(" · ")}</p>
+                </div>
 
                 <label>
                   <input
@@ -972,7 +925,7 @@ export function CommunicationWorkspace({
                 )}
 
                 <div className="flex flex-wrap gap-2">
-                  <button className={button}>Save</button>
+                  <button className={button} type="submit">Save template</button>
                   <button type="button" onClick={renderPreview}>
                     Preview
                   </button>
@@ -1112,7 +1065,7 @@ export function CommunicationWorkspace({
 
                   {tab === "Templates" && (
                     <div className="flex gap-3">
-                      <button onClick={() => openTemplate(r)}>Edit</button>
+                      {can("template", "configure") && <button onClick={() => openTemplate(r)}>Edit</button>}
                       <button
                         onClick={() =>
                           showDetail("templates/" + r.id + "/history/")

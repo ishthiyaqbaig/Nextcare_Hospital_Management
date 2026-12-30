@@ -40,6 +40,22 @@ describe("Communication workspace", () => {
       ),
     );
   });
+  it("keeps the selected template variant fixed while editing", async () => {
+    const baseline = api.getMockImplementation()!;
+    api.mockImplementation(async (path: string) => path.includes("templates/?") ? {
+      data: [{ id: "template-1", template_code: "APT_REMINDER", event_type: "apt.confirmed", language: "en",
+        channel: "in_app", subject_template: "Reminder", body_template: "Hello {ref}", is_active: true }],
+      meta: { pagination: { total_pages: 1 } },
+    } : baseline(path));
+    render(<CommunicationWorkspace />);
+    await screen.findByText("Total deliveries");
+    fireEvent.click(screen.getByRole("button", { name: "Templates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Template code")).toBeDisabled();
+    expect(screen.getByLabelText("Language")).toBeDisabled();
+    expect(screen.getByLabelText("Channel")).toBeDisabled();
+    expect(screen.getByLabelText("Body")).toHaveValue("Hello {ref}");
+  });
   it("opens the matching delivery status from priority attention", async () => {
     render(<CommunicationWorkspace />);
     const failed = await screen.findByRole("button", {

@@ -138,8 +138,6 @@ export function WorkspaceView({
     ...(portal?.slug === "administration" && hasPermission("FR-IAM", "users", "administer_access") ? ["Emergency policy"] : []),
     ...(portal?.slug === "administration" && hasPermission("FR-COM", "dispatch", "view") ? ["Communications"] : []),
     ...(portal?.slug === "hrms" && hasPermission("FR-COM", "staff_announcement", "view") ? ["Staff Communications"] : []),
-    ...(portal?.slug === "administration" && hasPermission("FR-SYS", "audit", "view") &&
-      hasPermission("FR-COM", "template", "configure") ? ["Communication configuration"] : []),
   ];
   useEffect(() => {
     if (!loading && authorizedGrantId && activeWorkspace?.grant_id !== authorizedGrantId) {
@@ -207,6 +205,11 @@ export function WorkspaceView({
           : portal.slug === "administration" || portal.slug === "hrms"
             ? (query.get("tab") ?? activeTab)
             : activeTab);
+  if (portal.slug === "administration" && routeTab === "Communication configuration" &&
+      hasPermission("FR-SYS", "audit", "view") && hasPermission("FR-COM", "template", "configure") &&
+      hasPermission("FR-COM", "dispatch", "view")) {
+    return <Navigate to="/portal/administration?tab=Communications&section=Configuration" replace />;
+  }
   const availableTabs = [...portal.tabs, ...additionalTabs];
   const safeActiveTab = availableTabs.includes(routeTab) ? routeTab : "Overview";
 
@@ -281,7 +284,8 @@ export function WorkspaceView({
           ...(hasPermission("FR-COM", "announcement", "view") ? ["Announcements" as const] : []),
           "Deliveries", "Scheduled",
           ...(hasPermission("FR-COM", "report", "view") ? ["Reports" as const] : []),
-        ]} />
+          ...(hasPermission("FR-SYS", "audit", "view") && hasPermission("FR-COM", "template", "configure") ? ["Configuration" as const] : []),
+        ]} initialPage={query.get("section") === "Configuration" ? "Configuration" : undefined} />
       ) : portal.slug === "administration" && safeActiveTab === "Communication configuration" ? (
         <CommunicationWorkspace mode="system" permissions={user.effective_permissions ?? []} />
       ) : portal.slug === "hrms" && safeActiveTab === "Staff Communications" ? (

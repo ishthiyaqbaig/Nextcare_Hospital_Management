@@ -4,7 +4,7 @@ import { ArrowLeft, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GovernanceCard as Card } from "./GovernanceCard";
 import {
   EmptyState,
   ErrorState,

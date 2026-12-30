@@ -1,7 +1,9 @@
+import { GovernanceHeading } from "./GovernanceCard";
+import { Activity } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiRequest } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GovernanceCard as Card } from "./GovernanceCard";
 import { useAuth, extractApiErrorMessage } from "@/features/iam/authContextHelpers";
 import { ProviderControls } from "./ProviderControls";
 import { SystemBackupPanel } from "./SystemBackupPanel";
@@ -45,14 +47,16 @@ export function SystemOperationsPanel() {
       setReason(""); await refresh();
     } catch (e) { setError(extractApiErrorMessage(e)); } finally { setBusy(false); }
   }
-  return <div className="space-y-4">
+  return <div className="governance-workspace space-y-4">
+    <GovernanceHeading icon={Activity} eyebrow="FR-SYS · Operations" title="System operations"
+      description="Review system health, operational configuration and backup status within your authorized scope." />
     <Card className="space-y-4 p-5">
       <div className="flex justify-between"><h2 className="font-semibold">System health</h2>
         <Button variant="secondary" onClick={() => void refresh()}>Refresh</Button></div>
       {error && <p role="alert">{error}</p>}
       {health ? <><p className="text-sm text-muted">Checked {new Date(health.checked_at).toLocaleString()}</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(health.checks).map(([key, value]) =>
-          <div className="rounded-lg border border-line p-3" key={key}><strong>{key.replace(/_/g, " ")}</strong><p>{value.replace(/_/g, " ")}</p></div>)}</div>
+          <div className="governance-health-tile" key={key}><strong>{key.replace(/_/g, " ")}</strong><p>{value.replace(/_/g, " ")}</p></div>)}</div>
       </> : <p className="text-muted">Health checks have not been loaded.</p>}
     </Card>
     <Card className="space-y-4 p-5"><h2 className="font-semibold">System configuration</h2>

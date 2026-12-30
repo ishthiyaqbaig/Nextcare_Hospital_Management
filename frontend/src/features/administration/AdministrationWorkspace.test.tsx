@@ -285,7 +285,8 @@ describe("AdministrationWorkspace (Portal 0)", () => {
     });
     render(<AdministrationWorkspace portal={adminPortal} activeTab="Configuration" />);
     fireEvent.click(screen.getByRole("tab", { name: "Document numbering" }));
-    expect(await screen.findByText(/UHID · NC · FY 2026-27 · Current value: 1004/)).toBeInTheDocument();
+    const row = await screen.findByRole("row", { name: /UHID.*NC.*2026-27.*1,004/ });
+    expect(row).toBeInTheDocument();
   });
 
   it("creates department and resolves both free (0.00) and missing (422) tariffs", async () => {

@@ -300,6 +300,7 @@ class Command(BaseCommand):
             ("FR-ADM", "document_sequences", PermissionAction.VIEW),
             ("FR-ADM", "document_sequences", PermissionAction.CONFIGURE),
             ("FR-IAM", "roles", PermissionAction.VIEW),
+            ("FR-IAM", "roles", PermissionAction.CONFIGURE),
             ("FR-IAM", "permissions", PermissionAction.VIEW),
             ("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS),
             ("FR-PAT", "patient", PermissionAction.CREATE),
@@ -987,6 +988,7 @@ class Command(BaseCommand):
                 ScopeType.HOSPITAL,
             ),
             ("R-01", ("FR-IAM", "roles", PermissionAction.VIEW), ScopeType.HOSPITAL),
+            ("R-01", ("FR-IAM", "roles", PermissionAction.CONFIGURE), ScopeType.HOSPITAL),
             (
                 "R-01",
                 ("FR-IAM", "permissions", PermissionAction.VIEW),

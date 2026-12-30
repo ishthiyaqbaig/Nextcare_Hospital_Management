@@ -20,9 +20,10 @@ describe("Operational closures", () => {
   it("submits an authorized closure to the real API contract", async () => {
     render(<ClosurePanel />);
     await screen.findByText("No closure dates configured.");
+    fireEvent.click(screen.getByRole("button", {name: "Add closure"}));
     fireEvent.change(screen.getByLabelText("Date"), {target: {value: "2027-01-15"}});
     fireEvent.change(screen.getByLabelText("Reason"), {target: {value: "Synthetic closure"}});
-    fireEvent.click(screen.getByRole("button", {name: "Add closure"}));
+    fireEvent.click(screen.getAllByRole("button", {name: "Add closure"})[0]);
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/admin/closures/", {
       method: "POST", body: JSON.stringify({department: null, date: "2027-01-15", reason: "Synthetic closure", active: true}),
     }));

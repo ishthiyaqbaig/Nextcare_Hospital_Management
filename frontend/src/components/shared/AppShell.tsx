@@ -56,13 +56,13 @@ export function AppShell({
   const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
   const [profileOpen, setProfileOpen] = useState(false);
   const [notice, setNotice] = useState("");
-  const [branding, setBranding] = useState<{ display_name: string; logo: string | null; accent_color: string | null } | null>(null);
+  const [branding, setBranding] = useState<{ logo: string | null; accent_color: string | null } | null>(null);
   const userId = user?.id;
   useEffect(() => {
     let cancelled = false;
     setNotice("");
     setBranding(null);
-    if (userId) void apiRequestLive<{display_name: string; logo: string | null; accent_color: string | null}>("/admin/branding/current/")
+    if (userId) void apiRequestLive<{logo: string | null; accent_color: string | null}>("/admin/branding/current/")
       .then(r => { if (!cancelled) setBranding(r.data); }).catch(() => {});
     if (userId) void apiRequestLive<{ notice: string }>("/audit/notice/")
       .then(r => { if (!cancelled) setNotice(r.data.notice); }).catch(() => {});
@@ -98,7 +98,6 @@ export function AppShell({
           <div className="flex items-center gap-3">
             {branding?.logo && <img src={branding.logo} alt="" className="h-10 w-10 object-contain" />}
             <div><p className="text-xs font-semibold uppercase tracking-wider text-muted">
-              {branding?.display_name && <span>{branding.display_name} / </span>}
               {getCoreText(dashboardLanguage, "workspacePrefix")} / {portalDisplayName.toUpperCase()}
             </p>
             <h1 className="text-2xl font-bold text-ink">

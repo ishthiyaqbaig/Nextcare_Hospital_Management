@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api/client";
 import { useAuth, extractApiErrorMessage } from "@/features/iam/authContextHelpers";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GovernanceCard as Card } from "./GovernanceCard";
 type Provider = { channel: string; enabled: boolean; configured: boolean; provider: string };
 export function ProviderControls() {
   const { user } = useAuth();

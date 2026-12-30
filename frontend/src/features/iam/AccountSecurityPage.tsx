@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { ArrowLeft, KeyRound, Mail, ShieldCheck, Smartphone } from "lucide-react";
+import "./accountSecurity.css";
 import { apiRequest } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { useAuth, extractApiErrorMessage } from "./authContextHelpers";
 
 export function AccountSecurityPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, activeWorkspace } = useAuth();
   const [status, setStatus] = useState<{ enabled: boolean; configured: boolean } | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -73,48 +74,63 @@ export function AccountSecurityPage() {
   }
   if (loading) return <p>Loading account security...</p>;
   if (!user) return <Navigate to="/login" replace />;
-  return <main className="mx-auto w-full max-w-2xl space-y-4 p-6">
-    <h1 className="text-2xl font-bold">Account security</h1>
-    {error && <p role="alert" className="text-danger">{error}</p>}
-    <Card className="space-y-4 p-5">
-      <h2 className="font-semibold">Change password</h2>
-      <form className="space-y-3" onSubmit={changePassword}>
-        <label>Current password<input className="block border border-line bg-canvas p-2" type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} /></label>
-        <label>New password<input className="block border border-line bg-canvas p-2" type="password" autoComplete="new-password" required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
-        <p className="text-sm text-muted">Changing your password signs out all sessions.</p>
-        <Button disabled={busy}>Change password</Button>
-      </form>
-    </Card>
-    <Card className="space-y-4 p-5">
-      <h2 className="font-semibold">Authenticator</h2>
-      {status && !status.configured && <p>Authenticator encryption has not been configured.</p>}
-      {status?.enabled ? <p>Multifactor authentication is enabled.</p> : device ?
-        <form className="space-y-3" onSubmit={verify}>
-          <p>Add this secret to your authenticator. Keep it private.</p>
-          <code className="block break-all">{device.secret}</code>
-          <label>Authenticator code<input className="block border p-2" value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" required /></label>
-          <Button disabled={busy}>Verify enrollment</Button>
-        </form> :
-        <form className="space-y-3" onSubmit={enroll}>
-          <label>Current password<input className="block border p-2" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required /></label>
-          <Button disabled={busy || !status?.configured}>Set up authenticator</Button>
+  const workspacePath = activeWorkspace ? "/portal/" + encodeURIComponent(activeWorkspace.slug) : "/login";
+  return <main className="account-security">
+    <Link to={workspacePath} className="security-back"><ArrowLeft size={16} aria-hidden="true" />
+      {activeWorkspace ? "Back to " + activeWorkspace.name : "Back to sign in"}</Link>
+    <header className="security-header">
+      <span className="security-header-icon"><ShieldCheck size={26} strokeWidth={1.7} aria-hidden="true" /></span>
+      <div><p className="security-eyebrow">Identity &amp; access</p><h1>Account security</h1>
+        <p className="security-intro">Manage your password, authenticator and recovery channels.</p></div>
+    </header>
+    {error && <p role="alert" className="security-alert">{error}</p>}
+    <div className="security-grid">
+      <section className="security-card" aria-labelledby="security-password-title">
+        <div className="security-card-heading"><span className="security-icon"><KeyRound size={19} aria-hidden="true" /></span>
+          <div><h2 id="security-password-title">Change password</h2><p>Update the password used to sign in.</p></div></div>
+        <form onSubmit={changePassword}>
+          <label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} /></label>
+          <label>New password<input type="password" autoComplete="new-password" required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
+          <p className="security-note">Changing your password signs out all sessions.</p>
+          <Button disabled={busy}>Change password</Button>
+        </form>
+      </section>
+      <section className="security-card" aria-labelledby="security-mfa-title">
+        <div className="security-card-heading"><span className="security-icon"><Smartphone size={19} aria-hidden="true" /></span>
+          <div><h2 id="security-mfa-title">Authenticator</h2><p>Manage multifactor authentication.</p></div></div>
+        {status && <p className="security-status">{!status.configured ? "Unavailable" : status.enabled ? "Enabled" : "Not enabled"}</p>}
+        {status && !status.configured && <p className="security-note">Authenticator encryption has not been configured.</p>}
+        {status?.enabled ? <p className="security-note">Multifactor authentication is enabled.</p> : device ?
+          <form onSubmit={verify}>
+            <p className="security-note">Add this secret to your authenticator. Keep it private.</p>
+            <code className="security-secret">{device.secret}</code>
+            <label>Authenticator code<input value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" required /></label>
+            <Button disabled={busy}>Verify enrollment</Button>
+          </form> :
+          <form onSubmit={enroll}>
+            <label>Current password<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required /></label>
+            <Button disabled={busy || !status?.configured}>Set up authenticator</Button>
+          </form>}
+        {codes.length > 0 && <div role="status" className="security-recovery-codes"><p>Save these single-use recovery codes securely. They are shown once.</p>
+          <pre>{codes.join("\n")}</pre><Button onClick={() => setCodes([])}>Hide codes</Button></div>}
+      </section>
+      <section className="security-card security-channels" aria-labelledby="security-channels-title">
+        <div className="security-card-heading"><span className="security-icon"><Mail size={19} aria-hidden="true" /></span>
+          <div><h2 id="security-channels-title">Recovery channels</h2><p>Verify contact methods for account recovery.</p></div></div>
+        <div className="security-channel-status">
+          <span>Email · {contacts.email ? "Verified" : "Unverified"}</span>
+          <span>Mobile · {contacts.mobile ? "Verified" : "Unverified"}</span>
+        </div>
+        {contactChallenge ? <form onSubmit={verifyContact}>
+          <label>Verification code<input value={contactCode} onChange={e => setContactCode(e.target.value)} autoComplete="one-time-code" required /></label>
+          <Button disabled={busy}>Verify channel</Button>
+        </form> : <form onSubmit={startContact}>
+          <label>Channel<select value={channel} onChange={e => setChannel(e.target.value as "email" | "mobile")}>
+            <option value="email">Email</option><option value="mobile">Mobile</option></select></label>
+          <label>Current password<input type="password" value={contactPassword} onChange={e => setContactPassword(e.target.value)} autoComplete="current-password" required /></label>
+          <Button disabled={busy}>Send verification code</Button>
         </form>}
-      {codes.length > 0 && <div role="status"><p>Save these single-use recovery codes securely. They are shown once.</p>
-        <pre className="mt-2">{codes.join("\n")}</pre><Button onClick={() => setCodes([])}>Hide codes</Button></div>}
-    </Card>
-    <Card className="space-y-4 p-5">
-      <h2 className="font-semibold">Recovery channels</h2>
-      <p>Email {contacts.email ? "verified" : "unverified"} · Mobile {contacts.mobile ? "verified" : "unverified"}</p>
-      {contactChallenge ? <form className="space-y-3" onSubmit={verifyContact}>
-        <label>Verification code<input className="block border p-2" value={contactCode} onChange={e => setContactCode(e.target.value)} autoComplete="one-time-code" required /></label>
-        <Button disabled={busy}>Verify channel</Button>
-      </form> : <form className="space-y-3" onSubmit={startContact}>
-        <label>Channel<select className="block border p-2" value={channel} onChange={e => setChannel(e.target.value as "email" | "mobile")}>
-          <option value="email">Email</option><option value="mobile">Mobile</option></select></label>
-        <label>Current password<input className="block border p-2" type="password" value={contactPassword} onChange={e => setContactPassword(e.target.value)} autoComplete="current-password" required /></label>
-        <Button disabled={busy}>Send verification code</Button>
-      </form>}
-    </Card>
-    <a href={"/portal/" + (user.identity_type === "patient" ? "patient" : "")} className="underline">Return to workspace</a>
+      </section>
+    </div>
   </main>;
 }

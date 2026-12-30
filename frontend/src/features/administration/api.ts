@@ -605,3 +605,13 @@ export async function createBreakGlassPolicy(payload: BreakGlassPolicyInput): Pr
 export async function transitionBreakGlassPolicy(id: string, action: "submit" | "approve" | "publish"): Promise<BreakGlassPolicy> {
   return (await apiRequest<BreakGlassPolicy>("/iam/break-glass/policies/" + id + "/" + action + "/", { method: "POST", body: "{}" })).data;
 }
+
+export interface RoleDashboardAssignment {
+  role_id: string;
+  dashboards: { id: string; slug: string; name: string }[];
+}
+
+export async function listRoleDashboardAssignments(): Promise<RoleDashboardAssignment[]> {
+  const response = await apiRequest<RoleDashboardAssignment[]>("/auth/role-dashboards/");
+  return asArray<RoleDashboardAssignment>(response.data);
+}

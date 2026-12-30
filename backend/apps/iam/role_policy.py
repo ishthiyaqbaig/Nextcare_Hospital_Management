@@ -47,6 +47,10 @@ def grant_bindings(grant, *, module_code=None, resource_code=None, action=None):
 
 class RolePolicyView(APIView):
     permission_classes = [PortalPermission]
+    permission_map = {
+        "GET": [("FR-IAM", "roles", PermissionAction.VIEW), ("FR-IAM", "roles", PermissionAction.CONFIGURE)],
+        "PUT": [("FR-IAM", "roles", PermissionAction.CONFIGURE)],
+    }
     required_permissions = [("FR-IAM", "roles", PermissionAction.CONFIGURE)]
     allowed_workspaces = ("administration",)
     audit_module_code = "FR-IAM"
@@ -115,3 +119,37 @@ class RolePolicyView(APIView):
                 before_snapshot={"permission": str(permission.id), "scope": v["scope"], "enabled": before},
                 after_snapshot={"permission": str(permission.id), "scope": v["scope"], "enabled": row.enabled})
         return api_success({"enabled": row.enabled}, request=request)
+
+class RoleDashboardCatalogView(APIView):
+    """Observed active role/workspace grants in the current hospital, without user identities."""
+    permission_classes = [PortalPermission]
+    required_permissions = [("FR-IAM", "users", PermissionAction.ADMINISTER_ACCESS)]
+    allowed_workspaces = ("administration",)
+    allowed_role_codes = ("R-01",)
+    audit_module_code = "FR-IAM"
+
+    def get(self, request):
+        from django.db.models import Q
+        from apps.administration.models import HospitalProfile
+        from .models import AccountState, WorkspaceGrant
+        from .services import scoped_iam_users
+        hospital = active_hospital_for_grant(request.active_grant)
+        now = timezone.now()
+        scope = Q(user_role__department__hospital=hospital)
+        if HospitalProfile.objects.filter(is_active=True).count() == 1:
+            scope |= Q(user_role__department__isnull=True)
+        rows = WorkspaceGrant.objects.filter(
+            scope, user_role__user__in=scoped_iam_users(request.active_grant),
+            user_role__user__is_active=True, user_role__user__account_state=AccountState.ACTIVE,
+            user_role__is_active=True, user_role__role__is_active=True,
+            user_role__valid_from__lte=now, valid_from__lte=now, revoked_at__isnull=True,
+            workspace__is_enabled=True, workspace__audience="staff",
+        ).filter(Q(user_role__valid_until__isnull=True) | Q(user_role__valid_until__gt=now)
+        ).filter(Q(valid_until__isnull=True) | Q(valid_until__gt=now)).values_list(
+            "user_role__role_id", "workspace_id", "workspace__slug", "workspace__name"
+        ).distinct().order_by("user_role__role_id", "workspace__name")
+        grouped = {}
+        for role_id, workspace_id, slug, name in rows:
+            grouped.setdefault(str(role_id), []).append({"id": str(workspace_id), "slug": slug, "name": name})
+        return api_success([{"role_id": role_id, "dashboards": dashboards}
+                            for role_id, dashboards in grouped.items()], request=request)

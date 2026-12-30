@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { FormField } from "@/components/shared/FormControls";
 import { ErrorState, LoadingState } from "@/components/shared/StateViews";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GovernanceCard as Card } from "./GovernanceCard";
 import { useAuth } from "@/features/iam/authContextHelpers";
 import { extractApiErrorMessage, getHospitalProfile, patchHospitalProfile, type HospitalProfile, type HospitalProfilePatch } from "./api";
 

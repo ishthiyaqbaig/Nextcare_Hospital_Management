@@ -11,6 +11,7 @@ import {
 } from "recharts";
 
 import { Card } from "@/components/ui/card";
+import { Activity, Send, Bell, Clock, CircleAlert, CheckCircle2 } from "lucide-react";
 
 type Row = Record<string, unknown>;
 type Props = {
@@ -70,19 +71,21 @@ export function CommunicationOverview({
     </p>
   );
   return (
-    <div className="space-y-4">
+    <div className="com-overview-content">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((key) => (
-          <Card key={key} className="min-w-0 p-4">
-            <p className="text-sm text-muted-foreground">{labels[key]}</p>
-            <strong className="mt-2 block text-2xl text-foreground">
+        {metrics.map((key, index) => (
+          <Card key={key} className="com-metric">
+            <div className="com-metric-top"><p>{labels[key]}</p>
+              <span>{index === 0 ? <Activity size={17}/> : index < 3 ? <Bell size={17}/> : index < 5 ? <Clock size={17}/> :
+                index === 5 ? <Send size={17}/> : index === 6 ? <CheckCircle2 size={17}/> : <CircleAlert size={17}/>}</span></div>
+            <strong>
               {report[key] == null ? "—" : String(report[key])}
             </strong>
           </Card>
         ))}
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="min-w-0 space-y-3 p-5">
+        <Card className="com-chart space-y-3 p-5">
           <h3 className="font-semibold">Delivery trend</h3>
           <p className="text-sm text-muted-foreground">
             Deliveries created during the selected reporting period.
@@ -118,7 +121,7 @@ export function CommunicationOverview({
             empty
           )}
         </Card>
-        <Card className="min-w-0 space-y-3 p-5">
+        <Card className="com-chart space-y-3 p-5">
           <h3 className="font-semibold">Deliveries by channel</h3>
           {channels.length ? (
             <>
@@ -146,7 +149,7 @@ export function CommunicationOverview({
             empty
           )}
         </Card>
-        <Card className="space-y-3 p-5">
+        <Card className="com-chart space-y-3 p-5">
           <h3 className="font-semibold">Priority attention</h3>
           <p className="text-sm text-muted-foreground">
             Open matching delivery records for the selected scope.
@@ -162,7 +165,7 @@ export function CommunicationOverview({
             </button>
           ))}
         </Card>
-        <Card className="space-y-3 p-5">
+        <Card className="com-chart space-y-3 p-5">
           <h3 className="font-semibold">Delivery outcomes</h3>
           {rows(report.by_status).length
             ? rows(report.by_status).map((row) => (
@@ -181,7 +184,7 @@ export function CommunicationOverview({
           </button>
         </Card>
       </div>
-      <Card className="space-y-3 p-5">
+      <Card className="com-chart space-y-3 p-5">
         <h3 className="font-semibold">Events by category</h3>
         {rows(report.by_event).length ? (
           <ul className="grid gap-2 sm:grid-cols-2">
