@@ -570,6 +570,9 @@ def create_room(request, validated_data: dict[str, Any]) -> Room:
         )
     try:
         with transaction.atomic():
+            ward = Ward.objects.select_for_update().get(id=ward.id, hospital=ctx.hospital)
+            if not ward.is_active:
+                raise NextCareApiError(code="INACTIVE_ROOM_OR_WARD", message="Cannot configure rooms in an inactive ward.", status_code=409)
             room = Room.objects.create(
                 hospital=ctx.hospital,
                 ward=ward,
@@ -675,7 +678,11 @@ def create_bed(request, validated_data: dict[str, Any]) -> Bed:
 
     try:
         with transaction.atomic():
-            Room.objects.select_for_update().get(id=room.id)
+            ward = Ward.objects.select_for_update().get(id=room.ward_id, hospital=ctx.hospital)
+            room = Room.objects.select_for_update().get(id=room.id, hospital=ctx.hospital)
+            if not room.is_active or not ward.is_active:
+                raise NextCareApiError(code="INACTIVE_ROOM_OR_WARD",
+                    message="Cannot configure beds in an inactive room or ward.", status_code=409)
             active_in_room = Bed.objects.filter(room=room, is_active=True).count()
             if validated_data.get("is_active", True) and active_in_room >= room.bed_capacity:
                 raise NextCareApiError(
