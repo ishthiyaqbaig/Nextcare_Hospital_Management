@@ -35,6 +35,11 @@ LABELS = {
 
 # Fixed labels only. Patient, medication, tariff and clinician-entered values remain unchanged.
 ADDITIONAL_LABELS = {
+    "DRAFT PRESCRIPTION": ("ముసాయిదా ప్రిస్క్రిప్షన్", "प्रारूप पर्चा", "مسودہ نسخہ"),
+    "CANCELLED PRESCRIPTION": ("రద్దైన ప్రిస్క్రిప్షన్", "रद्द पर्चा", "منسوخ نسخہ"),
+    "DRAFT": ("ముసాయిదా", "प्रारूप", "مسودہ"),
+    "CANCELLED": ("రద్దు చేయబడింది", "रद्द किया गया", "منسوخ"),
+    "DRAFT - NOT FINALIZED": ("ముసాయిదా - ఖరారు కాలేదు", "प्रारूप - अंतिम नहीं", "مسودہ - حتمی نہیں"),
     "Date & Time (IST)": ("తేదీ & సమయం (IST)", "दिनांक और समय (IST)", "تاریخ اور وقت (IST)"),
     "Encounter Reference": ("వైద్య సందర్శన సూచన", "मुलाकात संदर्भ", "ملاقات کا حوالہ"),
     "Encounter Ref": ("వైద్య సందర్శన సూచన", "मुलाकात संदर्भ", "ملاقات کا حوالہ"),
@@ -79,6 +84,19 @@ def render_regional_pdf(*, hospital_name, hospital_lines, title, reference, meta
             self.set_text_color(71, 85, 105)
             self.multi_cell(0, 4, clean(presentation.get("footer") or reference) + " • " + str(self.page_no()), align="C")
 
+    def document_title(value):
+        # Invoice type codes are preserved as identifiers.
+        parts = str(value).split()
+        if len(parts) == 3 and parts[0] in ("PATIENT", "DRAFT", "CANCELLED") and parts[1] in ("OPD", "OTHER") and parts[2] == "INVOICE":
+            prefixes = {
+                "te": {"PATIENT": "రోగి", "DRAFT": "ముసాయిదా", "CANCELLED": "రద్దైన"},
+                "hi": {"PATIENT": "रोगी", "DRAFT": "प्रारूप", "CANCELLED": "रद्द"},
+                "ur": {"PATIENT": "مریض", "DRAFT": "مسودہ", "CANCELLED": "منسوخ"},
+            }
+            invoice = {"te": "బిల్లు", "hi": "बिल", "ur": "بل"}[language]
+            return f"{prefixes[language][parts[0]]} {parts[1]} {invoice}"
+        return clean(value)
+
     pdf = Document()
     pdf.set_margins(15, 15, 15)
     pdf.set_auto_page_break(True, margin=20)
@@ -86,7 +104,7 @@ def render_regional_pdf(*, hospital_name, hospital_lines, title, reference, meta
     pdf.add_font("latin", fname=str(FONT_DIR / "NotoSans-Regular.ttf"))
     pdf.set_fallback_fonts(["latin"])
     pdf.set_text_shaping(True)
-    pdf.set_title(clean(title))
+    pdf.set_title(document_title(title))
     pdf.add_page()
     def line(value, size=10, color=(30, 41, 59)):
         if value:
@@ -106,7 +124,7 @@ def render_regional_pdf(*, hospital_name, hospital_lines, title, reference, meta
     line(presentation.get("display_name") or hospital_name, 15, navy)
     for value in [*hospital_lines, presentation.get("contact_line"), presentation.get("header")]:
         line(value, 8)
-    line(title, 13, teal)
+    line(document_title(title), 13, teal)
     if watermark:
         line(watermark, 10, (170, 35, 35))
     pdf.ln(3)
