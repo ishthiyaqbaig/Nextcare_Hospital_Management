@@ -472,6 +472,21 @@ def break_glass_enabled() -> bool:
     return bool(getattr(settings, "NEXTCARE_ENABLE_BREAK_GLASS", False))
 
 
+def break_glass_governance_approved(policy_id):
+    from .break_glass_governance import BreakGlassGovernanceApproval
+    return BreakGlassGovernanceApproval.objects.filter(policy_id=policy_id, revoked_at__isnull=True).exists()
+
+
+def hospital_break_glass_governance_approved(hospital_id):
+    if not hospital_id:
+        return False
+    from .break_glass_governance import BreakGlassGovernanceApproval
+    return BreakGlassGovernanceApproval.objects.filter(
+        policy__hospital_id=hospital_id, policy__status="published",
+        policy__enabled=True, revoked_at__isnull=True,
+    ).exists()
+
+
 def _break_glass_session(request, user: User) -> UserSession:
     session = getattr(request, "auth", None)
     if (
@@ -513,6 +528,9 @@ def activate_break_glass(request, *, patient_id, reason_code: str, reason_text: 
         or not grant.user_role.department.is_clinical
     ):
         raise BreakGlassError("A valid clinical department scope is required.")
+    if not has_scoped_permission(user, grant, module_code="FR-IAM", resource_code="break_glass",
+                                 action=PermissionAction.ADMINISTER, department_id=grant.user_role.department_id):
+        raise BreakGlassError("Emergency issuance permission is required.")
     eligibility = BreakGlassEligibility.objects.select_for_update().filter(
         user_role=grant.user_role, revoked_at__isnull=True
     ).first()
@@ -523,15 +541,15 @@ def activate_break_glass(request, *, patient_id, reason_code: str, reason_text: 
         .filter(hospital_id=hospital_id, status="published", enabled=True)
         .first()
     )
-    if policy is None or "R-03" not in policy.eligible_role_codes:
+    if policy is None or not break_glass_governance_approved(policy.id) or "R-03" not in policy.eligible_role_codes:
         raise BreakGlassError("No published emergency-access policy authorizes this role.")
     categories = list(dict.fromkeys(policy.allowed_record_categories or []))
     actions = list(dict.fromkeys(policy.allowed_actions or []))
     if (
         policy.cross_hospital_enabled
         or policy.reauthentication_mode != "password"
-        or not 1 <= policy.duration_minutes <= 240
-        or not 1 <= policy.review_deadline_hours <= 720
+        or not 1 <= policy.duration_minutes <= 60
+        or not 1 <= policy.review_deadline_hours <= 24
         or not categories
         or not set(categories).issubset(BREAK_GLASS_CATEGORIES)
         or actions != ["read"]
@@ -554,6 +572,17 @@ def activate_break_glass(request, *, patient_id, reason_code: str, reason_text: 
     if patient is None or patient.hospital_id != hospital_id:
         _record_audit(request, actor_user=user, actor_role_code=grant.user_role.role.code, action="break_glass.activation_denied", resource_type="Patient", resource_id=patient_id, outcome=AuditOutcome.DENIED, reason="cross_hospital_or_missing_patient")
         raise BreakGlassError("Emergency access is limited to a patient in your hospital.")
+    from apps.emergency.models import EmergencyVisit, ACTIVE_ER_VISIT_STATUSES
+    visits = EmergencyVisit.objects.filter(hospital_id=hospital_id, patient_id=patient.id,
+        encounter__patient_id=patient.id, status__in=ACTIVE_ER_VISIT_STATUSES, is_temporary_identity=False)
+    if patient.identity_status != "verified":
+        raise BreakGlassError("A verified patient identity is required.")
+    if encounter_id:
+        visits = visits.filter(encounter_id=encounter_id)
+    visit = visits.first()
+    if not visit:
+        raise BreakGlassError("An active patient-specific emergency encounter is required.")
+    encounter_id = visit.encounter_id
     active = BreakGlassEvent.objects.select_for_update().filter(
         user=user, patient_id=patient.id, revoked_at__isnull=True,
         ended_at__isnull=True, expires_at__gt=now,
@@ -618,6 +647,9 @@ def active_break_glass_for_request(
         return None
     if str(grant.user_role.department.hospital_id) != str(hospital_id):
         return None
+    if not has_scoped_permission(user, grant, module_code="FR-IAM", resource_code="break_glass",
+                                 action=PermissionAction.ADMINISTER, department_id=grant.user_role.department_id):
+        return None
     if not BreakGlassEligibility.objects.filter(user_role=grant.user_role, revoked_at__isnull=True).exists():
         return None
     requested_categories = {record_categories} if isinstance(record_categories, str) else set(record_categories or [])
@@ -641,9 +673,17 @@ def active_break_glass_for_request(
     )
     if not event:
         return None
+    from apps.emergency.models import EmergencyVisit, ACTIVE_ER_VISIT_STATUSES
+    if not event.encounter_id or not EmergencyVisit.objects.filter(
+        encounter_id=event.encounter_id, patient_id=patient_id, hospital_id=hospital_id,
+        patient__identity_status="verified", is_temporary_identity=False,
+        status__in=ACTIVE_ER_VISIT_STATUSES
+    ).exists():
+        return None
     if (
         not event.step_up_verified_at
         or event.policy_id is None
+        or not break_glass_governance_approved(event.policy_id)
         or event.policy_version is None
         or event.workspace_grant_id != grant.id
         or event.reauthentication_mode != "password"

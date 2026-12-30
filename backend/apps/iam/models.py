@@ -471,6 +471,9 @@ class BreakGlassEligibility(models.Model):
         db_table = "iam_break_glass_eligibilities"
 
 
+from .break_glass_governance import BreakGlassGovernanceApproval  # noqa: E402,F401
+
+
 class BreakGlassEvent(models.Model):
     """Patient-specific, temporary and independently reviewable emergency access."""
 

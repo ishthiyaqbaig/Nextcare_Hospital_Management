@@ -56,9 +56,11 @@ function EmergencyEligibility({ userId, roleId }: { userId: string; roleId: stri
   useEffect(() => { void load(); }, [load]);
   async function change() {
     if (!value || !window.confirm(value.eligible ? "Revoke emergency eligibility and end active grants?" : "Grant this role emergency-access eligibility?")) return;
+    const reason = window.prompt("Enter the clinical eligibility change reason.");
+    if (!reason?.trim()) return;
     setBusy(true); setError(null);
     try {
-      const result = await apiRequest<Eligibility>(path, { method: value.eligible ? "DELETE" : "POST" });
+      const result = await apiRequest<Eligibility>(path, { method: value.eligible ? "DELETE" : "POST", body: JSON.stringify({ reason }) });
       setValue(result.data);
     } catch (err) { setError(extractApiErrorMessage(err)); }
     finally { setBusy(false); }
@@ -555,7 +557,7 @@ export function AccountAccessPage() {
                       Remove role
                     </Button>
                   </div>
-                  {userId && ["R-03", "R-04"].includes(assignment.role_code) &&
+                  {userId && ["R-03"].includes(assignment.role_code) &&
                     <EmergencyEligibility userId={userId} roleId={assignment.id} />}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {grants

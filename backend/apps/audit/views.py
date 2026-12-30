@@ -52,8 +52,10 @@ class AuditEventListView(APIView):
         # Legacy unscoped records are only visible when there is a single hospital.
         if HospitalProfile.objects.count() == 1:
             scope |= Q(hospital_id__isnull=True)
-        queryset = queryset.filter(scope)
-
+        queryset = queryset.filter(scope).exclude(
+            Q(module_code="FR-IAM", action__startswith="break_glass.") |
+            Q(resource_type="BreakGlassEvent")
+        )
 
         module_code = (request.query_params.get("module_code") or "").strip().upper()
         if module_code:

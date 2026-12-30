@@ -579,6 +579,7 @@ export async function listAuditEventsPage(filters?: {
 
 
 export interface BreakGlassPolicy {
+  governance_approved: boolean;
   id: string;
   hospital_id: string;
   version: number;

@@ -30,12 +30,19 @@ function csv(value: string): string[] {
   return value.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
-type GrantRow = { id: string; patient_id: string; doctor_id: string; expires_at: string; status: string };
+type GrantRow = { id: string; patient_id: string; doctor_id: string; expires_at: string; status: string;
+  review_deadline_at?: string | null; reviewed_at?: string | null; review_outcome?: string | null };
+type OversightCapabilities = { monitor: boolean; detail: boolean; revoke: boolean; history: boolean; review: boolean; justification: boolean };
 type GrantEvent = { id: string; action: string; event_time: string; outcome: string };
 
 function GrantOversightPanel() {
   const [rows, setRows] = useState<GrantRow[]>([]);
+  const [capabilities, setCapabilities] = useState<OversightCapabilities | null>(null);
+  useEffect(() => {
+    void apiRequest<OversightCapabilities>("/iam/break-glass/oversight/").then(result => setCapabilities(result.data)).catch(() => setCapabilities(null));
+  }, []);
   const [events, setEvents] = useState<GrantEvent[]>([]);
+  const [overdue, setOverdue] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(1);
@@ -43,7 +50,7 @@ function GrantOversightPanel() {
   async function load(nextPage = 1) {
     setBusy(true); setMessage(null);
     try {
-      const response = await apiRequest<GrantRow[]>("/iam/break-glass/grants/active/?page=" + nextPage);
+      const response = await apiRequest<GrantRow[]>("/iam/break-glass/grants/active/?page=" + nextPage + (overdue ? "&review=overdue" : ""));
       setRows(response.data); setPage(nextPage);
       setTotal(Number(response.meta?.pagination?.count ?? response.data.length));
     } catch (err) { setRows([]); setMessage(extractApiErrorMessage(err)); }
@@ -54,6 +61,22 @@ function GrantOversightPanel() {
     try { setEvents((await apiRequest<GrantEvent[]>("/iam/break-glass/grants/" + id + "/events/")).data); }
     catch (err) { setMessage(extractApiErrorMessage(err)); }
     finally { setBusy(false); }
+  }
+  async function detail(id: string) {
+    setBusy(true); setMessage(null);
+    try {
+      const result = await apiRequest<GrantRow & { justification?: string }>("/iam/break-glass/grants/" + id + "/");
+      setMessage(result.data.justification ? "Justification: " + result.data.justification : "Grant " + result.data.id + " · " + result.data.status);
+    } catch (err) { setMessage(extractApiErrorMessage(err)); } finally { setBusy(false); }
+  }
+  async function review(id: string) {
+    const outcome = window.prompt("Review outcome: valid, clarification_required, policy_violation, security_incident, escalated");
+    if (!outcome) return;
+    setBusy(true); setMessage(null);
+    try {
+      await apiRequest("/iam/break-glass/grants/" + id + "/review/", { method: "POST", body: JSON.stringify({ outcome }) });
+      await load(); setMessage("Review recorded.");
+    } catch (err) { setMessage(extractApiErrorMessage(err)); } finally { setBusy(false); }
   }
   async function revoke(id: string, reason: string) {
     setBusy(true); setMessage(null);
@@ -66,18 +89,22 @@ function GrantOversightPanel() {
   return <Card className="space-y-3 p-5">
     <h3 className="font-semibold text-ink">Emergency grant oversight</h3>
     <p className="text-sm text-muted">Hospital-scoped access requires separately approved permissions and activation.</p>
-    <Button disabled={busy} variant="secondary" onClick={() => void load()}>Load active grants</Button>
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overdue} onChange={e => { setOverdue(e.target.checked); setRows([]); setTotal(0); }} /> Overdue reviews</label>
+    <Button disabled={busy || !capabilities?.monitor} variant="secondary" onClick={() => void load()}>Load grants</Button>
     {message && <p role="status" className="text-sm text-muted">{message}</p>}
     {rows.map(row => <div key={row.id} className="space-y-2 rounded-xl border border-line p-3">
-      <p className="text-sm">Patient {row.patient_id} � Doctor {row.doctor_id} � Expires {row.expires_at}</p>
+      <p className="text-sm">Patient {row.patient_id} · Doctor {row.doctor_id} · {row.status} · Expires {row.expires_at}</p>
+      <p className="text-sm text-muted">{row.reviewed_at ? "Reviewed: " + row.review_outcome : "Review due: " + (row.review_deadline_at ?? "Unavailable")}</p>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy} variant="secondary" onClick={() => void history(row.id)}>View events</Button>
-        <select aria-label="Revocation reason" defaultValue="" disabled={busy} className="rounded-lg border border-line bg-canvas px-2"
+        {capabilities?.detail && <Button disabled={busy} variant="secondary" onClick={() => void detail(row.id)}>Grant details</Button>}
+        {capabilities?.history && <Button disabled={busy} variant="secondary" onClick={() => void history(row.id)}>View events</Button>}
+        {overdue && capabilities?.review && <Button disabled={busy} variant="secondary" onClick={() => void review(row.id)}>Record review</Button>}
+        {capabilities?.revoke && row.status === "active" && <select aria-label="Revocation reason" defaultValue="" disabled={busy} className="rounded-lg border border-line bg-canvas px-2"
           onChange={e => { if (e.target.value) void revoke(row.id, e.target.value); }}>
           <option value="" disabled>Revoke with reason</option>
           <option value="policy_review">Policy review</option><option value="security_concern">Security concern</option>
           <option value="access_no_longer_needed">Access no longer needed</option>
-        </select>
+        </select>}
       </div>
     </div>)}
     {total > rows.length && <div className="flex items-center gap-2">
@@ -85,12 +112,13 @@ function GrantOversightPanel() {
       <span className="text-sm">Page {page}</span>
       <Button disabled={busy || page * rows.length >= total} variant="secondary" onClick={() => void load(page + 1)}>Next</Button>
     </div>}
-    {events.map(event => <p key={event.id} className="text-sm text-muted">{event.event_time} � {event.action} � {event.outcome}</p>)}
+    {events.map(event => <p key={event.id} className="text-sm text-muted">{event.event_time} · {event.action} · {event.outcome}</p>)}
   </Card>;
 }
 
 export function BreakGlassPolicyPanel() {
   const [policies, setPolicies] = useState<BreakGlassPolicy[]>([]);
+  const [governance, setGovernance] = useState<Record<string, { approved: boolean; can_approve: boolean }>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -102,7 +130,16 @@ export function BreakGlassPolicyPanel() {
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
-    try { setPolicies(await listBreakGlassPolicies()); }
+    try {
+      const items = await listBreakGlassPolicies(); setPolicies(items);
+      const entries = await Promise.all(items.filter(item => item.status === "approved" || item.status === "published").map(async item => {
+        try {
+          const response = await apiRequest<{ approved: boolean; can_approve: boolean }>("/iam/break-glass/policies/" + item.id + "/governance/");
+          return [item.id, response.data] as const;
+        } catch { return [item.id, { approved: item.governance_approved, can_approve: false }] as const; }
+      }));
+      setGovernance(Object.fromEntries(entries));
+    }
     catch (err) { setError(extractApiErrorMessage(err)); }
     finally { setLoading(false); }
   }, []);
@@ -115,6 +152,18 @@ export function BreakGlassPolicyPanel() {
       setPolicies((items) => [created, ...items]); setNotice("Draft policy created. Submit it when its scope has been reviewed.");
     } catch (err) { setError(extractApiErrorMessage(err)); }
     finally { setSaving(false); }
+  }
+
+  async function govern(id: string, revoke: boolean) {
+    const reason = window.prompt("Clinical governance decision reason");
+    if (!reason?.trim()) return;
+    setSaving(true); setError(null);
+    try {
+      await apiRequest("/iam/break-glass/policies/" + id + "/governance/", {
+        method: revoke ? "DELETE" : "POST", body: JSON.stringify({ reason }),
+      });
+      await load(); setNotice("Clinical governance decision recorded.");
+    } catch (err) { setError(extractApiErrorMessage(err)); } finally { setSaving(false); }
   }
 
   async function advance(policy: BreakGlassPolicy, action: "submit" | "approve" | "publish") {
@@ -147,6 +196,8 @@ export function BreakGlassPolicyPanel() {
     </Card>
     <GrantOversightPanel />
     <Card className="space-y-3 p-5"><h3 className="font-semibold text-ink">Policy lifecycle</h3>
-      {loading ? <LoadingState message="Loading emergency access policies..." /> : policies.length === 0 ? <p className="text-sm text-muted">No policy has been configured for this hospital.</p> : policies.map((policy) => <div key={policy.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4"><div><div className="flex items-center gap-2"><strong>Version {policy.version}</strong><StatusBadge label={policy.status} tone={policy.status === "published" ? "ok" : policy.status === "draft" ? "neutral" : "warn"} /></div><p className="mt-1 text-sm text-muted">{policy.duration_minutes} minutes · Read-only · {policy.allowed_record_categories.join(", ")}</p></div><div className="flex gap-2">{policy.status === "draft" && <Button disabled={saving} variant="secondary" onClick={() => void advance(policy, "submit")}>Submit</Button>}{policy.status === "submitted" && <Button disabled={saving} variant="secondary" onClick={() => void advance(policy, "approve")}>Approve</Button>}{policy.status === "approved" && <Button disabled={saving} onClick={() => void advance(policy, "publish")}>Publish</Button>}</div></div>)}</Card>
+      {loading ? <LoadingState message="Loading emergency access policies..." /> : policies.length === 0 ? <p className="text-sm text-muted">No policy has been configured for this hospital.</p> : policies.map((policy) => <div key={policy.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4"><div><div className="flex items-center gap-2"><strong>Version {policy.version}</strong><StatusBadge label={policy.status} tone={policy.status === "published" ? "ok" : policy.status === "draft" ? "neutral" : "warn"} /></div><p className="mt-1 text-sm text-muted">{policy.duration_minutes} minutes · Read-only · {policy.allowed_record_categories.join(", ")}</p></div><div className="flex gap-2">{policy.status === "draft" && <Button disabled={saving} variant="secondary" onClick={() => void advance(policy, "submit")}>Submit</Button>}{policy.status === "submitted" && <Button disabled={saving} variant="secondary" onClick={() => void advance(policy, "approve")}>Approve</Button>}{governance[policy.id] && <span className="text-sm text-muted">{governance[policy.id].approved ? "Clinical governance approved" : "Clinical governance pending"}</span>}
+        {governance[policy.id]?.can_approve && <Button disabled={saving} variant="secondary" onClick={() => void govern(policy.id, governance[policy.id].approved)}>{governance[policy.id].approved ? "Revoke governance" : "Record governance approval"}</Button>}
+        {policy.status === "approved" && <Button disabled={saving || !governance[policy.id]?.approved} onClick={() => void advance(policy, "publish")}>Publish</Button>}</div></div>)}</Card>
   </div>;
 }
