@@ -31,6 +31,10 @@ import {
   type IamRoleCatalogItem,
 } from "./api";
 
+type ActivityEvent = {
+  id: string; event_time_ist: string; module_code: string; action: string; outcome: string;
+};
+
 type RoleAccess = {
   assignment: IamUserRoleAssignment;
   grants: IamWorkspaceGrant[];
@@ -67,6 +71,26 @@ export function AccountAccessPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [activity, setActivity] = useState<ActivityEvent[] | null>(null);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityPages, setActivityPages] = useState(1);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  async function loadActivity(page: number) {
+    if (!userId) return;
+    setActivityLoading(true);
+    setActivityError(null);
+    try {
+      const result = await apiRequest<ActivityEvent[]>("/iam/users/" + userId + "/activity/?page=" + page);
+      setActivity(result.data);
+      setActivityPage(page);
+      setActivityPages(Number(result.meta.pagination?.total_pages || 1));
+    } catch (err) {
+      setActivityError(extractApiErrorMessage(err));
+    } finally {
+      setActivityLoading(false);
+    }
+  }
   const [roleId, setRoleId] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
   const [workspaceForRole, setWorkspaceForRole] = useState<
@@ -280,6 +304,31 @@ export function AccountAccessPage() {
           {notice}
         </Card>
       )}
+
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-ink">User activity</h2>
+          <Button type="button" variant="secondary" disabled={activityLoading} onClick={() => void loadActivity(1)}>
+            {activityLoading ? "Loading…" : activity ? "Refresh activity" : "View activity"}
+          </Button>
+        </div>
+        <p className="text-sm text-muted">Activity shown follows your audit permissions and hospital scope.</p>
+        {activityError && <ErrorState message={activityError} onRetry={() => void loadActivity(activityPage)} />}
+        {activity && !activity.length && <EmptyState title="No activity" description="No activity is available for this account." />}
+        {activity?.map((event) => (
+          <div key={event.id} className="flex flex-wrap justify-between gap-2 border-b border-line py-2 text-sm">
+            <span className="font-medium text-ink">{event.action}</span>
+            <span className="text-muted">{event.module_code} · {event.outcome} · {event.event_time_ist}</span>
+          </div>
+        ))}
+        {activity && activityPages > 1 && (
+          <div className="flex items-center gap-3">
+            <Button variant="secondary" disabled={activityLoading || activityPage <= 1} onClick={() => void loadActivity(activityPage - 1)}>Previous</Button>
+            <span className="text-sm text-muted">{activityPage} / {activityPages}</span>
+            <Button variant="secondary" disabled={activityLoading || activityPage >= activityPages} onClick={() => void loadActivity(activityPage + 1)}>Next</Button>
+          </div>
+        )}
+      </Card>
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">

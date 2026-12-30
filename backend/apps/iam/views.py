@@ -1131,6 +1131,29 @@ class IAMAccessAdminAPIView(APIView):
     audit_resource_type = "User"
 
 
+class UserActivityView(IAMAccessAdminAPIView):
+    """Redacted activity for a scoped account. Cross-module access requires audit permission."""
+
+    def get(self, request, user_id):
+        from apps.audit.models import AuditEvent
+        from apps.audit.serializers import AuditEventReadSerializer
+        from apps.administration.services import active_hospital_for_grant
+        from apps.iam.services import has_scoped_permission
+
+        target = get_object_or_404(scoped_iam_users(request.active_grant), id=user_id)
+        hospital = active_hospital_for_grant(request.active_grant)
+        events = AuditEvent.objects.filter(hospital_id=hospital.id, actor_user_id=target.id)
+        can_view_audit = (
+            request.active_grant.user_role.role.code in ("R-01", "R-15")
+            and has_scoped_permission(request.user, request.active_grant, module_code="FR-SYS",
+                                      resource_code="audit", action=PermissionAction.VIEW)
+        )
+        if not can_view_audit:
+            events = events.filter(module_code="FR-IAM")
+        return paginate_queryset(events.select_related("actor_user").order_by("-event_time", "id"),
+                                 request, AuditEventReadSerializer)
+
+
 class UserRoleBreakGlassEligibilityView(IAMAccessAdminAPIView):
     """Administrators approve or revoke a named clinician's eligibility only."""
 

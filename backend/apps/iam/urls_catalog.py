@@ -20,6 +20,7 @@ from .views import (
     PermissionListView,
     RoleListView,
     UserDetailView,
+    UserActivityView,
     UserListView,
     UserRoleAssignmentDetailView,
     UserRoleAssignmentsView,
@@ -34,6 +35,7 @@ urlpatterns = [
     path("permissions/", PermissionListView.as_view(), name="iam-permissions-list"),
     path("workspaces/", AdminWorkspaceCatalogView.as_view(), name="iam-workspaces-list"),
     path("users/", UserListView.as_view(), name="iam-users-list"),
+    path("users/<uuid:user_id>/activity/", UserActivityView.as_view(), name="iam-user-activity"),
     path("users/<uuid:user_id>/", UserDetailView.as_view(), name="iam-user-detail"),
     path("users/<uuid:user_id>/roles/", UserRoleAssignmentsView.as_view(), name="iam-user-roles"),
     path(
